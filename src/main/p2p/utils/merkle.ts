@@ -1,5 +1,14 @@
+import type {Block} from 'dash-core-sdk'
 import {HASH_LEN} from '../constants'
+import {displayHexToWire, wireToDisplayHex} from './byteOrder'
 import {doubleSHA256} from './hash'
+
+// Leaves are txids. A v2 asset unlock hashes with its quorum fields zeroed, so
+// hashing the serialised bytes would not reach the root Core committed to.
+export function txsMatchMerkleRoot(block: Block): boolean {
+  const root = merkleRoot(block.txs.map(tx => displayHexToWire(tx.hash())))
+  return root != null && wireToDisplayHex(root) === block.blockHeader.merkleRoot
+}
 
 export function merkleRoot(txids: readonly Uint8Array[]): Uint8Array | null {
   if (txids.length === 0) return null

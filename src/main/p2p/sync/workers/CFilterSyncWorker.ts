@@ -28,7 +28,7 @@ import {CheckpointAnchors} from '../checkpointAnchors'
 import {HashIndex} from '../../store/hashIndex'
 import {PeerRotation} from '../../net/peerRotation'
 import {x11Wire} from '../../utils/x11'
-import {merkleRoot} from '../../utils/merkle'
+import {txsMatchMerkleRoot} from '../../utils/merkle'
 import {deriveFilterHeader, hashFilter} from '../../utils/filterHeader'
 import {GENESIS, NO_PREV_FILTER_HEADER} from '../../constants'
 import type {AppliedBlock, UnconfirmedInputOutpoint, WalletSyncUtxo, WatchAddress} from '../../types/walletSync'
@@ -63,13 +63,6 @@ function equalBytes(a: Uint8Array, b: Uint8Array): boolean {
   if (a.length !== b.length) return false
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false
   return true
-}
-
-// A txid is the double-SHA256 of the serialised transaction; the SDK's hash()
-// is that digest reversed for display, so the leaves are taken here instead.
-function txsMatchMerkleRoot(block: Block): boolean {
-  const root = merkleRoot(block.txs.map(tx => displayHexToWire(tx.hash())))
-  return root != null && wireToDisplayHex(root) === block.blockHeader.merkleRoot
 }
 
 export class CFilterSyncWorker extends Worker {
