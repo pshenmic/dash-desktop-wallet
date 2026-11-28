@@ -31,7 +31,7 @@ export const MASTERNODE_IMPORTED_KEYS_ERROR = 'Failed to load imported masternod
 export const MASTERNODE_UNMATCHED_KEYS_ERROR = 'Failed to load unmatched imported masternode keys'
 export const MASTERNODE_REFRESH_MS = 15_000
 
-export const MASTERNODE_TABLE_GRID = 'grid-cols-[minmax(0,2.25fr)_5.75rem_minmax(0,0.85fr)_minmax(0,1.1fr)_1rem]'
+export const MASTERNODE_TABLE_GRID = 'grid-cols-[minmax(0,2.35fr)_minmax(8.5rem,0.95fr)_minmax(6.75rem,0.8fr)_minmax(5.75rem,0.7fr)_minmax(10.5rem,1.35fr)_1rem]'
 
 export const MASTERNODE_STATUS_PILLS = new Map([
   ['ENABLED', { tone: StatusPillTone.Success, label: 'Active' }],

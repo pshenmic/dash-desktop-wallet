@@ -2,6 +2,7 @@ import type { MasternodeKeyRole, RevocationReason } from '@renderer/api/types'
 import { EVO_MASTERNODE_TYPE, REGULAR_MASTERNODE_TYPE } from '@renderer/constants/masternodes'
 import { TRANSACTION_KIND_BADGES } from '@renderer/constants/transactionKindBadges'
 import { NodeSegment, PayoutChoiceKind, RegistrarKeyChoiceKind } from '@renderer/enums/Masternodes'
+import type { MasternodeTypeIconSize, NodeRoleOrigin } from '@renderer/types/MasternodeNodes'
 import type { SegmentOption } from '@renderer/types/SegmentedControl'
 import type { TransactionKindBadge } from '@renderer/types/TransactionKindBadge'
 
@@ -44,11 +45,11 @@ export const NODES_TAB_COPY = {
   segmentsLabel: 'Node filter',
   emptyTitle: 'No masternodes discovered',
   emptyDescription: 'Masternodes and shared masternode shares linked to this wallet’s keys or collateral appear here after discovery.',
-  rpcEmptyDescription: 'Masternodes linked to this wallet appear here after discovery. Shared masternode shares held only by an owner key require P2P mode.',
+  rpcEmptyDescription: 'Masternodes linked to this wallet appear here after discovery. Shared masternode shares not yet indexed by the provider load immediately in P2P mode.',
   p2pSyncing: 'Waiting for the network masternode list to sync…',
   p2pDiscovery: 'Waiting for the network masternode list or no masternodes linked to this wallet yet.',
-  rpcSharedTitle: 'Shared masternode shares require P2P mode',
-  rpcSharedDescription: 'RPC mode only lists shared nodes whose voting or operator key is in this wallet, without share amounts or participant addresses.',
+  rpcSharedTitle: 'Share breakdown pending indexing',
+  rpcSharedDescription: 'Individual share amounts and owner addresses load once indexed by the provider, or immediately via P2P registration indexing.',
   switchToP2P: 'Switch to P2P',
   noMatch: 'No nodes match',
   clearSearch: 'Clear search',
@@ -68,7 +69,32 @@ export const ADD_MASTERNODE_MODAL_COPY = {
   importDescription: 'Paste Owner, Voting (WIF) or Operator (BLS) private keys to discover and manage existing nodes.',
 } as const
 
-export const NODE_TABLE_COLUMNS = ['Node', 'Collateral', 'Status', 'Roles & Stake'] as const
+export const NODE_TABLE_COLUMNS = ['Node', 'Type', 'Status', 'Last paid', 'Keys'] as const
+
+export const MASTERNODE_TYPE_ICON_SIZES: Record<MasternodeTypeIconSize, { containerClass: string; iconSize: number }> = {
+  sm: { containerClass: 'size-8 rounded-[.625rem]', iconSize: 15 },
+  md: { containerClass: 'size-9 rounded-[.75rem]', iconSize: 16 },
+}
+
+export const MASTERNODE_TYPE_ICON_TONES = {
+  evo: 'border-violet-500/25 bg-violet-500/12 text-violet-700 dark:border-violet-400/25 dark:bg-violet-400/15 dark:text-violet-300',
+  regular: 'border-dash-brand/20 bg-dash-brand/10 text-dash-brand dark:border-dash-mint/20 dark:bg-dash-mint/10 dark:text-dash-mint',
+  unknown: 'border-dash-primary-dark-blue/12 bg-dash-primary-dark-blue/[0.05] text-dash-primary-dark-blue/50 dark:border-white/12 dark:bg-white/[0.06] dark:text-white/50',
+} as const
+
+export const NODE_ROLE_PILL_TONE_CLASSES: Record<NodeRoleOrigin, string> = {
+  wallet: 'border-dash-brand/25 bg-dash-brand/10 text-dash-brand dark:border-dash-mint/25 dark:bg-dash-mint/10 dark:text-dash-mint',
+  imported: 'border-dash-brand/25 bg-dash-brand/10 text-dash-brand dark:border-dash-mint/25 dark:bg-dash-mint/10 dark:text-dash-mint',
+  'watch-only': 'border-dash-orange/30 bg-dash-orange/12 text-amber-700 dark:border-dash-orange/30 dark:bg-dash-orange/15 dark:text-dash-orange',
+  external: 'border-dash-primary-dark-blue/10 bg-dash-primary-dark-blue/[0.04] text-dash-primary-dark-blue/50 dark:border-white/10 dark:bg-white/[0.04] dark:text-white/45',
+}
+
+export const NODE_ROLE_DOT_TONE_CLASSES: Record<NodeRoleOrigin, string> = {
+  wallet: 'bg-dash-brand dark:bg-dash-mint',
+  imported: 'bg-dash-brand dark:bg-dash-mint',
+  'watch-only': 'bg-amber-600 dark:bg-dash-orange',
+  external: 'bg-current opacity-50',
+}
 
 export const MASTERNODE_CHAIN_BADGES: Record<string, TransactionKindBadge> = {
   [REGULAR_MASTERNODE_TYPE]: {
@@ -159,7 +185,7 @@ export const NODE_SHARES_COPY = {
   noOwnedShares: 'No shares held in this wallet',
   ofShares: 'of',
   sharedCollateral: 'Shared collateral',
-  rpcSharesUnavailable: 'Individual share amounts and owner addresses are indexed from the on-chain registration in P2P connection mode.',
+  rpcSharesUnavailable: 'Individual share amounts and owner addresses load once indexed by the provider, or immediately via P2P registration indexing.',
   p2pSharesPending: 'Indexing the on-chain registration to load share owners and collateral amounts…',
 } as const
 
@@ -228,8 +254,8 @@ export const UNMATCHED_IMPORTED_KEYS_COPY = {
   description: 'These imported keys do not match any masternode in the current network list. Removing a key deletes its stored secret from this wallet.',
   keysLabel: 'Unmatched keys in this wallet',
   watchOnlyBadge: 'Watch-only',
-  rpcOwnerTitle: 'Share-owner keys match in P2P mode',
-  rpcOwnerDescription: 'In RPC mode, imported owner keys for shared masternodes appear unmatched because individual share owners are indexed only in P2P mode.',
+  rpcOwnerTitle: 'Some share-owner keys may need P2P indexing',
+  rpcOwnerDescription: 'If the RPC provider has not indexed a shared masternode’s share table yet, its imported share-owner keys remain unmatched until indexed or switched to P2P.',
 } as const
 
 export const REGISTER_MASTERNODE_COPY = {

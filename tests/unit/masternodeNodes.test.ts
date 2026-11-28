@@ -4,15 +4,22 @@ import type { ConnectionType, MasternodeDto, MasternodeKeyRole, OwnedMasternodeS
 import { DUFFS_PER_DASH } from '@renderer/constants/balance'
 import {
   MANAGE_KEYS_COPY,
+  MASTERNODE_TYPE_ICON_TONES,
   NODES_TAB_COPY,
   NODE_CARD_COPY,
   NODE_DETAIL_COPY,
+  NODE_ROLE_DOT_TONE_CLASSES,
+  NODE_ROLE_PILL_TONE_CLASSES,
+  NODE_TABLE_COLUMNS,
   REMOVE_IMPORTED_KEYS_COPY,
   UNMATCHED_IMPORTED_KEYS_COPY,
 } from '@renderer/constants/masternodeNodes'
 import { COMBINE_COLLATERAL_SELECTION } from '@renderer/constants/masternodeRegistration'
 import {
+  EVO_MASTERNODE_TYPE,
+  MASTERNODE_TABLE_GRID,
   REGISTERING_MASTERNODE_STATUS,
+  REGULAR_MASTERNODE_TYPE,
   UNKNOWN_MASTERNODE_STATUS,
   UNKNOWN_MASTERNODE_TYPE,
 } from '@renderer/constants/masternodes'
@@ -55,6 +62,7 @@ import {
   masternodeChainBadge,
   masternodeStatus,
   masternodeType,
+  masternodeTypeIconToneClass,
   nodeAccessDisplay,
   nodeCardTitle,
   nodeCollateralDisplay,
@@ -70,9 +78,12 @@ import {
   parseMasternodeViewMode,
   removeImportedKeysConfirmLabel,
   revokeNodeDisabledReason,
+  roleDotToneClass,
+  rolePillToneClass,
   shareOriginBadge,
   shareRatio,
   sharedMasternodes,
+  sharedOwnershipBadgeText,
   shortProTxHash,
   soloMasternodes,
   unmatchedImportedKeysTitle,
@@ -1341,5 +1352,55 @@ describe('Pre-sync stored masternode display helpers', () => {
     expect(nodeCollateralDisplay(storedNode.type)).toBe(NODE_DETAIL_COPY.unavailable)
     expect(nodeVotingWeightDisplay(storedNode.type)).toBe(NODE_DETAIL_COPY.unavailable)
     expect(masternodeStatus(storedNode.status)).toEqual({ tone: StatusPillTone.Inactive, label: UNKNOWN_MASTERNODE_STATUS })
+  })
+})
+
+describe('Shared ownership badge, role pill tones, type icon tones, and table columns', () => {
+  it('formats sharedOwnershipBadgeText for null and populated share summaries', () => {
+    expect(sharedOwnershipBadgeText(null)).toBe(NODE_DETAIL_COPY.sharedBadge)
+
+    const quarter = calculateShareSummary([
+      makeShare({ ownerAddress: 'Xowned', amountDuffs: dash(250), keyIndex: 0 }),
+      makeShare({ ownerAddress: 'Xext', amountDuffs: dash(750) }),
+    ])
+    expect(sharedOwnershipBadgeText(quarter)).toBe('Shared · 25%')
+
+    const zeroOwned = calculateShareSummary([
+      makeShare({ ownerAddress: 'Xext1', amountDuffs: dash(500) }),
+      makeShare({ ownerAddress: 'Xext2', amountDuffs: dash(500) }),
+    ])
+    expect(sharedOwnershipBadgeText(zeroOwned)).toBe('Shared · 0%')
+
+    const fractionalEvo = calculateShareSummary([
+      makeShare({ ownerAddress: 'Xowned', amountDuffs: dash(250), imported: true }),
+      makeShare({ ownerAddress: 'Xext', amountDuffs: dash(3750) }),
+    ])
+    expect(sharedOwnershipBadgeText(fractionalEvo)).toBe('Shared · 6.25%')
+  })
+
+  it('returns shared role pill and dot tone classes for all origins', () => {
+    expect(rolePillToneClass('wallet')).toBe(NODE_ROLE_PILL_TONE_CLASSES.wallet)
+    expect(rolePillToneClass('imported')).toBe(NODE_ROLE_PILL_TONE_CLASSES.imported)
+    expect(rolePillToneClass('watch-only')).toBe(NODE_ROLE_PILL_TONE_CLASSES['watch-only'])
+    expect(rolePillToneClass('external')).toBe(NODE_ROLE_PILL_TONE_CLASSES.external)
+
+    expect(roleDotToneClass('wallet')).toBe(NODE_ROLE_DOT_TONE_CLASSES.wallet)
+    expect(roleDotToneClass('imported')).toBe(NODE_ROLE_DOT_TONE_CLASSES.imported)
+    expect(roleDotToneClass('watch-only')).toBe(NODE_ROLE_DOT_TONE_CLASSES['watch-only'])
+    expect(roleDotToneClass('external')).toBe(NODE_ROLE_DOT_TONE_CLASSES.external)
+  })
+
+  it('maps masternode types to distinct icon badge tone classes', () => {
+    expect(masternodeTypeIconToneClass(EVO_MASTERNODE_TYPE)).toBe(MASTERNODE_TYPE_ICON_TONES.evo)
+    expect(masternodeTypeIconToneClass(REGULAR_MASTERNODE_TYPE)).toBe(MASTERNODE_TYPE_ICON_TONES.regular)
+    expect(masternodeTypeIconToneClass(UNKNOWN_MASTERNODE_TYPE)).toBe(MASTERNODE_TYPE_ICON_TONES.unknown)
+    expect(masternodeTypeIconToneClass('FutureType')).toBe(MASTERNODE_TYPE_ICON_TONES.unknown)
+  })
+
+  it('defines the 5-column table header and 6-track grid including trailing chevron', () => {
+    expect(NODE_TABLE_COLUMNS).toEqual(['Node', 'Type', 'Status', 'Last paid', 'Keys'])
+    expect(MASTERNODE_TABLE_GRID).toBe(
+      'grid-cols-[minmax(0,2.35fr)_minmax(8.5rem,0.95fr)_minmax(6.75rem,0.8fr)_minmax(5.75rem,0.7fr)_minmax(10.5rem,1.35fr)_1rem]',
+    )
   })
 })

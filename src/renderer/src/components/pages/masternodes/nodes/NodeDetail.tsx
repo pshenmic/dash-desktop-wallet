@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { Button, DeleteIcon, HighlightedIdentifier, Text, Tooltip } from '@renderer/components/dash-ui-kit-extended'
+import { Button, DeleteIcon, HighlightedIdentifier, Text } from '@renderer/components/dash-ui-kit-extended'
 import {
   BoxIcon,
   CalendarIconHighlighted,
@@ -33,9 +33,11 @@ import { AlertTone } from '@renderer/enums/AlertTone'
 import { MasternodeDetailModal } from '@renderer/enums/Masternodes'
 import { NoResultsTone } from '@renderer/enums/NoResultsTone'
 import { refreshMasternodes, useImportedMasternodeKeys, useMasternodes } from '@renderer/hooks/useMasternodes'
+import { useReceiveRequests } from '@renderer/hooks/useReceiveRequests'
 import type { CustomBadgeProps } from '@renderer/types/CustomBadge'
 import type { NodeDetailProps } from '@renderer/types/MasternodeScreens'
 import {
+  calculateShareSummary,
   canRevokeNode,
   canUpdateNodeRegistrar,
   canUpdateNodeService,
@@ -43,16 +45,17 @@ import {
   formatServiceAddress,
   isSharedNode,
   keyOriginBadge,
-  masternodeChainBadge,
   masternodeStatus,
   masternodeType,
+  nodeCardTitle,
   nodeImportedKeys,
   nodeVotingAccessLabel,
   revokeNodeDisabledReason,
-  shortProTxHash,
+  sharedOwnershipBadgeText,
   updateRegistrarDisabledReason,
   updateServiceDisabledReason,
 } from '@renderer/utils/masternodeNodes'
+import MasternodeTypeIcon from './MasternodeTypeIcon'
 import NodeSharesCard from './NodeSharesCard'
 import RemoveImportedKeysModal from './RemoveImportedKeysModal'
 import RevokeMasternodeModal from './RevokeMasternodeModal'
@@ -62,6 +65,7 @@ import UpdateServiceModal from './UpdateServiceModal'
 export default function NodeDetail({ walletId, proTxHash, onBack }: NodeDetailProps): React.JSX.Element {
   const { nodes, discovered, loading, err } = useMasternodes(walletId)
   const { importedKeys } = useImportedMasternodeKeys(walletId)
+  const { labelsByAddress } = useReceiveRequests(walletId)
   const [activeModal, setActiveModal] = useState<MasternodeDetailModal | null>(null)
   const node = nodes.find(candidate => candidate.proTxHash === proTxHash) ?? null
   const matchedImportedKeys = useMemo(
@@ -91,10 +95,10 @@ export default function NodeDetail({ walletId, proTxHash, onBack }: NodeDetailPr
   }
 
   const shared = isSharedNode(node)
+  const summary = shared ? calculateShareSummary(node.shares) : null
   const pendingRegistration = node.status === REGISTERING_MASTERNODE_STATUS
   const status = masternodeStatus(node.status)
   const typeBadge = masternodeType(node.type)
-  const chainBadge = masternodeChainBadge(node.type)
   const isEvo = node.type === EVO_MASTERNODE_TYPE
   const serviceLabel = formatServiceAddress(node.serviceAddress)
   const canUpdateRegistrar = canUpdateNodeRegistrar(node)
@@ -166,18 +170,21 @@ export default function NodeDetail({ walletId, proTxHash, onBack }: NodeDetailPr
   return (
     <>
       <PageHeader
-        title={shortProTxHash(node.proTxHash)}
+        icon={<MasternodeTypeIcon type={node.type} size={'md'} />}
+        title={nodeCardTitle(node, labelsByAddress)}
         subtitle={serviceLabel}
         onBack={onBack}
         backLabel={PAGE_HEADERS.masternodeDetail.back}
         titleAddon={(
           <>
-            <Tooltip label={chainBadge.label}>
-              <span className={'inline-flex shrink-0'} title={''}>
-                <CustomBadge text={chainBadge.text} size={'s'} className={`w-11 shrink-0 ${chainBadge.className}`} />
-              </span>
-            </Tooltip>
-            {shared && <CustomBadge variant={'default'} text={NODE_DETAIL_COPY.sharedBadge} className={'shrink-0'} />}
+            {shared && (
+              <CustomBadge
+                variant={'accent'}
+                size={'xs'}
+                text={sharedOwnershipBadgeText(summary)}
+                className={'shrink-0'}
+              />
+            )}
             <StatusPill tone={status.tone}>{status.label}</StatusPill>
           </>
         )}
@@ -295,7 +302,11 @@ export default function NodeDetail({ walletId, proTxHash, onBack }: NodeDetailPr
                 ? <HighlightedIdentifier className={'min-w-0 font-medium!'}>{node.collateralAddress}</HighlightedIdentifier>
                 : <Text size={14} weight={'medium'} color={'brand'} opacity={50}>{NODE_DETAIL_COPY.pendingIndex}</Text>}
               subValue={node.collateralTxid != null && node.collateralVout != null
-                ? `${node.collateralTxid.slice(0, 10)}…:${node.collateralVout}`
+                ? (
+                  <HighlightedIdentifier className={'min-w-0 font-mono! text-xs! break-all'}>
+                    {`${node.collateralTxid}:${node.collateralVout}`}
+                  </HighlightedIdentifier>
+                )
                 : undefined}
             />
             <DetailToken

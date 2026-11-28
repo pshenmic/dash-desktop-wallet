@@ -6,16 +6,13 @@ import {
 import {
   ChevronIcon,
   CopyIcon2,
-  EvoServerIcon,
   ExternalLinkIcon,
-  ServerIcon,
 } from '@renderer/components/dash-ui-kit-extended/icons'
 import ContextMenu from '@renderer/components/ui/ContextMenu'
 import CopyButton from '@renderer/components/ui/CopyButton'
 import CustomBadge from '@renderer/components/ui/CustomBadge'
 import ShareBar from '@renderer/components/ui/ShareBar'
 import StatusPill from '@renderer/components/ui/StatusPill'
-import { EVO_MASTERNODE_TYPE } from '@renderer/constants/masternodes'
 import {
   MASTERNODE_META_SEPARATOR,
   NODE_CARD_COPY,
@@ -24,7 +21,7 @@ import {
   NODE_SHARES_COPY,
   NODE_SHARES_FORMS,
 } from '@renderer/constants/masternodeNodes'
-import type { NodeCardProps, NodeRoleOrigin } from '@renderer/types/MasternodeNodes'
+import type { NodeCardProps } from '@renderer/types/MasternodeNodes'
 import {
   calculateShareSummary,
   formatOwnedShareStake,
@@ -37,37 +34,16 @@ import {
   nodeLastPaidDisplay,
   nodeRolePills,
   nodeVotingWeightDisplay,
+  roleDotToneClass,
+  rolePillToneClass,
+  sharedOwnershipBadgeText,
 } from '@renderer/utils/masternodeNodes'
-
-function rolePillToneClass(origin: NodeRoleOrigin): string {
-  switch (origin) {
-    case 'wallet':
-    case 'imported':
-      return 'border-dash-brand/25 bg-dash-brand/10 text-dash-brand dark:border-dash-mint/25 dark:bg-dash-mint/10 dark:text-dash-mint'
-    case 'watch-only':
-      return 'border-dash-orange/30 bg-dash-orange/12 text-amber-700 dark:border-dash-orange/30 dark:bg-dash-orange/15 dark:text-dash-orange'
-    case 'external':
-      return 'border-dash-primary-dark-blue/10 bg-dash-primary-dark-blue/[0.04] text-dash-primary-dark-blue/50 dark:border-white/10 dark:bg-white/[0.04] dark:text-white/45'
-  }
-}
-
-function roleDotToneClass(origin: NodeRoleOrigin): string {
-  switch (origin) {
-    case 'wallet':
-    case 'imported':
-      return 'bg-dash-brand dark:bg-dash-mint'
-    case 'watch-only':
-      return 'bg-amber-600 dark:bg-dash-orange'
-    case 'external':
-      return 'bg-current opacity-50'
-  }
-}
+import MasternodeTypeIcon from './MasternodeTypeIcon'
 
 export default function NodeCard({ node, labelsByAddress, onOpen }: NodeCardProps): React.JSX.Element {
   const status = masternodeStatus(node.status)
   const chainBadge = masternodeChainBadge(node.type)
   const shared = isSharedNode(node)
-  const isEvo = node.type === EVO_MASTERNODE_TYPE
   const title = nodeCardTitle(node, labelsByAddress)
   const serviceLabel = formatServiceAddress(node.serviceAddress)
   const hasAssignedService = serviceLabel !== NODE_DETAIL_COPY.unassignedService
@@ -102,15 +78,7 @@ export default function NodeCard({ node, labelsByAddress, onOpen }: NodeCardProp
 
         <div className={'pointer-events-none flex items-start justify-between gap-3'}>
           <div className={'flex min-w-0 flex-1 items-start gap-3'}>
-            <span
-              className={`flex size-9 shrink-0 items-center justify-center rounded-[.75rem] border ${
-                isEvo
-                  ? 'border-violet-500/25 bg-violet-500/12 text-violet-700 dark:border-violet-400/25 dark:bg-violet-400/15 dark:text-violet-300'
-                  : 'border-dash-brand/20 bg-dash-brand/10 text-dash-brand dark:border-dash-mint/20 dark:bg-dash-mint/10 dark:text-dash-mint'
-              }`}
-            >
-              {isEvo ? <EvoServerIcon size={16} color={'currentColor'} /> : <ServerIcon size={16} color={'currentColor'} />}
-            </span>
+            <MasternodeTypeIcon type={node.type} size={'md'} />
             <div className={'flex min-w-0 flex-1 flex-col gap-1'}>
               <Text reset size={14} weight={'extrabold'} color={'brand'} className={'truncate'}>
                 {title}
@@ -126,7 +94,7 @@ export default function NodeCard({ node, labelsByAddress, onOpen }: NodeCardProp
                   </span>
                 </Tooltip>
                 {shared && (
-                  <CustomBadge variant={'accent'} size={'xs'} text={NODE_DETAIL_COPY.sharedBadge} className={'shrink-0'} />
+                  <CustomBadge variant={'accent'} size={'xs'} text={sharedOwnershipBadgeText(summary)} className={'shrink-0'} />
                 )}
               </div>
             </div>

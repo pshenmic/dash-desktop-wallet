@@ -5,10 +5,13 @@ import {
   MASTERNODE_CHAIN_BADGES,
   MASTERNODE_KEY_ROLE_LABELS,
   MASTERNODE_META_SEPARATOR,
+  MASTERNODE_TYPE_ICON_TONES,
   NODES_TAB_COPY,
   NODE_CARD_COPY,
   NODE_DETAIL_COPY,
   NODE_MATCHED_FORMS,
+  NODE_ROLE_DOT_TONE_CLASSES,
+  NODE_ROLE_PILL_TONE_CLASSES,
   NODE_SHARES_COPY,
   NODE_SHARES_FORMS,
   REMOVE_IMPORTED_KEYS_COPY,
@@ -227,6 +230,26 @@ export function masternodeStatus(status: string) {
 export function masternodeType(type: string): Pick<CustomBadgeProps, 'variant' | 'text'> {
   if (type === EVO_MASTERNODE_TYPE) return { variant: 'accent', text: 'Evonode' }
   return { variant: 'muted', text: type === REGULAR_MASTERNODE_TYPE ? 'Masternode' : type }
+}
+
+export function masternodeTypeIconToneClass(type: string): string {
+  if (type === EVO_MASTERNODE_TYPE) return MASTERNODE_TYPE_ICON_TONES.evo
+  if (type === REGULAR_MASTERNODE_TYPE) return MASTERNODE_TYPE_ICON_TONES.regular
+  return MASTERNODE_TYPE_ICON_TONES.unknown
+}
+
+export function sharedOwnershipBadgeText(summary: MasternodeShareSummary | null): string {
+  return summary != null
+    ? `${NODE_DETAIL_COPY.sharedBadge}${MASTERNODE_META_SEPARATOR}${formatSharePercent(summary.ownedRatio)}`
+    : NODE_DETAIL_COPY.sharedBadge
+}
+
+export function rolePillToneClass(origin: NodeRoleOrigin): string {
+  return NODE_ROLE_PILL_TONE_CLASSES[origin]
+}
+
+export function roleDotToneClass(origin: NodeRoleOrigin): string {
+  return NODE_ROLE_DOT_TONE_CLASSES[origin]
 }
 
 export function masternodeChainBadge(type: string) {

@@ -33,8 +33,17 @@ export interface MasternodesNavigationState {
   fromList: boolean
 }
 
+export type MasternodeTypeIconSize = 'sm' | 'md'
+
+export interface MasternodeTypeIconProps {
+  type: string
+  size?: MasternodeTypeIconSize
+  className?: string
+}
+
 export interface NodeTableRowProps {
   node: MasternodeDto
+  labelsByAddress?: ReadonlyMap<string, string>
   onOpen: (proTxHash: string) => void
 }
 

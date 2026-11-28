@@ -1,6 +1,5 @@
 import { useDeferredValue, useMemo, useState } from 'react'
-import { Button, InfoCircleIcon, PlusIcon, Text } from '@renderer/components/dash-ui-kit-extended'
-import Alert from '@renderer/components/ui/Alert'
+import { Button, PlusIcon, Text } from '@renderer/components/dash-ui-kit-extended'
 import NoResults from '@renderer/components/ui/NoResults'
 import RetryButton from '@renderer/components/ui/RetryButton'
 import SearchField from '@renderer/components/ui/SearchField'
@@ -15,7 +14,6 @@ import { MASTERNODE_TABLE_GRID } from '@renderer/constants/masternodes'
 import { SECTION_TABLE_HEADER, SECTION_TABLE_WRAPPER } from '@renderer/constants/sectionTable'
 import { SHARED_TAB_COPY } from '@renderer/constants/sharedRegistration'
 import { useConnectionModeContext } from '@renderer/contexts/ConnectionModeContext'
-import { AlertTone } from '@renderer/enums/AlertTone'
 import { MasternodeViewMode } from '@renderer/enums/Masternodes'
 import { NoResultsTone } from '@renderer/enums/NoResultsTone'
 import { refreshMasternodes, useMasternodes } from '@renderer/hooks/useMasternodes'
@@ -40,7 +38,7 @@ export default function SharedTab({
   onRegister,
   onImportKeys,
 }: SharedTabProps): React.JSX.Element {
-  const { desired, setDesired } = useConnectionModeContext()
+  const { desired } = useConnectionModeContext()
   const { nodes, discovered, loading, err } = useMasternodes(walletId)
   const [viewMode, setViewMode] = useMasternodeViewMode()
   const { labelsByAddress } = useReceiveRequests(walletId)
@@ -52,25 +50,6 @@ export default function SharedTab({
   const hasNodes = sharedNodes.length > 0
   const showSkeleton = loading && !discovered && !hasNodes
   const sentinelRef = useScrollEndSentinel(view.hasMore && !showSkeleton, onShowMore, visibleCount)
-
-  const rpcNotice = desired === 'rpc' ? (
-    <Alert
-      tone={AlertTone.Info}
-      icon={<InfoCircleIcon size={16} color={'currentColor'} />}
-      title={NODES_TAB_COPY.rpcSharedTitle}
-      description={NODES_TAB_COPY.rpcSharedDescription}
-      actions={(
-        <Button
-          type={'button'}
-          size={'compact'}
-          colorScheme={'lightBlue-mint'}
-          onClick={() => setDesired('p2p')}
-        >
-          {NODES_TAB_COPY.switchToP2P}
-        </Button>
-      )}
-    />
-  ) : null
 
   const actionButton = (
     <Button
@@ -100,19 +79,15 @@ export default function SharedTab({
     )
   } else if (!hasNodes) {
     body = (
-      <div className={'flex flex-col gap-4'}>
-        {rpcNotice}
-        <NoResults
-          title={SHARED_TAB_COPY.emptyTitle}
-          description={desired === 'p2p' && !discovered ? NODES_TAB_COPY.p2pSyncing : SHARED_TAB_COPY.emptyDescription}
-          action={actionButton}
-        />
-      </div>
+      <NoResults
+        title={SHARED_TAB_COPY.emptyTitle}
+        description={desired === 'p2p' && !discovered ? NODES_TAB_COPY.p2pSyncing : SHARED_TAB_COPY.emptyDescription}
+        action={actionButton}
+      />
     )
   } else {
     body = (
       <div className={'flex flex-col gap-4'}>
-        {rpcNotice}
         <div className={'flex flex-wrap items-center justify-between gap-3'}>
           <SearchField
             value={query}
@@ -136,14 +111,14 @@ export default function SharedTab({
           </div>
         ) : (
           <div className={SECTION_TABLE_WRAPPER}>
-            <div className={'min-w-[40rem]'}>
+            <div className={'min-w-[52rem]'}>
               <div className={`${SECTION_TABLE_HEADER} ${MASTERNODE_TABLE_GRID}`}>
                 {NODE_TABLE_COLUMNS.map(label => (
                   <Text key={label} size={12} weight={'normal'} color={'brand'} opacity={50}>{label}</Text>
                 ))}
               </div>
               {view.items.map(node => (
-                <NodeTableRow key={node.proTxHash} node={node} onOpen={onOpenNode} />
+                <NodeTableRow key={node.proTxHash} node={node} labelsByAddress={labelsByAddress} onOpen={onOpenNode} />
               ))}
             </div>
           </div>
