@@ -304,7 +304,7 @@ export default function ManageMasternodeKeysModal({
           <div className={`w-full flex flex-col items-stretch py-3 ${FIELD_COMPACT} ${importError || hasInvalidItem ? FIELD_INVALID : ''}`}>
             <textarea
               id={inputId}
-              rows={3}
+              rows={2}
               value={privateKeysInput}
               onChange={(event) => {
                 setImportError(null)
@@ -319,7 +319,7 @@ export default function ManageMasternodeKeysModal({
               aria-invalid={importError || hasInvalidItem ? true : undefined}
               disabled={busy}
               autoFocus
-              className={'min-h-[4.5rem] w-full resize-y bg-transparent p-0 font-mono text-xs leading-relaxed outline-none dash-text-default placeholder:font-sans placeholder:text-sm placeholder:text-current placeholder:opacity-40'}
+              className={'min-h-[3.25rem] w-full resize-y bg-transparent p-0 font-mono text-xs leading-relaxed outline-none dash-text-default placeholder:font-sans placeholder:text-sm placeholder:text-current placeholder:opacity-40'}
             />
           </div>
           {!hasDraft && (
@@ -330,7 +330,7 @@ export default function ManageMasternodeKeysModal({
         </div>
 
         {detectedItems.length > 0 && (
-          <div className={'flex max-h-60 flex-col gap-2 overflow-y-auto scrollbar-custom pr-0.5'}>
+          <div className={'flex max-h-[22rem] flex-col gap-2 overflow-y-auto scrollbar-custom pr-0.5'}>
             {detectedItems.map((item) => {
               const { detection } = item
 
