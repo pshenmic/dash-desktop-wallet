@@ -130,6 +130,16 @@ export function importRoleButtonLabel(role: MasternodeKeyRole): string {
   return MANAGE_KEYS_COPY.importRoleButton.replace('{role}', MASTERNODE_KEY_ROLE_LABELS[role])
 }
 
+export function countImportableKeys(entries: readonly ImportableKeyEntry[]): number {
+  return new Set(entries.map(entry => entry.keyId)).size
+}
+
+export function importMatchedKeysButtonLabel(count: number): string {
+  if (count <= 0) return MANAGE_KEYS_COPY.importButton
+  if (count === 1) return MANAGE_KEYS_COPY.importMatchedSingleButton
+  return MANAGE_KEYS_COPY.importMatchedPluralButton.replace('{count}', String(count))
+}
+
 export function detectMasternodePrivateKeys(
   raw: string,
   walletNetwork: Network | null,

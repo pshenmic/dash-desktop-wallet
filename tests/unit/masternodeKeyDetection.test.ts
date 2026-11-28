@@ -6,12 +6,14 @@ import { MANAGE_KEYS_COPY } from '@renderer/constants/masternodeNodes'
 import {
   areAllMatchedRolesImported,
   buildImportableKeyEntries,
+  countImportableKeys,
   detectedKeyPublicIdentifier,
   detectedNetworkMismatchMessage,
   detectMasternodePrivateKey,
   detectMasternodePrivateKeys,
   extractPastedKeyTokens,
   hasPendingKeyChecks,
+  importMatchedKeysButtonLabel,
   importRoleButtonLabel,
   isRoleAlreadyImportedWithSecret,
   isValidMasternodeKeyItem,
@@ -263,5 +265,40 @@ describe('imported key checks and batch import entries', () => {
     expect(hasPendingKeyChecks(valid, { [valid[0].id]: { status: 'syncing' } })).toBe(true)
     expect(hasPendingKeyChecks(valid, { [valid[0].id]: { status: 'unmatched' } })).toBe(false)
     expect(KEY_IMPORT_COPY.noMasternodeFound).toBe('No masternode found for this key')
+  })
+
+  it('counts unique importable keys (including dual-role WIF keys) and formats Import matched (N) keys labels', () => {
+    const items = detectMasternodePrivateKeys(`${testnetWif}\n${sampleBlsHex}`, 'testnet')
+    const wifItem = items[0]
+    const blsItem = items[1]
+    if (wifItem.detection.kind !== 'wif' || blsItem.detection.kind !== 'bls') throw new Error('expected wif and bls')
+
+    const blsPub = detectedKeyPublicIdentifier(blsItem.detection)
+    const verifications = {
+      [wifItem.id]: {
+        status: 'matched' as const,
+        nodes: [{ node: makeNetworkNode({ ownerAddress: testnetAddress, votingAddress: testnetAddress }), roles: ['owner', 'voting'] as ('owner' | 'voting')[] }],
+        roles: ['owner', 'voting'] as ('owner' | 'voting')[],
+      },
+      [blsItem.id]: {
+        status: 'matched' as const,
+        nodes: [{ node: makeNetworkNode({ operatorPublicKey: blsPub }), roles: ['operator'] as ['operator'] }],
+        roles: ['operator'] as ['operator'],
+      },
+    }
+
+    const dualRoleSingleKeyEntries = buildImportableKeyEntries([wifItem], verifications, [])
+    expect(dualRoleSingleKeyEntries).toHaveLength(2)
+    expect(countImportableKeys(dualRoleSingleKeyEntries)).toBe(1)
+    expect(countImportableKeys([])).toBe(0)
+
+    const twoUniqueKeysEntries = buildImportableKeyEntries(items, verifications, [])
+    expect(twoUniqueKeysEntries).toHaveLength(3)
+    expect(countImportableKeys(twoUniqueKeysEntries)).toBe(2)
+
+    expect(importMatchedKeysButtonLabel(0)).toBe('Import matched keys')
+    expect(importMatchedKeysButtonLabel(1)).toBe('Import matched (1) key')
+    expect(importMatchedKeysButtonLabel(2)).toBe('Import matched (2) keys')
+    expect(importMatchedKeysButtonLabel(5)).toBe('Import matched (5) keys')
   })
 })

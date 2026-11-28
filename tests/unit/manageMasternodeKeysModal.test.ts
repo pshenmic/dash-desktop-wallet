@@ -252,6 +252,7 @@ describe('ManageMasternodeKeysModal', () => {
 
     const readyNodes = elements(renderModal())
     const actionsReady = readyNodes.find(n => n.type === 'modal-actions')!
+    expect((actionsReady.props.primary as { label: string; disabled: boolean }).label).toBe('Import matched (1) key')
     expect((actionsReady.props.primary as { disabled: boolean }).disabled).toBe(false)
   })
 
@@ -279,6 +280,7 @@ describe('ManageMasternodeKeysModal', () => {
     expect(nodes.some(n => n.type === 'password-field')).toBe(false)
 
     const actions = nodes.find(n => n.type === 'modal-actions')!
+    expect((actions.props.primary as { label: string; disabled: boolean }).label).toBe('Import matched keys')
     expect((actions.props.primary as { disabled: boolean }).disabled).toBe(true)
     await (actions.props.primary as { onClick: () => Promise<void> }).onClick()
     expect(modalHarness.importMasternodeKey).not.toHaveBeenCalled()
@@ -381,7 +383,7 @@ describe('ManageMasternodeKeysModal', () => {
 
     const ready = elements(renderModal())
     const actions = ready.find(n => n.type === 'modal-actions')!
-    expect((actions.props.primary as { label: string; disabled: boolean }).label).toBe('Import 2 keys')
+    expect((actions.props.primary as { label: string; disabled: boolean }).label).toBe('Import matched (2) keys')
     expect((actions.props.primary as { disabled: boolean }).disabled).toBe(false)
 
     ;(actions.props.primary as { onClick: () => void }).onClick()

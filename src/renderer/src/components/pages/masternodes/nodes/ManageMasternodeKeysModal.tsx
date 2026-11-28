@@ -50,11 +50,12 @@ import { getErrorMessage } from '@renderer/utils/error'
 import {
   areAllMatchedRolesImported,
   buildImportableKeyEntries,
+  countImportableKeys,
   detectedKeyPublicIdentifier,
   detectedNetworkMismatchMessage,
   detectMasternodePrivateKeys,
   hasPendingKeyChecks,
-  importRoleButtonLabel,
+  importMatchedKeysButtonLabel,
   isValidMasternodeKeyItem,
   resolveVerifiedMasternodeMatches,
 } from '@renderer/utils/masternodeKeyDetection'
@@ -179,6 +180,10 @@ export default function ManageMasternodeKeysModal({
     () => buildImportableKeyEntries(detectedItems, verifications, importedKeys),
     [detectedItems, verifications, importedKeys],
   )
+  const importableKeyCount = useMemo(
+    () => countImportableKeys(importableEntries),
+    [importableEntries],
+  )
 
   const hasInvalidItem = detectedItems.some(
     item => item.detection.kind === 'invalid' || (item.detection.kind === 'wif' && item.detection.networkMismatch),
@@ -253,7 +258,9 @@ export default function ManageMasternodeKeysModal({
         refreshMasternodes(walletId),
       ])
       if (requestId === submitRequestIdRef.current) {
-        const base = MANAGE_KEYS_COPY.multiImportedNoticeTemplate.replace('{count}', String(importableEntries.length))
+        const base = importableKeyCount === 1
+          ? MANAGE_KEYS_COPY.keyImportedNotice
+          : MANAGE_KEYS_COPY.multiImportedNoticeTemplate.replace('{count}', String(importableKeyCount))
         const message = anyNullMatch
           ? base
           : `${base} (${countLabel(matchedHashes.size, NODE_MATCHED_FORMS)})`
@@ -274,12 +281,7 @@ export default function ManageMasternodeKeysModal({
     }
   }
 
-  let primaryImportLabel: string = MANAGE_KEYS_COPY.importButton
-  if (importableEntries.length === 1) {
-    primaryImportLabel = importRoleButtonLabel(importableEntries[0].role)
-  } else if (importableEntries.length > 1) {
-    primaryImportLabel = MANAGE_KEYS_COPY.importMultipleButton.replace('{count}', String(importableEntries.length))
-  }
+  const primaryImportLabel = importMatchedKeysButtonLabel(importableKeyCount)
 
   return (
     <Modal
