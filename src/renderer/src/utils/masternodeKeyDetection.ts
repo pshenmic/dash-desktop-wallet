@@ -5,7 +5,7 @@ import { ripemd160 } from '@noble/hashes/legacy.js'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { createBase58check } from '@scure/base'
-import type { ImportedMasternodeKeyDto, MasternodeDto, MasternodeKeyRole, Network } from '@renderer/api/types'
+import type { ImportedMasternodeKeyDto, MasternodeKeyRole, Network, NetworkMasternodeDto } from '@renderer/api/types'
 import {
   BLS_SECRET_KEY_HEX_PATTERN,
   DASH_CONF_BLS_PREFIX_PATTERN,
@@ -13,15 +13,20 @@ import {
   KEY_TOKEN_SPLIT_PATTERN,
   KEY_WRAPPER_QUOTES_PATTERN,
   P2PKH_VERSION_BYTES,
+  VERIFIED_ROLE_ORDER,
   WIF_COMPRESSED_FLAG,
   WIF_COMPRESSED_LEN,
   WIF_NETWORK_BY_BYTE,
   WIF_UNCOMPRESSED_LEN,
 } from '@renderer/constants/masternodeKeys'
 import { MANAGE_KEYS_COPY, MASTERNODE_KEY_ROLE_LABELS } from '@renderer/constants/masternodeNodes'
-import type { DetectedMasternodeKey, DetectedMasternodeKeyItem } from '@renderer/types/MasternodeKeyDetection'
-import { blsLegacyPublicKeyHex } from './masternodeBls'
-import { formatServiceAddress } from './masternodeNodes'
+import type {
+  DetectedMasternodeKey,
+  DetectedMasternodeKeyItem,
+  ImportableKeyEntry,
+  KeyVerificationStatus,
+  VerifiedMasternodeMatch,
+} from '@renderer/types/MasternodeKeyDetection'
 
 const base58check = createBase58check(sha256)
 
@@ -47,28 +52,7 @@ export function extractPastedKeyTokens(raw: string): string[] {
   return tokens
 }
 
-function nodeLabel(node: MasternodeDto): string {
-  const service = formatServiceAddress(node.serviceAddress)
-  return node.serviceAddress?.trim() ? service : `${node.proTxHash.slice(0, 10)}…`
-}
-
-function findWifMatch(address: string, nodes: MasternodeDto[]): { role: 'owner' | 'voting'; service: string } | null {
-  for (const node of nodes) {
-    if (node.ownerAddress === address || node.shares?.some(share => share.ownerAddress === address)) {
-      return { role: 'owner', service: nodeLabel(node) }
-    }
-    if (node.votingAddress === address) {
-      return { role: 'voting', service: nodeLabel(node) }
-    }
-  }
-  return null
-}
-
-function detectBlsKey(
-  normalized: string,
-  nodes: MasternodeDto[],
-  importedKeys: ImportedMasternodeKeyDto[],
-): DetectedMasternodeKey {
+function detectBlsKey(normalized: string): DetectedMasternodeKey {
   const normalizedKey = normalized.toLowerCase()
   const secretBytes = hexToBytes(normalizedKey)
   const scalar = bytesToNumberBE(secretBytes)
@@ -77,33 +61,23 @@ function detectBlsKey(
   }
   const basicBytes = bls12_381.G1.Point.BASE.multiply(scalar).toBytes(true)
   const publicKey = bytesToHex(basicBytes)
-  const legacyPublicKey = blsLegacyPublicKeyHex(basicBytes)
-  const matchedNode = nodes.find(node => {
-    const candidate = node.operatorPublicKey.toLowerCase()
-    return candidate === publicKey || candidate === legacyPublicKey
-  })
-  const alreadyImported = importedKeys.some(item => item.role === 'operator' && item.publicKey.toLowerCase() === publicKey)
   return {
     kind: 'bls',
     normalizedKey,
     role: 'operator',
     publicKey,
-    matchedService: matchedNode ? nodeLabel(matchedNode) : null,
-    alreadyImported,
   }
 }
 
 export function detectMasternodePrivateKey(
   raw: string,
   walletNetwork: Network | null,
-  nodes: MasternodeDto[],
-  importedKeys: ImportedMasternodeKeyDto[],
 ): DetectedMasternodeKey {
   const normalized = normalizePastedMasternodeKey(raw)
   if (normalized === '') return { kind: 'empty' }
 
   if (BLS_SECRET_KEY_HEX_PATTERN.test(normalized)) {
-    return detectBlsKey(normalized, nodes, importedKeys)
+    return detectBlsKey(normalized)
   }
 
   let decoded: Uint8Array
@@ -136,10 +110,6 @@ export function detectMasternodePrivateKey(
 
   const address = base58check.encode(Uint8Array.of(P2PKH_VERSION_BYTES[keyNetwork], ...ripemd160(sha256(pubKey))))
   const networkMismatch = walletNetwork != null && keyNetwork !== walletNetwork
-  const match = findWifMatch(address, nodes)
-  const alreadyImportedRoles: MasternodeKeyRole[] = importedKeys
-    .filter(item => item.role !== 'operator' && item.publicKey === address)
-    .map(item => item.role)
 
   return {
     kind: 'wif',
@@ -147,9 +117,6 @@ export function detectMasternodePrivateKey(
     keyNetwork,
     address,
     networkMismatch,
-    matchedRole: match?.role ?? null,
-    matchedService: match?.service ?? null,
-    alreadyImportedRoles,
   }
 }
 
@@ -166,13 +133,122 @@ export function importRoleButtonLabel(role: MasternodeKeyRole): string {
 export function detectMasternodePrivateKeys(
   raw: string,
   walletNetwork: Network | null,
-  nodes: MasternodeDto[],
-  importedKeys: ImportedMasternodeKeyDto[],
 ): DetectedMasternodeKeyItem[] {
   return extractPastedKeyTokens(raw).flatMap((token, index) => {
-    const detection = detectMasternodePrivateKey(token, walletNetwork, nodes, importedKeys)
+    const detection = detectMasternodePrivateKey(token, walletNetwork)
     if (detection.kind === 'empty') return []
     const keyId = detection.kind === 'invalid' ? `invalid:${index}:${token}` : `${detection.kind}:${detection.normalizedKey}`
     return [{ id: keyId, rawToken: token, detection }]
+  })
+}
+
+export function isValidMasternodeKeyItem(item: DetectedMasternodeKeyItem): boolean {
+  return item.detection.kind === 'bls' || (item.detection.kind === 'wif' && !item.detection.networkMismatch)
+}
+
+export function detectedKeyPublicIdentifier(
+  detection: Extract<DetectedMasternodeKey, { kind: 'bls' | 'wif' }>,
+): string {
+  return detection.kind === 'bls' ? detection.publicKey : detection.address
+}
+
+function dedupeNetworkMasternodes(lists: readonly NetworkMasternodeDto[][]): NetworkMasternodeDto[] {
+  const byHash = new Map<string, NetworkMasternodeDto>()
+  for (const list of lists) {
+    for (const node of list) {
+      if (!byHash.has(node.proTxHash)) {
+        byHash.set(node.proTxHash, node)
+      }
+    }
+  }
+  return [...byHash.values()]
+}
+
+function wifNodeRoles(node: NetworkMasternodeDto, address: string): MasternodeKeyRole[] {
+  const roles: MasternodeKeyRole[] = []
+  if (node.ownerAddress === address || (node.shares?.some(share => share.ownerAddress === address) ?? false)) {
+    roles.push('owner')
+  }
+  if (node.votingAddress === address) {
+    roles.push('voting')
+  }
+  return roles
+}
+
+export function resolveVerifiedMasternodeMatches(
+  params:
+    | { kind: 'bls'; operatorNodes: NetworkMasternodeDto[] | null }
+    | { kind: 'wif'; address: string; ownerNodes: NetworkMasternodeDto[] | null; votingNodes: NetworkMasternodeDto[] | null },
+): KeyVerificationStatus {
+  if (params.kind === 'bls') {
+    if (params.operatorNodes == null) return { status: 'syncing' }
+    const nodes: VerifiedMasternodeMatch[] = dedupeNetworkMasternodes([params.operatorNodes]).map(node => ({
+      node,
+      roles: ['operator'],
+    }))
+    if (nodes.length === 0) return { status: 'unmatched' }
+    return { status: 'matched', nodes, roles: ['operator'] }
+  }
+
+  if (params.ownerNodes == null || params.votingNodes == null) return { status: 'syncing' }
+  const deduped = dedupeNetworkMasternodes([params.ownerNodes, params.votingNodes])
+  const nodes: VerifiedMasternodeMatch[] = deduped.flatMap((node) => {
+    const roles = wifNodeRoles(node, params.address)
+    return roles.length > 0 ? [{ node, roles }] : []
+  })
+  if (nodes.length === 0) return { status: 'unmatched' }
+  const roles = VERIFIED_ROLE_ORDER.filter(role => nodes.some(match => match.roles.includes(role)))
+  return { status: 'matched', nodes, roles }
+}
+
+export function isRoleAlreadyImportedWithSecret(
+  role: MasternodeKeyRole,
+  pubOrAddr: string,
+  importedKeys: readonly ImportedMasternodeKeyDto[],
+): boolean {
+  const target = pubOrAddr.toLowerCase()
+  return importedKeys.some(
+    key => key.role === role && key.publicKey.toLowerCase() === target && key.hasPrivateKey,
+  )
+}
+
+export function areAllMatchedRolesImported(
+  roles: readonly MasternodeKeyRole[],
+  pubOrAddr: string,
+  importedKeys: readonly ImportedMasternodeKeyDto[],
+): boolean {
+  return roles.length > 0 && roles.every(role => isRoleAlreadyImportedWithSecret(role, pubOrAddr, importedKeys))
+}
+
+export function buildImportableKeyEntries(
+  items: readonly DetectedMasternodeKeyItem[],
+  verifications: Readonly<Record<string, KeyVerificationStatus>>,
+  importedKeys: readonly ImportedMasternodeKeyDto[],
+): ImportableKeyEntry[] {
+  const entries: ImportableKeyEntry[] = []
+  for (const item of items) {
+    if (item.detection.kind !== 'bls' && (item.detection.kind !== 'wif' || item.detection.networkMismatch)) continue
+    const verification = verifications[item.id]
+    if (verification?.status !== 'matched') continue
+    const pubOrAddr = detectedKeyPublicIdentifier(item.detection)
+    for (const role of verification.roles) {
+      if (isRoleAlreadyImportedWithSecret(role, pubOrAddr, importedKeys)) continue
+      entries.push({
+        keyId: item.id,
+        role,
+        normalizedKey: item.detection.normalizedKey,
+      })
+    }
+  }
+  return entries
+}
+
+export function hasPendingKeyChecks(
+  validItems: readonly DetectedMasternodeKeyItem[],
+  verifications: Readonly<Record<string, KeyVerificationStatus>>,
+): boolean {
+  return validItems.some((item) => {
+    const status = verifications[item.id]?.status
+    return status == null || status === 'checking' || status === 'syncing'
   })
 }

@@ -1,6 +1,4 @@
-import type { Network } from '@renderer/api/types'
-import { MASTERNODE_KEY_ROLE_LABELS } from '@renderer/constants/masternodeNodes'
-import type { SegmentOption } from '@renderer/types/SegmentedControl'
+import type { MasternodeKeyRole, Network } from '@renderer/api/types'
 
 export const WIF_NETWORK_BY_BYTE: Readonly<Record<number, Network>> = {
   204: 'mainnet',
@@ -24,9 +22,19 @@ export const BLS_LEGACY_LOW_MASK = 0x1f
 export const BLS_LEGACY_SIGN_BIT = 0x20
 export const BLS_LEGACY_SIGN_SHIFT = 2
 
-export const WIF_CANDIDATE_ROLES: readonly ('owner' | 'voting')[] = ['owner', 'voting']
+export const KEY_CHECK_POLL_MS = 3_000
 
-export const WIF_ROLE_OPTIONS: SegmentOption<'owner' | 'voting'>[] = WIF_CANDIDATE_ROLES.map(role => ({
-  value: role,
-  label: MASTERNODE_KEY_ROLE_LABELS[role],
-}))
+export const VERIFIED_ROLE_ORDER: readonly MasternodeKeyRole[] = ['owner', 'voting', 'operator']
+
+export const KEY_IMPORT_COPY = {
+  checkingMasternodes: 'Checking network masternode list…',
+  waitingForSync: 'Waiting for masternode list sync…',
+  noMasternodeFound: 'No masternode found for this key',
+  alreadyImportedBadge: 'Already imported',
+  invalidKeyBadge: 'Invalid key',
+} as const
+
+export const KEY_CARD_MATCHED_CLASS = 'flex flex-col gap-2 rounded-[.875rem] border border-dash-green/35 bg-dash-green-5 px-3 py-2.5'
+export const KEY_CARD_ERROR_CLASS = 'flex flex-col gap-2 rounded-[.875rem] border border-red-500/35 bg-red-500/[0.06] px-3 py-2.5'
+export const KEY_CARD_NEUTRAL_CLASS = 'flex flex-col gap-2 rounded-[.875rem] border border-dash-primary-dark-blue/10 dark:border-white/10 dash-block px-3 py-2.5'
+export const KEY_MATCHED_NODE_ROW_CLASS = 'flex flex-col gap-1 rounded-lg border border-dash-green/20 bg-white/40 dark:bg-white/[0.03] px-2.5 py-2'

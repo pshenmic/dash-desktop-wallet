@@ -1,4 +1,4 @@
-import type { MasternodeKeyRole, Network } from '@renderer/api/types'
+import type { MasternodeKeyRole, Network, NetworkMasternodeDto } from '@renderer/api/types'
 
 export type DetectedMasternodeKey =
   | { kind: 'empty' }
@@ -7,8 +7,6 @@ export type DetectedMasternodeKey =
       normalizedKey: string
       role: 'operator'
       publicKey: string
-      matchedService: string | null
-      alreadyImported: boolean
     }
   | {
       kind: 'wif'
@@ -16,9 +14,6 @@ export type DetectedMasternodeKey =
       keyNetwork: Network
       address: string
       networkMismatch: boolean
-      matchedRole: 'owner' | 'voting' | null
-      matchedService: string | null
-      alreadyImportedRoles: MasternodeKeyRole[]
     }
   | { kind: 'invalid'; message: string }
 
@@ -26,4 +21,22 @@ export interface DetectedMasternodeKeyItem {
   id: string
   rawToken: string
   detection: Exclude<DetectedMasternodeKey, { kind: 'empty' }>
+}
+
+export interface VerifiedMasternodeMatch {
+  node: NetworkMasternodeDto
+  roles: MasternodeKeyRole[]
+}
+
+export type KeyVerificationStatus =
+  | { status: 'checking' }
+  | { status: 'syncing' }
+  | { status: 'unmatched' }
+  | { status: 'matched'; nodes: VerifiedMasternodeMatch[]; roles: MasternodeKeyRole[] }
+  | { status: 'error'; message: string }
+
+export interface ImportableKeyEntry {
+  keyId: string
+  role: MasternodeKeyRole
+  normalizedKey: string
 }
