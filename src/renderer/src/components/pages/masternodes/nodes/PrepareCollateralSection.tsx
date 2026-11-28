@@ -11,6 +11,7 @@ import {
 import Alert from '@renderer/components/ui/Alert'
 import CheckRow from '@renderer/components/ui/CheckRow'
 import CopyButton from '@renderer/components/ui/CopyButton'
+import CopyOnContextMenu from '@renderer/components/ui/CopyOnContextMenu'
 import CopyableError from '@renderer/components/ui/CopyableError'
 import CustomBadge from '@renderer/components/ui/CustomBadge'
 import FadingScrollArea from '@renderer/components/ui/FadingScrollArea'
@@ -20,6 +21,7 @@ import ListSkeleton from '@renderer/components/ui/Skeleton'
 import { INVALID_WALLET_PASSWORD_MESSAGE } from '@renderer/constants'
 import { ADDRESS_ROW_IDENTIFIER_CLASS } from '@renderer/constants/addressRow'
 import { DASH_UNIT } from '@renderer/constants/balance'
+import { CLIPBOARD_COPY } from '@renderer/constants/clipboard'
 import {
   COLLATERAL_PREP_COIN_MODE_OPTIONS,
   MASTERNODE_COLLATERAL_PREP_COPY,
@@ -458,9 +460,15 @@ export default function PrepareCollateralSection({
                         >
                           {`${davToDash(coin.satoshis)} ${DASH_UNIT}`}
                         </Text>
-                        <HighlightedIdentifier className={'col-span-2 min-w-0 font-mono! text-[0.625rem]! leading-[1.1rem]! break-all opacity-65'}>
-                          {key}
-                        </HighlightedIdentifier>
+                        <CopyOnContextMenu
+                          text={key}
+                          title={CLIPBOARD_COPY.rightClickCopyUtxo}
+                          className={'pointer-events-auto col-span-2 w-fit max-w-full cursor-context-menu'}
+                        >
+                          <HighlightedIdentifier className={'min-w-0 font-mono! text-[0.625rem]! leading-[1.1rem]! break-all opacity-65'}>
+                            {key}
+                          </HighlightedIdentifier>
+                        </CopyOnContextMenu>
                       </div>
                     </CheckRow>
                   )
