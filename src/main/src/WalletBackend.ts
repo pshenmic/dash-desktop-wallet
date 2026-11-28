@@ -32,6 +32,7 @@ import { GetMasternodesHandler } from './api/masternodes/getMasternodes'
 import { GetMasternodeCollateralsHandler } from './api/masternodes/getMasternodeCollaterals'
 import { GetImportedMasternodeKeysHandler } from './api/masternodes/getImportedMasternodeKeys'
 import { GetUnmatchedImportedMasternodeKeysHandler } from './api/masternodes/getUnmatchedImportedMasternodeKeys'
+import { CheckMasternodeKeyHandler } from './api/masternodes/checkMasternodeKey'
 import { ImportMasternodeKeyHandler } from './api/masternodes/importMasternodeKey'
 import { RemoveMasternodeKeyHandler } from './api/masternodes/removeMasternodeKey'
 import { SignAndBroadcastMasternodeRegistrationHandler } from './api/masternodes/signAndBroadcastMasternodeRegistration'
@@ -219,7 +220,7 @@ export class WalletBackend {
     }
 
     registerHandler('createWallet', new CreateWalletHandler(this.walletService, this.shieldedService).handle)
-    registerHandler('deleteWallet', new DeleteWalletHandler(this.walletService).handle)
+    registerHandler('deleteWallet', new DeleteWalletHandler(this.walletService, this.masternodeService).handle)
     registerHandler('getAllWallets', new GetAllWalletsHandler(this.walletService).handle)
     registerHandler('selectWallet', new SelectWallet(this.walletService, this.coreDiscoveryService).handle)
     registerHandler('getWalletBalance', new GetWalletBalance(this.walletService).handle)
@@ -235,6 +236,7 @@ export class WalletBackend {
     registerHandler('getMasternodeCollaterals', new GetMasternodeCollateralsHandler(this.masternodeService).handle)
     registerHandler('getImportedMasternodeKeys', new GetImportedMasternodeKeysHandler(this.masternodeService).handle)
     registerHandler('getUnmatchedImportedMasternodeKeys', new GetUnmatchedImportedMasternodeKeysHandler(this.masternodeService).handle)
+    registerHandler('checkMasternodeKey', new CheckMasternodeKeyHandler(this.masternodeService).handle)
     registerHandler('importMasternodeKey', new ImportMasternodeKeyHandler(this.masternodeService).handle)
     registerHandler('removeMasternodeKey', new RemoveMasternodeKeyHandler(this.masternodeService).handle)
     registerHandler('previewMasternodeRegistration', new PreviewMasternodeRegistrationHandler(this.masternodeService).handle)
@@ -467,7 +469,7 @@ export class WalletBackend {
     // A p2p list arrives on its own schedule, with the block that changed a node, so it is matched at once.
     const rediscoverMasternodes = (network: Network): void => {
       walletDAO.getSelectedWallet()
-        .then(selected => selected?.network === network ? masternodeService.discover(selected.walletId) : undefined)
+        .then(selected => selected?.network === network ? masternodeService.rediscover(selected.walletId) : undefined)
         .catch(err => discoveryLog.error('masternode discovery failed:', err))
     }
     this.walletSyncService.onMasternodeList = rediscoverMasternodes

@@ -25,6 +25,8 @@ import {
   SHARE_BASIS_POINTS,
   SHARE_PERCENT_SCALE,
   UNASSIGNED_SERVICE_ADDRESS,
+  UNKNOWN_MASTERNODE_STATUS,
+  UNKNOWN_MASTERNODE_TYPE,
 } from '@renderer/constants/masternodes'
 import { MasternodeViewMode, NodeSegment } from '@renderer/enums/Masternodes'
 import { StatusPillTone } from '@renderer/enums/StatusPillTone'
@@ -204,7 +206,10 @@ export function filterNodes(nodes: MasternodeDto[], query: string, segment: Node
     switch (segment) {
       case NodeSegment.VotingKey: return hasVotingKey(node)
       case NodeSegment.NoVotingKey: return !hasVotingKey(node)
-      case NodeSegment.Banned: return node.status !== ENABLED_MASTERNODE_STATUS && node.status !== REGISTERING_MASTERNODE_STATUS
+      case NodeSegment.Banned:
+        return node.status !== ENABLED_MASTERNODE_STATUS
+          && node.status !== REGISTERING_MASTERNODE_STATUS
+          && node.status !== UNKNOWN_MASTERNODE_STATUS
       default: return true
     }
   }).sort((a, b) => {
@@ -321,15 +326,20 @@ export function nodeCardTitle(
   node: MasternodeDto,
   labelsByAddress?: ReadonlyMap<string, string>,
 ): string {
-  return nodeCustomLabel(node, labelsByAddress)
-    ?? (node.type === EVO_MASTERNODE_TYPE ? NODE_CARD_COPY.evoTitle : NODE_CARD_COPY.regularTitle)
+  const custom = nodeCustomLabel(node, labelsByAddress)
+  if (custom != null) return custom
+  if (node.type === EVO_MASTERNODE_TYPE) return NODE_CARD_COPY.evoTitle
+  if (node.type === UNKNOWN_MASTERNODE_TYPE) return NODE_DETAIL_COPY.typeTitle
+  return NODE_CARD_COPY.regularTitle
 }
 
 export function nodeCollateralDisplay(type: string): string {
+  if (type === UNKNOWN_MASTERNODE_TYPE) return NODE_DETAIL_COPY.unavailable
   return type === EVO_MASTERNODE_TYPE ? NODE_CARD_COPY.evoCollateral : NODE_CARD_COPY.regularCollateral
 }
 
 export function nodeVotingWeightDisplay(type: string): string {
+  if (type === UNKNOWN_MASTERNODE_TYPE) return NODE_DETAIL_COPY.unavailable
   return type === EVO_MASTERNODE_TYPE ? NODE_CARD_COPY.evoVotingWeight : NODE_CARD_COPY.regularVotingWeight
 }
 

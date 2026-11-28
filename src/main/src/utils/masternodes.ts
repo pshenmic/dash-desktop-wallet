@@ -1,7 +1,7 @@
 import {bytesToHex, hexToBytes} from '@noble/hashes/utils.js'
 import {bls} from 'dash-core-sdk'
 import {MASTERNODE_KEY_CHAINS} from '../constants/addresses'
-import {DUFFS_PER_DASH, MASTERNODE_COLLATERAL_DUFFS} from '../constants/chain'
+import {DUFFS_PER_DASH, MASTERNODE_COLLATERAL_DUFFS, UNKNOWN_MASTERNODE_STATUS, UNKNOWN_MASTERNODE_TYPE} from '../constants/chain'
 import {DerivedAddress} from '../types/AddressWindow'
 import {DashscanMasternode} from '../types/Dashscan'
 import {CoreSpendSource, ListedUtxo, SelectableUtxo} from '../types/CoinSelection'
@@ -13,26 +13,35 @@ import {
   MasternodeKeyChain,
   MasternodeKeyFilter,
   MasternodeRegistration,
+  MasternodeShare,
   NetworkMasternode,
   OwnedCollateral,
+  OwnedMasternodeShare,
 } from '../types/Masternode'
 import {UTXO} from '../types/UTXO'
 
 export function networkMasternode(row: DashscanMasternode): NetworkMasternode {
-  const [collateralTxid, collateralVout] = row.outpoint.split('-')
-  // A shared node's owner and payee are comma-joined share lists; no amounts are served.
-  const shared = row.ownerAddress.includes(',')
+  const [collateralTxid, collateralVout] = row.outpoint?.split('-') ?? []
+  const owners = row.ownerAddress == null ? []
+    : typeof row.ownerAddress === 'string'
+      ? row.ownerAddress.split(',').map(owner => owner.trim()).filter(Boolean)
+      : row.ownerAddress
+  const shares = row.shares?.map(({ownerAddress, amountDuffs}) => ({ownerAddress, amountDuffs: BigInt(amountDuffs)})) ?? null
+  // An indexer without the share table serves a shared node's owners
+  // comma-joined, which still tells a shared node from a regular one.
+  const shared = owners.length > 1 || (shares?.length ?? 0) > 0
   return {
     proTxHash: row.proTxHash,
     type: row.type,
     status: row.status,
     posePenaltyScore: row.posPenaltyScore,
-    collateralTxid,
-    collateralVout: Number(collateralVout),
+    collateralTxid: collateralTxid ?? null,
+    collateralVout: collateralVout == null ? null : Number(collateralVout),
     collateralAddress: row.collateralAddress,
     serviceAddress: row.address,
     payeeAddress: shared ? null : row.payee,
-    ownerAddress: shared ? null : row.ownerAddress,
+    // A shared registration has no top-level owner key.
+    ownerAddress: shared ? null : owners[0] ?? null,
     votingAddress: row.votingAddress,
     operatorPublicKey: row.pubKeyOperator.toLowerCase(),
     platformNodeId: row.platformNodeId,
@@ -42,7 +51,7 @@ export function networkMasternode(row: DashscanMasternode): NetworkMasternode {
     lastPaidTime: Math.floor(Date.parse(row.lastPaidTime) / 1000),
     registeredHeight: null,
     isShared: shared,
-    shares: null,
+    shares,
   }
 }
 
@@ -195,6 +204,38 @@ export function ownedCollaterals(stored: MasternodeCollateral[], listed: Mastern
   return stored.map(({proTxHash, txid, vout}) => ({proTxHash, txid, vout, address: addresses.get(`${txid}:${vout}`) ?? null}))
 }
 
+// The nodes a previous run stored, for display while this run's list has not
+// answered. The status and service are the network's to give: unknown, not stale.
+export function storedMasternodes(stored: MasternodeCollateral[]): Masternode[] {
+  return stored.map(({proTxHash, txid, vout}) => ({
+    proTxHash,
+    type: UNKNOWN_MASTERNODE_TYPE,
+    status: UNKNOWN_MASTERNODE_STATUS,
+    posePenaltyScore: null,
+    collateralTxid: txid,
+    collateralVout: vout,
+    collateralAddress: null,
+    serviceAddress: null,
+    payeeAddress: null,
+    ownerAddress: null,
+    votingAddress: '',
+    operatorPublicKey: '',
+    platformNodeId: null,
+    platformP2PPort: null,
+    platformHttpPort: null,
+    lastPaidBlock: null,
+    lastPaidTime: null,
+    registeredHeight: null,
+    isShared: null,
+    shares: null,
+    ownerKeyIndex: null,
+    votingKeyIndex: null,
+    operatorKeyIndex: null,
+    importedRoles: [],
+    importedSigningRoles: [],
+  }))
+}
+
 // By outpoint: another output of the same transaction is an ordinary coin.
 function collateralOutpoints(collaterals: MasternodeCollateral[]): Set<string> {
   return new Set(collaterals.map(({txid, vout}) => `${txid}:${vout}`))
@@ -224,22 +265,32 @@ export function ownedMasternodes(
   ownerIndexes: Map<string, number>,
 ): Masternode[] {
   const outpoints = new Set(collateral.map(({txId, vOut}) => `${txId}:${vOut}`))
+  const matched = new Set(Object.values(matches).flatMap(byNode => [...byNode.keys()]))
+  const importedOwners = new Map(imported
+    .filter(({role}) => role === 'owner')
+    .map(key => [key.publicKey, key]))
+
+  const ownedShare = (share: MasternodeShare): OwnedMasternodeShare => {
+    const keyIndex = ownerIndexes.get(share.ownerAddress) ?? null
+    const importedKey = importedOwners.get(share.ownerAddress)
+    return {...share, keyIndex, imported: importedKey != null, canSign: keyIndex != null || importedKey?.hasPrivateKey === true}
+  }
+
   const unique = new Map(nodes.map(node => [node.proTxHash, node]))
   return [...unique.values()]
-    .map(node => ({
-      ...node,
-      ownerKeyIndex: matches.owner.get(node.proTxHash) ?? null,
-      votingKeyIndex: matches.voting.get(node.proTxHash) ?? null,
-      operatorKeyIndex: matches.operator.get(node.proTxHash) ?? null,
-      importedRoles: MASTERNODE_KEY_CHAINS.filter(role => imported.some(key => key.role === role && carriesKey(node, key))),
-      importedSigningRoles: MASTERNODE_KEY_CHAINS.filter(role => imported.some(key => key.role === role && key.hasPrivateKey && carriesKey(node, key))),
-      shares: node.shares?.map(share => {
-        const keyIndex = ownerIndexes.get(share.ownerAddress) ?? null
-        const importedKey = imported.find(key => key.role === 'owner' && key.publicKey === share.ownerAddress)
-        return {...share, keyIndex, imported: importedKey != null, canSign: keyIndex != null || importedKey?.hasPrivateKey === true}
-      }) ?? null,
-    }))
+    .map(node => {
+      const carried = imported.filter(key => carriesKey(node, key))
+      return {
+        ...node,
+        ownerKeyIndex: matches.owner.get(node.proTxHash) ?? null,
+        votingKeyIndex: matches.voting.get(node.proTxHash) ?? null,
+        operatorKeyIndex: matches.operator.get(node.proTxHash) ?? null,
+        importedRoles: MASTERNODE_KEY_CHAINS.filter(role => carried.some(key => key.role === role)),
+        importedSigningRoles: MASTERNODE_KEY_CHAINS.filter(role => carried.some(key => key.role === role && key.hasPrivateKey)),
+        shares: node.shares?.map(ownedShare) ?? null,
+      }
+    })
     .filter(node => outpoints.has(`${node.collateralTxid}:${node.collateralVout}`)
       || node.importedRoles.length > 0
-      || Object.values(matches).some(chainMatches => chainMatches.has(node.proTxHash)))
+      || matched.has(node.proTxHash))
 }

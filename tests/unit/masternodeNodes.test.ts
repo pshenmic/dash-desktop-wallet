@@ -11,7 +11,11 @@ import {
   UNMATCHED_IMPORTED_KEYS_COPY,
 } from '@renderer/constants/masternodeNodes'
 import { COMBINE_COLLATERAL_SELECTION } from '@renderer/constants/masternodeRegistration'
-import { REGISTERING_MASTERNODE_STATUS } from '@renderer/constants/masternodes'
+import {
+  REGISTERING_MASTERNODE_STATUS,
+  UNKNOWN_MASTERNODE_STATUS,
+  UNKNOWN_MASTERNODE_TYPE,
+} from '@renderer/constants/masternodes'
 import { MasternodeViewMode, NodeSegment, PayoutChoiceKind, RegistrarKeyChoiceKind } from '@renderer/enums/Masternodes'
 import { StatusPillTone } from '@renderer/enums/StatusPillTone'
 import type { RegisterWizardDraft } from '@renderer/types/MasternodeRegistrationWizard'
@@ -1305,5 +1309,37 @@ describe('Unmatched imported keys helpers', () => {
     expect(hasUnmatchedRpcOwnerKey([votingKey, ownerKey], 'rpc')).toBe(true)
     expect(hasUnmatchedRpcOwnerKey([ownerKey], 'p2p')).toBe(false)
     expect(hasUnmatchedRpcOwnerKey([], 'p2p')).toBe(false)
+  })
+})
+
+describe('Pre-sync stored masternode display helpers', () => {
+  it('excludes Unknown pre-sync rows from Banned and uses neutral title and unavailable collateral/voting stats', () => {
+    const storedNode: MasternodeDto = {
+      ...regularNode,
+      proTxHash: 'ab'.repeat(32),
+      type: UNKNOWN_MASTERNODE_TYPE,
+      status: UNKNOWN_MASTERNODE_STATUS,
+      posePenaltyScore: null,
+      collateralAddress: null,
+      serviceAddress: null,
+      payeeAddress: null,
+      ownerAddress: null,
+      votingAddress: '',
+      operatorPublicKey: '',
+      ownerKeyIndex: null,
+      votingKeyIndex: null,
+      operatorKeyIndex: null,
+      lastPaidBlock: null,
+      lastPaidTime: null,
+      isShared: null,
+      shares: null,
+    }
+
+    expect(filterNodes([storedNode], '', NodeSegment.All).map(n => n.proTxHash)).toEqual([storedNode.proTxHash])
+    expect(filterNodes([storedNode], '', NodeSegment.Banned)).toEqual([])
+    expect(nodeCardTitle(storedNode)).toBe(NODE_DETAIL_COPY.typeTitle)
+    expect(nodeCollateralDisplay(storedNode.type)).toBe(NODE_DETAIL_COPY.unavailable)
+    expect(nodeVotingWeightDisplay(storedNode.type)).toBe(NODE_DETAIL_COPY.unavailable)
+    expect(masternodeStatus(storedNode.status)).toEqual({ tone: StatusPillTone.Inactive, label: UNKNOWN_MASTERNODE_STATUS })
   })
 })

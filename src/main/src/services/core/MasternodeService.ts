@@ -61,6 +61,7 @@ import {
   requireCollateral,
   requirePayout,
   revocableNode,
+  storedMasternodes,
   unmatchedImportedKeys,
   unusedKeyIndex,
   withoutCollaterals,
@@ -86,7 +87,7 @@ import {
   sharedRegistrationShares,
   signSharedRegistrationConsent,
 } from '../../utils/sharedMasternodeSigning'
-import {EVONODE_STATUS_TIMEOUT_MS} from '../../constants/dapi'
+import {EVONODE_STATUS_REFRESH_MS, EVONODE_STATUS_TIMEOUT_MS} from '../../constants/dapi'
 import {Network} from '../../types/Network'
 import {coreSDK} from '../../utils/coreSDK'
 import {Logger} from '../../utils/logger'
@@ -110,6 +111,14 @@ export class MasternodeService {
   // Registrations still in the mempool: their identity rows must survive passes
   // that do not carry the node yet.
   private pendingIdentities = new Map<string, Set<string>>()
+  // One run per wallet: a tick, a new list and a key change can all ask at once.
+  private discoveryInflight = new Map<string, Promise<void>>()
+  // Wallet ids are random, never reused, so a deleted one can stay here. A run
+  // that started before the delete must not publish its answer after it.
+  private deletedWallets = new Set<string>()
+  // The PoSe score each evonode last reported over DAPI, with when it reported
+  // it: a p2p list carries none, so a fresh check is an HTTPS request per node.
+  private evonodeScores = new Map<string, {checkedAt: number; score: number | null}>()
 
   constructor(
     walletDAO: WalletDAO,
@@ -138,6 +147,16 @@ export class MasternodeService {
     return this.listed.get(walletId) ?? null
   }
 
+  // What the screen reads: this run's list once it has one, otherwise the rows a
+  // previous run stored, with the network fields still unknown. A vote or an
+  // update reads the discovery answer instead, so a stored row never signs.
+  async getMasternodesForDisplay(walletId: string): Promise<Masternode[] | null> {
+    const listed = this.listed.get(walletId)
+    if (listed != null) return listed
+    const stored = await this.masternodeDAO.getCollaterals(walletId)
+    return stored.length > 0 ? storedMasternodes(stored) : null
+  }
+
   // From the stored rows, so a list outage still answers what sends must not spend.
   async getCollaterals(walletId: string): Promise<OwnedCollateral[]> {
     return ownedCollaterals(await this.masternodeDAO.getCollaterals(walletId), this.listed.get(walletId) ?? [])
@@ -152,19 +171,26 @@ export class MasternodeService {
   // search — p2p before its first proven list — which is not "none". The secret
   // is encrypted under the seed, so the key can sign later.
   async importKey(walletId: string, role: MasternodeKeyChain, privateKey: string, password?: string): Promise<Masternode[] | null> {
-    if (!MASTERNODE_KEY_CHAINS.includes(role)) throw new Error(`Unknown masternode key role: ${role}`)
-
     const wallet = await requireWallet(this.walletDAO, walletId)
-    const trimmed = privateKey.trim()
-    const key = {role, publicKey: masternodePublicKey(role, trimmed, wallet.network)}
-    const encryptedPrivateKey = await this.encryptImportedSecret(walletId, trimmed, password)
+    const secret = privateKey.trim()
+    const key = this.keyFromSecret(role, secret, wallet.network)
+    const encryptedPrivateKey = await this.encryptImportedSecret(walletId, secret, password)
 
     await this.masternodeKeyDAO.saveImportedKey(walletId, key, encryptedPrivateKey)
 
     log.info(`wallet ${walletId}: imported a ${role} key`)
-    await this.discover(walletId)
+    await this.rediscover(walletId)
 
     return this.listed.get(walletId)?.filter(node => carriesKey(node, key)) ?? null
+  }
+
+  // Reads the list without storing the key, so an import can show what it is
+  // first. Null while no list has arrived to search, which is not "no node".
+  async checkKey(walletId: string, role: MasternodeKeyChain, privateKey: string): Promise<NetworkMasternode[] | null> {
+    const wallet = await requireWallet(this.walletDAO, walletId)
+    const {publicKey} = this.keyFromSecret(role, privateKey.trim(), wallet.network)
+    const provider = this.providers.forWallet(walletId, wallet.network)
+    return provider.getMasternodes(role, masternodeFilterValues(role, publicKey))
   }
 
   async getImportedKeySecret(walletId: string, role: MasternodeKeyChain, publicKey: string): Promise<string | null> {
@@ -172,9 +198,10 @@ export class MasternodeService {
   }
 
   // Imported keys no listed node carries, surfaced so the user can remove stale
-  // keys. Null while no list has arrived — not "all unmatched".
+  // keys. Null while no list has arrived — not "all unmatched". A run in flight
+  // answers shortly, and holding the panel for its requests buys nothing.
   async getUnmatchedImportedKeys(walletId: string): Promise<ImportedMasternodeKey[] | null> {
-    if (!this.listed.has(walletId)) await this.discover(walletId)
+    if (!this.listed.has(walletId) && !this.discoveryInflight.has(walletId)) await this.discover(walletId)
     const listed = this.listed.get(walletId)
     if (listed == null) return null
     return unmatchedImportedKeys(await this.masternodeKeyDAO.getImportedKeys(walletId), listed)
@@ -410,6 +437,11 @@ export class MasternodeService {
     return indexes
   }
 
+  private keyFromSecret(role: MasternodeKeyChain, secret: string, network: Network): Pick<ImportedMasternodeKey, 'role' | 'publicKey'> {
+    if (!MASTERNODE_KEY_CHAINS.includes(role)) throw new Error(`Unknown masternode key role: ${role}`)
+    return {role, publicKey: masternodePublicKey(role, secret, network)}
+  }
+
   private async encryptImportedSecret(walletId: string, privateKey: string, password?: string): Promise<string> {
     if (password == null || password.length === 0) throw new Error('A wallet password is required to save an imported masternode key')
     return withUnlockedWallet(this.walletDAO, walletId, password, async ({seed}) =>
@@ -419,7 +451,7 @@ export class MasternodeService {
   async removeKey(walletId: string, key: ImportedMasternodeKey): Promise<void> {
     await this.masternodeKeyDAO.removeImportedKey(walletId, key)
     log.info(`wallet ${walletId}: removed a ${key.role} key`)
-    await this.discover(walletId)
+    await this.rediscover(walletId)
   }
 
   // Rebuilds the registration from this wallet's own coins and refuses unless it
@@ -864,9 +896,34 @@ export class MasternodeService {
     }
   }
 
+  // A run in flight already answers this ask, so a second one would only repeat
+  // its requests.
+  discover(walletId: string): Promise<void> {
+    const existing = this.discoveryInflight.get(walletId)
+    if (existing != null) return existing
+    const run = this.runDiscovery(walletId).finally(() => this.discoveryInflight.delete(walletId))
+    this.discoveryInflight.set(walletId, run)
+    return run
+  }
+
+  // After a key change or a newly arrived list, the run in flight may have read
+  // the state from before it: queue a fresh pass behind it instead of joining it.
+  rediscover(walletId: string): Promise<void> {
+    const existing = this.discoveryInflight.get(walletId)
+    if (existing == null) return this.discover(walletId)
+    return existing.catch(() => {}).then(() => this.discover(walletId))
+  }
+
+  forgetWallet(walletId: string): void {
+    this.deletedWallets.add(walletId)
+    this.listed.delete(walletId)
+    this.pendingIdentities.delete(walletId)
+    this.discoveryInflight.delete(walletId)
+  }
+
   // Leaves the stored collaterals as they are when the source has no masternode
   // list or a request fails, so a known collateral is never forgotten by an outage.
-  async discover(walletId: string): Promise<void> {
+  private async runDiscovery(walletId: string): Promise<void> {
     const wallet = await requireWallet(this.walletDAO, walletId)
     const [keys, imported] = await Promise.all([
       this.masternodeKeyDAO.getKeys(walletId),
@@ -875,31 +932,19 @@ export class MasternodeService {
 
     const provider = this.providers.forWallet(walletId, wallet.network)
     const collateral = collateralUtxos(await provider.getWalletUtxos())
-    const found = await provider.getMasternodes('collateral', [...new Set(collateral.map(({address}) => address))])
+    const [found, walks] = await Promise.all([
+      provider.getMasternodes('collateral', [...new Set(collateral.map(({address}) => address))]),
+      Promise.all(MASTERNODE_WALKED_CHAINS.map(chain => this.walkKeyChain(provider, wallet.network, keys, imported, chain))),
+    ])
     if (found == null) return
 
     const nodes: NetworkMasternode[] = [...found]
     const matches = {} as Record<MasternodeKeyFilter, Map<string, number>>
     const ownerIndexes = new Map<string, number>()
-    for (const chain of MASTERNODE_WALKED_CHAINS) {
-      const chainMatches = matches[chain] = new Map<string, number>()
-      const importedValues = imported.filter(({role}) => role === chain)
-        .flatMap(({publicKey}) => masternodeFilterValues(chain, publicKey))
-      nodes.push(...await provider.getMasternodes(chain, importedValues) ?? [])
-      // A wallet created before the key tables gets its keys at the next password check.
-      if (keys == null) continue
-      await runAddressWindow(masternodeKeyDeriver(keys, wallet.network, chain), {
-        scan: async () => null,
-        probe: async derived => {
-          if (chain === 'owner') for (const {index, address} of derived) ownerIndexes.set(address, index)
-          const listed = await provider.getMasternodes(chain, derived.flatMap(({address}) => masternodeFilterValues(chain, address))) ?? []
-          nodes.push(...listed)
-          const probeMatches = matchMasternodeKeys(chain, derived, listed)
-          probeMatches.forEach((index, proTxHash) => chainMatches.set(proTxHash, index))
-          const used = new Set(probeMatches.values())
-          return derived.map(({index}) => ({index, isUsed: used.has(index)}))
-        },
-      }, memoryWindowStore(), MASTERNODE_KEY_WINDOW)
+    for (const {chain, nodes: chainNodes, matches: chainMatches, ownerIndexes: chainOwners} of walks) {
+      nodes.push(...chainNodes)
+      matches[chain] = chainMatches
+      chainOwners.forEach((index, address) => ownerIndexes.set(address, index))
     }
 
     const candidates = ownedMasternodes(nodes, matches, imported, collateral, ownerIndexes)
@@ -907,6 +952,7 @@ export class MasternodeService {
     for (const {proTxHash} of candidates) if (!this.firstSeen.has(proTxHash)) this.firstSeen.set(proTxHash, now)
     const {existing, unsettled} = existingMasternodes(candidates, this.walletSyncService.getListedMasternodes(wallet.network), this.firstSeen)
     if (unsettled) this.walletSyncService.refreshListedMasternodes()
+    if (this.deletedWallets.has(walletId)) return
     const owned = await Promise.all(existing.map(node => this.withEvonodeStatus(node, wallet.network)))
     const stored = await this.masternodeDAO.getCollaterals(walletId)
     const followed = new Set(stored.filter(row => row.followed).map(({proTxHash}) => proTxHash))
@@ -925,18 +971,60 @@ export class MasternodeService {
     log.debug(`wallet ${walletId}: ${owned.length} masternode(s)`)
   }
 
+  // One key chain's search: the imported values in one filter, then the account's
+  // own gap walk. Each chain runs beside the others, since they only share the
+  // owner chain's index map.
+  private async walkKeyChain(
+    provider: WalletProvider,
+    network: Network,
+    keys: MasternodeKeys | null,
+    imported: ImportedMasternodeKey[],
+    chain: MasternodeKeyFilter,
+  ): Promise<{chain: MasternodeKeyFilter; nodes: NetworkMasternode[]; matches: Map<string, number>; ownerIndexes: Map<string, number>}> {
+    const nodes: NetworkMasternode[] = []
+    const matches = new Map<string, number>()
+    const ownerIndexes = new Map<string, number>()
+    const importedValues = imported.filter(({role}) => role === chain)
+      .flatMap(({publicKey}) => masternodeFilterValues(chain, publicKey))
+    nodes.push(...await provider.getMasternodes(chain, importedValues) ?? [])
+    // A wallet created before the key tables gets its keys at the next password check.
+    if (keys != null) {
+      await runAddressWindow(masternodeKeyDeriver(keys, network, chain), {
+        scan: async () => null,
+        probe: async derived => {
+          if (chain === 'owner') for (const {index, address} of derived) ownerIndexes.set(address, index)
+          const listed = await provider.getMasternodes(chain, derived.flatMap(({address}) => masternodeFilterValues(chain, address))) ?? []
+          nodes.push(...listed)
+          const probeMatches = matchMasternodeKeys(chain, derived, listed)
+          probeMatches.forEach((index, proTxHash) => matches.set(proTxHash, index))
+          const used = new Set(probeMatches.values())
+          return derived.map(({index}) => ({index, isUsed: used.has(index)}))
+        },
+      }, memoryWindowStore(), MASTERNODE_KEY_WINDOW)
+    }
+    return {chain, nodes, matches, ownerIndexes}
+  }
+
   // A list without PoSe scores (p2p) leaves an evonode to report its own over
   // DAPI. Unverifiable, which is acceptable for a node the wallet holds a key of.
   private async withEvonodeStatus(node: Masternode, network: Network): Promise<Masternode> {
     if (node.type !== 'Evo' || node.posePenaltyScore != null || node.serviceAddress == null || node.platformHttpPort == null) return node
+    const key = `${node.proTxHash}:${node.serviceAddress}:${node.platformHttpPort}`
+    const cached = this.evonodeScores.get(key)
+    const withScore = (score: number | null): Masternode =>
+      score == null ? node : {...node, posePenaltyScore: score}
+    if (cached != null && Date.now() - cached.checkedAt < EVONODE_STATUS_REFRESH_MS) return withScore(cached.score)
     const host = node.serviceAddress.slice(0, node.serviceAddress.lastIndexOf(':'))
     try {
       const {response} = await createCoreClient(`https://${host}:${node.platformHttpPort}`)
         .getMasternodeStatus({}, {timeout: EVONODE_STATUS_TIMEOUT_MS})
-      return bytesToHex(response.proTxHash) === node.proTxHash ? {...node, posePenaltyScore: response.posePenalty} : node
+      const score = bytesToHex(response.proTxHash) === node.proTxHash ? response.posePenalty : null
+      this.evonodeScores.set(key, {checkedAt: Date.now(), score})
+      return withScore(score)
     } catch (err) {
       log.debug(`${network} evonode ${node.proTxHash} did not report its status:`, err)
-      return node
+      this.evonodeScores.set(key, {checkedAt: Date.now(), score: cached?.score ?? null})
+      return withScore(cached?.score ?? null)
     }
   }
 }

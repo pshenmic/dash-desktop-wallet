@@ -298,13 +298,40 @@ export interface SharedRegistrationFundingResultDto {
   signedInputs: number[]
 }
 
-// getMasternodes — a masternode this wallet holds a key or the collateral of, as
-// last listed; null until the first discovery run after startup. A null key
-// index is a key the seed does not derive; importedRoles are held by an imported
-// key, importedSigningRoles the subset whose stored secret can sign. Times are
-// unix seconds, 0 = never. A null field is one the connection mode cannot give:
-// p2p has no PoSe score (an evonode reports its own) and no payments, and the
-// ProRegTx fields fill in once the registration is indexed.
+// checkMasternodeKey — a node as the network's list carries it, before any of
+// its keys are stored; null while the source has no list. Times are unix
+// seconds, 0 = never. A null field is one the connection mode cannot give.
+export interface NetworkMasternodeDto {
+  proTxHash: string
+  type: string
+  status: string
+  posePenaltyScore: number | null
+  collateralTxid: string | null
+  collateralVout: number | null
+  collateralAddress: string | null
+  serviceAddress: string | null
+  payeeAddress: string | null
+  ownerAddress: string | null
+  votingAddress: string
+  operatorPublicKey: string
+  platformNodeId: string | null
+  platformP2PPort: number | null
+  platformHttpPort: number | null
+  lastPaidBlock: number | null
+  lastPaidTime: number | null
+  registeredHeight: number | null
+  isShared: boolean | null
+  shares: MasternodeShareDto[] | null
+}
+
+// getMasternodes — a masternode this wallet holds a key or the collateral of.
+// Before this run's discovery answers, the nodes a previous run stored are
+// listed with an 'Unknown' type and status; null when it stored none. A null
+// key index is a key the seed does not derive; importedRoles are held by an
+// imported key, importedSigningRoles the subset whose stored secret can sign.
+// Times are unix seconds, 0 = never. A null field is one the connection mode
+// cannot give: p2p has no PoSe score (an evonode reports its own) and no
+// payments, and the ProRegTx fields fill in once the registration is indexed.
 export interface MasternodeDto {
   proTxHash: string
   type: string
