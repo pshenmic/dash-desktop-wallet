@@ -28,6 +28,7 @@ import {
   SHARE_BASIS_POINTS,
   SHARE_PERCENT_SCALE,
   UNASSIGNED_SERVICE_ADDRESS,
+  UNIX_SECOND_MS,
   UNKNOWN_MASTERNODE_STATUS,
   UNKNOWN_MASTERNODE_TYPE,
 } from '@renderer/constants/masternodes'
@@ -39,6 +40,7 @@ import type { SegmentOption } from '@renderer/types/SegmentedControl'
 import { davToDash } from './balance'
 import { countLabel } from './countLabel'
 import { blsLegacyHexFromBasicHex } from './masternodeBls'
+import { formatAgo } from './timeLeft'
 
 const WALLET_ROLE_ORDER: readonly MasternodeKeyRole[] = ['owner', 'operator', 'voting']
 
@@ -371,6 +373,13 @@ export function nodeLastPaidDisplay(node: MasternodeDto): string {
   if (node.lastPaidBlock == null) return NODE_DETAIL_COPY.unavailable
   if (node.lastPaidBlock <= 0) return NODE_CARD_COPY.neverPaid
   return formatBlockHeight(node.lastPaidBlock)
+}
+
+export function nodeLastPaidAgo(node: MasternodeDto, now: number): string | null {
+  if (node.status === REGISTERING_MASTERNODE_STATUS) return null
+  if (node.lastPaidBlock != null && node.lastPaidBlock <= 0) return null
+  if (node.lastPaidTime == null || !Number.isFinite(node.lastPaidTime) || node.lastPaidTime <= 0) return null
+  return formatAgo(node.lastPaidTime * UNIX_SECOND_MS, now)
 }
 
 function resolveRoleOrigin(node: MasternodeDto, role: MasternodeKeyRole): NodeRoleOrigin {

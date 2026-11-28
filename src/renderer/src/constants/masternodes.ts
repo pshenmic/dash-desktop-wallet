@@ -30,8 +30,9 @@ export const MASTERNODE_LOAD_ERROR = 'Failed to load masternodes'
 export const MASTERNODE_IMPORTED_KEYS_ERROR = 'Failed to load imported masternode keys'
 export const MASTERNODE_UNMATCHED_KEYS_ERROR = 'Failed to load unmatched imported masternode keys'
 export const MASTERNODE_REFRESH_MS = 15_000
+export const UNIX_SECOND_MS = 1_000
 
-export const MASTERNODE_TABLE_GRID = 'grid-cols-[minmax(0,2.35fr)_minmax(8.5rem,0.95fr)_minmax(6.75rem,0.8fr)_minmax(5.75rem,0.7fr)_minmax(10.5rem,1.35fr)_1rem]'
+export const MASTERNODE_TABLE_GRID = 'gap-2.5! grid-cols-[minmax(18.25rem,2.35fr)_minmax(5.125rem,0.72fr)_minmax(5.25rem,0.62fr)_minmax(4.5rem,0.62fr)_minmax(6.75rem,1.49fr)_0.75rem]'
 
 export const MASTERNODE_STATUS_PILLS = new Map([
   ['ENABLED', { tone: StatusPillTone.Success, label: 'Active' }],

@@ -68,6 +68,7 @@ import {
   nodeCollateralDisplay,
   nodeCustomLabel,
   nodeImportedKeys,
+  nodeLastPaidAgo,
   nodeLastPaidDisplay,
   nodeRolePills,
   nodeRolesLabel,
@@ -1143,6 +1144,20 @@ describe('Masternode view mode and card display helpers', () => {
     expect(nodeLastPaidDisplay(registering)).toBe(NODE_CARD_COPY.awaitingConfirmation)
   })
 
+  it('formats nodeLastPaidAgo from Unix seconds and returns null when unpaid or registering', () => {
+    const now = 1_750_000_000_000
+    const nowSeconds = Math.floor(now / 1000)
+
+    expect(nodeLastPaidAgo(makeNode({ lastPaidBlock: 123456, lastPaidTime: nowSeconds - 20 }), now)).toBe('just now')
+    expect(nodeLastPaidAgo(makeNode({ lastPaidBlock: 123456, lastPaidTime: nowSeconds - 7200 }), now)).toBe('2h ago')
+    expect(nodeLastPaidAgo(makeNode({ lastPaidBlock: 123456, lastPaidTime: nowSeconds - 3 * 86_400 }), now)).toBe('3d ago')
+    expect(nodeLastPaidAgo(makeNode({ lastPaidBlock: 0, lastPaidTime: nowSeconds - 7200 }), now)).toBeNull()
+    expect(nodeLastPaidAgo(makeNode({ lastPaidBlock: 123456, lastPaidTime: 0 }), now)).toBeNull()
+    expect(nodeLastPaidAgo(makeNode({ lastPaidBlock: 123456, lastPaidTime: null }), now)).toBeNull()
+    expect(nodeLastPaidAgo(makeNode({ lastPaidBlock: 123456, lastPaidTime: Number.NaN }), now)).toBeNull()
+    expect(nodeLastPaidAgo(makeNode({ status: REGISTERING_MASTERNODE_STATUS, lastPaidBlock: 123456, lastPaidTime: nowSeconds - 60 }), now)).toBeNull()
+  })
+
   it('builds nodeRolePills for solo nodes across wallet, imported, watch-only, and external origins', () => {
     const soloWalletImportedWatch = makeNode({
       isShared: false,
@@ -1400,7 +1415,7 @@ describe('Shared ownership badge, role pill tones, type icon tones, and table co
   it('defines the 5-column table header and 6-track grid including trailing chevron', () => {
     expect(NODE_TABLE_COLUMNS).toEqual(['Node', 'Type', 'Status', 'Last paid', 'Keys'])
     expect(MASTERNODE_TABLE_GRID).toBe(
-      'grid-cols-[minmax(0,2.35fr)_minmax(8.5rem,0.95fr)_minmax(6.75rem,0.8fr)_minmax(5.75rem,0.7fr)_minmax(10.5rem,1.35fr)_1rem]',
+      'gap-2.5! grid-cols-[minmax(18.25rem,2.35fr)_minmax(5.125rem,0.72fr)_minmax(5.25rem,0.62fr)_minmax(4.5rem,0.62fr)_minmax(6.75rem,1.49fr)_0.75rem]',
     )
   })
 })

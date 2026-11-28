@@ -1,28 +1,27 @@
-import { HighlightedIdentifier, Text } from '@renderer/components/dash-ui-kit-extended'
+import { HighlightedIdentifier, Text, Tooltip } from '@renderer/components/dash-ui-kit-extended'
 import { ChevronIcon, CopyIcon2, ExternalLinkIcon } from '@renderer/components/dash-ui-kit-extended/icons'
 import ContextMenu from '@renderer/components/ui/ContextMenu'
 import CopyButton from '@renderer/components/ui/CopyButton'
 import CustomBadge from '@renderer/components/ui/CustomBadge'
 import StatusPill from '@renderer/components/ui/StatusPill'
-import { DASH_UNIT } from '@renderer/constants/balance'
 import {
   MASTERNODE_META_SEPARATOR,
   NODE_CARD_COPY,
-  NODE_DETAIL_COPY,
   NODE_ROW_COPY,
 } from '@renderer/constants/masternodeNodes'
 import { MASTERNODE_TABLE_GRID } from '@renderer/constants/masternodes'
 import { SECTION_TABLE_ROW } from '@renderer/constants/sectionTable'
 import type { NodeTableRowProps } from '@renderer/types/MasternodeNodes'
-import { davToDash } from '@renderer/utils/balance'
 import {
   calculateShareSummary,
+  formatOwnedShareStake,
   formatServiceAddress,
   isSharedNode,
   masternodeStatus,
   masternodeType,
   nodeCollateralDisplay,
   nodeCustomLabel,
+  nodeLastPaidAgo,
   nodeLastPaidDisplay,
   nodeRolePills,
   roleDotToneClass,
@@ -31,12 +30,13 @@ import {
 } from '@renderer/utils/masternodeNodes'
 import MasternodeTypeIcon from './MasternodeTypeIcon'
 
-export default function NodeTableRow({ node, labelsByAddress, onOpen }: NodeTableRowProps): React.JSX.Element {
+export default function NodeTableRow({ node, labelsByAddress, now, onOpen }: NodeTableRowProps): React.JSX.Element {
   const status = masternodeStatus(node.status)
   const typeBadge = masternodeType(node.type)
   const shared = isSharedNode(node)
   const customLabel = nodeCustomLabel(node, labelsByAddress)
   const summary = shared ? calculateShareSummary(node.shares) : null
+  const lastPaidAgo = nodeLastPaidAgo(node, now)
   const rolePills = nodeRolePills(node)
 
   return (
@@ -65,16 +65,16 @@ export default function NodeTableRow({ node, labelsByAddress, onOpen }: NodeTabl
           className={'absolute inset-0 cursor-pointer outline-none focus-visible:bg-dash-primary-dark-blue/4 dark:focus-visible:bg-white/5'}
         />
 
-        <div className={'pointer-events-none flex min-w-0 items-start gap-2.5'}>
-          <MasternodeTypeIcon type={node.type} size={'sm'} className={'mt-0.5'} />
+        <div className={'pointer-events-none flex min-w-0 items-center gap-2'}>
+          <MasternodeTypeIcon type={node.type} size={'sm'} className={'shrink-0'} />
           <div className={'flex min-w-0 flex-1 flex-col gap-0.5'}>
             {customLabel != null && (
               <Text reset size={12} weight={'extrabold'} color={'brand'} className={'truncate'}>
                 {customLabel}
               </Text>
             )}
-            <div className={'flex min-w-0 items-start gap-1.5'}>
-              <HighlightedIdentifier className={'min-w-0 flex-1 font-mono text-xs! leading-[1.15rem]! break-all font-medium!'}>
+            <div className={'flex min-w-0 items-start gap-1'}>
+              <HighlightedIdentifier className={'min-w-0 max-w-[32.5ch] font-mono text-[.6875rem]! leading-[1.1rem]! break-all font-medium!'}>
                 {node.proTxHash}
               </HighlightedIdentifier>
               <span className={'pointer-events-auto relative z-10 mt-0.5 inline-flex shrink-0'}>
@@ -93,31 +93,32 @@ export default function NodeTableRow({ node, labelsByAddress, onOpen }: NodeTabl
           </Text>
           <div className={'flex min-w-0 flex-wrap items-center gap-1.5'}>
             {shared ? (
-              <>
+              summary != null && summary.ownedDuffs > 0n ? (
+                <Tooltip label={formatOwnedShareStake(summary)}>
+                  <span
+                    onClick={() => onOpen(node.proTxHash)}
+                    className={'pointer-events-auto relative z-10 inline-flex shrink-0 cursor-pointer'}
+                  >
+                    <CustomBadge
+                      variant={'accent'}
+                      size={'xs'}
+                      text={sharedOwnershipBadgeText(summary)}
+                      className={'shrink-0'}
+                    />
+                  </span>
+                </Tooltip>
+              ) : (
                 <CustomBadge
                   variant={'accent'}
                   size={'xs'}
                   text={sharedOwnershipBadgeText(summary)}
                   className={'shrink-0'}
                 />
-                {summary != null && summary.ownedDuffs > 0n && (
-                  <Text reset size={10} weight={'medium'} color={'brand'} opacity={50} className={'truncate tabular-nums'}>
-                    {`${davToDash(summary.ownedDuffs)} ${DASH_UNIT}`}
-                  </Text>
-                )}
-              </>
+              )
             ) : (
-              <>
-                <CustomBadge
-                  variant={'muted'}
-                  size={'xs'}
-                  text={NODE_DETAIL_COPY.soloBadge}
-                  className={'shrink-0'}
-                />
-                <Text reset size={10} weight={'medium'} color={'brand'} opacity={50} className={'truncate tabular-nums'}>
-                  {nodeCollateralDisplay(node.type)}
-                </Text>
-              </>
+              <Text reset size={10} weight={'medium'} color={'brand'} opacity={50} className={'truncate tabular-nums'}>
+                {nodeCollateralDisplay(node.type)}
+              </Text>
             )}
           </div>
         </div>
@@ -134,23 +135,30 @@ export default function NodeTableRow({ node, labelsByAddress, onOpen }: NodeTabl
           )}
         </div>
 
-        <div className={'pointer-events-none flex min-w-0 items-center'}>
+        <div className={'pointer-events-none flex min-w-0 flex-col items-start gap-0.5'}>
           <Text reset size={12} weight={'bold'} color={'brand'} className={'truncate tabular-nums font-semibold!'}>
             {nodeLastPaidDisplay(node)}
           </Text>
+          {lastPaidAgo != null && (
+            <Text reset size={10} weight={'medium'} color={'brand'} className={'truncate tabular-nums opacity-55!'}>
+              {lastPaidAgo}
+            </Text>
+          )}
         </div>
 
         <div className={'pointer-events-none flex min-w-0 flex-wrap items-center gap-1'} aria-label={NODE_CARD_COPY.rolesLabel}>
           {rolePills.map(pill => (
-            <span
-              key={pill.role}
-              className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 ${rolePillToneClass(pill.origin)}`}
-            >
-              <span aria-hidden={'true'} className={`size-1.5 shrink-0 rounded-full ${roleDotToneClass(pill.origin)}`} />
-              <Text reset size={10} weight={'medium'} className={'whitespace-nowrap text-inherit!'}>
-                {`${pill.label}${MASTERNODE_META_SEPARATOR}${pill.originLabel}`}
-              </Text>
-            </span>
+            <Tooltip key={pill.role} label={`${pill.label}${MASTERNODE_META_SEPARATOR}${pill.originLabel}`}>
+              <span
+                onClick={() => onOpen(node.proTxHash)}
+                className={`pointer-events-auto relative z-10 inline-flex cursor-pointer items-center gap-1 rounded-full border px-1.5 py-0.5 ${rolePillToneClass(pill.origin)}`}
+              >
+                <span aria-hidden={'true'} className={`size-1.5 shrink-0 rounded-full ${roleDotToneClass(pill.origin)}`} />
+                <Text reset size={10} weight={'medium'} className={'whitespace-nowrap text-inherit!'}>
+                  {pill.label}
+                </Text>
+              </span>
+            </Tooltip>
           ))}
         </div>
 

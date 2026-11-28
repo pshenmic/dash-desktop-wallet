@@ -31,6 +31,7 @@ import {
   masternodeStatus,
   nodeCardTitle,
   nodeCollateralDisplay,
+  nodeLastPaidAgo,
   nodeLastPaidDisplay,
   nodeRolePills,
   nodeVotingWeightDisplay,
@@ -40,7 +41,7 @@ import {
 } from '@renderer/utils/masternodeNodes'
 import MasternodeTypeIcon from './MasternodeTypeIcon'
 
-export default function NodeCard({ node, labelsByAddress, onOpen }: NodeCardProps): React.JSX.Element {
+export default function NodeCard({ node, labelsByAddress, now, onOpen }: NodeCardProps): React.JSX.Element {
   const status = masternodeStatus(node.status)
   const chainBadge = masternodeChainBadge(node.type)
   const shared = isSharedNode(node)
@@ -48,6 +49,7 @@ export default function NodeCard({ node, labelsByAddress, onOpen }: NodeCardProp
   const serviceLabel = formatServiceAddress(node.serviceAddress)
   const hasAssignedService = serviceLabel !== NODE_DETAIL_COPY.unassignedService
   const summary = shared ? calculateShareSummary(node.shares) : null
+  const lastPaidAgo = nodeLastPaidAgo(node, now)
   const rolePills = nodeRolePills(node)
 
   return (
@@ -221,6 +223,11 @@ export default function NodeCard({ node, labelsByAddress, onOpen }: NodeCardProp
                 <Text reset size={12} weight={'bold'} color={'brand'} className={'truncate tabular-nums'}>
                   {nodeLastPaidDisplay(node)}
                 </Text>
+                {lastPaidAgo != null && (
+                  <Text reset size={10} weight={'medium'} color={'brand'} className={'truncate tabular-nums opacity-55!'}>
+                    {lastPaidAgo}
+                  </Text>
+                )}
               </div>
             </div>
           )}

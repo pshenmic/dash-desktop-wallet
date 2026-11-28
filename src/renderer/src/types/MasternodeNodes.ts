@@ -21,6 +21,7 @@ export interface NodeRolePill {
 export interface NodeCardProps {
   node: MasternodeDto
   labelsByAddress?: ReadonlyMap<string, string>
+  now: number
   onOpen: (proTxHash: string) => void
 }
 
@@ -44,6 +45,7 @@ export interface MasternodeTypeIconProps {
 export interface NodeTableRowProps {
   node: MasternodeDto
   labelsByAddress?: ReadonlyMap<string, string>
+  now: number
   onOpen: (proTxHash: string) => void
 }
 

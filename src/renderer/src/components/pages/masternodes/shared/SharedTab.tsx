@@ -18,6 +18,7 @@ import { MasternodeViewMode } from '@renderer/enums/Masternodes'
 import { NoResultsTone } from '@renderer/enums/NoResultsTone'
 import { refreshMasternodes, useMasternodes } from '@renderer/hooks/useMasternodes'
 import { useMasternodeViewMode } from '@renderer/hooks/useMasternodeViewMode'
+import { useNow } from '@renderer/hooks/useNow'
 import { useReceiveRequests } from '@renderer/hooks/useReceiveRequests'
 import { useScrollEndSentinel } from '@renderer/hooks/useScrollEndSentinel'
 import type { SharedTabProps } from '@renderer/types/SharedRegistration'
@@ -41,6 +42,7 @@ export default function SharedTab({
   const { desired } = useConnectionModeContext()
   const { nodes, discovered, loading, err } = useMasternodes(walletId)
   const [viewMode, setViewMode] = useMasternodeViewMode()
+  const now = useNow()
   const { labelsByAddress } = useReceiveRequests(walletId)
   const [addOpen, setAddOpen] = useState(false)
   const appliedQuery = useDeferredValue(query)
@@ -106,19 +108,19 @@ export default function SharedTab({
         ) : viewMode === MasternodeViewMode.Cards ? (
           <div className={MASTERNODE_CARDS_GRID}>
             {view.items.map(node => (
-              <NodeCard key={node.proTxHash} node={node} labelsByAddress={labelsByAddress} onOpen={onOpenNode} />
+              <NodeCard key={node.proTxHash} node={node} labelsByAddress={labelsByAddress} now={now} onOpen={onOpenNode} />
             ))}
           </div>
         ) : (
           <div className={SECTION_TABLE_WRAPPER}>
-            <div className={'min-w-[52rem]'}>
+            <div className={'w-full'}>
               <div className={`${SECTION_TABLE_HEADER} ${MASTERNODE_TABLE_GRID}`}>
                 {NODE_TABLE_COLUMNS.map(label => (
                   <Text key={label} size={12} weight={'normal'} color={'brand'} opacity={50}>{label}</Text>
                 ))}
               </div>
               {view.items.map(node => (
-                <NodeTableRow key={node.proTxHash} node={node} labelsByAddress={labelsByAddress} onOpen={onOpenNode} />
+                <NodeTableRow key={node.proTxHash} node={node} labelsByAddress={labelsByAddress} now={now} onOpen={onOpenNode} />
               ))}
             </div>
           </div>
