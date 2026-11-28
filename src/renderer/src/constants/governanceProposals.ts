@@ -1,7 +1,9 @@
 import type { Network, VoteOutcome } from '@renderer/api/types'
 import { ProposalSegment, ProposalSort, ProposalStatus } from '@renderer/enums/Masternodes'
 import { StatusPillTone } from '@renderer/enums/StatusPillTone'
+import type { VoteOutcomeOption, VoteOutcomeOptionStyle } from '@renderer/types/GovernanceProposals'
 import type { SegmentOption } from '@renderer/types/SegmentedControl'
+import { ICON_CHIP } from './surfaces'
 import { DAY_MS, HOUR_MS } from './timeLeft'
 
 export const PROPOSALS_PAGE_SIZE = 50
@@ -69,6 +71,7 @@ export const PROPOSAL_SEGMENT_EMPTY: Record<ProposalSegment, string> = {
 }
 
 export const PROPOSAL_DETAIL_COPY = {
+  fallbackTitle: 'Governance proposal',
   backShort: 'Back',
   unknown: 'This governance proposal is not available',
   endsIn: 'Ends in',
@@ -90,10 +93,39 @@ export const PROPOSAL_DETAIL_COPY = {
   abstain: 'Abstain',
 } as const
 
-export const VOTE_OUTCOME_OPTIONS: SegmentOption<VoteOutcome>[] = [
-  { value: 'yes', label: 'Yes' },
-  { value: 'no', label: 'No' },
-  { value: 'abstain', label: 'Abstain' },
+export const VOTE_OUTCOME_CARD_CLASS = 'flex w-full items-center justify-between gap-3 rounded-[.875rem] border px-3.5 py-2.5 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dash-brand/40 dark:focus-visible:ring-dash-mint/40'
+export const VOTE_OUTCOME_RADIO_BASE_CLASS = 'flex size-4 shrink-0 items-center justify-center rounded-full border-2 transition-colors'
+export const VOTE_OUTCOME_RADIO_UNSELECTED_CLASS = 'border-dash-primary-dark-blue/25 dark:border-white/25'
+export const VOTE_OUTCOME_ICON_CHIP_BASE_CLASS = 'flex size-[1.875rem] shrink-0 items-center justify-center rounded-full'
+
+export const VOTE_OUTCOME_STYLES: Record<VoteOutcome, VoteOutcomeOptionStyle> = {
+  yes: {
+    selectedClass: 'border-dash-green/60 bg-dash-green-15',
+    unselectedClass: 'border-dash-primary-dark-blue/10 dark:border-white/10 dash-block hover:border-dash-green/35 hover:bg-dash-green-5',
+    radioSelectedClass: 'border-dash-green bg-dash-green/15',
+    radioDotClass: 'bg-dash-green',
+    iconChipClass: `${VOTE_OUTCOME_ICON_CHIP_BASE_CLASS} bg-dash-green-15 text-dash-green`,
+  },
+  no: {
+    selectedClass: 'border-red-500/55 bg-red-500/12',
+    unselectedClass: 'border-dash-primary-dark-blue/10 dark:border-white/10 dash-block hover:border-red-500/30 hover:bg-red-500/[0.05]',
+    radioSelectedClass: 'border-red-500 bg-red-500/15',
+    radioDotClass: 'bg-red-500',
+    iconChipClass: `${VOTE_OUTCOME_ICON_CHIP_BASE_CLASS} bg-red-500/12 text-red-600 dark:text-red-400`,
+  },
+  abstain: {
+    selectedClass: 'border-dash-brand/55 dark:border-dash-mint/55 dash-block-accent-10',
+    unselectedClass: 'border-dash-primary-dark-blue/10 dark:border-white/10 dash-block hover:dash-block-accent-5',
+    radioSelectedClass: 'border-dash-brand dark:border-dash-mint bg-dash-brand/15 dark:bg-dash-mint/15',
+    radioDotClass: 'bg-dash-brand dark:bg-dash-mint',
+    iconChipClass: ICON_CHIP,
+  },
+}
+
+export const VOTE_OUTCOME_OPTIONS: VoteOutcomeOption[] = [
+  { value: 'yes', label: 'Yes', hint: 'Approve funding from the Dash treasury' },
+  { value: 'no', label: 'No', hint: 'Vote against funding this proposal' },
+  { value: 'abstain', label: 'Abstain', hint: 'Record participation without changing net score' },
 ]
 
 export const VOTE_OUTCOME_LABELS: Record<VoteOutcome, string> = {

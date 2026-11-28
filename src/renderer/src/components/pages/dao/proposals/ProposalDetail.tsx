@@ -75,7 +75,7 @@ export default function ProposalDetail({
   if (proposal == null) {
     return (
       <div className={'pt-2'}>
-        <PageHeader title={proposalHash.slice(0, 12)} onBack={onBack} backLabel={PAGE_HEADERS.proposalDetail.back} />
+        <PageHeader title={PROPOSAL_DETAIL_COPY.fallbackTitle} onBack={onBack} backLabel={PAGE_HEADERS.proposalDetail.back} />
         {loading ? (
           <ListSkeleton rows={4} rowClassName={'h-[3.75rem] rounded-[.875rem]'} />
         ) : (

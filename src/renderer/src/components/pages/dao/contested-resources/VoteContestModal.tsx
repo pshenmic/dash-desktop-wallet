@@ -276,7 +276,7 @@ export default function VoteContestModal({
           tone: allOk ? SignedActionDoneTone.Success : SignedActionDoneTone.Partial,
           headline: allOk ? VOTE_CONTEST_COPY.doneHeadline : VOTE_CONTEST_COPY.partialHeadline,
           details: results.map(item => ({
-            label: `${item.proTxHash.slice(0, 10)}…`,
+            label: item.proTxHash,
             value: item.stHash != null ? `${VOTE_CONTEST_COPY.stHashAccepted} · ${item.stHash}` : (item.error ?? 'Failed'),
           })),
         }

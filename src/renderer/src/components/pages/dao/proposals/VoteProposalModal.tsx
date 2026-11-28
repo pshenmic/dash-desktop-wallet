@@ -1,28 +1,48 @@
 import { useMemo, useState } from 'react'
 import { API } from '@renderer/api'
 import type { VoteOutcome, VoteResult } from '@renderer/api/types'
-import { HighlightedIdentifier, Text } from '@renderer/components/dash-ui-kit-extended'
+import {
+  CheckIcon,
+  CircleProcessIcon,
+  CrossIcon,
+  HighlightedIdentifier,
+  Text,
+} from '@renderer/components/dash-ui-kit-extended'
 import SignedActionModal from '@renderer/components/modal/SignedActionModal'
 import CheckRow from '@renderer/components/ui/CheckRow'
 import CustomBadge from '@renderer/components/ui/CustomBadge'
-import SegmentedControl from '@renderer/components/ui/SegmentedControl'
 import {
+  VOTE_OUTCOME_CARD_CLASS,
   VOTE_OUTCOME_LABELS,
   VOTE_OUTCOME_OPTIONS,
+  VOTE_OUTCOME_RADIO_BASE_CLASS,
+  VOTE_OUTCOME_RADIO_UNSELECTED_CLASS,
+  VOTE_OUTCOME_STYLES,
   VOTE_PROPOSAL_COPY,
 } from '@renderer/constants/governanceProposals'
 import { NODE_DETAIL_COPY } from '@renderer/constants/masternodeNodes'
+import { CONTEST_VOTE_FORMS } from '@renderer/constants/nameContests'
 import { CHIP_ACTION, SURFACE_ROW, SURFACE_SECTION } from '@renderer/constants/surfaces'
-import { SegmentedControlAppearance } from '@renderer/enums/SegmentedControlAppearance'
-import { refreshProposalTally } from '@renderer/hooks/useGovernanceProposals'
+import { refreshProposalTally, useProposalTally } from '@renderer/hooks/useGovernanceProposals'
 import { useMasternodes } from '@renderer/hooks/useMasternodes'
 import type { VoteProposalModalProps } from '@renderer/types/GovernanceProposals'
+import { countLabel } from '@renderer/utils/countLabel'
 import {
   classifyVotingMasternodes,
   masternodeVoteWeight,
+  totalProposalVotes,
   totalSelectedVoteWeight,
 } from '@renderer/utils/governanceProposals'
 import { formatServiceAddress, isSharedNode, masternodeType } from '@renderer/utils/masternodeNodes'
+import { formatShare, voteShare } from '@renderer/utils/nameContests'
+
+function outcomeIcon(outcome: VoteOutcome): React.JSX.Element {
+  switch (outcome) {
+    case 'yes': return <CheckIcon size={14} color={'currentColor'} className={'[&_circle]:hidden'} />
+    case 'no': return <CrossIcon size={14} color={'currentColor'} />
+    case 'abstain': return <CircleProcessIcon size={14} color={'currentColor'} />
+  }
+}
 
 export default function VoteProposalModal({
   walletId,
@@ -31,6 +51,8 @@ export default function VoteProposalModal({
   onClose,
 }: VoteProposalModalProps): React.JSX.Element {
   const { nodes } = useMasternodes(walletId)
+  const { tally } = useProposalTally(walletId, proposal.hash)
+  const totalVotes = totalProposalVotes(tally)
   const { eligible, ineligible } = useMemo(() => classifyVotingMasternodes(nodes), [nodes])
   const [outcome, setOutcome] = useState<VoteOutcome>('yes')
   const [excludedHashes, setExcludedHashes] = useState<ReadonlySet<string>>(() => new Set())
@@ -74,15 +96,51 @@ export default function VoteProposalModal({
 
   const editContent = (
     <div className={'mt-4 flex flex-col gap-3'}>
-      <div className={'flex items-center justify-between gap-2'}>
+      <div className={'flex flex-col gap-2'}>
         <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{VOTE_PROPOSAL_COPY.outcomeLabel}</Text>
-        <SegmentedControl
-          appearance={SegmentedControlAppearance.Pill}
-          ariaLabel={VOTE_PROPOSAL_COPY.outcomeLabel}
-          options={VOTE_OUTCOME_OPTIONS}
-          value={outcome}
-          onChange={setOutcome}
-        />
+        <div role={'radiogroup'} aria-label={VOTE_PROPOSAL_COPY.outcomeLabel} className={'flex flex-col gap-2'}>
+          {VOTE_OUTCOME_OPTIONS.map(option => {
+            const selected = outcome === option.value
+            const style = VOTE_OUTCOME_STYLES[option.value]
+            const votes = tally?.[option.value]
+            return (
+              <button
+                key={option.value}
+                type={'button'}
+                role={'radio'}
+                aria-checked={selected}
+                onClick={() => setOutcome(option.value)}
+                className={`${VOTE_OUTCOME_CARD_CLASS} ${selected ? style.selectedClass : style.unselectedClass}`}
+              >
+                <div className={'flex min-w-0 items-center gap-3'}>
+                  <span
+                    aria-hidden={'true'}
+                    className={`${VOTE_OUTCOME_RADIO_BASE_CLASS} ${selected ? style.radioSelectedClass : VOTE_OUTCOME_RADIO_UNSELECTED_CLASS}`}
+                  >
+                    {selected && <span className={`size-2 rounded-full ${style.radioDotClass}`} />}
+                  </span>
+                  <span aria-hidden={'true'} className={style.iconChipClass}>
+                    {outcomeIcon(option.value)}
+                  </span>
+                  <div className={'flex min-w-0 flex-col gap-0.5'}>
+                    <Text size={12} weight={'bold'} color={'brand'}>{option.label}</Text>
+                    <Text size={10} weight={'medium'} color={'brand'} opacity={50}>{option.hint}</Text>
+                  </div>
+                </div>
+                {votes != null && (
+                  <div className={'flex shrink-0 flex-col items-end gap-0.5'}>
+                    <Text size={12} weight={'bold'} color={'brand'} className={'tabular-nums'}>
+                      {countLabel(votes, CONTEST_VOTE_FORMS)}
+                    </Text>
+                    <Text size={10} weight={'medium'} color={'brand'} opacity={50} className={'tabular-nums'}>
+                      {formatShare(voteShare(votes, totalVotes))}
+                    </Text>
+                  </div>
+                )}
+              </button>
+            )
+          })}
+        </div>
       </div>
 
       <div className={'flex flex-col gap-2'}>
@@ -189,7 +247,7 @@ export default function VoteProposalModal({
         return {
           headline: allOk ? VOTE_PROPOSAL_COPY.doneHeadline : VOTE_PROPOSAL_COPY.partialHeadline,
           details: results.map(r => ({
-            label: `${r.proTxHash.slice(0, 10)}…`,
+            label: r.proTxHash,
             value: `${r.accepted}/${r.peers} ${VOTE_PROPOSAL_COPY.peersKeptSuffix}`,
           })),
         }

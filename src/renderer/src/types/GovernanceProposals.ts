@@ -1,4 +1,4 @@
-import type { MasternodeDto, Network, ProposalDto } from '@renderer/api/types'
+import type { MasternodeDto, Network, ProposalDto, VoteOutcome } from '@renderer/api/types'
 import type { ProposalSegment } from '@renderer/enums/Masternodes'
 
 export interface ProposalFilterOptions {
@@ -25,4 +25,18 @@ export interface VoteProposalModalProps {
 export interface VotingNodeEligibility {
   eligible: MasternodeDto[]
   ineligible: Array<{ node: MasternodeDto; reason: string }>
+}
+
+export interface VoteOutcomeOptionStyle {
+  selectedClass: string
+  unselectedClass: string
+  radioSelectedClass: string
+  radioDotClass: string
+  iconChipClass: string
+}
+
+export interface VoteOutcomeOption {
+  value: VoteOutcome
+  label: string
+  hint: string
 }
