@@ -128,6 +128,7 @@ export const NODE_DETAIL_COPY = {
   type: 'Type',
   status: 'Status',
   service: 'Service',
+  copyService: 'Copy service address',
   unassignedService: 'Unassigned',
   pendingIndex: 'Pending index',
   unavailable: '—',

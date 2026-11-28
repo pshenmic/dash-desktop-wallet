@@ -25,7 +25,13 @@ import PageHeader from '@renderer/components/ui/PageHeader'
 import RetryButton from '@renderer/components/ui/RetryButton'
 import StatusPill from '@renderer/components/ui/StatusPill'
 import { EVO_MASTERNODE_TYPE, REGISTERING_MASTERNODE_STATUS } from '@renderer/constants/masternodes'
-import { NODE_DETAIL_COPY, NODE_DETAIL_ICON_CLASS, NODE_DETAIL_ROW_CLASS, REMOVE_IMPORTED_KEYS_COPY } from '@renderer/constants/masternodeNodes'
+import {
+  MASTERNODE_META_SEPARATOR,
+  NODE_DETAIL_COPY,
+  NODE_DETAIL_ICON_CLASS,
+  NODE_DETAIL_ROW_CLASS,
+  REMOVE_IMPORTED_KEYS_COPY,
+} from '@renderer/constants/masternodeNodes'
 import { PAGE_HEADERS } from '@renderer/constants/pageHeaders'
 import { ICON_CHIP, SURFACE_PANEL } from '@renderer/constants/surfaces'
 import { TRANSACTION_DETAIL_CARD_CLASS } from '@renderer/constants/transactionsPage'
@@ -33,6 +39,7 @@ import { AlertTone } from '@renderer/enums/AlertTone'
 import { MasternodeDetailModal } from '@renderer/enums/Masternodes'
 import { NoResultsTone } from '@renderer/enums/NoResultsTone'
 import { refreshMasternodes, useImportedMasternodeKeys, useMasternodes } from '@renderer/hooks/useMasternodes'
+import { useNow } from '@renderer/hooks/useNow'
 import { useReceiveRequests } from '@renderer/hooks/useReceiveRequests'
 import type { CustomBadgeProps } from '@renderer/types/CustomBadge'
 import type { NodeDetailProps } from '@renderer/types/MasternodeScreens'
@@ -49,6 +56,7 @@ import {
   masternodeType,
   nodeCardTitle,
   nodeImportedKeys,
+  nodeLastPaidAgo,
   nodeVotingAccessLabel,
   revokeNodeDisabledReason,
   sharedOwnershipBadgeText,
@@ -66,6 +74,7 @@ export default function NodeDetail({ walletId, proTxHash, onBack }: NodeDetailPr
   const { nodes, discovered, loading, err } = useMasternodes(walletId)
   const { importedKeys } = useImportedMasternodeKeys(walletId)
   const { labelsByAddress } = useReceiveRequests(walletId)
+  const now = useNow()
   const [activeModal, setActiveModal] = useState<MasternodeDetailModal | null>(null)
   const node = nodes.find(candidate => candidate.proTxHash === proTxHash) ?? null
   const matchedImportedKeys = useMemo(
@@ -101,6 +110,8 @@ export default function NodeDetail({ walletId, proTxHash, onBack }: NodeDetailPr
   const typeBadge = masternodeType(node.type)
   const isEvo = node.type === EVO_MASTERNODE_TYPE
   const serviceLabel = formatServiceAddress(node.serviceAddress)
+  const hasAssignedService = serviceLabel !== NODE_DETAIL_COPY.unassignedService
+  const lastPaidAgo = nodeLastPaidAgo(node, now)
   const canUpdateRegistrar = canUpdateNodeRegistrar(node)
   const registrarDisabledReason = updateRegistrarDisabledReason(node)
   const canUpdateService = canUpdateNodeService(node)
@@ -172,7 +183,12 @@ export default function NodeDetail({ walletId, proTxHash, onBack }: NodeDetailPr
       <PageHeader
         icon={<MasternodeTypeIcon type={node.type} size={'md'} />}
         title={nodeCardTitle(node, labelsByAddress)}
-        subtitle={serviceLabel}
+        subtitle={hasAssignedService ? (
+          <span className={'inline-flex items-center gap-1.5 tabular-nums'}>
+            <span>{serviceLabel}</span>
+            <CopyButton text={serviceLabel} label={NODE_DETAIL_COPY.copyService} className={'[&_svg]:opacity-90!'} />
+          </span>
+        ) : serviceLabel}
         onBack={onBack}
         backLabel={PAGE_HEADERS.masternodeDetail.back}
         titleAddon={(
@@ -285,7 +301,14 @@ export default function NodeDetail({ walletId, proTxHash, onBack }: NodeDetailPr
             <DetailToken
               icon={<WebIcon size={14} color={'currentColor'} className={NODE_DETAIL_ICON_CLASS} />}
               label={NODE_DETAIL_COPY.service}
-              value={<Text size={14} weight={'medium'} color={'brand'} className={'tabular-nums'}>{serviceLabel}</Text>}
+              value={(
+                <div className={'flex items-center gap-1.5'}>
+                  <Text size={14} weight={'medium'} color={'brand'} className={'tabular-nums'}>{serviceLabel}</Text>
+                  {hasAssignedService && (
+                    <CopyButton text={serviceLabel} label={NODE_DETAIL_COPY.copyService} className={'shrink-0'} />
+                  )}
+                </div>
+              )}
               subValue={isEvo && node.platformP2PPort != null && node.platformHttpPort != null
                 ? `${NODE_DETAIL_COPY.platformPorts} ${node.platformP2PPort} / ${node.platformHttpPort}`
                 : undefined}
@@ -317,9 +340,12 @@ export default function NodeDetail({ walletId, proTxHash, onBack }: NodeDetailPr
                   {lastPaidValue}
                 </Text>
               )}
-              subValue={node.registeredHeight != null
-                ? `${NODE_DETAIL_COPY.registeredHeight} ${formatBlockHeight(node.registeredHeight)}`
-                : undefined}
+              subValue={[
+                lastPaidAgo,
+                node.registeredHeight != null
+                  ? `${NODE_DETAIL_COPY.registeredHeight} ${formatBlockHeight(node.registeredHeight)}`
+                  : null,
+              ].filter(Boolean).join(MASTERNODE_META_SEPARATOR) || undefined}
             />
           </div>
         </div>
