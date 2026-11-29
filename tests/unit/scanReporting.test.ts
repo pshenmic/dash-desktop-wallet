@@ -47,9 +47,19 @@ describe('scan completion reporting', () => {
   let worker: CFilterSyncWorker
   let info: ReturnType<typeof vi.spyOn>
 
-  const finish = async (): Promise<void> => {
-    ;(worker as unknown as {phase: string}).phase = 'cfilters'
-    await (worker as unknown as {maybeDrainAndFinish: () => Promise<void>}).maybeDrainAndFinish()
+  type Internals = {
+    phase: string
+    applyBlock: (block: unknown, height: number) => void
+    maybeDrainAndFinish: () => void
+    matchedBlocks: Map<number, unknown>
+    watchSet: {exhaustedChain: () => null}
+  }
+  const inner = (): Internals => worker as unknown as Internals
+
+  const finish = (): void => {
+    const internals = inner()
+    internals.phase = 'cfilters'
+    internals.maybeDrainAndFinish()
   }
   const completions = (): string[] =>
     info.mock.calls.map(args => String(args[0])).filter(line => line.includes('scan complete'))
@@ -84,64 +94,67 @@ describe('scan completion reporting', () => {
     vi.restoreAllMocks()
   })
 
-  it('reports the totals the first time the scan reaches the tip', async () => {
-    await finish()
+  it('reports the totals the first time the scan reaches the tip', () => {
+    finish()
 
     expect(completions()).toHaveLength(1)
     expect(completions()[0]).toContain('utxos=1 balance=1000 sats')
   })
 
-  it('says nothing on a completion that moved neither total', async () => {
-    await finish()
-    await finish()
-    await finish()
+  it('says nothing on a completion that moved neither total', () => {
+    finish()
+    finish()
+    finish()
 
     expect(completions()).toHaveLength(1)
   })
 
-  it('reports again once the balance moves', async () => {
-    await finish()
+  it('reports again once the balance moves', () => {
+    finish()
     ;(worker as unknown as {watchSet: {setWatchedOutpoints: (u: WalletSyncUtxo[]) => void}})
       .watchSet.setWatchedOutpoints([utxo('aa', '1000'), utxo('bb', '250')])
 
-    await finish()
+    finish()
 
     expect(completions()).toHaveLength(2)
     expect(completions()[1]).toContain('utxos=2 balance=1250 sats')
   })
 
-  // The cursor is what the next scan resumes from, so finishing while a drain
-  // still holds a matched block writes a height whose block never reached SQL.
-  it('does not finish while another drain is applying a matched block', async () => {
-    let release!: () => void
-    const applying = new Promise<void>(resolve => { release = resolve })
-    const internals = worker as unknown as {
-      phase: string
-      applyBlock: () => Promise<void>
-      matchedBlocks: Map<number, unknown>
-      watchSet: {exhaustedChain: () => null}
-      maybeDrainAndFinish: () => Promise<void>
+  // A listener runs inside the apply loop. One that calls back in must not take
+  // a second snapshot: the outer loop would then apply a height the inner drain
+  // already deleted.
+  it('finishes a drain in one pass when a listener re-enters', () => {
+    const internals = inner()
+    internals.watchSet.exhaustedChain = () => null
+    const applied: number[] = []
+    internals.applyBlock = (_block, height) => {
+      applied.push(height)
+      internals.maybeDrainAndFinish()
     }
     internals.phase = 'cfilters'
-    internals.applyBlock = () => applying
-    internals.watchSet.exhaustedChain = () => null
     internals.matchedBlocks.set(2, {})
+    internals.matchedBlocks.set(3, {})
 
-    const statuses: string[] = []
-    let advances = 0
-    worker.on('status', (status: {phase: string}) => statuses.push(status.phase))
-    worker.on('cursorAdvanced', () => advances++)
+    internals.maybeDrainAndFinish()
 
-    const first = internals.maybeDrainAndFinish()
-    await internals.maybeDrainAndFinish()
+    expect(applied).toEqual([2, 3])
+    expect(internals.matchedBlocks.size).toBe(0)
+  })
 
-    expect(advances).toBe(0)
-    expect(statuses).not.toContain('synced')
+  it('emits the settled cursor only after the blocks it covers are applied', () => {
+    const internals = inner()
+    internals.watchSet.exhaustedChain = () => null
+    const order: string[] = []
+    internals.applyBlock = (_block, height) => { order.push(`apply:${height}`) }
+    worker.on('cursorAdvanced', (event: {height: number}) => order.push(`cursor:${event.height}`))
+    internals.phase = 'cfilters'
+    internals.matchedBlocks.set(2, {})
+    internals.matchedBlocks.set(3, {})
 
-    release()
-    await first
+    internals.maybeDrainAndFinish()
 
-    expect(statuses.filter(phase => phase === 'synced')).toHaveLength(1)
-    expect(advances).toBeGreaterThan(0)
+    const cursor = order.findIndex(entry => entry.startsWith('cursor:'))
+    expect(cursor).toBeGreaterThan(-1)
+    expect(order.slice(0, cursor)).toEqual(['apply:2', 'apply:3'])
   })
 })
