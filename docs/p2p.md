@@ -12,6 +12,18 @@ Things the code cannot tell you, and that a plausible-looking change breaks:
 - **chain.db is network-scoped and nothing under `p2p/` opens SQLite.** Wallet
   state arrives in the `start` command (`seedUtxos`, `cfilterCursor`) and leaves
   as `blockApplied` / `cursorAdvanced` for main to persist.
+- **Only a scan may raise a cursor.** A `null` `cfilterCursor` means genesis. A
+  new-address floor (`addWatchAddresses`'s `fromHeight` — a DashPay chain's
+  contact-request height) may lower an existing cursor, never create one: on a
+  wallet that has never scanned it would start the first scan above the wallet's
+  older history, which then never loads.
+- **The cfilter drain stays synchronous.** `applyBlock` only emits, so there is
+  nothing to wait for. One socket read dispatches several blocks in a row: an
+  `await` between applies defers the rest of the drain past that read, the
+  blocks it delivers meanwhile land on a drain already in progress, and their
+  own `maybeDrainAndFinish` calls return on `draining`. Nothing re-triggers the
+  drain, so the matched blocks sit unapplied and the scan stays on 'syncing'
+  until the next tip extension.
 - **An address belongs to exactly one pool.** `PoolService.takeAddresses()`
   *moves* rather than copies, because a node dialled twice from one host drops
   both connections.
