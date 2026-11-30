@@ -210,8 +210,8 @@ describe('UpdateRegistrarModal layout and PoSe-ban warning', () => {
     return expand(UpdateRegistrarModal({ walletId: 'wallet-1', node, open: true, onClose: () => {} }))
   }
 
-  it('uses direct input fields without grey SURFACE_SECTION cards in edit mode and shows PoSe warning only on non-banned nodes', () => {
-    const enabledNode = makeNode({ status: 'ENABLED' })
+  it('starts custom checkboxes checked for external keys and switches to auto-derived wallet labels when unchecked', () => {
+    const enabledNode = makeNode({ status: 'ENABLED', operatorKeyIndex: null, votingKeyIndex: null })
     let tree = renderModal(enabledNode)
 
     const editSection = elements(tree).find(el => el.props['data-testid'] === 'modal-edit')!
@@ -220,6 +220,13 @@ describe('UpdateRegistrarModal layout and PoSe-ban warning', () => {
       .join(' ')
     expect(editClasses).not.toContain(SURFACE_SECTION)
     expect(editClasses).not.toContain('dash-block-3')
+
+    const checkboxes = elements(editSection).filter(el => el.type === 'input' && el.props.type === 'checkbox')
+    expect(checkboxes).toHaveLength(2)
+    expect(checkboxes[0].props.checked).toBe(true)
+    expect(checkboxes[1].props.checked).toBe(true)
+    expect(text(editSection)).toContain(UPDATE_REGISTRAR_COPY.customPublicKeyCheckbox)
+    expect(text(editSection)).toContain(UPDATE_REGISTRAR_COPY.customAddressCheckbox)
 
     const payoutInput = elements(editSection).find(el => el.props['aria-label'] === UPDATE_REGISTRAR_COPY.payoutSection)!
     const operatorInput = elements(editSection).find(el => el.props['aria-label'] === UPDATE_REGISTRAR_COPY.operatorSection)!
@@ -238,10 +245,9 @@ describe('UpdateRegistrarModal layout and PoSe-ban warning', () => {
     expect(text(summaryAfterOpChange)).toContain(updatedOperatorKey)
     expect(text(summaryAfterOpChange)).toContain(votingAddr)
 
-    const checkboxes = elements(editAfterOpChange).filter(el => el.type === 'input' && el.props.type === 'checkbox')
-    expect(checkboxes).toHaveLength(2)
-    ;(checkboxes[0].props.onChange as (e: { target: { checked: boolean } }) => void)({ target: { checked: true } })
-    ;(checkboxes[1].props.onChange as (e: { target: { checked: boolean } }) => void)({ target: { checked: true } })
+    const checkboxesAfterOpChange = elements(editAfterOpChange).filter(el => el.type === 'input' && el.props.type === 'checkbox')
+    ;(checkboxesAfterOpChange[0].props.onChange as (e: { target: { checked: boolean } }) => void)({ target: { checked: false } })
+    ;(checkboxesAfterOpChange[1].props.onChange as (e: { target: { checked: boolean } }) => void)({ target: { checked: false } })
 
     tree = renderModal(enabledNode)
     const editWalletKeys = elements(tree).find(el => el.props['data-testid'] === 'modal-edit')!
@@ -253,15 +259,63 @@ describe('UpdateRegistrarModal layout and PoSe-ban warning', () => {
     expect(votingWalletInput.props.disabled).toBe(true)
 
     const summaryWalletKeys = elements(tree).find(el => el.props['data-testid'] === 'modal-summary')!
-    expect(text(summaryWalletKeys)).toContain(UPDATE_REGISTRAR_COPY.useWalletKeyCheckbox)
+    expect(text(summaryWalletKeys)).toContain(UPDATE_REGISTRAR_COPY.walletOperatorKeyAutoDerived)
+    expect(text(summaryWalletKeys)).toContain(UPDATE_REGISTRAR_COPY.walletVotingKeyAutoDerived)
+  })
+
+  it('starts custom checkboxes unchecked for wallet keys and triggers PoSe warning only when enabled node operator key changes', () => {
+    harness.states = []
+    const walletNode = makeNode({
+      status: 'ENABLED',
+      operatorKeyIndex: 0,
+      votingKeyIndex: 0,
+      importedRoles: [],
+      importedSigningRoles: [],
+    })
+    let tree = renderModal(walletNode)
+
+    const editSection = elements(tree).find(el => el.props['data-testid'] === 'modal-edit')!
+    const checkboxes = elements(editSection).filter(el => el.type === 'input' && el.props.type === 'checkbox')
+    expect(checkboxes).toHaveLength(2)
+    expect(checkboxes[0].props.checked).toBe(false)
+    expect(checkboxes[1].props.checked).toBe(false)
+
+    const opInput = elements(editSection).find(el => el.props['aria-label'] === UPDATE_REGISTRAR_COPY.operatorSection)!
+    const votingInput = elements(editSection).find(el => el.props['aria-label'] === UPDATE_REGISTRAR_COPY.votingSection)!
+    expect(opInput.props.value).toBe(UPDATE_REGISTRAR_COPY.walletOperatorKeyAutoDerived)
+    expect(opInput.props.disabled).toBe(true)
+    expect(votingInput.props.value).toBe(UPDATE_REGISTRAR_COPY.walletVotingKeyAutoDerived)
+    expect(votingInput.props.disabled).toBe(true)
+    expect(text(editSection)).not.toContain(UPDATE_REGISTRAR_COPY.operatorBanWarningTitle)
+
+    ;(checkboxes[0].props.onChange as (e: { target: { checked: boolean } }) => void)({ target: { checked: true } })
+    tree = renderModal(walletNode)
+    const editCustomEnabled = elements(tree).find(el => el.props['data-testid'] === 'modal-edit')!
+    const customOpInput = elements(editCustomEnabled).find(el => el.props['aria-label'] === UPDATE_REGISTRAR_COPY.operatorSection)!
+    expect(customOpInput.props.disabled).toBe(false)
+    expect(customOpInput.props.value).toBe('')
+
+    ;(customOpInput.props.onChange as (event: { target: { value: string } }) => void)({ target: { value: updatedOperatorKey } })
+    tree = renderModal(walletNode)
+    const editCustomEntered = elements(tree).find(el => el.props['data-testid'] === 'modal-edit')!
+    expect(text(editCustomEntered)).toContain(UPDATE_REGISTRAR_COPY.operatorBanWarningTitle)
+
+    const summaryCustom = elements(tree).find(el => el.props['data-testid'] === 'modal-summary')!
+    expect(text(summaryCustom)).toContain(updatedOperatorKey)
+    expect(text(summaryCustom)).toContain(votingAddr)
   })
 
   it('hides the PoSe-ban warning for POSE_BANNED nodes even when operator key changes', () => {
     harness.states = []
-    const bannedNode = makeNode({ status: 'POSE_BANNED' })
+    const bannedNode = makeNode({ status: 'POSE_BANNED', operatorKeyIndex: 0, votingKeyIndex: 0 })
     let tree = renderModal(bannedNode)
     const editSection = elements(tree).find(el => el.props['data-testid'] === 'modal-edit')!
-    const operatorInput = elements(editSection).find(el => el.props['aria-label'] === UPDATE_REGISTRAR_COPY.operatorSection)!
+    const checkboxes = elements(editSection).filter(el => el.type === 'input' && el.props.type === 'checkbox')
+    ;(checkboxes[0].props.onChange as (e: { target: { checked: boolean } }) => void)({ target: { checked: true } })
+
+    tree = renderModal(bannedNode)
+    const editCustom = elements(tree).find(el => el.props['data-testid'] === 'modal-edit')!
+    const operatorInput = elements(editCustom).find(el => el.props['aria-label'] === UPDATE_REGISTRAR_COPY.operatorSection)!
     ;(operatorInput.props.onChange as (event: { target: { value: string } }) => void)({ target: { value: updatedOperatorKey } })
 
     tree = renderModal(bannedNode)

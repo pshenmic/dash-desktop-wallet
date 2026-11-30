@@ -156,10 +156,12 @@ export interface UpdateRegistrarFormInput {
 export interface ResolveRegistrarUpdateInput {
   payoutAddress: string
   currentPayeeAddress: string | null
-  useWalletOperatorKey: boolean
+  customOperatorKey: boolean
+  currentOperatorIsWalletKey?: boolean
   operatorPublicKey: string
   currentOperatorPublicKey: string
-  useWalletVotingKey: boolean
+  customVotingAddress: boolean
+  currentVotingIsWalletKey?: boolean
   votingAddress: string
   currentVotingAddress: string
   ownerAddress: string | null

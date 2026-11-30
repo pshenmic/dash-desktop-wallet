@@ -108,7 +108,7 @@ export const REGISTER_WIZARD_COPY = {
   operatorPayoutHint: 'Optional in UI: DIP-3 locks the operator’s payout address when they broadcast ProUpServTx (Update service).',
   previewLoadingLabel: 'Building ProRegTx preview…',
   awaitingCollateralConfirmationTitle: 'Waiting for collateral confirmation (1 block)…',
-  awaitingCollateralConfirmationDescription: 'Dash Core requires at least 1 on-chain confirmation for the collateral output. ProRegTx fee preview and signing will unlock automatically once confirmed.',
+  awaitingCollateralConfirmationDescription: 'Dash Core requires at least 1 on-chain confirmation for the collateral output. Signing will unlock automatically once confirmed.',
   previewErrorTitle: 'Cannot build ProRegTx preview',
   previewTransactionSection: 'Transaction & Fee Preview',
   feeInputsLabel: 'Fee inputs',

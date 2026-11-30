@@ -96,7 +96,7 @@ describe('buildKeyPreviewRegistrationDto', () => {
   const customVoting = makeDashAddress(140, 5)
   const customBls = 'cd'.repeat(48)
 
-  it('returns null when no coin is selected or collateral is still confirming', () => {
+  it('returns null when no coin is selected and builds a preview DTO even while collateral is confirming', () => {
     const draft = createInitialRegisterDraft('testnet')
     expect(buildKeyPreviewRegistrationDto({
       draft,
@@ -105,12 +105,25 @@ describe('buildKeyPreviewRegistrationDto', () => {
       network: 'testnet',
     })).toBeNull()
 
+    const confirmingCoin = makeCoin({ height: 0, confirmations: 0 })
     expect(buildKeyPreviewRegistrationDto({
       draft,
-      selectedCoin: makeCoin({ height: 0, confirmations: 0 }),
+      selectedCoin: confirmingCoin,
       defaultPayoutAddress: defaultPayout,
       network: 'testnet',
-    })).toBeNull()
+    })).toEqual({
+      type: 'Regular',
+      collateral: { txid: confirmingCoin.txid, vout: confirmingCoin.vout },
+      serviceAddress: null,
+      payoutAddress: defaultPayout,
+      operatorReward: 0,
+      ownerAddress: null,
+      votingAddress: null,
+      operatorPublicKey: null,
+      platformNodeId: null,
+      platformP2PPort: null,
+      platformHttpPort: null,
+    })
   })
 
   it('builds a Regular preview DTO with wallet-derived null keys and valid external overrides', () => {
@@ -400,7 +413,7 @@ describe('RegisterWizardSteps UI', () => {
     expect(doneFallbackMarkup).toContain('—')
   })
 
-  it('renders confirming waiting state for unconfirmed coin or manual confirmation error and keeps normal preview errors', () => {
+  it('renders fee preview above confirming waiting state for unconfirmed coin and keeps normal preview errors', () => {
     const baseReviewProps = {
       ...sharedProps,
       activeCollateral: `${'a'.repeat(64)}:0`,
@@ -418,16 +431,28 @@ describe('RegisterWizardSteps UI', () => {
       onSubmit: () => {},
     }
 
+    const unconfirmedPreview = makePreview({
+      inputs: [{ role: 'feeInput', address: makeDashAddress(140, 25), amount: 500_000n, unit: 'duffs', reference: `${'b'.repeat(64)}:0` }],
+      outputs: [{ role: 'change', address: makeDashAddress(140, 26), amount: 499_750n, unit: 'duffs', reference: null }],
+      feeDuffs: 250n,
+    })
     const unconfirmedMarkup = renderWithTheme(
       React.createElement(RegisterStepReview, {
         ...baseReviewProps,
         validation: makeValidation({ selectedCoin: makeCoin({ height: 0, confirmations: 0 }) }),
+        preview: unconfirmedPreview,
         previewError: null,
       }),
     )
     expect(unconfirmedMarkup).toContain(REGISTER_MASTERNODE_COPY.confirmingBadge)
+    expect(unconfirmedMarkup).toContain(REGISTER_MASTERNODE_COPY.networkFee)
+    expect(unconfirmedMarkup).toContain(REGISTER_WIZARD_COPY.feeInputsLabel)
+    expect(unconfirmedMarkup).toContain(REGISTER_WIZARD_COPY.changeOutputLabel)
     expect(unconfirmedMarkup).toContain(REGISTER_WIZARD_COPY.awaitingCollateralConfirmationTitle)
     expect(unconfirmedMarkup).toContain(REGISTER_WIZARD_COPY.awaitingCollateralConfirmationDescription)
+    expect(unconfirmedMarkup.indexOf(REGISTER_MASTERNODE_COPY.networkFee)).toBeLessThan(
+      unconfirmedMarkup.indexOf(REGISTER_WIZARD_COPY.awaitingCollateralConfirmationTitle),
+    )
     expect(unconfirmedMarkup).not.toContain(REGISTER_WIZARD_COPY.previewErrorTitle)
     expect(unconfirmedMarkup).not.toContain(REGISTER_WIZARD_COPY.authorizeLabel)
 
@@ -1008,8 +1033,10 @@ describe('Collateral locking hooks in PrepareCollateralSection and RegisterMaste
       tree = renderWizard()
 
       let wizardEl = collectElements(tree).find(el => el.type === 'mock-transfer-wizard')!
+      let stepsProp = wizardEl.props.steps as Array<{ content: React.ReactElement<Record<string, unknown>> }>
       expect(useWalletUtxosCalls).toContain(7)
-      expect(previewMasternodeRegistration).not.toHaveBeenCalled()
+      expect(previewMasternodeRegistration).toHaveBeenCalledTimes(1)
+      expect(stepsProp[4].content.props.preview).toEqual(preview)
       expect(wizardEl.props.submitLabel).toBe(REGISTER_WIZARD_COPY.submitAwaitingConfirmation)
       expect(wizardEl.props.submitDisabled).toBe(true)
 
@@ -1026,10 +1053,10 @@ describe('Collateral locking hooks in PrepareCollateralSection and RegisterMaste
 
       tree = renderWizard()
       wizardEl = collectElements(tree).find(el => el.type === 'mock-transfer-wizard')!
-      expect(previewMasternodeRegistration).toHaveBeenCalledTimes(1)
+      expect(previewMasternodeRegistration.mock.calls.length).toBeGreaterThanOrEqual(2)
       expect(wizardEl.props.submitLabel).toBe(REGISTER_WIZARD_COPY.submit)
 
-      const stepsProp = wizardEl.props.steps as Array<{ content: React.ReactElement<Record<string, unknown>> }>
+      stepsProp = wizardEl.props.steps as Array<{ content: React.ReactElement<Record<string, unknown>> }>
       ;(stepsProp[4].content.props.onPasswordChange as (value: string) => void)('secret')
       tree = renderWizard()
       wizardEl = collectElements(tree).find(el => el.type === 'mock-transfer-wizard')!

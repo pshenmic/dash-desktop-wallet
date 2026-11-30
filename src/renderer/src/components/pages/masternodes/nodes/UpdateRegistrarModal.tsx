@@ -47,11 +47,14 @@ export default function UpdateRegistrarModal({
     retry: retryAddresses,
   } = useWalletAddressOptions(open ? walletId : undefined)
 
+  const currentOperatorIsWalletKey = node.operatorKeyIndex != null
+  const currentVotingIsWalletKey = node.votingKeyIndex != null
+
   const [payoutAddress, setPayoutAddress] = useState(node.payeeAddress ?? '')
-  const [useWalletOperatorKey, setUseWalletOperatorKey] = useState(false)
-  const [operatorPublicKey, setOperatorPublicKey] = useState(node.operatorPublicKey)
-  const [useWalletVotingKey, setUseWalletVotingKey] = useState(false)
-  const [votingAddress, setVotingAddress] = useState(node.votingAddress)
+  const [customOperatorKey, setCustomOperatorKey] = useState(!currentOperatorIsWalletKey)
+  const [operatorPublicKey, setOperatorPublicKey] = useState(currentOperatorIsWalletKey ? '' : node.operatorPublicKey)
+  const [customVotingAddress, setCustomVotingAddress] = useState(!currentVotingIsWalletKey)
+  const [votingAddress, setVotingAddress] = useState(currentVotingIsWalletKey ? '' : node.votingAddress)
 
   const resetKey = open ? node.proTxHash : null
   const [seenResetKey, setSeenResetKey] = useState<string | null>(resetKey)
@@ -59,10 +62,10 @@ export default function UpdateRegistrarModal({
     setSeenResetKey(resetKey)
     if (resetKey != null) {
       setPayoutAddress(node.payeeAddress ?? '')
-      setUseWalletOperatorKey(false)
-      setOperatorPublicKey(node.operatorPublicKey)
-      setUseWalletVotingKey(false)
-      setVotingAddress(node.votingAddress)
+      setCustomOperatorKey(!currentOperatorIsWalletKey)
+      setOperatorPublicKey(currentOperatorIsWalletKey ? '' : node.operatorPublicKey)
+      setCustomVotingAddress(!currentVotingIsWalletKey)
+      setVotingAddress(currentVotingIsWalletKey ? '' : node.votingAddress)
     }
   }
 
@@ -70,10 +73,12 @@ export default function UpdateRegistrarModal({
     () => resolveRegistrarUpdateDraft({
       payoutAddress,
       currentPayeeAddress: node.payeeAddress,
-      useWalletOperatorKey,
+      customOperatorKey,
+      currentOperatorIsWalletKey,
       operatorPublicKey,
       currentOperatorPublicKey: node.operatorPublicKey,
-      useWalletVotingKey,
+      customVotingAddress,
+      currentVotingIsWalletKey,
       votingAddress,
       currentVotingAddress: node.votingAddress,
       ownerAddress: node.ownerAddress,
@@ -83,10 +88,12 @@ export default function UpdateRegistrarModal({
     [
       payoutAddress,
       node.payeeAddress,
-      useWalletOperatorKey,
+      customOperatorKey,
+      currentOperatorIsWalletKey,
       operatorPublicKey,
       node.operatorPublicKey,
-      useWalletVotingKey,
+      customVotingAddress,
+      currentVotingIsWalletKey,
       votingAddress,
       node.votingAddress,
       node.ownerAddress,
@@ -103,13 +110,16 @@ export default function UpdateRegistrarModal({
   }
 
   const trimmedPayout = payoutAddress.trim()
+  const trimmedVoting = votingAddress.trim()
+  const effectiveVotingForValidation = !customVotingAddress
+    ? (currentVotingIsWalletKey && node.votingAddress.trim() !== '' ? node.votingAddress.trim() : null)
+    : trimmedVoting
   const payoutInvalid = trimmedPayout !== '' && (
     (payoutChoice === PayoutChoiceKind.Custom && !isValidDashAddress(trimmedPayout, network ?? undefined))
     || (node.ownerAddress != null && trimmedPayout === node.ownerAddress.trim())
-    || (payoutChoice === PayoutChoiceKind.Custom && !useWalletVotingKey && trimmedPayout === votingAddress.trim())
+    || (payoutChoice === PayoutChoiceKind.Custom && effectiveVotingForValidation != null && trimmedPayout === effectiveVotingForValidation)
   )
-  const trimmedVoting = votingAddress.trim()
-  const votingInvalid = !useWalletVotingKey && trimmedVoting !== '' && (
+  const votingInvalid = customVotingAddress && trimmedVoting !== '' && (
     (trimmedVoting !== node.votingAddress.trim() && !isValidDashChangeAddress(trimmedVoting, network ?? undefined))
     || (node.collateralAddress != null && trimmedVoting === node.collateralAddress.trim())
     || (trimmedVoting !== node.votingAddress.trim() && trimmedPayout !== '' && trimmedVoting === trimmedPayout)
@@ -143,18 +153,18 @@ export default function UpdateRegistrarModal({
           <Checkbox
             appearance={'subtle'}
             className={'flex-row-reverse!'}
-            checked={useWalletOperatorKey}
-            onChange={setUseWalletOperatorKey}
-            label={<Text size={12} weight={'medium'} color={'brand'} opacity={50}>{UPDATE_REGISTRAR_COPY.useWalletKeyCheckbox}</Text>}
+            checked={customOperatorKey}
+            onChange={setCustomOperatorKey}
+            label={<Text size={12} weight={'medium'} color={'brand'} opacity={50}>{UPDATE_REGISTRAR_COPY.customPublicKeyCheckbox}</Text>}
           />
         </div>
         <MasternodeFieldInput
-          value={useWalletOperatorKey ? UPDATE_REGISTRAR_COPY.walletOperatorKeyAutoDerived : operatorPublicKey}
+          value={customOperatorKey ? operatorPublicKey : UPDATE_REGISTRAR_COPY.walletOperatorKeyAutoDerived}
           onChange={setOperatorPublicKey}
           ariaLabel={UPDATE_REGISTRAR_COPY.operatorSection}
           placeholder={UPDATE_REGISTRAR_COPY.operatorPlaceholder}
-          disabled={useWalletOperatorKey}
-          invalid={!useWalletOperatorKey && operatorPublicKey.trim() !== '' && !isValidBlsPublicKey(operatorPublicKey)}
+          disabled={!customOperatorKey}
+          invalid={customOperatorKey && operatorPublicKey.trim() !== '' && !isValidBlsPublicKey(operatorPublicKey)}
         />
         {operatorChoice !== RegistrarKeyChoiceKind.Keep && !banned && (
           <Alert
@@ -172,12 +182,12 @@ export default function UpdateRegistrarModal({
           <Checkbox
             appearance={'subtle'}
             className={'flex-row-reverse!'}
-            checked={useWalletVotingKey}
-            onChange={setUseWalletVotingKey}
-            label={<Text size={12} weight={'medium'} color={'brand'} opacity={50}>{UPDATE_REGISTRAR_COPY.useWalletKeyCheckbox}</Text>}
+            checked={customVotingAddress}
+            onChange={setCustomVotingAddress}
+            label={<Text size={12} weight={'medium'} color={'brand'} opacity={50}>{UPDATE_REGISTRAR_COPY.customAddressCheckbox}</Text>}
           />
         </div>
-        {useWalletVotingKey ? (
+        {!customVotingAddress ? (
           <MasternodeFieldInput
             value={UPDATE_REGISTRAR_COPY.walletVotingKeyAutoDerived}
             onChange={() => {}}
@@ -235,7 +245,7 @@ export default function UpdateRegistrarModal({
               <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{UPDATE_REGISTRAR_COPY.operatorSection}</Text>
               {dto.operator.kind === 'wallet' ? (
                 <Text size={12} weight={'extrabold'} color={'brand'}>
-                  {UPDATE_REGISTRAR_COPY.useWalletKeyCheckbox}
+                  {UPDATE_REGISTRAR_COPY.walletOperatorKeyAutoDerived}
                 </Text>
               ) : (
                 <HighlightedIdentifier className={'min-w-0 text-xs! break-all text-right'}>
@@ -247,7 +257,7 @@ export default function UpdateRegistrarModal({
               <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{UPDATE_REGISTRAR_COPY.votingSection}</Text>
               {dto.voting.kind === 'wallet' ? (
                 <Text size={12} weight={'extrabold'} color={'brand'}>
-                  {UPDATE_REGISTRAR_COPY.useWalletKeyCheckbox}
+                  {UPDATE_REGISTRAR_COPY.walletVotingKeyAutoDerived}
                 </Text>
               ) : (
                 <HighlightedIdentifier className={'min-w-0 text-xs! break-all text-right'}>

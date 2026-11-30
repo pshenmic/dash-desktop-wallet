@@ -1430,7 +1430,7 @@ describe('isBannedMasternode and resolveRegistrarUpdateDraft', () => {
     expect(isBannedMasternode({ status: UNKNOWN_MASTERNODE_STATUS })).toBe(false)
   })
 
-  it('resolves keep detection, edited values, wallet key checkboxes, and DIP-3 validation', () => {
+  it('resolves keep detection, edited values, custom vs wallet key checkboxes, and DIP-3 validation', () => {
     const payee = PrivateKey.fromBytes(Uint8Array.from({ length: 32 }, (_, i) => i + 10), 'testnet', true).getAddress()
     const newPayee = PrivateKey.fromBytes(Uint8Array.from({ length: 32 }, (_, i) => i + 11), 'testnet', true).getAddress()
     const owner = PrivateKey.fromBytes(Uint8Array.from({ length: 32 }, (_, i) => i + 12), 'testnet', true).getAddress()
@@ -1443,10 +1443,12 @@ describe('isBannedMasternode and resolveRegistrarUpdateDraft', () => {
     const baseInput = {
       payoutAddress: payee,
       currentPayeeAddress: payee,
-      useWalletOperatorKey: false,
+      customOperatorKey: true,
+      currentOperatorIsWalletKey: false,
       operatorPublicKey: currentOp.toUpperCase(),
       currentOperatorPublicKey: currentOp,
-      useWalletVotingKey: false,
+      customVotingAddress: true,
+      currentVotingIsWalletKey: false,
       votingAddress: voting,
       currentVotingAddress: voting,
       ownerAddress: owner,
@@ -1485,13 +1487,13 @@ describe('isBannedMasternode and resolveRegistrarUpdateDraft', () => {
       votingChoice: RegistrarKeyChoiceKind.External,
     })
 
-    const walletKeys = resolveRegistrarUpdateDraft({
+    const switchedToWalletKeys = resolveRegistrarUpdateDraft({
       ...baseInput,
       payoutAddress: voting,
-      useWalletOperatorKey: true,
-      useWalletVotingKey: true,
+      customOperatorKey: false,
+      customVotingAddress: false,
     })
-    expect(walletKeys).toEqual({
+    expect(switchedToWalletKeys).toEqual({
       dto: {
         operator: { kind: 'wallet' },
         voting: { kind: 'wallet' },
@@ -1501,6 +1503,61 @@ describe('isBannedMasternode and resolveRegistrarUpdateDraft', () => {
       payoutChoice: PayoutChoiceKind.Custom,
       operatorChoice: RegistrarKeyChoiceKind.Wallet,
       votingChoice: RegistrarKeyChoiceKind.Wallet,
+    })
+
+    const walletKeysKept = resolveRegistrarUpdateDraft({
+      ...baseInput,
+      customOperatorKey: false,
+      currentOperatorIsWalletKey: true,
+      operatorPublicKey: '',
+      customVotingAddress: false,
+      currentVotingIsWalletKey: true,
+      votingAddress: '',
+    })
+    expect(walletKeysKept).toEqual({
+      dto: {
+        operator: { kind: 'keep' },
+        voting: { kind: 'keep' },
+        payoutAddress: null,
+      },
+      error: null,
+      payoutChoice: PayoutChoiceKind.Keep,
+      operatorChoice: RegistrarKeyChoiceKind.Keep,
+      votingChoice: RegistrarKeyChoiceKind.Keep,
+    })
+
+    expect(
+      resolveRegistrarUpdateDraft({
+        ...baseInput,
+        payoutAddress: voting,
+        customOperatorKey: false,
+        currentOperatorIsWalletKey: true,
+        operatorPublicKey: '',
+        customVotingAddress: false,
+        currentVotingIsWalletKey: true,
+        votingAddress: '',
+      }).error,
+    ).toContain('voting')
+
+    const walletKeysCustomized = resolveRegistrarUpdateDraft({
+      ...baseInput,
+      customOperatorKey: true,
+      currentOperatorIsWalletKey: true,
+      operatorPublicKey: newOp,
+      customVotingAddress: true,
+      currentVotingIsWalletKey: true,
+      votingAddress: newVoting,
+    })
+    expect(walletKeysCustomized).toEqual({
+      dto: {
+        operator: { kind: 'external', publicKey: newOp.toLowerCase() },
+        voting: { kind: 'external', address: newVoting },
+        payoutAddress: null,
+      },
+      error: null,
+      payoutChoice: PayoutChoiceKind.Keep,
+      operatorChoice: RegistrarKeyChoiceKind.External,
+      votingChoice: RegistrarKeyChoiceKind.External,
     })
 
     expect(resolveRegistrarUpdateDraft({ ...baseInput, payoutAddress: '' }).error).toContain('payout')

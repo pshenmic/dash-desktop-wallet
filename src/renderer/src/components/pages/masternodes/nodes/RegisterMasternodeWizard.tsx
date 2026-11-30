@@ -198,7 +198,7 @@ export default function RegisterMasternodeWizard({
     && !awaitingCollateralConfirmation
 
   useEffect(() => {
-    if (step !== 4 || registrationDto == null || result != null || collateralConfirming) {
+    if (step !== 4 || registrationDto == null || result != null) {
       setPreview(null)
       setPreviewLoading(false)
       setPreviewError(null)

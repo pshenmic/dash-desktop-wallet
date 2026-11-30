@@ -1052,15 +1052,6 @@ export function RegisterStepReview({
           </div>
         )}
 
-        {!previewLoading && awaitingCollateralConfirmation && (
-          <Alert
-            tone={AlertTone.Info}
-            icon={<Spinner size={14} className={'shrink-0'} />}
-            title={REGISTER_WIZARD_COPY.awaitingCollateralConfirmationTitle}
-            description={REGISTER_WIZARD_COPY.awaitingCollateralConfirmationDescription}
-          />
-        )}
-
         {!previewLoading && !awaitingCollateralConfirmation && previewError != null && (
           <Alert
             tone={AlertTone.Warning}
@@ -1097,6 +1088,15 @@ export function RegisterStepReview({
               </div>
             )}
           </>
+        )}
+
+        {!previewLoading && awaitingCollateralConfirmation && (
+          <Alert
+            tone={AlertTone.Info}
+            icon={<Spinner size={14} className={'shrink-0'} />}
+            title={REGISTER_WIZARD_COPY.awaitingCollateralConfirmationTitle}
+            description={REGISTER_WIZARD_COPY.awaitingCollateralConfirmationDescription}
+          />
         )}
       </div>
 

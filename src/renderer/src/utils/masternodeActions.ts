@@ -285,9 +285,14 @@ export function resolveRegistrarUpdateDraft(input: ResolveRegistrarUpdateInput):
   let operatorChoice: RegistrarKeyChoiceKind
   let operator: MasternodeRegistrarUpdateDto['operator'] | null = null
   let operatorError: string | null = null
-  if (input.useWalletOperatorKey) {
-    operatorChoice = RegistrarKeyChoiceKind.Wallet
-    operator = { kind: 'wallet' }
+  if (!input.customOperatorKey) {
+    if (input.currentOperatorIsWalletKey) {
+      operatorChoice = RegistrarKeyChoiceKind.Keep
+      operator = { kind: 'keep' }
+    } else {
+      operatorChoice = RegistrarKeyChoiceKind.Wallet
+      operator = { kind: 'wallet' }
+    }
   } else if (currentOperator !== '' && trimmedOperator.toLowerCase() === currentOperator.toLowerCase()) {
     operatorChoice = RegistrarKeyChoiceKind.Keep
     operator = { kind: 'keep' }
@@ -304,9 +309,14 @@ export function resolveRegistrarUpdateDraft(input: ResolveRegistrarUpdateInput):
   let votingChoice: RegistrarKeyChoiceKind
   let voting: MasternodeRegistrarUpdateDto['voting'] | null = null
   let votingError: string | null = null
-  if (input.useWalletVotingKey) {
-    votingChoice = RegistrarKeyChoiceKind.Wallet
-    voting = { kind: 'wallet' }
+  if (!input.customVotingAddress) {
+    if (input.currentVotingIsWalletKey) {
+      votingChoice = RegistrarKeyChoiceKind.Keep
+      voting = { kind: 'keep' }
+    } else {
+      votingChoice = RegistrarKeyChoiceKind.Wallet
+      voting = { kind: 'wallet' }
+    }
   } else if (currentVoting !== '' && trimmedVoting === currentVoting) {
     votingChoice = RegistrarKeyChoiceKind.Keep
     voting = { kind: 'keep' }
@@ -329,7 +339,9 @@ export function resolveRegistrarUpdateDraft(input: ResolveRegistrarUpdateInput):
     payoutAddress = null
   } else {
     payoutChoice = PayoutChoiceKind.Custom
-    const effectiveVotingAddress = input.useWalletVotingKey ? null : trimmedVoting
+    const effectiveVotingAddress = !input.customVotingAddress
+      ? (input.currentVotingIsWalletKey && currentVoting !== '' ? currentVoting : null)
+      : trimmedVoting
     if (trimmedPayout === '') {
       payoutError = 'Enter a payout address'
     } else if (!isValidDashAddress(trimmedPayout, addressNetwork)) {
@@ -532,7 +544,7 @@ export function buildKeyPreviewRegistrationDto({
   network,
   fallbackPayoutAddresses = [],
 }: BuildKeyPreviewRegistrationInput): MasternodeRegistrationDto | null {
-  if (selectedCoin == null || isConfirmingUtxo(selectedCoin)) return null
+  if (selectedCoin == null) return null
 
   const addressNetwork = network ?? undefined
   const trimmedOwner = draft.ownerAddress.trim()
