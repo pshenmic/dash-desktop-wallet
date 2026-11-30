@@ -370,12 +370,18 @@ describe('requireCollateral', () => {
     expect(requireCollateral([utxo], [], wanted)).toBe(utxo)
   })
 
-  it('refuses a coin that is missing, unconfirmed, of another amount or already a collateral', () => {
+  it('refuses a coin that is missing, of another amount or already a collateral', () => {
     expect(() => requireCollateral([], [], wanted)).toThrow('not an unspent coin')
-    expect(() => requireCollateral([coin(1_000n * DASH, 0)], [], wanted)).toThrow('needs a confirmation')
     expect(() => requireCollateral([coin(4_000n * DASH)], [], wanted)).toThrow('exactly 1000 DASH')
     const taken = [{proTxHash: 'bb', txid: 'aa'.repeat(32), vout: 1, followed: false, type: null, isShared: null, shares: null}]
     expect(() => requireCollateral([coin(1_000n * DASH)], taken, wanted)).toThrow('already a masternode collateral')
+  })
+
+  // A preview prices a registration over a collateral the wallet just
+  // broadcast; the sign step is what waits for its confirmation.
+  it('answers a coin still in the mempool', () => {
+    const unconfirmed = coin(1_000n * DASH, 0)
+    expect(requireCollateral([unconfirmed], [], wanted)).toBe(unconfirmed)
   })
 })
 

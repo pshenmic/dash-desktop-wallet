@@ -116,8 +116,10 @@ export function existingMasternodes(
   return {existing, unsettled: existing.some(node => !isListed(node))}
 }
 
-// Core takes a collateral from the UTXO set alone, never the mempool, and only
-// at the exact amount of the node's type.
+// A registration's collateral: an unspent coin of this wallet at the exact
+// amount of the node's type. Core's own rule — a collateral comes from the UTXO
+// set alone, never the mempool — is the sign step's to enforce, so a preview may
+// price a registration over a coin the wallet just created.
 export function requireCollateral(
   utxos: UTXO[],
   collaterals: MasternodeCollateral[],
@@ -125,7 +127,6 @@ export function requireCollateral(
 ): UTXO {
   const coin = utxos.find(({txId, vOut}) => txId === txid && vOut === vout)
   if (coin == null) throw new Error('The collateral is not an unspent coin of this wallet')
-  if (coin.height === 0) throw new Error('The collateral needs a confirmation first: Core does not accept a mempool output as collateral')
   if (coin.satoshis !== MASTERNODE_COLLATERAL_DUFFS[type]) {
     throw new Error(`A ${type} masternode's collateral is exactly ${MASTERNODE_COLLATERAL_DUFFS[type] / DUFFS_PER_DASH} DASH`)
   }
