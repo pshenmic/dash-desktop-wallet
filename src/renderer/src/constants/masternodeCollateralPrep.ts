@@ -50,3 +50,5 @@ export const MASTERNODE_COLLATERAL_PREP_COPY = {
 } as const
 
 export const COLLATERAL_PREP_FEE_BUFFER_DUFFS = 25_000n
+
+export const COLLATERAL_PREP_UTXO_LIST_CLASS = 'max-h-[600px] overflow-y-auto scrollbar-hide'

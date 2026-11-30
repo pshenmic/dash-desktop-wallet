@@ -1,9 +1,12 @@
+import { API } from '@renderer/api'
 import type { SelectableUtxo, WalletAddressDto } from '@renderer/api/types'
 import {
   COLLATERAL_PREP_FEE_BUFFER_DUFFS,
   MASTERNODE_COLLATERAL_PREP_COPY,
 } from '@renderer/constants/masternodeCollateralPrep'
 import { EVO_MASTERNODE_TYPE, MASTERNODE_COLLATERAL_DUFFS } from '@renderer/constants/masternodes'
+import { refreshAddresses } from '@renderer/hooks/useAdresses'
+import { invalidateAsyncCache } from '@renderer/hooks/useAsyncWithCache'
 import type {
   CollateralInvoiceSyncPlan,
   CollateralPrepCoinMode,
@@ -235,5 +238,44 @@ export function planCollateralInvoiceSync(
     createRequest: trimmedLabel !== ''
       ? { label: trimmedLabel, amountDuffs: existing.amountDuffs ?? requiredDuffs }
       : null,
+  }
+}
+
+export async function lockCollateralOutpointAndAddress(
+  walletId: string,
+  params: { txid: string; vout: number; address: string },
+): Promise<void> {
+  await Promise.all([
+    API.setUtxoLocked(walletId, params.txid, params.vout, true),
+    API.setAddressLocked(walletId, params.address, true),
+  ])
+  invalidateAsyncCache('receiveAddress', walletId)
+  await refreshAddresses(walletId)
+}
+
+export function markOutpointLockedInUtxos<T extends Pick<SelectableUtxo, 'txid' | 'vout' | 'isLocked'>>(
+  utxos: T[],
+  txid: string,
+  vout: number,
+): T[] {
+  return utxos.map(utxo =>
+    utxo.txid === txid && utxo.vout === vout ? { ...utxo, isLocked: true } : utxo,
+  )
+}
+
+export function displayedCollateralCoinsSelection(
+  activeExactCoin: Pick<SelectableUtxo, 'satoshis'> | null,
+  activeExactOutpoint: string | null,
+  summary: Pick<CollateralPrepSummary, 'selectedCount' | 'selectedTotal'>,
+): { count: number; totalDuffs: bigint } {
+  if (activeExactOutpoint != null) {
+    return {
+      count: activeExactCoin != null ? 1 : 0,
+      totalDuffs: activeExactCoin?.satoshis ?? 0n,
+    }
+  }
+  return {
+    count: summary.selectedCount,
+    totalDuffs: summary.selectedTotal,
   }
 }

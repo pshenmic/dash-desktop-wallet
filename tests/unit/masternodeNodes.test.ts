@@ -36,6 +36,7 @@ import {
   isRoutableIpv4,
   parseOperatorRewardBps,
   resolveCollateralSource,
+  resolveRegistrarUpdateDraft,
   splitIpPortInput,
   validateRegistrationWizard,
   validateServiceEndpoint,
@@ -56,6 +57,7 @@ import {
   hasVotingKey,
   importedKeyRowId,
   importedKeyStatusMessage,
+  isBannedMasternode,
   isOwnedShare,
   isSharedNode,
   keyOriginBadge,
@@ -1417,5 +1419,98 @@ describe('Shared ownership badge, role pill tones, type icon tones, and table co
     expect(MASTERNODE_TABLE_GRID).toBe(
       'gap-2.5! grid-cols-[minmax(18.25rem,2.35fr)_minmax(5.125rem,0.72fr)_minmax(5.25rem,0.62fr)_minmax(4.5rem,0.62fr)_minmax(6.75rem,1.49fr)_0.75rem]',
     )
+  })
+})
+
+describe('isBannedMasternode and resolveRegistrarUpdateDraft', () => {
+  it('classifies banned masternode statuses across ENABLED, POSE_BANNED, REGISTERING, and Unknown', () => {
+    expect(isBannedMasternode({ status: 'ENABLED' })).toBe(false)
+    expect(isBannedMasternode({ status: 'POSE_BANNED' })).toBe(true)
+    expect(isBannedMasternode({ status: REGISTERING_MASTERNODE_STATUS })).toBe(false)
+    expect(isBannedMasternode({ status: UNKNOWN_MASTERNODE_STATUS })).toBe(false)
+  })
+
+  it('resolves keep detection, edited values, wallet key checkboxes, and DIP-3 validation', () => {
+    const payee = PrivateKey.fromBytes(Uint8Array.from({ length: 32 }, (_, i) => i + 10), 'testnet', true).getAddress()
+    const newPayee = PrivateKey.fromBytes(Uint8Array.from({ length: 32 }, (_, i) => i + 11), 'testnet', true).getAddress()
+    const owner = PrivateKey.fromBytes(Uint8Array.from({ length: 32 }, (_, i) => i + 12), 'testnet', true).getAddress()
+    const collateral = PrivateKey.fromBytes(Uint8Array.from({ length: 32 }, (_, i) => i + 13), 'testnet', true).getAddress()
+    const voting = PrivateKey.fromBytes(Uint8Array.from({ length: 32 }, (_, i) => i + 14), 'testnet', true).getAddress()
+    const newVoting = PrivateKey.fromBytes(Uint8Array.from({ length: 32 }, (_, i) => i + 15), 'testnet', true).getAddress()
+    const currentOp = 'ab'.repeat(48)
+    const newOp = 'CD'.repeat(48)
+
+    const baseInput = {
+      payoutAddress: payee,
+      currentPayeeAddress: payee,
+      useWalletOperatorKey: false,
+      operatorPublicKey: currentOp.toUpperCase(),
+      currentOperatorPublicKey: currentOp,
+      useWalletVotingKey: false,
+      votingAddress: voting,
+      currentVotingAddress: voting,
+      ownerAddress: owner,
+      collateralAddress: collateral,
+      network: 'testnet' as const,
+    }
+
+    const keepAll = resolveRegistrarUpdateDraft(baseInput)
+    expect(keepAll).toEqual({
+      dto: {
+        operator: { kind: 'keep' },
+        voting: { kind: 'keep' },
+        payoutAddress: null,
+      },
+      error: null,
+      payoutChoice: PayoutChoiceKind.Keep,
+      operatorChoice: RegistrarKeyChoiceKind.Keep,
+      votingChoice: RegistrarKeyChoiceKind.Keep,
+    })
+
+    const edited = resolveRegistrarUpdateDraft({
+      ...baseInput,
+      payoutAddress: ` ${newPayee} `,
+      operatorPublicKey: ` ${newOp} `,
+      votingAddress: ` ${newVoting} `,
+    })
+    expect(edited).toEqual({
+      dto: {
+        operator: { kind: 'external', publicKey: newOp.toLowerCase() },
+        voting: { kind: 'external', address: newVoting },
+        payoutAddress: newPayee,
+      },
+      error: null,
+      payoutChoice: PayoutChoiceKind.Custom,
+      operatorChoice: RegistrarKeyChoiceKind.External,
+      votingChoice: RegistrarKeyChoiceKind.External,
+    })
+
+    const walletKeys = resolveRegistrarUpdateDraft({
+      ...baseInput,
+      payoutAddress: voting,
+      useWalletOperatorKey: true,
+      useWalletVotingKey: true,
+    })
+    expect(walletKeys).toEqual({
+      dto: {
+        operator: { kind: 'wallet' },
+        voting: { kind: 'wallet' },
+        payoutAddress: voting,
+      },
+      error: null,
+      payoutChoice: PayoutChoiceKind.Custom,
+      operatorChoice: RegistrarKeyChoiceKind.Wallet,
+      votingChoice: RegistrarKeyChoiceKind.Wallet,
+    })
+
+    expect(resolveRegistrarUpdateDraft({ ...baseInput, payoutAddress: '' }).error).toContain('payout')
+    expect(resolveRegistrarUpdateDraft({ ...baseInput, payoutAddress: 'not-an-address' }).error).toContain('payout')
+    expect(resolveRegistrarUpdateDraft({ ...baseInput, payoutAddress: owner }).error).toContain('owner')
+    expect(resolveRegistrarUpdateDraft({ ...baseInput, payoutAddress: voting }).error).toContain('voting')
+    expect(resolveRegistrarUpdateDraft({ ...baseInput, operatorPublicKey: '1234' }).error).toContain('96 hex')
+    expect(resolveRegistrarUpdateDraft({ ...baseInput, operatorPublicKey: '00'.repeat(48) }).error).toContain('96 hex')
+    expect(resolveRegistrarUpdateDraft({ ...baseInput, votingAddress: 'invalid-voting' }).error).toContain('voting')
+    expect(resolveRegistrarUpdateDraft({ ...baseInput, votingAddress: collateral }).error).toContain('collateral')
+    expect(resolveRegistrarUpdateDraft({ ...baseInput, votingAddress: payee }).error).toContain('payout')
   })
 })

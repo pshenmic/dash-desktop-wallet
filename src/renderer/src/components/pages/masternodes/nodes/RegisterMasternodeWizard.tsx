@@ -32,6 +32,7 @@ import {
   resolveCollateralSource,
   validateRegistrationWizard,
 } from '@renderer/utils/masternodeActions'
+import { lockCollateralOutpointAndAddress } from '@renderer/utils/masternodeCollateralPrep'
 import {
   clearRegisterWizardDraft,
   getOrCreateRegisterWizardState,
@@ -253,6 +254,14 @@ export default function RegisterMasternodeWizard({
     if (submitting) return
     setBroadcastError(null)
     setPasswordInvalid(false)
+    if (step === 1 && nextStep > 1 && validation.selectedCoin != null) {
+      const coin = validation.selectedCoin
+      void lockCollateralOutpointAndAddress(walletId, {
+        txid: coin.txid,
+        vout: coin.vout,
+        address: coin.address,
+      }).then(() => retryUtxos()).catch(() => {})
+    }
     updateWizardState(current => ({ ...current, active: true, step: nextStep }))
   }
 
@@ -298,6 +307,13 @@ export default function RegisterMasternodeWizard({
         platformHttpPort: registrationDto.platformHttpPort,
         createdAt: Date.now(),
       })
+      if (validation.selectedCoin != null) {
+        await lockCollateralOutpointAndAddress(walletId, {
+          txid: validation.selectedCoin.txid,
+          vout: validation.selectedCoin.vout,
+          address: validation.selectedCoin.address,
+        }).catch(() => {})
+      }
       void refreshMasternodes(walletId)
       void refreshBalance(walletId)
       clearRegisterWizardDraft(walletId)

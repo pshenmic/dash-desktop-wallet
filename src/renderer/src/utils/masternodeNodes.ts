@@ -194,6 +194,12 @@ export function nodeSegmentOptions(nodes: MasternodeDto[], query: string): Segme
   }))
 }
 
+export function isBannedMasternode(node: Pick<MasternodeDto, 'status'>): boolean {
+  return node.status !== ENABLED_MASTERNODE_STATUS
+    && node.status !== REGISTERING_MASTERNODE_STATUS
+    && node.status !== UNKNOWN_MASTERNODE_STATUS
+}
+
 export function filterNodes(nodes: MasternodeDto[], query: string, segment: NodeSegment = NodeSegment.All): MasternodeDto[] {
   const needle = query.trim().toLowerCase()
   return nodes.filter(node => {
@@ -211,10 +217,7 @@ export function filterNodes(nodes: MasternodeDto[], query: string, segment: Node
     switch (segment) {
       case NodeSegment.VotingKey: return hasVotingKey(node)
       case NodeSegment.NoVotingKey: return !hasVotingKey(node)
-      case NodeSegment.Banned:
-        return node.status !== ENABLED_MASTERNODE_STATUS
-          && node.status !== REGISTERING_MASTERNODE_STATUS
-          && node.status !== UNKNOWN_MASTERNODE_STATUS
+      case NodeSegment.Banned: return isBannedMasternode(node)
       default: return true
     }
   }).sort((a, b) => {

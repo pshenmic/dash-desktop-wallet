@@ -1,14 +1,41 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { WalletAddressDto } from '@renderer/api/types'
-import { COLLATERAL_PREP_FEE_BUFFER_DUFFS } from '@renderer/constants/masternodeCollateralPrep'
+import {
+  COLLATERAL_PREP_FEE_BUFFER_DUFFS,
+  COLLATERAL_PREP_UTXO_LIST_CLASS,
+} from '@renderer/constants/masternodeCollateralPrep'
 import type { FeeSelectableUtxo } from '@renderer/types/MasternodeRegistrationWizard'
+
+const lockMocks = vi.hoisted(() => ({
+  setUtxoLocked: vi.fn(),
+  setAddressLocked: vi.fn(),
+  refreshAddresses: vi.fn(),
+  invalidateAsyncCache: vi.fn(),
+}))
+
+vi.mock('@renderer/api', () => ({
+  API: {
+    setUtxoLocked: lockMocks.setUtxoLocked,
+    setAddressLocked: lockMocks.setAddressLocked,
+  },
+}))
+vi.mock('@renderer/hooks/useAdresses', () => ({
+  refreshAddresses: lockMocks.refreshAddresses,
+}))
+vi.mock('@renderer/hooks/useAsyncWithCache', () => ({
+  invalidateAsyncCache: lockMocks.invalidateAsyncCache,
+}))
+
 import {
   autoSelectCollateralPrepUtxos,
   defaultCollateralLabel,
+  displayedCollateralCoinsSelection,
   fallbackCollateralTargetAddress,
   isExactCollateralCoin,
   isSufficientPrepCoin,
   isSuitableGreenUtxo,
+  lockCollateralOutpointAndAddress,
+  markOutpointLockedInUtxos,
   nextCollateralLabelOnAddressChange,
   pickFreshCollateralTargetAddress,
   planCollateralInvoiceSync,
@@ -328,5 +355,60 @@ describe('masternodeCollateralPrep', () => {
         `${'9'.repeat(64)}:0`,
       ]),
     ).toEqual([`${'2'.repeat(64)}:0`])
+  })
+
+  it('locks collateral outpoint and address then invalidates receiveAddress cache and refreshes addresses', async () => {
+    lockMocks.setUtxoLocked.mockReset().mockResolvedValue(undefined)
+    lockMocks.setAddressLocked.mockReset().mockResolvedValue(undefined)
+    lockMocks.refreshAddresses.mockReset().mockResolvedValue(undefined)
+    lockMocks.invalidateAsyncCache.mockReset()
+
+    const txid = 'a'.repeat(64)
+    await lockCollateralOutpointAndAddress('wallet-1', { txid, vout: 1, address: 'yCollateralAddr1' })
+
+    expect(lockMocks.setUtxoLocked).toHaveBeenCalledWith('wallet-1', txid, 1, true)
+    expect(lockMocks.setAddressLocked).toHaveBeenCalledWith('wallet-1', 'yCollateralAddr1', true)
+    expect(lockMocks.invalidateAsyncCache).toHaveBeenCalledWith('receiveAddress', 'wallet-1')
+    expect(lockMocks.refreshAddresses).toHaveBeenCalledWith('wallet-1')
+  })
+
+  it('marks only the matching outpoint as locked in a UTXO list', () => {
+    const first = coin('1'.repeat(64), 0, 100_000_000_000n, { isLocked: false })
+    const target = coin('2'.repeat(64), 1, 100_000_000_000n, { isLocked: false })
+    const sameTxOtherVout = coin('2'.repeat(64), 0, 5_000_000_000n, { isLocked: false })
+
+    const updated = markOutpointLockedInUtxos([first, target, sameTxOtherVout], '2'.repeat(64), 1)
+    expect(updated[0].isLocked).toBe(false)
+    expect(updated[1].isLocked).toBe(true)
+    expect(updated[2].isLocked).toBe(false)
+    expect(target.isLocked).toBe(false)
+  })
+
+  it('computes displayed selection count and duffs for exact vs combine modes and expands list height to 600px', () => {
+    expect(COLLATERAL_PREP_UTXO_LIST_CLASS).toContain('max-h-[600px]')
+
+    expect(
+      displayedCollateralCoinsSelection(
+        { satoshis: 100_000_000_000n },
+        `${'a'.repeat(64)}:0`,
+        { selectedCount: 2, selectedTotal: 150_000_000_000n },
+      ),
+    ).toEqual({ count: 1, totalDuffs: 100_000_000_000n })
+
+    expect(
+      displayedCollateralCoinsSelection(
+        null,
+        `${'a'.repeat(64)}:0`,
+        { selectedCount: 2, selectedTotal: 150_000_000_000n },
+      ),
+    ).toEqual({ count: 0, totalDuffs: 0n })
+
+    expect(
+      displayedCollateralCoinsSelection(
+        null,
+        null,
+        { selectedCount: 2, selectedTotal: 150_000_000_000n },
+      ),
+    ).toEqual({ count: 2, totalDuffs: 150_000_000_000n })
   })
 })

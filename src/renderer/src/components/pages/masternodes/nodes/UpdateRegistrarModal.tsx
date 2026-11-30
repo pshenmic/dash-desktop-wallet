@@ -5,7 +5,7 @@ import { HighlightedIdentifier, InfoCircleIcon, Text } from '@renderer/component
 import SignedActionModal from '@renderer/components/modal/SignedActionModal'
 import RecipientInput from '@renderer/components/pages/transfer/RecipientInput'
 import Alert from '@renderer/components/ui/Alert'
-import SegmentedControl from '@renderer/components/ui/SegmentedControl'
+import Checkbox from '@renderer/components/ui/Checkbox'
 import { DASH_UNIT } from '@renderer/constants/balance'
 import {
   MASTERNODE_PAYOUT_RECIPIENT_COPY,
@@ -13,16 +13,13 @@ import {
   MASTERNODE_YOUR_ADDRESSES_HEADING,
 } from '@renderer/constants/masternodeAddresses'
 import {
-  PAYOUT_CHOICE_OPTIONS,
   REGISTER_MASTERNODE_COPY,
-  REGISTRAR_KEY_CHOICE_OPTIONS,
   UPDATE_REGISTRAR_COPY,
 } from '@renderer/constants/masternodeNodes'
 import { SURFACE_SECTION } from '@renderer/constants/surfaces'
 import { useAuth } from '@renderer/contexts/AuthContext'
 import { AlertTone } from '@renderer/enums/AlertTone'
 import { PayoutChoiceKind, RegistrarKeyChoiceKind } from '@renderer/enums/Masternodes'
-import { SegmentedControlAppearance } from '@renderer/enums/SegmentedControlAppearance'
 import { refreshMasternodes } from '@renderer/hooks/useMasternodes'
 import { useWalletAddressOptions } from '@renderer/hooks/useWalletAddressOptions'
 import { refreshBalance } from '@renderer/hooks/useWalletBalance'
@@ -30,7 +27,8 @@ import type { UpdateRegistrarModalProps } from '@renderer/types/MasternodeNodes'
 import { isValidDashAddress, isValidDashChangeAddress } from '@renderer/utils/address'
 import { davToDash } from '@renderer/utils/balance'
 import { transactionUrl } from '@renderer/utils/explorer'
-import { buildRegistrarUpdate, isValidBlsPublicKey } from '@renderer/utils/masternodeActions'
+import { isValidBlsPublicKey, resolveRegistrarUpdateDraft } from '@renderer/utils/masternodeActions'
+import { isBannedMasternode } from '@renderer/utils/masternodeNodes'
 import MasternodeFieldInput from './MasternodeFieldInput'
 
 export default function UpdateRegistrarModal({
@@ -48,26 +46,53 @@ export default function UpdateRegistrarModal({
     err: addressesError,
     retry: retryAddresses,
   } = useWalletAddressOptions(open ? walletId : undefined)
-  const [payoutChoice, setPayoutChoice] = useState<PayoutChoiceKind>(
-    node.payeeAddress != null ? PayoutChoiceKind.Keep : PayoutChoiceKind.Custom,
-  )
-  const [payoutAddress, setPayoutAddress] = useState(node.payeeAddress ?? '')
-  const [operatorChoice, setOperatorChoice] = useState<RegistrarKeyChoiceKind>(RegistrarKeyChoiceKind.Keep)
-  const [operatorPublicKey, setOperatorPublicKey] = useState('')
-  const [votingChoice, setVotingChoice] = useState<RegistrarKeyChoiceKind>(RegistrarKeyChoiceKind.Keep)
-  const [votingAddress, setVotingAddress] = useState('')
 
-  const { dto, error } = useMemo(
-    () => buildRegistrarUpdate({
-      payoutChoice,
+  const [payoutAddress, setPayoutAddress] = useState(node.payeeAddress ?? '')
+  const [useWalletOperatorKey, setUseWalletOperatorKey] = useState(false)
+  const [operatorPublicKey, setOperatorPublicKey] = useState(node.operatorPublicKey)
+  const [useWalletVotingKey, setUseWalletVotingKey] = useState(false)
+  const [votingAddress, setVotingAddress] = useState(node.votingAddress)
+
+  const resetKey = open ? node.proTxHash : null
+  const [seenResetKey, setSeenResetKey] = useState<string | null>(resetKey)
+  if (resetKey !== seenResetKey) {
+    setSeenResetKey(resetKey)
+    if (resetKey != null) {
+      setPayoutAddress(node.payeeAddress ?? '')
+      setUseWalletOperatorKey(false)
+      setOperatorPublicKey(node.operatorPublicKey)
+      setUseWalletVotingKey(false)
+      setVotingAddress(node.votingAddress)
+    }
+  }
+
+  const { dto, error, payoutChoice, operatorChoice } = useMemo(
+    () => resolveRegistrarUpdateDraft({
       payoutAddress,
       currentPayeeAddress: node.payeeAddress,
-      operatorChoice,
+      useWalletOperatorKey,
       operatorPublicKey,
-      votingChoice,
+      currentOperatorPublicKey: node.operatorPublicKey,
+      useWalletVotingKey,
       votingAddress,
+      currentVotingAddress: node.votingAddress,
+      ownerAddress: node.ownerAddress,
+      collateralAddress: node.collateralAddress,
+      network,
     }),
-    [payoutChoice, payoutAddress, node.payeeAddress, operatorChoice, operatorPublicKey, votingChoice, votingAddress],
+    [
+      payoutAddress,
+      node.payeeAddress,
+      useWalletOperatorKey,
+      operatorPublicKey,
+      node.operatorPublicKey,
+      useWalletVotingKey,
+      votingAddress,
+      node.votingAddress,
+      node.ownerAddress,
+      node.collateralAddress,
+      network,
+    ],
   )
 
   const run = async (password: string): Promise<MasternodeUpdateResult> => {
@@ -77,64 +102,61 @@ export default function UpdateRegistrarModal({
     return result
   }
 
+  const trimmedPayout = payoutAddress.trim()
+  const payoutInvalid = trimmedPayout !== '' && (
+    (payoutChoice === PayoutChoiceKind.Custom && !isValidDashAddress(trimmedPayout, network ?? undefined))
+    || (node.ownerAddress != null && trimmedPayout === node.ownerAddress.trim())
+    || (payoutChoice === PayoutChoiceKind.Custom && !useWalletVotingKey && trimmedPayout === votingAddress.trim())
+  )
+  const trimmedVoting = votingAddress.trim()
+  const votingInvalid = !useWalletVotingKey && trimmedVoting !== '' && (
+    (trimmedVoting !== node.votingAddress.trim() && !isValidDashChangeAddress(trimmedVoting, network ?? undefined))
+    || (node.collateralAddress != null && trimmedVoting === node.collateralAddress.trim())
+    || (trimmedVoting !== node.votingAddress.trim() && trimmedPayout !== '' && trimmedVoting === trimmedPayout)
+  )
+  const banned = isBannedMasternode(node)
+
   const editContent = (
     <div className={'mt-4 flex flex-col gap-3'}>
-      <div className={`flex flex-col gap-2 ${SURFACE_SECTION}`}>
-        <div className={'flex items-center justify-between gap-2'}>
-          <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{UPDATE_REGISTRAR_COPY.payoutSection}</Text>
-          <SegmentedControl
-            appearance={SegmentedControlAppearance.Pill}
-            ariaLabel={UPDATE_REGISTRAR_COPY.payoutSection}
-            options={PAYOUT_CHOICE_OPTIONS}
-            value={payoutChoice}
-            onChange={setPayoutChoice}
-          />
-        </div>
-        {payoutChoice === PayoutChoiceKind.Keep && node.payeeAddress != null && (
-          <HighlightedIdentifier className={'min-w-0 text-xs!'}>{node.payeeAddress}</HighlightedIdentifier>
-        )}
-        {payoutChoice === PayoutChoiceKind.Custom && (
-          <RecipientInput
-            compact
-            value={payoutAddress}
-            valueBadge={badgeFor(payoutAddress)}
-            onChange={setPayoutAddress}
-            data={MASTERNODE_PAYOUT_RECIPIENT_COPY}
-            ariaLabel={UPDATE_REGISTRAR_COPY.payoutSection}
-            validate={addr => isValidDashAddress(addr, network ?? undefined)}
-            ownOptions={addressOptions}
-            ownOptionsHeading={MASTERNODE_YOUR_ADDRESSES_HEADING}
-            ownOptionsLoading={addressesLoading}
-            ownOptionsError={addressesError}
-            onRetryOwnOptions={retryAddresses}
-          />
-        )}
+      <div className={'flex flex-col gap-1.5'}>
+        <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{UPDATE_REGISTRAR_COPY.payoutSection}</Text>
+        <RecipientInput
+          compact
+          value={payoutAddress}
+          valueBadge={badgeFor(payoutAddress)}
+          onChange={setPayoutAddress}
+          data={MASTERNODE_PAYOUT_RECIPIENT_COPY}
+          ariaLabel={UPDATE_REGISTRAR_COPY.payoutSection}
+          validate={addr => isValidDashAddress(addr, network ?? undefined)}
+          invalid={payoutInvalid}
+          ownOptions={addressOptions}
+          ownOptionsHeading={MASTERNODE_YOUR_ADDRESSES_HEADING}
+          ownOptionsLoading={addressesLoading}
+          ownOptionsError={addressesError}
+          onRetryOwnOptions={retryAddresses}
+        />
       </div>
 
-      <div className={`flex flex-col gap-2 ${SURFACE_SECTION}`}>
+      <div className={'flex flex-col gap-1.5'}>
         <div className={'flex items-center justify-between gap-2'}>
           <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{UPDATE_REGISTRAR_COPY.operatorSection}</Text>
-          <SegmentedControl
-            appearance={SegmentedControlAppearance.Pill}
-            ariaLabel={UPDATE_REGISTRAR_COPY.operatorSection}
-            options={REGISTRAR_KEY_CHOICE_OPTIONS}
-            value={operatorChoice}
-            onChange={setOperatorChoice}
+          <Checkbox
+            appearance={'subtle'}
+            className={'flex-row-reverse!'}
+            checked={useWalletOperatorKey}
+            onChange={setUseWalletOperatorKey}
+            label={<Text size={12} weight={'medium'} color={'brand'} opacity={50}>{UPDATE_REGISTRAR_COPY.useWalletKeyCheckbox}</Text>}
           />
         </div>
-        {operatorChoice === RegistrarKeyChoiceKind.Keep && (
-          <HighlightedIdentifier className={'min-w-0 text-xs!'}>{node.operatorPublicKey}</HighlightedIdentifier>
-        )}
-        {operatorChoice === RegistrarKeyChoiceKind.External && (
-          <MasternodeFieldInput
-            value={operatorPublicKey}
-            onChange={setOperatorPublicKey}
-            ariaLabel={UPDATE_REGISTRAR_COPY.operatorSection}
-            placeholder={UPDATE_REGISTRAR_COPY.operatorPlaceholder}
-            invalid={operatorPublicKey.trim() !== '' && !isValidBlsPublicKey(operatorPublicKey)}
-          />
-        )}
-        {operatorChoice !== RegistrarKeyChoiceKind.Keep && (
+        <MasternodeFieldInput
+          value={useWalletOperatorKey ? UPDATE_REGISTRAR_COPY.walletOperatorKeyAutoDerived : operatorPublicKey}
+          onChange={setOperatorPublicKey}
+          ariaLabel={UPDATE_REGISTRAR_COPY.operatorSection}
+          placeholder={UPDATE_REGISTRAR_COPY.operatorPlaceholder}
+          disabled={useWalletOperatorKey}
+          invalid={!useWalletOperatorKey && operatorPublicKey.trim() !== '' && !isValidBlsPublicKey(operatorPublicKey)}
+        />
+        {operatorChoice !== RegistrarKeyChoiceKind.Keep && !banned && (
           <Alert
             tone={AlertTone.Warning}
             icon={<InfoCircleIcon size={14} />}
@@ -144,21 +166,25 @@ export default function UpdateRegistrarModal({
         )}
       </div>
 
-      <div className={`flex flex-col gap-2 ${SURFACE_SECTION}`}>
+      <div className={'flex flex-col gap-1.5'}>
         <div className={'flex items-center justify-between gap-2'}>
           <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{UPDATE_REGISTRAR_COPY.votingSection}</Text>
-          <SegmentedControl
-            appearance={SegmentedControlAppearance.Pill}
-            ariaLabel={UPDATE_REGISTRAR_COPY.votingSection}
-            options={REGISTRAR_KEY_CHOICE_OPTIONS}
-            value={votingChoice}
-            onChange={setVotingChoice}
+          <Checkbox
+            appearance={'subtle'}
+            className={'flex-row-reverse!'}
+            checked={useWalletVotingKey}
+            onChange={setUseWalletVotingKey}
+            label={<Text size={12} weight={'medium'} color={'brand'} opacity={50}>{UPDATE_REGISTRAR_COPY.useWalletKeyCheckbox}</Text>}
           />
         </div>
-        {votingChoice === RegistrarKeyChoiceKind.Keep && (
-          <HighlightedIdentifier className={'min-w-0 text-xs!'}>{node.votingAddress}</HighlightedIdentifier>
-        )}
-        {votingChoice === RegistrarKeyChoiceKind.External && (
+        {useWalletVotingKey ? (
+          <MasternodeFieldInput
+            value={UPDATE_REGISTRAR_COPY.walletVotingKeyAutoDerived}
+            onChange={() => {}}
+            ariaLabel={UPDATE_REGISTRAR_COPY.votingSection}
+            disabled
+          />
+        ) : (
           <RecipientInput
             compact
             value={votingAddress}
@@ -167,6 +193,7 @@ export default function UpdateRegistrarModal({
             data={MASTERNODE_VOTING_RECIPIENT_COPY}
             ariaLabel={UPDATE_REGISTRAR_COPY.votingSection}
             validate={addr => isValidDashChangeAddress(addr, network ?? undefined)}
+            invalid={votingInvalid}
             ownOptions={addressOptions}
             ownOptionsHeading={MASTERNODE_YOUR_ADDRESSES_HEADING}
             ownOptionsLoading={addressesLoading}
@@ -198,23 +225,35 @@ export default function UpdateRegistrarModal({
           <div className={`flex flex-col gap-2.5 ${SURFACE_SECTION}`}>
             <div className={'flex items-center justify-between gap-4'}>
               <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{REGISTER_MASTERNODE_COPY.proTxHashLabel}</Text>
-              <HighlightedIdentifier className={'min-w-0 text-xs!'}>{node.proTxHash}</HighlightedIdentifier>
+              <HighlightedIdentifier className={'min-w-0 text-xs! break-all text-right'}>{node.proTxHash}</HighlightedIdentifier>
             </div>
             <div className={'flex items-center justify-between gap-4'}>
               <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{UPDATE_REGISTRAR_COPY.payoutSection}</Text>
-              <HighlightedIdentifier className={'min-w-0 text-xs!'}>{dto.payoutAddress ?? node.payeeAddress ?? ''}</HighlightedIdentifier>
+              <HighlightedIdentifier className={'min-w-0 text-xs! break-all text-right'}>{dto.payoutAddress ?? node.payeeAddress ?? ''}</HighlightedIdentifier>
             </div>
             <div className={'flex items-center justify-between gap-4'}>
               <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{UPDATE_REGISTRAR_COPY.operatorSection}</Text>
-              <Text size={12} weight={'extrabold'} color={'brand'}>
-                {REGISTRAR_KEY_CHOICE_OPTIONS.find(o => o.value === dto.operator.kind)?.label ?? dto.operator.kind}
-              </Text>
+              {dto.operator.kind === 'wallet' ? (
+                <Text size={12} weight={'extrabold'} color={'brand'}>
+                  {UPDATE_REGISTRAR_COPY.useWalletKeyCheckbox}
+                </Text>
+              ) : (
+                <HighlightedIdentifier className={'min-w-0 text-xs! break-all text-right'}>
+                  {dto.operator.kind === 'external' ? dto.operator.publicKey : node.operatorPublicKey}
+                </HighlightedIdentifier>
+              )}
             </div>
             <div className={'flex items-center justify-between gap-4'}>
               <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{UPDATE_REGISTRAR_COPY.votingSection}</Text>
-              <Text size={12} weight={'extrabold'} color={'brand'}>
-                {REGISTRAR_KEY_CHOICE_OPTIONS.find(o => o.value === dto.voting.kind)?.label ?? dto.voting.kind}
-              </Text>
+              {dto.voting.kind === 'wallet' ? (
+                <Text size={12} weight={'extrabold'} color={'brand'}>
+                  {UPDATE_REGISTRAR_COPY.useWalletKeyCheckbox}
+                </Text>
+              ) : (
+                <HighlightedIdentifier className={'min-w-0 text-xs! break-all text-right'}>
+                  {dto.voting.kind === 'external' ? dto.voting.address : node.votingAddress}
+                </HighlightedIdentifier>
+              )}
             </div>
           </div>
         )

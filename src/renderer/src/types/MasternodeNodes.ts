@@ -1,4 +1,4 @@
-import type { ImportedMasternodeKeyDto, MasternodeDto, MasternodeKeyRole, Network } from '@renderer/api/types'
+import type { ImportedMasternodeKeyDto, MasternodeDto, MasternodeKeyRole, MasternodeRegistrarUpdateDto, Network } from '@renderer/api/types'
 import type { AlertTone } from '@renderer/enums/AlertTone'
 import type { MasternodeViewMode, PayoutChoiceKind, RegistrarKeyChoiceKind } from '@renderer/enums/Masternodes'
 
@@ -151,6 +151,28 @@ export interface UpdateRegistrarFormInput {
   operatorPublicKey: string
   votingChoice: RegistrarKeyChoiceKind
   votingAddress: string
+}
+
+export interface ResolveRegistrarUpdateInput {
+  payoutAddress: string
+  currentPayeeAddress: string | null
+  useWalletOperatorKey: boolean
+  operatorPublicKey: string
+  currentOperatorPublicKey: string
+  useWalletVotingKey: boolean
+  votingAddress: string
+  currentVotingAddress: string
+  ownerAddress: string | null
+  collateralAddress: string | null
+  network: Network | null
+}
+
+export interface ResolvedRegistrarUpdateDraft {
+  dto: MasternodeRegistrarUpdateDto | null
+  error: string | null
+  payoutChoice: PayoutChoiceKind
+  operatorChoice: RegistrarKeyChoiceKind
+  votingChoice: RegistrarKeyChoiceKind
 }
 
 export interface UpdateServiceFormInput {

@@ -22,6 +22,8 @@ import {
 import { PayoutChoiceKind, RegistrarKeyChoiceKind } from '@renderer/enums/Masternodes'
 import type {
   RegisterMasternodeFormInput,
+  ResolveRegistrarUpdateInput,
+  ResolvedRegistrarUpdateDraft,
   UpdateRegistrarFormInput,
   UpdateServiceFormInput,
 } from '@renderer/types/MasternodeNodes'
@@ -265,6 +267,97 @@ export function buildRegistrarUpdate(form: UpdateRegistrarFormInput): {
       payoutAddress: payout,
     },
     error: null,
+  }
+}
+
+export function resolveRegistrarUpdateDraft(input: ResolveRegistrarUpdateInput): ResolvedRegistrarUpdateDraft {
+  const addressNetwork = input.network ?? undefined
+  const trimmedPayout = input.payoutAddress.trim()
+  const trimmedOperator = input.operatorPublicKey.trim()
+  const currentOperator = input.currentOperatorPublicKey.trim()
+  const trimmedVoting = input.votingAddress.trim()
+  const currentVoting = input.currentVotingAddress.trim()
+
+  let operatorChoice: RegistrarKeyChoiceKind
+  let operator: MasternodeRegistrarUpdateDto['operator'] | null = null
+  let operatorError: string | null = null
+  if (input.useWalletOperatorKey) {
+    operatorChoice = RegistrarKeyChoiceKind.Wallet
+    operator = { kind: 'wallet' }
+  } else if (currentOperator !== '' && trimmedOperator.toLowerCase() === currentOperator.toLowerCase()) {
+    operatorChoice = RegistrarKeyChoiceKind.Keep
+    operator = { kind: 'keep' }
+  } else {
+    operatorChoice = RegistrarKeyChoiceKind.External
+    const normalizedOperator = trimmedOperator.toLowerCase()
+    if (!isValidBlsPublicKey(normalizedOperator)) {
+      operatorError = 'Operator public key must be 96 hex characters (non-zero)'
+    } else {
+      operator = { kind: 'external', publicKey: normalizedOperator }
+    }
+  }
+
+  let votingChoice: RegistrarKeyChoiceKind
+  let voting: MasternodeRegistrarUpdateDto['voting'] | null = null
+  let votingError: string | null = null
+  if (input.useWalletVotingKey) {
+    votingChoice = RegistrarKeyChoiceKind.Wallet
+    voting = { kind: 'wallet' }
+  } else if (currentVoting !== '' && trimmedVoting === currentVoting) {
+    votingChoice = RegistrarKeyChoiceKind.Keep
+    voting = { kind: 'keep' }
+  } else {
+    votingChoice = RegistrarKeyChoiceKind.External
+    if (!isValidDashChangeAddress(trimmedVoting, addressNetwork)) {
+      votingError = 'Enter a valid external P2PKH voting address'
+    } else if (input.collateralAddress != null && trimmedVoting === input.collateralAddress.trim()) {
+      votingError = 'Voting address cannot be the same as the collateral address'
+    } else {
+      voting = { kind: 'external', address: trimmedVoting }
+    }
+  }
+
+  let payoutChoice: PayoutChoiceKind
+  let payoutAddress: string | null = null
+  let payoutError: string | null = null
+  if (input.currentPayeeAddress != null && trimmedPayout === input.currentPayeeAddress) {
+    payoutChoice = PayoutChoiceKind.Keep
+    payoutAddress = null
+  } else {
+    payoutChoice = PayoutChoiceKind.Custom
+    const effectiveVotingAddress = input.useWalletVotingKey ? null : trimmedVoting
+    if (trimmedPayout === '') {
+      payoutError = 'Enter a payout address'
+    } else if (!isValidDashAddress(trimmedPayout, addressNetwork)) {
+      payoutError = 'Enter a valid Dash Core payout address'
+    } else if (input.ownerAddress != null && trimmedPayout === input.ownerAddress.trim()) {
+      payoutError = 'Payout address cannot be the same as the owner address'
+    } else if (effectiveVotingAddress != null && trimmedPayout === effectiveVotingAddress) {
+      payoutError = 'Payout address cannot be the same as the voting address'
+    } else {
+      payoutAddress = trimmedPayout
+    }
+  }
+
+  if (votingError == null && votingChoice === RegistrarKeyChoiceKind.External && trimmedPayout !== '' && trimmedVoting === trimmedPayout) {
+    votingError = 'Voting address cannot be the same as the payout address'
+  }
+
+  const error = payoutError ?? operatorError ?? votingError
+  if (error != null || operator == null || voting == null) {
+    return { dto: null, error, payoutChoice, operatorChoice, votingChoice }
+  }
+
+  return {
+    dto: {
+      operator,
+      voting,
+      payoutAddress,
+    },
+    error: null,
+    payoutChoice,
+    operatorChoice,
+    votingChoice,
   }
 }
 

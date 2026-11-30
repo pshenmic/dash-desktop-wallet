@@ -14,7 +14,6 @@ import CustomBadge from '@renderer/components/ui/CustomBadge'
 import ShareBar from '@renderer/components/ui/ShareBar'
 import StatusPill from '@renderer/components/ui/StatusPill'
 import {
-  MASTERNODE_META_SEPARATOR,
   NODE_CARD_COPY,
   NODE_DETAIL_COPY,
   NODE_ROW_COPY,
@@ -242,7 +241,7 @@ export default function NodeCard({ node, labelsByAddress, now, onOpen }: NodeCar
               >
                 <span aria-hidden={'true'} className={`size-1.5 shrink-0 rounded-full ${roleDotToneClass(pill.origin)}`} />
                 <Text reset size={10} weight={'medium'} className={'whitespace-nowrap text-inherit!'}>
-                  {`${pill.label}${MASTERNODE_META_SEPARATOR}${pill.originLabel}`}
+                  {pill.label}
                 </Text>
               </span>
             ))}

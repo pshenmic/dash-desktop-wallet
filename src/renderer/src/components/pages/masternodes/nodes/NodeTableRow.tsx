@@ -5,7 +5,6 @@ import CopyButton from '@renderer/components/ui/CopyButton'
 import CustomBadge from '@renderer/components/ui/CustomBadge'
 import StatusPill from '@renderer/components/ui/StatusPill'
 import {
-  MASTERNODE_META_SEPARATOR,
   NODE_CARD_COPY,
   NODE_ROW_COPY,
 } from '@renderer/constants/masternodeNodes'
@@ -148,17 +147,16 @@ export default function NodeTableRow({ node, labelsByAddress, now, onOpen }: Nod
 
         <div className={'pointer-events-none flex min-w-0 flex-wrap items-center gap-1'} aria-label={NODE_CARD_COPY.rolesLabel}>
           {rolePills.map(pill => (
-            <Tooltip key={pill.role} label={`${pill.label}${MASTERNODE_META_SEPARATOR}${pill.originLabel}`}>
-              <span
-                onClick={() => onOpen(node.proTxHash)}
-                className={`pointer-events-auto relative z-10 inline-flex cursor-pointer items-center gap-1 rounded-full border px-1.5 py-0.5 ${rolePillToneClass(pill.origin)}`}
-              >
-                <span aria-hidden={'true'} className={`size-1.5 shrink-0 rounded-full ${roleDotToneClass(pill.origin)}`} />
-                <Text reset size={10} weight={'medium'} className={'whitespace-nowrap text-inherit!'}>
-                  {pill.label}
-                </Text>
-              </span>
-            </Tooltip>
+            <span
+              key={pill.role}
+              onClick={() => onOpen(node.proTxHash)}
+              className={`pointer-events-auto relative z-10 inline-flex cursor-pointer items-center gap-1 rounded-full border px-1.5 py-0.5 ${rolePillToneClass(pill.origin)}`}
+            >
+              <span aria-hidden={'true'} className={`size-1.5 shrink-0 rounded-full ${roleDotToneClass(pill.origin)}`} />
+              <Text reset size={10} weight={'medium'} className={'whitespace-nowrap text-inherit!'}>
+                {pill.label}
+              </Text>
+            </span>
           ))}
         </div>
 

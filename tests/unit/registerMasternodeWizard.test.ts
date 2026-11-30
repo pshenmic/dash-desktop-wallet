@@ -3,12 +3,16 @@ import { createBase58check } from '@scure/base'
 import { ThemeProvider } from 'dash-ui-kit/react'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MasternodeRegistrationPreviewDto, MasternodeRegistrationResult, SelectableUtxo } from '@renderer/api/types'
+import PrepareCollateralSection from '@renderer/components/pages/masternodes/nodes/PrepareCollateralSection'
 import { RegisterStepAddresses, RegisterStepReview, RegisterWizardDone } from '@renderer/components/pages/masternodes/nodes/RegisterWizardSteps'
 import TransferWizard from '@renderer/components/pages/transfer/TransferWizard'
+import { DASH_UNIT } from '@renderer/constants/balance'
+import { MASTERNODE_COLLATERAL_PREP_COPY } from '@renderer/constants/masternodeCollateralPrep'
 import { REGISTER_WIZARD_COPY } from '@renderer/constants/masternodeRegistration'
 import type { RegisterWizardDraft, RegisterWizardValidation } from '@renderer/types/MasternodeRegistrationWizard'
+import { davToDash } from '@renderer/utils/balance'
 import { buildKeyPreviewRegistrationDto } from '@renderer/utils/masternodeActions'
 import { createInitialRegisterDraft } from '@renderer/utils/masternodeRegistrationDraft'
 
@@ -382,5 +386,447 @@ describe('RegisterWizardSteps UI', () => {
     )
     expect(doneFallbackMarkup).toContain(REGISTER_WIZARD_COPY.collateralAddressLabel)
     expect(doneFallbackMarkup).toContain('—')
+  })
+
+  it('renders max-h-[600px], duplicated Selected inputs row, and LockIcon on locked exact collateral coins in PrepareCollateralSection', () => {
+    const exactLocked = makeCoin({
+      txid: 'b'.repeat(64),
+      vout: 0,
+      address: makeDashAddress(140, 4),
+      satoshis: 100_000_000_000n,
+      isLocked: true,
+    })
+    const spendable = makeCoin({
+      txid: 'c'.repeat(64),
+      vout: 1,
+      address: makeDashAddress(140, 5),
+      satoshis: 120_000_000_000n,
+      isLocked: false,
+    })
+
+    const combineMarkup = renderWithTheme(
+      React.createElement(PrepareCollateralSection, {
+        walletId: 'w1',
+        type: 'Regular',
+        network: 'testnet',
+        utxos: [exactLocked, spendable],
+        receiving: [],
+        requests: [],
+        claimedAddresses: new Set<string>(),
+        labelsByAddress: new Map<string, string>(),
+        badgeFor: () => undefined,
+        addressesLoading: false,
+        addressesError: null,
+        onRetryAddresses: () => {},
+        activeExactOutpoint: null,
+        preparedOutpoint: null,
+        utxosLoading: false,
+        utxosError: null,
+        onRetryUtxos: () => {},
+        onSelectExactOutpoint: () => {},
+        onStartCombineMode: () => {},
+        onPrepared: () => {},
+      }),
+    )
+
+    expect(combineMarkup).toContain('max-h-[600px]')
+    expect(combineMarkup.split(MASTERNODE_COLLATERAL_PREP_COPY.selectedInputsLabel).length - 1).toBe(2)
+    expect(combineMarkup).toContain('viewBox="0 0 8 10"')
+
+    const unlockedExactMarkup = renderWithTheme(
+      React.createElement(PrepareCollateralSection, {
+        walletId: 'w1',
+        type: 'Regular',
+        network: 'testnet',
+        utxos: [makeCoin({ txid: 'd'.repeat(64), isLocked: false })],
+        receiving: [],
+        requests: [],
+        claimedAddresses: new Set<string>(),
+        labelsByAddress: new Map<string, string>(),
+        badgeFor: () => undefined,
+        addressesLoading: false,
+        addressesError: null,
+        onRetryAddresses: () => {},
+        activeExactOutpoint: `${'d'.repeat(64)}:0`,
+        preparedOutpoint: null,
+        utxosLoading: false,
+        utxosError: null,
+        onRetryUtxos: () => {},
+        onSelectExactOutpoint: () => {},
+        onStartCombineMode: () => {},
+        onPrepared: () => {},
+      }),
+    )
+
+    expect(unlockedExactMarkup).toContain('max-h-[600px]')
+    expect(unlockedExactMarkup).toContain(MASTERNODE_COLLATERAL_PREP_COPY.selectedInputsLabel)
+    expect(unlockedExactMarkup).toContain(`1 · ${davToDash(100_000_000_000n)} ${DASH_UNIT}`)
+    expect(unlockedExactMarkup).not.toContain('viewBox="0 0 8 10"')
+  })
+})
+
+describe('Collateral locking hooks in PrepareCollateralSection and RegisterMasternodeWizard', () => {
+  const flushPromises = async (): Promise<void> => {
+    for (let i = 0; i < 8; i++) await Promise.resolve()
+  }
+
+  function createHookHarness() {
+    return {
+      stateIndex: 0,
+      states: [] as unknown[],
+      refIndex: 0,
+      refs: [] as { current: unknown }[],
+      effectIndex: 0,
+      effects: [] as { deps: unknown[] | undefined; cleanup?: (() => void) | void }[],
+      pendingEffects: [] as (() => void)[],
+      resetRender() {
+        this.stateIndex = 0
+        this.refIndex = 0
+        this.effectIndex = 0
+      },
+      resetAll() {
+        this.resetRender()
+        this.states = []
+        this.refs = []
+        this.effects = []
+        this.pendingEffects = []
+      },
+    }
+  }
+
+  function depsChanged(prev: unknown[] | undefined, next: unknown[] | undefined): boolean {
+    if (prev == null || next == null) return true
+    if (prev.length !== next.length) return true
+    return next.some((item, idx) => !Object.is(item, prev[idx]))
+  }
+
+  function setupMockedReact(harness: ReturnType<typeof createHookHarness>) {
+    vi.doMock('react', async importOriginal => {
+      const actual = await importOriginal<typeof import('react')>()
+      return {
+        ...actual,
+        useState: <T,>(initial: T) => {
+          const idx = harness.stateIndex++
+          if (!(idx in harness.states)) {
+            harness.states[idx] = typeof initial === 'function' ? (initial as () => T)() : initial
+          }
+          return [
+            harness.states[idx],
+            (update: T | ((prev: T) => T)) => {
+              harness.states[idx] = typeof update === 'function'
+                ? (update as (prev: T) => T)(harness.states[idx] as T)
+                : update
+            },
+          ]
+        },
+        useRef: <T,>(initial: T) => {
+          const idx = harness.refIndex++
+          if (!(idx in harness.refs)) harness.refs[idx] = { current: initial }
+          return harness.refs[idx]
+        },
+        useMemo: <T,>(factory: () => T) => factory(),
+        useEffect: (fn: () => (() => void) | void, deps?: unknown[]) => {
+          const idx = harness.effectIndex++
+          const prev = harness.effects[idx]
+          if (!prev || depsChanged(prev.deps, deps)) {
+            harness.pendingEffects.push(() => {
+              if (prev?.cleanup) prev.cleanup()
+              const cleanup = fn()
+              harness.effects[idx] = { deps, cleanup }
+            })
+          }
+        },
+      }
+    })
+  }
+
+  function collectElements(node: React.ReactNode): React.ReactElement<Record<string, unknown>>[] {
+    if (Array.isArray(node)) return node.flatMap(collectElements)
+    if (!React.isValidElement<Record<string, unknown>>(node)) return []
+    return [node, ...collectElements(node.props.children as React.ReactNode)]
+  }
+
+  beforeEach(() => {
+    vi.resetModules()
+  })
+
+  afterAll(() => {
+    vi.resetModules()
+  })
+
+  it('locks exact collateral UTXO and address on CheckRow selection and on collateral transfer submit', async () => {
+    const harness = createHookHarness()
+    setupMockedReact(harness)
+
+    const setUtxoLocked = vi.fn().mockResolvedValue(undefined)
+    const setAddressLocked = vi.fn().mockResolvedValue(undefined)
+    const verifyWalletPassword = vi.fn().mockResolvedValue(true)
+    const estimateFee = vi.fn().mockResolvedValue({ feeDuffs: 500n })
+    const sendTransaction = vi.fn().mockResolvedValue({ txid: 'e'.repeat(64) })
+    const targetAddr = makeDashAddress(140, 22)
+    const createdTxid = 'e'.repeat(64)
+    const getUtxos = vi.fn().mockResolvedValue([
+      makeCoin({ txid: createdTxid, vout: 1, address: targetAddr, satoshis: 100_000_000_000n, isLocked: false }),
+      makeCoin({ txid: createdTxid, vout: 0, address: makeDashAddress(140, 23), satoshis: 5_000_000_000n, isLocked: false }),
+    ])
+    const refreshAddresses = vi.fn().mockResolvedValue(undefined)
+    const invalidateAsyncCache = vi.fn()
+
+    vi.doMock('@renderer/api', () => ({
+      API: {
+        setUtxoLocked,
+        setAddressLocked,
+        verifyWalletPassword,
+        estimateFee,
+        sendTransaction,
+        getUtxos,
+        addWalletAddress: vi.fn().mockResolvedValue(targetAddr),
+      },
+    }))
+    vi.doMock('@renderer/hooks/useAdresses', () => ({ refreshAddresses }))
+    vi.doMock('@renderer/hooks/useAsyncWithCache', () => ({ invalidateAsyncCache }))
+    vi.doMock('@renderer/hooks/useReceiveRequests', () => ({
+      addReceiveRequest: vi.fn().mockResolvedValue(undefined),
+      deleteReceiveRequest: vi.fn().mockResolvedValue(undefined),
+    }))
+    vi.doMock('@renderer/hooks/useWalletBalance', () => ({ refreshBalance: vi.fn().mockResolvedValue(undefined) }))
+    vi.doMock('@renderer/components/ui/CheckRow', () => ({ default: 'mock-check-row' }))
+    vi.doMock('@renderer/components/ui/PasswordField', () => ({ default: 'mock-password-field' }))
+    vi.doMock('@renderer/components/dash-ui-kit-extended', async importOriginal => ({
+      ...(await importOriginal<typeof import('@renderer/components/dash-ui-kit-extended')>()),
+      Button: 'mock-button',
+    }))
+
+    const { default: MockedPrepareCollateralSection } = await import('@renderer/components/pages/masternodes/nodes/PrepareCollateralSection')
+
+    const exactCoin = makeCoin({ txid: 'a'.repeat(64), vout: 0, address: makeDashAddress(140, 20), satoshis: 100_000_000_000n })
+    const largeCoin = makeCoin({ txid: 'b'.repeat(64), vout: 0, address: makeDashAddress(140, 21), satoshis: 150_000_000_000n })
+    const onSelectExactOutpoint = vi.fn()
+    const onRetryUtxos = vi.fn()
+    const onPrepared = vi.fn()
+
+    const baseProps = {
+      walletId: 'wallet-1',
+      type: 'Regular' as const,
+      network: 'testnet' as const,
+      utxos: [exactCoin, largeCoin],
+      receiving: [{
+        walletId: 'wallet-1',
+        accountId: 0,
+        address: targetAddr,
+        derivationPath: "m/44'/1'/0'/0/0",
+        index: 0,
+        isChange: 0 as const,
+        isUsed: false,
+        isLocked: false,
+        balance: 0n,
+        txCount: 0,
+        label: null,
+        usdBalance: null,
+      }],
+      requests: [],
+      claimedAddresses: new Set<string>(),
+      labelsByAddress: new Map<string, string>(),
+      badgeFor: () => undefined,
+      addressesLoading: false,
+      addressesError: null,
+      onRetryAddresses: () => {},
+      activeExactOutpoint: null,
+      preparedOutpoint: null,
+      utxosLoading: false,
+      utxosError: null,
+      onRetryUtxos,
+      onSelectExactOutpoint,
+      onStartCombineMode: () => {},
+      onPrepared,
+    }
+
+    const renderSection = () => {
+      harness.resetRender()
+      return MockedPrepareCollateralSection(baseProps)
+    }
+
+    let tree = renderSection()
+    const checkRows = collectElements(tree).filter(el => el.type === 'mock-check-row')
+    const exactRow = checkRows.find(el => String(el.props.label).includes(exactCoin.txid))
+    expect(exactRow).toBeDefined()
+    ;(exactRow!.props.onChange as (checked: boolean) => void)(true)
+    await flushPromises()
+
+    expect(onSelectExactOutpoint).toHaveBeenCalledWith(`${exactCoin.txid}:0`)
+    expect(setUtxoLocked).toHaveBeenCalledWith('wallet-1', exactCoin.txid, 0, true)
+    expect(setAddressLocked).toHaveBeenCalledWith('wallet-1', exactCoin.address, true)
+    expect(invalidateAsyncCache).toHaveBeenCalledWith('receiveAddress', 'wallet-1')
+    expect(refreshAddresses).toHaveBeenCalledWith('wallet-1')
+    expect(onRetryUtxos).toHaveBeenCalledTimes(1)
+
+    setUtxoLocked.mockClear()
+    setAddressLocked.mockClear()
+    invalidateAsyncCache.mockClear()
+    refreshAddresses.mockClear()
+
+    for (const effect of harness.pendingEffects.splice(0)) effect()
+    await flushPromises()
+
+    tree = renderSection()
+    for (const effect of harness.pendingEffects.splice(0)) effect()
+    await flushPromises()
+
+    tree = renderSection()
+    const pwField = collectElements(tree).find(el => el.type === 'mock-password-field')!
+    ;(pwField.props.onChange as (value: string) => void)('secret')
+
+    tree = renderSection()
+    const submitBtn = collectElements(tree).find(
+      el => el.type === 'mock-button' && el.props.children === MASTERNODE_COLLATERAL_PREP_COPY.submitButton,
+    )!
+    expect(submitBtn.props.disabled).toBe(false)
+    await (submitBtn.props.onClick as () => Promise<void> | void)()
+    await flushPromises()
+
+    expect(setUtxoLocked).toHaveBeenCalledWith('wallet-1', createdTxid, 1, true)
+    expect(setAddressLocked).toHaveBeenCalledWith('wallet-1', targetAddr, true)
+    expect(onPrepared).toHaveBeenCalledWith(`${createdTxid}:1`, [
+      expect.objectContaining({ txid: createdTxid, vout: 1, isLocked: true }),
+      expect.objectContaining({ txid: createdTxid, vout: 0, isLocked: false }),
+    ])
+  })
+
+  it('locks selected collateral UTXO and address when advancing past Step 1 and on broadcast in RegisterMasternodeWizard', async () => {
+    const harness = createHookHarness()
+    setupMockedReact(harness)
+
+    const selectedCoin = makeCoin({ txid: 'c'.repeat(64), vout: 1, address: makeDashAddress(140, 30) })
+    const preview = makePreview({ collateral: { txid: selectedCoin.txid, vout: selectedCoin.vout } })
+    const setUtxoLocked = vi.fn().mockResolvedValue(undefined)
+    const setAddressLocked = vi.fn().mockResolvedValue(undefined)
+    const retryUtxos = vi.fn()
+    const refreshAddresses = vi.fn().mockResolvedValue(undefined)
+    const invalidateAsyncCache = vi.fn()
+    const refreshMasternodes = vi.fn().mockResolvedValue(undefined)
+    const refreshBalance = vi.fn().mockResolvedValue(undefined)
+    const signAndBroadcastMasternodeRegistration = vi.fn().mockResolvedValue({
+      proTxHash: 'd'.repeat(64),
+      fee: 240n,
+      peersAcked: 3,
+    })
+
+    const initialDraft = createInitialRegisterDraft('testnet')
+    const wizardState = {
+      active: true,
+      step: 1,
+      network: 'testnet' as const,
+      draft: {
+        ...initialDraft,
+        collateralSource: 'prepare' as const,
+        selectedCollateral: `${selectedCoin.txid}:${selectedCoin.vout}`,
+        payoutMode: 'wallet' as const,
+      },
+    }
+
+    vi.doMock('@renderer/api', () => ({
+      API: {
+        setUtxoLocked,
+        setAddressLocked,
+        verifyWalletPassword: vi.fn().mockResolvedValue(true),
+        previewMasternodeRegistration: vi.fn().mockResolvedValue(preview),
+        getPreferences: vi.fn().mockResolvedValue({ general: { coreFeeMultiplier: 1 } }),
+        signAndBroadcastMasternodeRegistration,
+      },
+    }))
+    vi.doMock('@renderer/contexts/AuthContext', () => ({ useAuth: () => ({ status: { network: 'testnet' } }) }))
+    vi.doMock('@renderer/hooks/useWalletUtxos', () => ({
+      useWalletUtxos: () => ({ utxos: [selectedCoin], loading: false, error: null, retry: retryUtxos }),
+    }))
+    vi.doMock('@renderer/hooks/useWalletAddressOptions', () => ({
+      useWalletAddressOptions: () => ({
+        options: [],
+        receiving: [],
+        change: [],
+        requests: [],
+        claimedAddresses: new Set<string>(),
+        labelsByAddress: new Map<string, string>(),
+        defaultPayoutAddress: makeDashAddress(140, 31),
+        badgeFor: () => undefined,
+        loading: false,
+        err: null,
+        retry: () => {},
+      }),
+    }))
+    vi.doMock('@renderer/hooks/useAdresses', () => ({ refreshAddresses }))
+    vi.doMock('@renderer/hooks/useAsyncWithCache', () => ({ invalidateAsyncCache }))
+    vi.doMock('@renderer/hooks/useMasternodes', () => ({ refreshMasternodes }))
+    vi.doMock('@renderer/hooks/useWalletBalance', () => ({ refreshBalance }))
+    vi.doMock('@renderer/utils/masternodeRegistrationDraft', async importOriginal => ({
+      ...(await importOriginal<typeof import('@renderer/utils/masternodeRegistrationDraft')>()),
+      getOrCreateRegisterWizardState: () => wizardState,
+      saveRegisterWizardState: () => {},
+      clearRegisterWizardDraft: () => {},
+    }))
+    vi.doMock('@renderer/utils/pendingMasternodes', () => ({ recordPendingMasternode: () => {} }))
+    vi.doMock('@renderer/components/pages/transfer/TransferWizard', () => ({ default: 'mock-transfer-wizard' }))
+    vi.doMock('@renderer/components/pages/masternodes/nodes/RegisterWizardSteps', () => ({
+      RegisterStepAddresses: 'mock-step-addresses',
+      RegisterStepCollateral: 'mock-step-collateral',
+      RegisterStepNetwork: 'mock-step-network',
+      RegisterStepNodeType: 'mock-step-node-type',
+      RegisterStepReview: 'mock-step-review',
+      RegisterWizardDone: 'mock-wizard-done',
+    }))
+
+    const { default: MockedRegisterMasternodeWizard } = await import('@renderer/components/pages/masternodes/nodes/RegisterMasternodeWizard')
+
+    const renderWizard = () => {
+      harness.resetRender()
+      return MockedRegisterMasternodeWizard({
+        walletId: 'wallet-1',
+        onBack: () => {},
+        onOpenNode: () => {},
+      })
+    }
+
+    let tree = renderWizard()
+    let wizardEl = collectElements(tree).find(el => el.type === 'mock-transfer-wizard')!
+    ;(wizardEl.props.onStepChange as (nextStep: number) => void)(0)
+    await flushPromises()
+    expect(setUtxoLocked).not.toHaveBeenCalled()
+
+    tree = renderWizard()
+    wizardEl = collectElements(tree).find(el => el.type === 'mock-transfer-wizard')!
+    ;(wizardEl.props.onStepChange as (nextStep: number) => void)(1)
+    tree = renderWizard()
+    wizardEl = collectElements(tree).find(el => el.type === 'mock-transfer-wizard')!
+    ;(wizardEl.props.onStepChange as (nextStep: number) => void)(2)
+    await flushPromises()
+
+    expect(setUtxoLocked).toHaveBeenCalledWith('wallet-1', selectedCoin.txid, selectedCoin.vout, true)
+    expect(setAddressLocked).toHaveBeenCalledWith('wallet-1', selectedCoin.address, true)
+    expect(retryUtxos).toHaveBeenCalledTimes(1)
+
+    setUtxoLocked.mockClear()
+    setAddressLocked.mockClear()
+
+    tree = renderWizard()
+    wizardEl = collectElements(tree).find(el => el.type === 'mock-transfer-wizard')!
+    ;(wizardEl.props.onStepChange as (nextStep: number) => void)(4)
+    tree = renderWizard()
+    for (const effect of harness.pendingEffects.splice(0)) effect()
+    await flushPromises()
+
+    tree = renderWizard()
+    wizardEl = collectElements(tree).find(el => el.type === 'mock-transfer-wizard')!
+    const stepsProp = wizardEl.props.steps as Array<{ content: React.ReactElement<Record<string, unknown>> }>
+    ;(stepsProp[4].content.props.onPasswordChange as (value: string) => void)('secret')
+
+    tree = renderWizard()
+    wizardEl = collectElements(tree).find(el => el.type === 'mock-transfer-wizard')!
+    await (wizardEl.props.onSubmit as () => Promise<void> | void)()
+    await flushPromises()
+
+    expect(signAndBroadcastMasternodeRegistration).toHaveBeenCalled()
+    expect(setUtxoLocked).toHaveBeenCalledWith('wallet-1', selectedCoin.txid, selectedCoin.vout, true)
+    expect(setAddressLocked).toHaveBeenCalledWith('wallet-1', selectedCoin.address, true)
+    expect(refreshMasternodes).toHaveBeenCalledWith('wallet-1')
+    expect(refreshBalance).toHaveBeenCalledWith('wallet-1')
   })
 })

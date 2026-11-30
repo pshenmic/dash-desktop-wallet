@@ -30,6 +30,7 @@ import { DASH_UNIT } from '@renderer/constants/balance'
 import { CLIPBOARD_COPY } from '@renderer/constants/clipboard'
 import {
   COLLATERAL_PREP_COIN_MODE_OPTIONS,
+  COLLATERAL_PREP_UTXO_LIST_CLASS,
   MASTERNODE_COLLATERAL_PREP_COPY,
 } from '@renderer/constants/masternodeCollateralPrep'
 import { REGISTER_MASTERNODE_COPY } from '@renderer/constants/masternodeNodes'
@@ -50,13 +51,16 @@ import type {
 import { isValidDashChangeAddress } from '@renderer/utils/address'
 import { davToDash } from '@renderer/utils/balance'
 import { getErrorMessage } from '@renderer/utils/error'
-import { isConfirmingUtxo } from '@renderer/utils/masternodeActions'
+import { isConfirmingUtxo, parseOutpoint } from '@renderer/utils/masternodeActions'
 import {
   autoSelectCollateralPrepUtxos,
   defaultCollateralLabel,
+  displayedCollateralCoinsSelection,
   fallbackCollateralTargetAddress,
   isExactCollateralCoin,
   isSufficientPrepCoin,
+  lockCollateralOutpointAndAddress,
+  markOutpointLockedInUtxos,
   nextCollateralLabelOnAddressChange,
   pickFreshCollateralTargetAddress,
   planCollateralInvoiceSync,
@@ -233,6 +237,7 @@ export default function PrepareCollateralSection({
     () => summarizeCollateralPrepSelection(coins, selectedKeySet, requiredDuffs, feeDuffs),
     [coins, selectedKeySet, requiredDuffs, feeDuffs],
   )
+  const displayedSelection = displayedCollateralCoinsSelection(activeExactCoin, activeExactOutpoint, summary)
 
   const handleCoinModeChange = (nextMode: CollateralPrepCoinMode): void => {
     setSubmitError(null)
@@ -293,6 +298,9 @@ export default function PrepareCollateralSection({
       )
       const refreshedUtxos = await API.getUtxos(walletId).catch(() => [])
       const createdOutpoint = resolveCreatedCollateralOutpoint(sent.txid, requiredDuffs, refreshedUtxos)
+      const { txid, vout } = parseOutpoint(createdOutpoint) ?? { txid: sent.txid, vout: 0 }
+      await lockCollateralOutpointAndAddress(walletId, { txid, vout, address: trimmedAddress }).catch(() => {})
+      const lockedRefreshedUtxos = markOutpointLockedInUtxos(refreshedUtxos, txid, vout)
       invalidateAsyncCache('receiveAddress', walletId)
       void refreshAddresses(walletId)
       void refreshBalance(walletId)
@@ -301,7 +309,7 @@ export default function PrepareCollateralSection({
       setDeriveAddressError(null)
       autoDerivedRef.current = false
       setLabel(defaultCollateralLabel(type))
-      onPrepared(createdOutpoint, refreshedUtxos)
+      onPrepared(createdOutpoint, lockedRefreshedUtxos)
     } catch (err) {
       setSubmitError(getErrorMessage(err))
     } finally {
@@ -392,7 +400,7 @@ export default function PrepareCollateralSection({
                 )}
               />
             )}
-            <FadingScrollArea enabled className={'max-h-48 overflow-y-auto scrollbar-hide'}>
+            <FadingScrollArea enabled className={COLLATERAL_PREP_UTXO_LIST_CLASS}>
               <div className={`flex flex-col gap-2 pr-0.5 transition-opacity ${activeExactOutpoint == null && coinMode === 'auto' ? 'opacity-60 hover:opacity-85' : ''}`}>
                 {allCoins.map(coin => {
                   const key = prepOutpointKey(coin)
@@ -416,18 +424,19 @@ export default function PrepareCollateralSection({
                       tone={isSuccessTone ? 'success' : 'default'}
                       onChange={nextChecked => {
                         setSubmitError(null)
-                        if (activeExactOutpoint != null) {
-                          if (exact) {
-                            onSelectExactOutpoint(key)
-                          } else {
-                            onStartCombineMode()
-                            setCoinMode('manual')
-                            setManualKeys([key])
-                          }
-                          return
-                        }
                         if (exact) {
                           onSelectExactOutpoint(key)
+                          void lockCollateralOutpointAndAddress(walletId, {
+                            txid: coin.txid,
+                            vout: coin.vout,
+                            address: coin.address,
+                          }).then(() => onRetryUtxos()).catch(() => {})
+                          return
+                        }
+                        if (activeExactOutpoint != null) {
+                          onStartCombineMode()
+                          setCoinMode('manual')
+                          setManualKeys([key])
                           return
                         }
                         if (coinMode === 'auto') {
@@ -448,6 +457,9 @@ export default function PrepareCollateralSection({
                             <span className={'inline-flex shrink-0 items-center rounded-full bg-dash-green-15 px-2 py-0.5 text-[10px] font-semibold text-dash-green'}>
                               {exact ? MASTERNODE_COLLATERAL_PREP_COPY.exactCollateralBadge : MASTERNODE_COLLATERAL_PREP_COPY.sufficientCoinBadge}
                             </span>
+                          )}
+                          {exact && coin.isLocked && (
+                            <LockIcon size={10} color={'currentColor'} className={'shrink-0 opacity-65'} />
                           )}
                           {confirming && (
                             <CustomBadge
@@ -482,6 +494,14 @@ export default function PrepareCollateralSection({
                 })}
               </div>
             </FadingScrollArea>
+            <div className={'flex items-center justify-between gap-4 border-t border-dash-primary-dark-blue/8 pt-2.5 dark:border-white/10'}>
+              <Text size={12} weight={'medium'} color={'brand'} opacity={60}>
+                {MASTERNODE_COLLATERAL_PREP_COPY.selectedInputsLabel}
+              </Text>
+              <Text size={12} weight={'extrabold'} color={'brand'} className={'tabular-nums'}>
+                {`${displayedSelection.count} · ${davToDash(displayedSelection.totalDuffs)} ${DASH_UNIT}`}
+              </Text>
+            </div>
           </>
         )}
       </div>
