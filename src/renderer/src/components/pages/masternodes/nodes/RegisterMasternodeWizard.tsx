@@ -9,6 +9,7 @@ import type {
 import { Text } from '@renderer/components/dash-ui-kit-extended'
 import TransferWizard from '@renderer/components/pages/transfer/TransferWizard'
 import PageHeader from '@renderer/components/ui/PageHeader'
+import { COLLATERAL_CONFIRMATION_POLL_MS } from '@renderer/constants'
 import {
   COMBINE_COLLATERAL_SELECTION,
   REGISTER_WIZARD_COPY,
@@ -29,6 +30,8 @@ import { getErrorMessage } from '@renderer/utils/error'
 import {
   buildKeyPreviewRegistrationDto,
   eligibleCollateralUtxos,
+  isCollateralConfirmationError,
+  isConfirmingUtxo,
   resolveCollateralSource,
   validateRegistrationWizard,
 } from '@renderer/utils/masternodeActions'
@@ -59,7 +62,10 @@ export default function RegisterMasternodeWizard({
 }: RegisterWizardProps): React.JSX.Element {
   const { status } = useAuth()
   const network = status?.network ?? null
-  const { utxos, loading: utxosLoading, error: utxosError, retry: retryUtxos } = useWalletUtxos()
+  const walletDataRevision = status?.walletDataRevision ?? 0
+  const { utxos, loading: utxosLoading, error: utxosError, retry: retryUtxos } = useWalletUtxos(walletDataRevision)
+  const retryUtxosRef = useRef(retryUtxos)
+  retryUtxosRef.current = retryUtxos
   const {
     options: addressOptions,
     receiving,
@@ -181,10 +187,18 @@ export default function RegisterMasternodeWizard({
   }, [draft.feeSourceMode, draft.feeSourceAddress, preview, registrationDto, effectiveUtxos, coreFeeMultiplier, network])
   const effectivePreview = draft.feeSourceMode === 'address' ? customFeeResult.preview : preview
   const customFeeError = draft.feeSourceMode === 'address' ? customFeeResult.error : null
-  const canBroadcast = registrationDto != null && effectivePreview != null && customFeeError == null && !previewLoading && previewError == null
+  const collateralConfirming = validation.selectedCoin != null && isConfirmingUtxo(validation.selectedCoin)
+  const collateralErrorWaiting = isCollateralConfirmationError(previewError)
+  const awaitingCollateralConfirmation = collateralConfirming || collateralErrorWaiting
+  const canBroadcast = registrationDto != null
+    && effectivePreview != null
+    && customFeeError == null
+    && !previewLoading
+    && previewError == null
+    && !awaitingCollateralConfirmation
 
   useEffect(() => {
-    if (step !== 4 || registrationDto == null || result != null) {
+    if (step !== 4 || registrationDto == null || result != null || collateralConfirming) {
       setPreview(null)
       setPreviewLoading(false)
       setPreviewError(null)
@@ -215,7 +229,16 @@ export default function RegisterMasternodeWizard({
     return () => {
       cancelled = true
     }
-  }, [walletId, step, registrationDto, effectiveUtxos, result, previewNonce])
+  }, [walletId, step, registrationDto, effectiveUtxos, result, previewNonce, collateralConfirming])
+
+  useEffect(() => {
+    if (result != null || (!collateralConfirming && !collateralErrorWaiting)) return
+    const timer = setInterval(() => {
+      retryUtxosRef.current()
+      if (collateralErrorWaiting) setPreviewNonce(n => n + 1)
+    }, COLLATERAL_CONFIRMATION_POLL_MS)
+    return () => clearInterval(timer)
+  }, [result, collateralConfirming, collateralErrorWaiting])
 
   useEffect(() => {
     if (result != null || keyPreviewKey == null) {
@@ -423,7 +446,10 @@ export default function RegisterMasternodeWizard({
           previewError={previewError}
           customFeeError={customFeeError}
           fundedFeeOptions={fundedFeeOptions}
-          onRetryPreview={() => setPreviewNonce(n => n + 1)}
+          onRetryPreview={() => {
+            retryUtxos()
+            setPreviewNonce(n => n + 1)
+          }}
           password={password}
           onPasswordChange={value => {
             setPasswordInvalid(false)
@@ -484,7 +510,11 @@ export default function RegisterMasternodeWizard({
               {activeStepError}
             </Text>
           ) : undefined}
-          submitLabel={submitting ? REGISTER_WIZARD_COPY.submitting : REGISTER_WIZARD_COPY.submit}
+          submitLabel={submitting
+            ? REGISTER_WIZARD_COPY.submitting
+            : awaitingCollateralConfirmation
+              ? REGISTER_WIZARD_COPY.submitAwaitingConfirmation
+              : REGISTER_WIZARD_COPY.submit}
           submitDisabled={!canBroadcast || password.length === 0 || submitting}
           submitBusy={submitting}
           onSubmit={() => { void handleBroadcast() }}

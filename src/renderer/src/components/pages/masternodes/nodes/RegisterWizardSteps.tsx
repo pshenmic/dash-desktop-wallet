@@ -77,6 +77,7 @@ import {
 import { davToDash } from '@renderer/utils/balance'
 import { transactionUrl } from '@renderer/utils/explorer'
 import {
+  isCollateralConfirmationError,
   isConfirmingUtxo,
   isValidBlsPublicKey,
   isValidPlatformNodeId,
@@ -848,6 +849,8 @@ export function RegisterStepReview({
     : dto.serviceAddress
   const rewardBps = dto?.operatorReward ?? (parseOperatorRewardBps(draft.operatorRewardPercent) ?? 0)
   const changeTotal = preview?.outputs.reduce((sum, entry) => sum + entry.amount, 0n) ?? 0n
+  const awaitingCollateralConfirmation = (validation.selectedCoin != null && isConfirmingUtxo(validation.selectedCoin))
+    || isCollateralConfirmationError(previewError)
 
   return (
     <div className={'flex flex-col gap-3'}>
@@ -863,7 +866,12 @@ export function RegisterStepReview({
         </div>
         <div className={'flex items-center justify-between gap-4'}>
           <Text size={12} weight={'medium'} color={'brand'} opacity={60}>{REGISTER_MASTERNODE_COPY.collateralLabel}</Text>
-          <HighlightedIdentifier className={'min-w-0 text-xs!'}>{collateralDisplay}</HighlightedIdentifier>
+          <div className={'flex min-w-0 items-center gap-2'}>
+            {awaitingCollateralConfirmation && (
+              <CustomBadge variant={'warning'} size={'xs'} text={REGISTER_MASTERNODE_COPY.confirmingBadge} className={'shrink-0'} />
+            )}
+            <HighlightedIdentifier className={'min-w-0 text-xs! break-all'}>{collateralDisplay}</HighlightedIdentifier>
+          </div>
         </div>
         <div className={'flex items-center justify-between gap-4'}>
           <Text size={12} weight={'medium'} color={'brand'} opacity={60}>{REGISTER_WIZARD_COPY.collateralAddressLabel}</Text>
@@ -1044,7 +1052,16 @@ export function RegisterStepReview({
           </div>
         )}
 
-        {!previewLoading && previewError != null && (
+        {!previewLoading && awaitingCollateralConfirmation && (
+          <Alert
+            tone={AlertTone.Info}
+            icon={<Spinner size={14} className={'shrink-0'} />}
+            title={REGISTER_WIZARD_COPY.awaitingCollateralConfirmationTitle}
+            description={REGISTER_WIZARD_COPY.awaitingCollateralConfirmationDescription}
+          />
+        )}
+
+        {!previewLoading && !awaitingCollateralConfirmation && previewError != null && (
           <Alert
             tone={AlertTone.Warning}
             icon={<InfoCircleIcon size={16} color={'currentColor'} />}

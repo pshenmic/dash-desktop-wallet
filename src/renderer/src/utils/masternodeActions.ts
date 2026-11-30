@@ -63,6 +63,10 @@ export function isConfirmingUtxo(utxo: Pick<SelectableUtxo, 'height'>): boolean 
   return utxo.height <= 0
 }
 
+export function isCollateralConfirmationError(message: string | null | undefined): boolean {
+  return message != null && /collateral needs a confirmation first/i.test(message)
+}
+
 export function eligibleCollateralUtxos(utxos: SelectableUtxo[], type: 'Regular' | 'Evo'): SelectableUtxo[] {
   const required = MASTERNODE_COLLATERAL_DUFFS[type]
   const eligible = utxos.filter(utxo => utxo.satoshis === required && !isCollateralFlagged(utxo))
