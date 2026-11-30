@@ -16,6 +16,8 @@ import {
   MAX_OPERATOR_REWARD_BPS,
   NON_ROUTABLE_IPV4_PREFIXES,
   PUBLIC_IPV4_SAMPLE,
+  TESTNET_DEFAULT_PLATFORM_HTTP_PORT,
+  TESTNET_DEFAULT_PLATFORM_P2P_PORT,
 } from '@renderer/constants/masternodes'
 import { PayoutChoiceKind, RegistrarKeyChoiceKind } from '@renderer/enums/Masternodes'
 import type {
@@ -24,6 +26,7 @@ import type {
   UpdateServiceFormInput,
 } from '@renderer/types/MasternodeNodes'
 import type {
+  BuildKeyPreviewRegistrationInput,
   RegisterWizardDraft,
   RegisterWizardValidation,
   RegistrationCollateralSource,
@@ -414,5 +417,119 @@ export function validateRegistrationWizard(
     dto: built.dto,
     selectedCoin,
     manualOutpointMissingFromWallet,
+  }
+}
+
+function safePreviewPlatformPort(preferred: number, disallowed: ReadonlySet<number>): number {
+  let candidate = preferred
+  while (disallowed.has(candidate) || candidate === MAINNET_CORE_PORT || candidate < 1 || candidate > 65535) {
+    candidate = candidate >= 65535 ? 1024 : candidate + 1
+  }
+  return candidate
+}
+
+export function buildKeyPreviewRegistrationDto({
+  draft,
+  selectedCoin,
+  defaultPayoutAddress,
+  network,
+  fallbackPayoutAddresses = [],
+}: BuildKeyPreviewRegistrationInput): MasternodeRegistrationDto | null {
+  if (selectedCoin == null || isConfirmingUtxo(selectedCoin)) return null
+
+  const addressNetwork = network ?? undefined
+  const trimmedOwner = draft.ownerAddress.trim()
+  const ownerAddress = draft.ownerMode === 'external' && isValidDashChangeAddress(trimmedOwner, addressNetwork)
+    ? trimmedOwner
+    : null
+  const trimmedVoting = draft.votingAddress.trim()
+  const votingAddress = draft.votingMode === 'external' && isValidDashChangeAddress(trimmedVoting, addressNetwork)
+    ? trimmedVoting
+    : null
+  const trimmedOperator = draft.operatorPublicKey.trim().toLowerCase()
+  const operatorPublicKey = draft.operatorMode === 'external' && isValidBlsPublicKey(trimmedOperator)
+    ? trimmedOperator
+    : null
+
+  const payoutCandidates = [
+    ...(draft.payoutMode === 'external' ? [draft.payoutAddress.trim()] : []),
+    (defaultPayoutAddress ?? '').trim(),
+    selectedCoin.address.trim(),
+    ...fallbackPayoutAddresses.map(address => address.trim()),
+  ]
+  const payoutAddress = payoutCandidates.find(
+    candidate =>
+      candidate !== ''
+      && isValidDashAddress(candidate, addressNetwork)
+      && candidate !== ownerAddress
+      && candidate !== votingAddress,
+  )
+  if (payoutAddress == null) return null
+
+  const operatorReward = parseOperatorRewardBps(draft.operatorRewardPercent) ?? 0
+  const candidateService = draft.serviceMode === 'now'
+    ? `${draft.serviceIp.trim()}:${draft.servicePort.trim()}`
+    : ''
+  const serviceCheck = draft.serviceMode === 'now'
+    ? validateServiceEndpoint(candidateService, network)
+    : null
+  const serviceAddress = serviceCheck != null && serviceCheck.error == null ? candidateService : null
+  const corePort = serviceCheck != null && serviceCheck.error == null ? serviceCheck.port : null
+
+  const base: Omit<MasternodeRegistrationDto, 'platformNodeId' | 'platformP2PPort' | 'platformHttpPort'> = {
+    type: draft.type,
+    collateral: { txid: selectedCoin.txid, vout: selectedCoin.vout },
+    serviceAddress,
+    payoutAddress,
+    operatorReward,
+    ownerAddress,
+    votingAddress,
+    operatorPublicKey,
+  }
+
+  if (draft.type !== EVO_MASTERNODE_TYPE) {
+    return {
+      ...base,
+      platformNodeId: null,
+      platformP2PPort: null,
+      platformHttpPort: null,
+    }
+  }
+
+  const evo = validateEvoPlatformFields(
+    draft.platformNodeId,
+    draft.platformP2PPort,
+    draft.platformHttpPort,
+    corePort,
+    network,
+  )
+  if (evo.error == null) {
+    return {
+      ...base,
+      platformNodeId: evo.nodeId,
+      platformP2PPort: evo.p2pPort,
+      platformHttpPort: evo.httpPort,
+    }
+  }
+
+  const isMainnet = network === 'mainnet'
+  const platformP2PPort = isMainnet
+    ? MAINNET_PLATFORM_P2P_PORT
+    : safePreviewPlatformPort(
+        TESTNET_DEFAULT_PLATFORM_P2P_PORT,
+        new Set(corePort == null ? [] : [corePort]),
+      )
+  const platformHttpPort = isMainnet
+    ? MAINNET_PLATFORM_HTTP_PORT
+    : safePreviewPlatformPort(
+        TESTNET_DEFAULT_PLATFORM_HTTP_PORT,
+        new Set(corePort == null ? [platformP2PPort] : [corePort, platformP2PPort]),
+      )
+
+  return {
+    ...base,
+    platformNodeId: '1'.repeat(40),
+    platformP2PPort,
+    platformHttpPort,
   }
 }

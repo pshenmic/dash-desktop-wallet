@@ -8,6 +8,12 @@ import {
   InfoTooltip,
   Text,
 } from '@renderer/components/dash-ui-kit-extended'
+import {
+  CoinControlListIcon,
+  LockIcon,
+  ReceiveIcon,
+  TransactionsIcon,
+} from '@renderer/components/dash-ui-kit-extended/icons'
 import Alert from '@renderer/components/ui/Alert'
 import CheckRow from '@renderer/components/ui/CheckRow'
 import CopyButton from '@renderer/components/ui/CopyButton'
@@ -27,7 +33,7 @@ import {
   MASTERNODE_COLLATERAL_PREP_COPY,
 } from '@renderer/constants/masternodeCollateralPrep'
 import { REGISTER_MASTERNODE_COPY } from '@renderer/constants/masternodeNodes'
-import { REGISTER_WIZARD_COPY } from '@renderer/constants/masternodeRegistration'
+import { REGISTER_WIZARD_COPY, WIZARD_SECTION_ICON_CHIP } from '@renderer/constants/masternodeRegistration'
 import { RECEIVE_LABEL_MAX_LENGTH } from '@renderer/constants/receivePage'
 import { CHIP_ACTION, SURFACE_SECTION } from '@renderer/constants/surfaces'
 import { AlertTone } from '@renderer/enums/AlertTone'
@@ -309,7 +315,10 @@ export default function PrepareCollateralSection({
     <div className={'flex flex-col gap-3'}>
       <div className={`flex flex-col gap-2.5 ${SURFACE_SECTION}`}>
         <div className={'flex flex-wrap items-center justify-between gap-2'}>
-          <div className={'flex items-center gap-1.5'}>
+          <div className={'flex items-center gap-2'}>
+            <span aria-hidden={'true'} className={WIZARD_SECTION_ICON_CHIP}>
+              <CoinControlListIcon width={12} height={12} />
+            </span>
             <Text size={12} weight={'bold'} color={'brand'}>
               {MASTERNODE_COLLATERAL_PREP_COPY.coinsSection}
             </Text>
@@ -384,7 +393,7 @@ export default function PrepareCollateralSection({
               />
             )}
             <FadingScrollArea enabled className={'max-h-48 overflow-y-auto scrollbar-hide'}>
-              <div className={'flex flex-col gap-2 pr-0.5'}>
+              <div className={`flex flex-col gap-2 pr-0.5 transition-opacity ${activeExactOutpoint == null && coinMode === 'auto' ? 'opacity-60 hover:opacity-85' : ''}`}>
                 {allCoins.map(coin => {
                   const key = prepOutpointKey(coin)
                   const addrBadge = badgeFor(coin.address)
@@ -395,9 +404,7 @@ export default function PrepareCollateralSection({
                   const checked = activeExactOutpoint != null
                     ? key === activeExactOutpoint
                     : selectedKeySet.has(key)
-                  const disabled = activeExactOutpoint != null
-                    ? submitting
-                    : submitting || (coinMode === 'auto' && !exact)
+                  const disabled = submitting
 
                   return (
                     <CheckRow
@@ -519,7 +526,10 @@ export default function PrepareCollateralSection({
         <>
           <div className={`flex flex-col gap-3 ${SURFACE_SECTION}`}>
             <div className={'flex flex-col gap-1.5'}>
-              <div className={'flex items-center gap-1.5'}>
+              <div className={'flex items-center gap-2'}>
+                <span aria-hidden={'true'} className={WIZARD_SECTION_ICON_CHIP}>
+                  <ReceiveIcon size={12} color={'currentColor'} />
+                </span>
                 <Text size={12} weight={'bold'} color={'brand'}>
                   {MASTERNODE_COLLATERAL_PREP_COPY.targetAddressSection}
                 </Text>
@@ -586,7 +596,10 @@ export default function PrepareCollateralSection({
           </div>
 
           <div className={`flex flex-col gap-2 ${SURFACE_SECTION}`}>
-            <div className={'flex items-center gap-1.5'}>
+            <div className={'flex items-center gap-2'}>
+              <span aria-hidden={'true'} className={WIZARD_SECTION_ICON_CHIP}>
+                <TransactionsIcon size={12} color={'currentColor'} />
+              </span>
               <Text size={12} weight={'bold'} color={'brand'}>
                 {MASTERNODE_COLLATERAL_PREP_COPY.summarySection}
               </Text>
@@ -655,7 +668,10 @@ export default function PrepareCollateralSection({
           {submitError != null && <CopyableError message={submitError} />}
 
           <div className={`flex flex-col gap-2.5 ${SURFACE_SECTION}`}>
-            <div className={'flex items-center gap-1.5'}>
+            <div className={'flex items-center gap-2'}>
+              <span aria-hidden={'true'} className={WIZARD_SECTION_ICON_CHIP}>
+                <LockIcon size={12} color={'currentColor'} />
+              </span>
               <label htmlFor={'prepare-collateral-password'}>
                 <Text size={12} weight={'bold'} color={'brand'}>
                   {MASTERNODE_COLLATERAL_PREP_COPY.authorizeLabel}

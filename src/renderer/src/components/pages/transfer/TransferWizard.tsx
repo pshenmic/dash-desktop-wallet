@@ -14,6 +14,7 @@ export default function TransferWizard({
   currentStep,
   allowStepClick = false,
   footerNotice,
+  fullWidth = false,
   onStepChange,
 }: TransferWizardProps): React.JSX.Element {
   const [internalStep, setInternalStep] = useState(0)
@@ -29,7 +30,7 @@ export default function TransferWizard({
 
   return (
     <div className={"flex-1 min-h-0 flex justify-center"}>
-      <div className={"w-full max-w-170 min-w-0 flex flex-col"}>
+      <div className={`w-full ${fullWidth ? '' : 'max-w-170'} min-w-0 flex flex-col`}>
         <ol className={"flex items-center"}>
           {steps.map((s, i) => {
             const done = i < current

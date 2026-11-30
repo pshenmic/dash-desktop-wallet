@@ -1735,3 +1735,25 @@ export const AddressBookIcon: React.FC<IconProps> = ({
     <path d="M5.75 11.25C6.1 9.65 7.3 8.9 8.75 8.9C10.2 8.9 11.4 9.65 11.75 11.25" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
   </svg>
 )
+
+export const PercentIcon: React.FC<IconProps> = ({
+  color = 'currentColor',
+  size = 16,
+  className = '',
+  onClick
+}) => (
+  <svg
+    className={className}
+    onClick={onClick}
+    color={color}
+    width={size}
+    height={size}
+    viewBox="0 0 16 16"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+  >
+    <path d="M12.5 3.5L3.5 12.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    <circle cx="4.75" cy="4.75" r="1.75" stroke="currentColor" strokeWidth="1.5" />
+    <circle cx="11.25" cy="11.25" r="1.75" stroke="currentColor" strokeWidth="1.5" />
+  </svg>
+)

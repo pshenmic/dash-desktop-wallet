@@ -4,6 +4,7 @@ import type { ImportedMasternodeKeyDto, NetworkMasternodeDto } from '@renderer/a
 import { KEY_IMPORT_COPY } from '@renderer/constants/masternodeKeys'
 import { MANAGE_KEYS_COPY } from '@renderer/constants/masternodeNodes'
 import {
+  appendUniqueKeyTokens,
   areAllMatchedRolesImported,
   buildImportableKeyEntries,
   countImportableKeys,
@@ -15,10 +16,15 @@ import {
   hasPendingKeyChecks,
   importMatchedKeysButtonLabel,
   importRoleButtonLabel,
+  isRedMasternodeKeyItem,
   isRoleAlreadyImportedWithSecret,
   isValidMasternodeKeyItem,
+  matchedKeyIdentifierLabel,
   normalizePastedMasternodeKey,
+  processDraftKeyInputChange,
+  removeInvalidKeysButtonLabel,
   resolveVerifiedMasternodeMatches,
+  shortNetworkMismatchLabel,
 } from '@renderer/utils/masternodeKeyDetection'
 
 function makeNetworkNode(overrides: Partial<NetworkMasternodeDto> = {}): NetworkMasternodeDto {
@@ -264,7 +270,8 @@ describe('imported key checks and batch import entries', () => {
     expect(hasPendingKeyChecks(valid, { [valid[0].id]: { status: 'checking' } })).toBe(true)
     expect(hasPendingKeyChecks(valid, { [valid[0].id]: { status: 'syncing' } })).toBe(true)
     expect(hasPendingKeyChecks(valid, { [valid[0].id]: { status: 'unmatched' } })).toBe(false)
-    expect(KEY_IMPORT_COPY.noMasternodeFound).toBe('No masternode found for this key')
+    expect(KEY_IMPORT_COPY.noNodeFoundShort).toBe('No node found')
+    expect(KEY_IMPORT_COPY.invalidKeyShort).toBe('Invalid key')
   })
 
   it('counts unique importable keys (including dual-role WIF keys) and formats Import matched (N) keys labels', () => {
@@ -300,5 +307,89 @@ describe('imported key checks and batch import entries', () => {
     expect(importMatchedKeysButtonLabel(1)).toBe('Import matched (1) key')
     expect(importMatchedKeysButtonLabel(2)).toBe('Import matched (2) keys')
     expect(importMatchedKeysButtonLabel(5)).toBe('Import matched (5) keys')
+  })
+})
+
+describe('token-block helpers and UI label helpers', () => {
+  it('appends unique key tokens with normalization and case-insensitive BLS deduplication', () => {
+    const existing = [sampleBlsHex.toUpperCase(), testnetWif]
+    const incoming = [
+      `  masternodeblsprivkey=${sampleBlsHex.toLowerCase()}  `,
+      `"${testnetWif}"`,
+      '',
+      '  ',
+      mainnetWif,
+    ]
+    expect(appendUniqueKeyTokens(existing, incoming)).toEqual([
+      sampleBlsHex.toUpperCase(),
+      testnetWif,
+      mainnetWif,
+    ])
+  })
+
+  it('commits draft input immediately on valid key, delimiter, or multiline input while keeping partial tails', () => {
+    expect(processDraftKeyInputChange('partial-text', 'testnet')).toEqual({
+      tokensToCommit: [],
+      draftInput: 'partial-text',
+    })
+
+    expect(processDraftKeyInputChange(testnetWif, 'testnet')).toEqual({
+      tokensToCommit: [testnetWif],
+      draftInput: '',
+    })
+
+    expect(processDraftKeyInputChange(mainnetWif, 'testnet')).toEqual({
+      tokensToCommit: [mainnetWif],
+      draftInput: '',
+    })
+
+    expect(processDraftKeyInputChange(`masternodeblsprivkey=${sampleBlsHex}`, 'testnet')).toEqual({
+      tokensToCommit: [sampleBlsHex],
+      draftInput: '',
+    })
+
+    expect(processDraftKeyInputChange('bad-token ', 'testnet')).toEqual({
+      tokensToCommit: ['bad-token'],
+      draftInput: '',
+    })
+
+    expect(processDraftKeyInputChange(`${testnetWif}, partial`, 'testnet')).toEqual({
+      tokensToCommit: [testnetWif],
+      draftInput: 'partial',
+    })
+
+    expect(processDraftKeyInputChange(`${testnetWif};${sampleBlsHex}`, 'testnet')).toEqual({
+      tokensToCommit: [testnetWif, sampleBlsHex],
+      draftInput: '',
+    })
+
+    expect(processDraftKeyInputChange(`${testnetWif}\n${mainnetWif}\ngarbage`, 'testnet')).toEqual({
+      tokensToCommit: [testnetWif, mainnetWif, 'garbage'],
+      draftInput: '',
+    })
+  })
+
+  it('formats role-specific identifier labels, short mismatch labels, red-item flags, and remove-invalid labels', () => {
+    expect(matchedKeyIdentifierLabel(['owner'])).toBe('Owner address')
+    expect(matchedKeyIdentifierLabel(['voting'])).toBe('Voting address')
+    expect(matchedKeyIdentifierLabel(['owner', 'voting'])).toBe('Owner & voting address')
+    expect(Object.keys(KEY_IMPORT_COPY)).not.toContain('operatorPublicKeyLabel')
+
+    expect(shortNetworkMismatchLabel('mainnet')).toBe('Mainnet key')
+    expect(shortNetworkMismatchLabel('testnet')).toBe('Testnet key')
+    expect(removeInvalidKeysButtonLabel(3)).toBe('Remove invalid (3)')
+
+    const items = detectMasternodePrivateKeys(`${testnetWif}\n${mainnetWif}\ngarbage`, 'testnet')
+    const [validItem, mismatchItem, invalidItem] = items
+    expect(isRedMasternodeKeyItem(invalidItem, {})).toBe(true)
+    expect(isRedMasternodeKeyItem(mismatchItem, {})).toBe(true)
+    expect(isRedMasternodeKeyItem(validItem, {})).toBe(false)
+    expect(isRedMasternodeKeyItem(validItem, { [validItem.id]: { status: 'checking' } })).toBe(false)
+    expect(isRedMasternodeKeyItem(validItem, { [validItem.id]: { status: 'syncing' } })).toBe(false)
+    expect(isRedMasternodeKeyItem(validItem, { [validItem.id]: { status: 'unmatched' } })).toBe(true)
+    expect(isRedMasternodeKeyItem(validItem, { [validItem.id]: { status: 'error', message: 'RPC failed' } })).toBe(true)
+    expect(isRedMasternodeKeyItem(validItem, {
+      [validItem.id]: { status: 'matched', nodes: [], roles: ['owner'] },
+    })).toBe(false)
   })
 })

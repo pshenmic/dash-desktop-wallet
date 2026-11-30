@@ -40,3 +40,8 @@ export interface ImportableKeyEntry {
   role: MasternodeKeyRole
   normalizedKey: string
 }
+
+export interface DraftKeyInputUpdate {
+  tokensToCommit: string[]
+  draftInput: string
+}

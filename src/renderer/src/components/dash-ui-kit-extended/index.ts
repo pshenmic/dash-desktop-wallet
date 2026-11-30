@@ -62,4 +62,5 @@ export {
   NotificationIcon,
   ServerIcon,
   EvoServerIcon,
+  PercentIcon,
 } from './icons'

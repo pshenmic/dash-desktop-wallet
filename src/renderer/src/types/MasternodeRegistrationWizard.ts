@@ -97,6 +97,20 @@ export interface RegisterStepNodeTypeProps {
   updateDraft: (patch: Partial<RegisterWizardDraft>) => void
 }
 
+export interface RegisterStepAddressesProps extends RegisterStepSharedProps {
+  keyPreview: MasternodeRegistrationPreviewDto | null
+  keyPreviewLoading: boolean
+  keyPreviewError: string | null
+}
+
+export interface BuildKeyPreviewRegistrationInput {
+  draft: RegisterWizardDraft
+  selectedCoin: SelectableUtxo | null
+  defaultPayoutAddress: string | null
+  network: Network | null
+  fallbackPayoutAddresses?: readonly string[]
+}
+
 export interface RegisterStepCollateralProps extends RegisterStepSharedProps {
   resolvedCollateralSource: ResolvedRegistrationCollateralSource
   activeCollateral: string
@@ -135,6 +149,7 @@ export interface RegisterWizardDoneProps {
   result: MasternodeRegistrationResult
   type: MasternodeType
   network: Network | null
+  collateralAddress: string | null
   onViewNode: (proTxHash: string) => void
   onDone: () => void
 }

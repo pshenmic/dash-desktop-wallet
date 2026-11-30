@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { API } from '@renderer/api'
 import type {
+  MasternodeRegistrationDto,
   MasternodeRegistrationPreviewDto,
   MasternodeRegistrationResult,
   SelectableUtxo,
@@ -26,6 +27,7 @@ import type {
 } from '@renderer/types/MasternodeRegistrationWizard'
 import { getErrorMessage } from '@renderer/utils/error'
 import {
+  buildKeyPreviewRegistrationDto,
   eligibleCollateralUtxos,
   resolveCollateralSource,
   validateRegistrationWizard,
@@ -82,9 +84,13 @@ export default function RegisterMasternodeWizard({
   const [broadcastError, setBroadcastError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [result, setResult] = useState<MasternodeRegistrationResult | null>(null)
+  const [completedCollateralAddress, setCompletedCollateralAddress] = useState<string | null>(null)
   const [preview, setPreview] = useState<MasternodeRegistrationPreviewDto | null>(null)
   const [previewLoading, setPreviewLoading] = useState(false)
   const [previewError, setPreviewError] = useState<string | null>(null)
+  const [keyPreview, setKeyPreview] = useState<MasternodeRegistrationPreviewDto | null>(null)
+  const [keyPreviewLoading, setKeyPreviewLoading] = useState(false)
+  const [keyPreviewError, setKeyPreviewError] = useState<string | null>(null)
   const [previewNonce, setPreviewNonce] = useState(0)
   const [coreFeeMultiplier, setCoreFeeMultiplier] = useState(1)
   const [preparedOutpoint, setPreparedOutpoint] = useState<string | null>(null)
@@ -137,6 +143,24 @@ export default function RegisterMasternodeWizard({
   const stepErrors = [null, validation.step1Error, validation.step2Error, validation.step3Error, null] as const
   const activeStepError = stepErrors[step] ?? null
   const registrationDto = validation.dto
+  const fallbackPayoutAddresses = useMemo(
+    () => [...receiving, ...change].map(item => item.address),
+    [receiving, change],
+  )
+  const keyPreviewDto = useMemo(
+    () => buildKeyPreviewRegistrationDto({
+      draft,
+      selectedCoin: validation.selectedCoin,
+      defaultPayoutAddress,
+      network,
+      fallbackPayoutAddresses,
+    }),
+    [draft, validation.selectedCoin, defaultPayoutAddress, network, fallbackPayoutAddresses],
+  )
+  const keyPreviewKey = useMemo(
+    () => (keyPreviewDto == null ? null : JSON.stringify(keyPreviewDto)),
+    [keyPreviewDto],
+  )
   const fundedFeeOptions = useMemo(
     () => fundedFeeAddressOptions(receiving, change, labelsByAddress, effectiveUtxos, registrationDto?.collateral ?? null),
     [receiving, change, labelsByAddress, effectiveUtxos, registrationDto],
@@ -192,6 +216,39 @@ export default function RegisterMasternodeWizard({
     }
   }, [walletId, step, registrationDto, effectiveUtxos, result, previewNonce])
 
+  useEffect(() => {
+    if (result != null || keyPreviewKey == null) {
+      setKeyPreview(null)
+      setKeyPreviewLoading(false)
+      setKeyPreviewError(null)
+      return
+    }
+    if (step < 1 || step >= 4) {
+      setKeyPreviewLoading(false)
+      return
+    }
+    let cancelled = false
+    const dto = JSON.parse(keyPreviewKey) as MasternodeRegistrationDto
+    setKeyPreviewLoading(true)
+    setKeyPreviewError(null)
+    void API.previewMasternodeRegistration(walletId, dto)
+      .then(res => {
+        if (!cancelled) setKeyPreview(res)
+      })
+      .catch(err => {
+        if (!cancelled) {
+          setKeyPreview(null)
+          setKeyPreviewError(getErrorMessage(err))
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setKeyPreviewLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [walletId, step, result, keyPreviewKey, effectiveUtxos])
+
   const handleStepSelect = (nextStep: number): void => {
     if (submitting) return
     setBroadcastError(null)
@@ -205,6 +262,7 @@ export default function RegisterMasternodeWizard({
     setPasswordInvalid(false)
     setBroadcastError(null)
     setPreparedOutpoint(null)
+    setCompletedCollateralAddress(null)
     const fresh = resetRegisterWizardDraft(walletId, network, true)
     wizardStateRef.current = fresh
     setWizardState(fresh)
@@ -243,6 +301,7 @@ export default function RegisterMasternodeWizard({
       void refreshMasternodes(walletId)
       void refreshBalance(walletId)
       clearRegisterWizardDraft(walletId)
+      setCompletedCollateralAddress(validation.selectedCoin?.address ?? null)
       setResult(res)
     } catch (err) {
       setBroadcastError(getErrorMessage(err))
@@ -306,7 +365,12 @@ export default function RegisterMasternodeWizard({
               onPrepared={(outpoint, refreshedUtxos) => {
                 if (refreshedUtxos.length > 0) setPrepUtxoSnapshot(refreshedUtxos)
                 setPreparedOutpoint(outpoint)
-                updateDraft({ collateralSource: 'prepare', selectedCollateral: outpoint })
+                updateWizardState(current => ({
+                  ...current,
+                  active: true,
+                  step: 2,
+                  draft: { ...current.draft, collateralSource: 'prepare', selectedCollateral: outpoint },
+                }))
                 retryUtxos()
                 retryAddresses()
               }}
@@ -318,7 +382,14 @@ export default function RegisterMasternodeWizard({
     {
       label: REGISTER_WIZARD_STEPS[2].label,
       canAdvance: validation.step2Error == null,
-      content: <RegisterStepAddresses {...sharedStepProps} />,
+      content: (
+        <RegisterStepAddresses
+          {...sharedStepProps}
+          keyPreview={keyPreview}
+          keyPreviewLoading={keyPreviewLoading}
+          keyPreviewError={keyPreviewError}
+        />
+      ),
     },
     {
       label: REGISTER_WIZARD_STEPS[3].label,
@@ -375,17 +446,19 @@ export default function RegisterMasternodeWizard({
       />
 
       {result != null ? (
-        <div className={`mx-auto w-full max-w-170 ${SURFACE_PANEL}`}>
+        <div className={`w-full ${SURFACE_PANEL}`}>
           <RegisterWizardDone
             result={result}
             type={draft.type}
             network={network}
+            collateralAddress={completedCollateralAddress}
             onViewNode={onOpenNode}
             onDone={onBack}
           />
         </div>
       ) : (
         <TransferWizard
+          fullWidth
           steps={wizardSteps}
           currentStep={step}
           onStepChange={handleStepSelect}

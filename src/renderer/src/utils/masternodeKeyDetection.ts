@@ -9,6 +9,11 @@ import type { ImportedMasternodeKeyDto, MasternodeKeyRole, Network, NetworkMaste
 import {
   BLS_SECRET_KEY_HEX_PATTERN,
   DASH_CONF_BLS_PREFIX_PATTERN,
+  KEY_DRAFT_ENDS_WITH_SEPARATOR_PATTERN,
+  KEY_DRAFT_LINE_BREAK_PATTERN,
+  KEY_DRAFT_SEPARATOR_PATTERN,
+  KEY_DRAFT_TRAILING_SPACE_PATTERN,
+  KEY_IMPORT_COPY,
   KEY_LINE_PREFIX_PATTERN,
   KEY_TOKEN_SPLIT_PATTERN,
   KEY_WRAPPER_QUOTES_PATTERN,
@@ -23,12 +28,17 @@ import { MANAGE_KEYS_COPY, MASTERNODE_KEY_ROLE_LABELS } from '@renderer/constant
 import type {
   DetectedMasternodeKey,
   DetectedMasternodeKeyItem,
+  DraftKeyInputUpdate,
   ImportableKeyEntry,
   KeyVerificationStatus,
   VerifiedMasternodeMatch,
 } from '@renderer/types/MasternodeKeyDetection'
 
 const base58check = createBase58check(sha256)
+
+function keyTokenDedupeId(token: string): string {
+  return BLS_SECRET_KEY_HEX_PATTERN.test(token) ? token.toLowerCase() : token
+}
 
 export function normalizePastedMasternodeKey(raw: string): string {
   return raw.trim().replace(DASH_CONF_BLS_PREFIX_PATTERN, '').trim().replace(KEY_WRAPPER_QUOTES_PATTERN, '').trim()
@@ -43,11 +53,25 @@ export function extractPastedKeyTokens(raw: string): string[] {
     for (const part of strippedLine.split(KEY_TOKEN_SPLIT_PATTERN)) {
       const cleaned = normalizePastedMasternodeKey(part)
       if (cleaned === '') continue
-      const dedupeKey = BLS_SECRET_KEY_HEX_PATTERN.test(cleaned) ? cleaned.toLowerCase() : cleaned
+      const dedupeKey = keyTokenDedupeId(cleaned)
       if (seen.has(dedupeKey)) continue
       seen.add(dedupeKey)
       tokens.push(cleaned)
     }
+  }
+  return tokens
+}
+
+export function appendUniqueKeyTokens(existing: readonly string[], incoming: readonly string[]): string[] {
+  const seen = new Set<string>()
+  const tokens: string[] = []
+  for (const raw of [...existing, ...incoming]) {
+    const cleaned = normalizePastedMasternodeKey(raw)
+    if (cleaned === '') continue
+    const dedupeKey = keyTokenDedupeId(cleaned)
+    if (seen.has(dedupeKey)) continue
+    seen.add(dedupeKey)
+    tokens.push(cleaned)
   }
   return tokens
 }
@@ -261,4 +285,80 @@ export function hasPendingKeyChecks(
     const status = verifications[item.id]?.status
     return status == null || status === 'checking' || status === 'syncing'
   })
+}
+
+export function processDraftKeyInputChange(
+  rawValue: string,
+  walletNetwork: Network | null,
+): DraftKeyInputUpdate {
+  if (KEY_DRAFT_LINE_BREAK_PATTERN.test(rawValue)) {
+    const extracted = extractPastedKeyTokens(rawValue)
+    return {
+      tokensToCommit: extracted,
+      draftInput: extracted.length > 0 || rawValue.trim() === '' ? '' : rawValue,
+    }
+  }
+
+  if (KEY_DRAFT_ENDS_WITH_SEPARATOR_PATTERN.test(rawValue) || KEY_DRAFT_TRAILING_SPACE_PATTERN.test(rawValue)) {
+    const extracted = extractPastedKeyTokens(rawValue)
+    if (extracted.length > 0) {
+      return { tokensToCommit: extracted, draftInput: '' }
+    }
+    return {
+      tokensToCommit: [],
+      draftInput: KEY_DRAFT_ENDS_WITH_SEPARATOR_PATTERN.test(rawValue) ? '' : rawValue,
+    }
+  }
+
+  if (KEY_DRAFT_SEPARATOR_PATTERN.test(rawValue)) {
+    const separatorIndex = Math.max(rawValue.lastIndexOf(','), rawValue.lastIndexOf(';'))
+    const headTokens = extractPastedKeyTokens(rawValue.slice(0, separatorIndex))
+    const tail = rawValue.slice(separatorIndex + 1).trimStart()
+    const tailDetection = detectMasternodePrivateKey(tail, walletNetwork)
+    if (tailDetection.kind === 'bls' || tailDetection.kind === 'wif') {
+      const tailTokens = extractPastedKeyTokens(tail)
+      return {
+        tokensToCommit: [...headTokens, ...(tailTokens.length > 0 ? tailTokens : [tailDetection.normalizedKey])],
+        draftInput: '',
+      }
+    }
+    return { tokensToCommit: headTokens, draftInput: tail }
+  }
+
+  const detection = detectMasternodePrivateKey(rawValue, walletNetwork)
+  if (detection.kind === 'bls' || detection.kind === 'wif') {
+    const extracted = extractPastedKeyTokens(rawValue)
+    return {
+      tokensToCommit: extracted.length > 0 ? extracted : [detection.normalizedKey],
+      draftInput: '',
+    }
+  }
+
+  return { tokensToCommit: [], draftInput: rawValue }
+}
+
+export function shortNetworkMismatchLabel(keyNetwork: Network): string {
+  return keyNetwork === 'mainnet' ? KEY_IMPORT_COPY.mainnetKeyShort : KEY_IMPORT_COPY.testnetKeyShort
+}
+
+export function matchedKeyIdentifierLabel(roles: readonly MasternodeKeyRole[]): string {
+  const hasOwner = roles.includes('owner')
+  const hasVoting = roles.includes('voting')
+  if (hasOwner && hasVoting) return KEY_IMPORT_COPY.ownerAndVotingAddressLabel
+  if (hasVoting) return KEY_IMPORT_COPY.votingAddressLabel
+  return KEY_IMPORT_COPY.ownerAddressLabel
+}
+
+export function isRedMasternodeKeyItem(
+  item: DetectedMasternodeKeyItem,
+  verifications: Readonly<Record<string, KeyVerificationStatus>>,
+): boolean {
+  if (item.detection.kind === 'invalid') return true
+  if (item.detection.kind === 'wif' && item.detection.networkMismatch) return true
+  const status = verifications[item.id]?.status
+  return status === 'unmatched' || status === 'error'
+}
+
+export function removeInvalidKeysButtonLabel(count: number): string {
+  return KEY_IMPORT_COPY.removeInvalidTemplate.replace('{count}', String(count))
 }

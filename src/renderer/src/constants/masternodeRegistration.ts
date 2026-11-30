@@ -3,13 +3,14 @@ import type {
   MasternodeType,
   MasternodeTypeCardMeta,
   RegisterWizardStepMeta,
-  RegistrationKeySource,
   RegistrationServiceMode,
   ResolvedRegistrationCollateralSource,
 } from '@renderer/types/MasternodeRegistrationWizard'
 import type { SegmentOption } from '@renderer/types/SegmentedControl'
 
 export const COMBINE_COLLATERAL_SELECTION = '__combine__'
+
+export const WIZARD_SECTION_ICON_CHIP = 'flex size-6 shrink-0 items-center justify-center rounded-full bg-dash-brand/12 dark:bg-dash-mint/12 dash-text-primary'
 
 export const REGISTER_WIZARD_STEPS: readonly RegisterWizardStepMeta[] = [
   { id: 'type', label: 'Node Type' },
@@ -22,26 +23,6 @@ export const REGISTER_WIZARD_STEPS: readonly RegisterWizardStepMeta[] = [
 export const REGISTER_WIZARD_COLLATERAL_SOURCE_OPTIONS: SegmentOption<ResolvedRegistrationCollateralSource>[] = [
   { value: 'prepare', label: 'Prepare wallet' },
   { value: 'manual', label: 'Manual outpoint' },
-]
-
-export const REGISTER_WIZARD_OWNER_MODE_OPTIONS: SegmentOption<RegistrationKeySource>[] = [
-  { value: 'wallet', label: 'Wallet DIP-9 key' },
-  { value: 'external', label: 'Custom P2PKH address' },
-]
-
-export const REGISTER_WIZARD_PAYOUT_MODE_OPTIONS: SegmentOption<RegistrationKeySource>[] = [
-  { value: 'wallet', label: 'Wallet receiving address' },
-  { value: 'external', label: 'Custom address' },
-]
-
-export const REGISTER_WIZARD_VOTING_MODE_OPTIONS: SegmentOption<RegistrationKeySource>[] = [
-  { value: 'wallet', label: 'Wallet DIP-9 key' },
-  { value: 'external', label: 'External P2PKH address' },
-]
-
-export const REGISTER_WIZARD_OPERATOR_MODE_OPTIONS: SegmentOption<RegistrationKeySource>[] = [
-  { value: 'wallet', label: 'Wallet BLS key' },
-  { value: 'external', label: 'External BLS key' },
 ]
 
 export const REGISTER_WIZARD_SERVICE_MODE_OPTIONS: SegmentOption<RegistrationServiceMode>[] = [
@@ -104,6 +85,13 @@ export const REGISTER_WIZARD_COPY = {
   customFeesNoEligibleCoins: 'No confirmed unlocked non-collateral coins are available on this address.',
   customFeesInsufficient: 'Confirmed coins on this address do not cover the ProRegTx network fee.',
   payoutKeyLabel: 'Payout address (payoutAddress)',
+  customAddressCheckboxLabel: 'Custom address',
+  customPublicKeyCheckboxLabel: 'Custom public key',
+  keyPreviewLoadingLabel: 'Deriving wallet DIP-9 keys…',
+  keyPreviewConfirmingLabel: 'Auto-derived from wallet DIP-9 — preview unlocks once collateral confirms (1 block)',
+  walletDerivedFallbackLabel: 'Wallet DIP-9 auto-derived',
+  collateralAddressLabel: 'Collateral address',
+  platformSectionLabel: 'Platform Node ID & ports',
   payoutWalletNote: 'Uses an unused receiving address from this wallet (m/44\'/coin\'/0\'/0/index) to receive masternode block rewards.',
   payoutWalletEmpty: 'No wallet receiving address available yet. Switch to Custom address or create one in Receive.',
   payoutHint: 'Receives the owner share of masternode block rewards.',

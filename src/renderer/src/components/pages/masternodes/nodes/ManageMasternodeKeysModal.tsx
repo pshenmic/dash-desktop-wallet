@@ -2,9 +2,12 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import {
   Button,
   CheckIcon,
+  CloseIcon,
+  ErrorIcon,
   EvoServerIcon,
   HighlightedIdentifier,
   InfoCircleIcon,
+  KeyIcon,
   ServerIcon,
   Text,
 } from '@renderer/components/dash-ui-kit-extended'
@@ -17,13 +20,16 @@ import PasswordField from '@renderer/components/ui/PasswordField'
 import Spinner from '@renderer/components/ui/Spinner'
 import { API } from '@renderer/api'
 import { INVALID_WALLET_PASSWORD_MESSAGE } from '@renderer/constants'
-import { FIELD_INVALID } from '@renderer/constants/addressField'
 import {
+  KEY_BLOCK_REMOVE_BUTTON_CLASS,
+  KEY_BLOCKS_LIST_CLASS,
   KEY_CARD_ERROR_CLASS,
   KEY_CARD_MATCHED_CLASS,
   KEY_CARD_NEUTRAL_CLASS,
   KEY_CHECK_POLL_MS,
+  KEY_DRAFT_INPUT_CLASS,
   KEY_IMPORT_COPY,
+  KEY_INPUT_CONTAINER_CLASS,
   KEY_MATCHED_NODE_ROW_CLASS,
 } from '@renderer/constants/masternodeKeys'
 import {
@@ -32,7 +38,7 @@ import {
   NODE_MATCHED_FORMS,
 } from '@renderer/constants/masternodeNodes'
 import { EVO_MASTERNODE_TYPE } from '@renderer/constants/masternodes'
-import { FIELD_COMPACT, SURFACE_SECTION } from '@renderer/constants/surfaces'
+import { CHIP_ACTION, SURFACE_SECTION } from '@renderer/constants/surfaces'
 import { useAuth } from '@renderer/contexts/AuthContext'
 import { useConnectionModeContext } from '@renderer/contexts/ConnectionModeContext'
 import { AlertTone } from '@renderer/enums/AlertTone'
@@ -48,16 +54,22 @@ import type { KeyImportNotice, ManageMasternodeKeysModalProps } from '@renderer/
 import { countLabel } from '@renderer/utils/countLabel'
 import { getErrorMessage } from '@renderer/utils/error'
 import {
+  appendUniqueKeyTokens,
   areAllMatchedRolesImported,
   buildImportableKeyEntries,
   countImportableKeys,
   detectedKeyPublicIdentifier,
-  detectedNetworkMismatchMessage,
   detectMasternodePrivateKeys,
+  extractPastedKeyTokens,
   hasPendingKeyChecks,
   importMatchedKeysButtonLabel,
+  isRedMasternodeKeyItem,
   isValidMasternodeKeyItem,
+  matchedKeyIdentifierLabel,
+  processDraftKeyInputChange,
+  removeInvalidKeysButtonLabel,
   resolveVerifiedMasternodeMatches,
+  shortNetworkMismatchLabel,
 } from '@renderer/utils/masternodeKeyDetection'
 import { formatServiceAddress, importedKeyStatusMessage } from '@renderer/utils/masternodeNodes'
 
@@ -71,13 +83,15 @@ export default function ManageMasternodeKeysModal({
   const walletNetwork = status?.network ?? null
   const { desired } = useConnectionModeContext()
   const { importedKeys } = useImportedMasternodeKeys(walletId)
-  const [privateKeysInput, setPrivateKeysInput] = useState('')
+  const [committedTokens, setCommittedTokens] = useState<string[]>([])
+  const [draftInput, setDraftInput] = useState('')
   const [verifications, setVerifications] = useState<Record<string, KeyVerificationStatus>>({})
   const [password, setPassword] = useState('')
   const [passwordInvalid, setPasswordInvalid] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [importError, setImportError] = useState<string | null>(null)
   const [importNotice, setImportNotice] = useState<KeyImportNotice | null>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
   const submitRequestIdRef = useRef(0)
   const verifyEpochRef = useRef(0)
   const inFlightIdsRef = useRef<Set<string>>(new Set())
@@ -86,7 +100,8 @@ export default function ManageMasternodeKeysModal({
     submitRequestIdRef.current += 1
     verifyEpochRef.current += 1
     inFlightIdsRef.current.clear()
-    setPrivateKeysInput('')
+    setCommittedTokens([])
+    setDraftInput('')
     setVerifications({})
     setPassword('')
     setPasswordInvalid(false)
@@ -101,8 +116,8 @@ export default function ManageMasternodeKeysModal({
   }, [walletId, open])
 
   const detectedItems = useMemo(
-    () => detectMasternodePrivateKeys(privateKeysInput, walletNetwork),
-    [privateKeysInput, walletNetwork],
+    () => detectMasternodePrivateKeys(committedTokens.join('\n'), walletNetwork),
+    [committedTokens, walletNetwork],
   )
 
   const validItems = useMemo(
@@ -185,17 +200,66 @@ export default function ManageMasternodeKeysModal({
     [importableEntries],
   )
 
-  const hasInvalidItem = detectedItems.some(
-    item => item.detection.kind === 'invalid' || (item.detection.kind === 'wif' && item.detection.networkMismatch),
+  const redItems = useMemo(
+    () => detectedItems.filter(item => isRedMasternodeKeyItem(item, verifications)),
+    [detectedItems, verifications],
   )
+
   const busy = submitting
-  const hasDraft = detectedItems.length > 0 || privateKeysInput.trim().length > 0
+  const hasDraft = committedTokens.length > 0 || draftInput.trim().length > 0
   const canImport = !busy && !hasPendingChecks && importableEntries.length > 0 && password.length > 0
+
+  const removeVerificationEntries = (ids: readonly string[]): void => {
+    if (ids.length === 0) return
+    for (const id of ids) {
+      inFlightIdsRef.current.delete(id)
+    }
+    setVerifications((prev) => {
+      let changed = false
+      const next = { ...prev }
+      for (const id of ids) {
+        if (id in next) {
+          delete next[id]
+          changed = true
+        }
+      }
+      return changed ? next : prev
+    })
+  }
+
+  const commitDraftTokens = (raw: string): void => {
+    const tokens = extractPastedKeyTokens(raw)
+    if (tokens.length > 0) {
+      setCommittedTokens(prev => appendUniqueKeyTokens(prev, tokens))
+    }
+    setDraftInput('')
+    setImportError(null)
+    setImportNotice(null)
+  }
+
+  const handleRemoveItem = (item: DetectedMasternodeKeyItem): void => {
+    if (busy) return
+    setCommittedTokens(prev => prev.filter(token => token !== item.rawToken))
+    removeVerificationEntries([item.id])
+    setImportError(null)
+    setImportNotice(null)
+  }
+
+  const handleRemoveInvalid = (): void => {
+    if (busy || redItems.length === 0) return
+    const redTokens = new Set(redItems.map(item => item.rawToken))
+    const redIds = redItems.map(item => item.id)
+    setCommittedTokens(prev => prev.filter(token => !redTokens.has(token)))
+    removeVerificationEntries(redIds)
+    setImportError(null)
+    setImportNotice(null)
+  }
 
   const resetDraft = (): void => {
     verifyEpochRef.current += 1
     inFlightIdsRef.current.clear()
-    setPrivateKeysInput('')
+    setCommittedTokens([])
+    setDraftInput('')
     setVerifications({})
     setPassword('')
     setPasswordInvalid(false)
@@ -237,7 +301,8 @@ export default function ManageMasternodeKeysModal({
           })
           verifyEpochRef.current += 1
           inFlightIdsRef.current.clear()
-          setPrivateKeysInput('')
+          setCommittedTokens([])
+          setDraftInput('')
           setVerifications({})
           setPassword('')
         }
@@ -270,7 +335,8 @@ export default function ManageMasternodeKeysModal({
         })
         verifyEpochRef.current += 1
         inFlightIdsRef.current.clear()
-        setPrivateKeysInput('')
+        setCommittedTokens([])
+        setDraftInput('')
         setVerifications({})
         setPassword('')
       }
@@ -300,196 +366,240 @@ export default function ManageMasternodeKeysModal({
         className={`mt-4 flex flex-col gap-3 ${SURFACE_SECTION}`}
       >
         <div className={'flex flex-col gap-1.5'}>
-          <label htmlFor={inputId}>
-            <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{MANAGE_KEYS_COPY.privateKeyLabel}</Text>
-          </label>
-          <div className={`w-full flex flex-col items-stretch py-3 ${FIELD_COMPACT} ${importError || hasInvalidItem ? FIELD_INVALID : ''}`}>
-            <textarea
+          <div className={'flex items-center justify-between gap-2'}>
+            <label htmlFor={inputId} className={'flex items-center gap-1.5'}>
+              <KeyIcon size={13} color={'currentColor'} className={'dash-text-primary'} />
+              <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{MANAGE_KEYS_COPY.privateKeyLabel}</Text>
+            </label>
+            {redItems.length > 0 && (
+              <button
+                type={'button'}
+                onClick={handleRemoveInvalid}
+                disabled={busy}
+                className={CHIP_ACTION}
+              >
+                {removeInvalidKeysButtonLabel(redItems.length)}
+              </button>
+            )}
+          </div>
+
+          <div
+            className={KEY_INPUT_CONTAINER_CLASS}
+            onClick={(event) => {
+              if (event.target === event.currentTarget) inputRef.current?.focus()
+            }}
+          >
+            {detectedItems.length > 0 && (
+              <div className={KEY_BLOCKS_LIST_CLASS}>
+                {detectedItems.map((item) => {
+                  const { detection } = item
+
+                  const removeButton = (
+                    <button
+                      type={'button'}
+                      onClick={() => handleRemoveItem(item)}
+                      disabled={busy}
+                      aria-label={KEY_IMPORT_COPY.removeKeyLabel}
+                      className={KEY_BLOCK_REMOVE_BUTTON_CLASS}
+                    >
+                      <CloseIcon size={10} />
+                    </button>
+                  )
+
+                  if (detection.kind === 'invalid') {
+                    return (
+                      <div key={item.id} className={KEY_CARD_ERROR_CLASS}>
+                        <ErrorIcon size={14} color={'currentColor'} className={'shrink-0 text-red-500'} />
+                        <HighlightedIdentifier className={'min-w-0 flex-1 font-mono! text-xs! break-all'}>
+                          {item.rawToken}
+                        </HighlightedIdentifier>
+                        <Text size={12} weight={'medium'} color={'red'} className={'shrink-0 text-[0.6875rem]! font-semibold!'}>
+                          {KEY_IMPORT_COPY.invalidKeyShort}
+                        </Text>
+                        {removeButton}
+                      </div>
+                    )
+                  }
+
+                  if (detection.kind === 'wif' && detection.networkMismatch) {
+                    return (
+                      <div key={item.id} className={KEY_CARD_ERROR_CLASS}>
+                        <ErrorIcon size={14} color={'currentColor'} className={'shrink-0 text-red-500'} />
+                        <HighlightedIdentifier className={'min-w-0 flex-1 font-mono! text-xs! break-all'}>
+                          {item.rawToken}
+                        </HighlightedIdentifier>
+                        <Text size={12} weight={'medium'} color={'red'} className={'shrink-0 text-[0.6875rem]! font-semibold!'}>
+                          {shortNetworkMismatchLabel(detection.keyNetwork)}
+                        </Text>
+                        {removeButton}
+                      </div>
+                    )
+                  }
+
+                  const pubOrAddr = detectedKeyPublicIdentifier(detection)
+                  const verification: KeyVerificationStatus = verifications[item.id] ?? { status: 'checking' }
+
+                  if (verification.status === 'checking' || verification.status === 'syncing') {
+                    return (
+                      <div key={item.id} className={KEY_CARD_NEUTRAL_CLASS}>
+                        <Spinner size={13} className={'shrink-0'} />
+                        <HighlightedIdentifier className={'min-w-0 flex-1 font-mono! text-xs! break-all'}>
+                          {item.rawToken}
+                        </HighlightedIdentifier>
+                        <Text size={12} weight={'medium'} color={'brand'} opacity={60} className={'shrink-0'}>
+                          {verification.status === 'syncing'
+                            ? KEY_IMPORT_COPY.waitingForSyncShort
+                            : KEY_IMPORT_COPY.checkingShort}
+                        </Text>
+                        {removeButton}
+                      </div>
+                    )
+                  }
+
+                  if (verification.status === 'unmatched' || verification.status === 'error') {
+                    return (
+                      <div key={item.id} className={KEY_CARD_ERROR_CLASS}>
+                        <ErrorIcon size={14} color={'currentColor'} className={'shrink-0 text-red-500'} />
+                        <HighlightedIdentifier className={'min-w-0 flex-1 font-mono! text-xs! break-all'}>
+                          {item.rawToken}
+                        </HighlightedIdentifier>
+                        <Text size={12} weight={'medium'} color={'red'} className={'shrink-0 text-[0.6875rem]! font-semibold!'}>
+                          {verification.status === 'unmatched'
+                            ? KEY_IMPORT_COPY.noNodeFoundShort
+                            : verification.message}
+                        </Text>
+                        {removeButton}
+                      </div>
+                    )
+                  }
+
+                  const allImported = areAllMatchedRolesImported(verification.roles, pubOrAddr, importedKeys)
+
+                  return (
+                    <div key={item.id} className={KEY_CARD_MATCHED_CLASS}>
+                      <div className={'flex items-center gap-2'}>
+                        <CheckIcon size={13} color={'currentColor'} className={'shrink-0 text-dash-green [&_circle]:hidden'} />
+                        <HighlightedIdentifier className={'min-w-0 flex-1 font-mono! text-xs! break-all'}>
+                          {item.rawToken}
+                        </HighlightedIdentifier>
+                        <div className={'flex shrink-0 flex-wrap items-center gap-1'}>
+                          {verification.roles.map(role => (
+                            <CustomBadge key={role} variant={'accent'} size={'xs'} text={MASTERNODE_KEY_ROLE_LABELS[role]} />
+                          ))}
+                          {allImported && (
+                            <CustomBadge variant={'muted'} size={'xs'} text={KEY_IMPORT_COPY.alreadyImportedBadge} />
+                          )}
+                        </div>
+                        {removeButton}
+                      </div>
+
+                      {detection.kind === 'wif' && (
+                        <div className={'flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 pl-5'}>
+                          <Text size={10} weight={'medium'} color={'brand'} className={'font-semibold! opacity-55!'}>
+                            {matchedKeyIdentifierLabel(verification.roles)}
+                          </Text>
+                          <HighlightedIdentifier className={'min-w-0 font-mono! text-[0.6875rem]! break-all opacity-85'}>
+                            {pubOrAddr}
+                          </HighlightedIdentifier>
+                        </div>
+                      )}
+
+                      <div className={'flex flex-col gap-1'}>
+                        {verification.nodes.map((match) => {
+                          const isEvo = match.node.type === EVO_MASTERNODE_TYPE
+                          return (
+                            <div key={match.node.proTxHash} className={KEY_MATCHED_NODE_ROW_CLASS}>
+                              <div className={'flex min-w-0 flex-1 items-center gap-1.5'}>
+                                {isEvo ? (
+                                  <EvoServerIcon size={13} color={'currentColor'} className={'shrink-0 dash-text-primary'} />
+                                ) : (
+                                  <ServerIcon size={13} color={'currentColor'} className={'shrink-0 dash-text-primary'} />
+                                )}
+                                <HighlightedIdentifier className={'min-w-0 flex-1 font-mono! text-[0.6875rem]! font-semibold! break-all'}>
+                                  {match.node.proTxHash}
+                                </HighlightedIdentifier>
+                              </div>
+                              <div className={'flex shrink-0 items-center gap-1.5'}>
+                                {verification.roles.length > 1 && match.roles.map(role => (
+                                  <CustomBadge key={role} size={'xs'} variant={'muted'} text={MASTERNODE_KEY_ROLE_LABELS[role]} />
+                                ))}
+                                <Text size={10} weight={'medium'} color={'brand'} className={'opacity-65! tabular-nums whitespace-nowrap'}>
+                                  {formatServiceAddress(match.node.serviceAddress)}
+                                </Text>
+                              </div>
+                            </div>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+
+            <input
               id={inputId}
-              rows={2}
-              value={privateKeysInput}
+              ref={inputRef}
+              type={'text'}
+              value={draftInput}
               onChange={(event) => {
                 setImportError(null)
                 setImportNotice(null)
-                setPrivateKeysInput(event.target.value)
+                const update = processDraftKeyInputChange(event.target.value, walletNetwork)
+                if (update.tokensToCommit.length > 0) {
+                  setCommittedTokens(prev => appendUniqueKeyTokens(prev, update.tokensToCommit))
+                }
+                setDraftInput(update.draftInput)
               }}
-              placeholder={MANAGE_KEYS_COPY.privateKeyPlaceholder}
+              onPaste={(event) => {
+                const pastedText = event.clipboardData?.getData('text') ?? ''
+                const extracted = extractPastedKeyTokens(pastedText)
+                if (extracted.length > 0) {
+                  event.preventDefault()
+                  setCommittedTokens(prev => appendUniqueKeyTokens(prev, extracted))
+                  setDraftInput('')
+                  setImportError(null)
+                  setImportNotice(null)
+                }
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && draftInput.trim() !== '') {
+                  event.preventDefault()
+                  commitDraftTokens(draftInput)
+                  return
+                }
+                if (event.key === 'Backspace' && draftInput === '' && committedTokens.length > 0 && !busy) {
+                  event.preventDefault()
+                  const lastItem = detectedItems[detectedItems.length - 1]
+                  setCommittedTokens(prev => prev.slice(0, -1))
+                  if (lastItem) removeVerificationEntries([lastItem.id])
+                  setImportError(null)
+                  setImportNotice(null)
+                }
+              }}
+              onBlur={() => {
+                if (draftInput.trim() !== '') {
+                  commitDraftTokens(draftInput)
+                }
+              }}
+              placeholder={detectedItems.length === 0 ? MANAGE_KEYS_COPY.privateKeyPlaceholder : KEY_IMPORT_COPY.addAnotherKeyPlaceholder}
               autoComplete={'off'}
               autoCorrect={'off'}
               autoCapitalize={'off'}
               spellCheck={false}
-              aria-invalid={importError || hasInvalidItem ? true : undefined}
+              aria-invalid={importError || redItems.length > 0 ? true : undefined}
               disabled={busy}
               autoFocus
-              className={'min-h-[3.25rem] w-full resize-y bg-transparent p-0 font-mono text-xs leading-relaxed outline-none dash-text-default placeholder:font-sans placeholder:text-sm placeholder:text-current placeholder:opacity-40'}
+              className={KEY_DRAFT_INPUT_CLASS}
             />
           </div>
+
           {!hasDraft && (
             <Text size={12} weight={'medium'} color={'brand'} opacity={50} className={'leading-[135%]'}>
               {MANAGE_KEYS_COPY.autoDetectHint}
             </Text>
           )}
         </div>
-
-        {detectedItems.length > 0 && (
-          <div className={'flex max-h-[22rem] flex-col gap-2 overflow-y-auto scrollbar-custom pr-0.5'}>
-            {detectedItems.map((item) => {
-              const { detection } = item
-
-              if (detection.kind === 'invalid') {
-                return (
-                  <div key={item.id} className={KEY_CARD_ERROR_CLASS}>
-                    <div className={'flex flex-wrap items-center gap-1.5'}>
-                      <CustomBadge variant={'error'} text={KEY_IMPORT_COPY.invalidKeyBadge} />
-                    </div>
-                    <HighlightedIdentifier className={'min-w-0 text-xs! font-mono! break-all'}>
-                      {item.rawToken}
-                    </HighlightedIdentifier>
-                    <CopyableError message={detection.message} />
-                  </div>
-                )
-              }
-
-              const isBls = detection.kind === 'bls'
-              const pubOrAddr = detectedKeyPublicIdentifier(detection)
-              const identifierLabel = isBls ? MANAGE_KEYS_COPY.detectedPublicKeyLabel : MANAGE_KEYS_COPY.detectedAddressLabel
-
-              if (detection.kind === 'wif' && detection.networkMismatch && walletNetwork != null) {
-                return (
-                  <div key={item.id} className={KEY_CARD_ERROR_CLASS}>
-                    <div className={'flex flex-wrap items-center gap-1.5'}>
-                      <CustomBadge variant={'accent'} text={MANAGE_KEYS_COPY.detectedWifBadge} />
-                      <CustomBadge variant={'muted'} text={detection.keyNetwork} />
-                    </div>
-                    <div className={'flex flex-col gap-0.5'}>
-                      <Text size={10} weight={'medium'} color={'brand'} opacity={50}>{identifierLabel}</Text>
-                      <HighlightedIdentifier className={'min-w-0 text-xs! font-mono! break-all'}>
-                        {pubOrAddr}
-                      </HighlightedIdentifier>
-                    </div>
-                    <CopyableError message={detectedNetworkMismatchMessage(detection.keyNetwork, walletNetwork)} />
-                  </div>
-                )
-              }
-
-              const verification: KeyVerificationStatus = verifications[item.id] ?? { status: 'checking' }
-
-              if (verification.status === 'checking' || verification.status === 'syncing') {
-                return (
-                  <div key={item.id} className={KEY_CARD_NEUTRAL_CLASS}>
-                    <div className={'flex flex-wrap items-center justify-between gap-2'}>
-                      <div className={'flex flex-wrap items-center gap-1.5'}>
-                        <CustomBadge
-                          variant={'accent'}
-                          text={isBls ? MANAGE_KEYS_COPY.detectedBlsBadge : MANAGE_KEYS_COPY.detectedWifBadge}
-                        />
-                        {detection.kind === 'wif' && <CustomBadge variant={'muted'} text={detection.keyNetwork} />}
-                      </div>
-                      <div className={'flex items-center gap-1.5'}>
-                        <Spinner size={14} />
-                        <Text size={12} weight={'medium'} color={'brand'} opacity={60}>
-                          {verification.status === 'syncing'
-                            ? KEY_IMPORT_COPY.waitingForSync
-                            : KEY_IMPORT_COPY.checkingMasternodes}
-                        </Text>
-                      </div>
-                    </div>
-                    <div className={'flex flex-col gap-0.5'}>
-                      <Text size={10} weight={'medium'} color={'brand'} opacity={50}>{identifierLabel}</Text>
-                      <HighlightedIdentifier className={'min-w-0 text-xs! font-mono! break-all'}>
-                        {pubOrAddr}
-                      </HighlightedIdentifier>
-                    </div>
-                  </div>
-                )
-              }
-
-              if (verification.status === 'unmatched' || verification.status === 'error') {
-                return (
-                  <div key={item.id} className={KEY_CARD_ERROR_CLASS}>
-                    <div className={'flex flex-wrap items-center gap-1.5'}>
-                      <CustomBadge
-                        variant={'accent'}
-                        text={isBls ? MANAGE_KEYS_COPY.detectedBlsBadge : MANAGE_KEYS_COPY.detectedWifBadge}
-                      />
-                      {detection.kind === 'wif' && <CustomBadge variant={'muted'} text={detection.keyNetwork} />}
-                    </div>
-                    <div className={'flex flex-col gap-0.5'}>
-                      <Text size={10} weight={'medium'} color={'brand'} opacity={50}>{identifierLabel}</Text>
-                      <HighlightedIdentifier className={'min-w-0 text-xs! font-mono! break-all'}>
-                        {pubOrAddr}
-                      </HighlightedIdentifier>
-                    </div>
-                    {verification.status === 'unmatched' ? (
-                      <Text size={12} weight={'medium'} color={'red'}>
-                        {KEY_IMPORT_COPY.noMasternodeFound}
-                      </Text>
-                    ) : (
-                      <CopyableError message={verification.message} />
-                    )}
-                  </div>
-                )
-              }
-
-              const allImported = areAllMatchedRolesImported(verification.roles, pubOrAddr, importedKeys)
-
-              return (
-                <div key={item.id} className={KEY_CARD_MATCHED_CLASS}>
-                  <div className={'flex flex-wrap items-center justify-between gap-2'}>
-                    <div className={'flex flex-wrap items-center gap-1.5'}>
-                      {verification.roles.map(role => (
-                        <CustomBadge key={role} variant={'accent'} text={MASTERNODE_KEY_ROLE_LABELS[role]} />
-                      ))}
-                      {detection.kind === 'wif' && <CustomBadge variant={'muted'} text={detection.keyNetwork} />}
-                    </div>
-                    {allImported && (
-                      <CustomBadge variant={'muted'} text={KEY_IMPORT_COPY.alreadyImportedBadge} />
-                    )}
-                  </div>
-
-                  <div className={'flex flex-col gap-0.5'}>
-                    <Text size={10} weight={'medium'} color={'brand'} opacity={50}>{identifierLabel}</Text>
-                    <HighlightedIdentifier className={'min-w-0 text-xs! font-mono! break-all'}>
-                      {pubOrAddr}
-                    </HighlightedIdentifier>
-                  </div>
-
-                  <div className={'flex flex-col gap-1.5'}>
-                    {verification.nodes.map((match) => {
-                      const isEvo = match.node.type === EVO_MASTERNODE_TYPE
-                      return (
-                        <div key={match.node.proTxHash} className={KEY_MATCHED_NODE_ROW_CLASS}>
-                          <div className={'flex flex-wrap items-center justify-between gap-2'}>
-                            <div className={'flex min-w-0 items-center gap-1.5'}>
-                              {isEvo ? (
-                                <EvoServerIcon size={14} color={'currentColor'} className={'shrink-0 dash-text-primary'} />
-                              ) : (
-                                <ServerIcon size={14} color={'currentColor'} className={'shrink-0 dash-text-primary'} />
-                              )}
-                              <Text size={12} weight={'bold'} color={'brand'} className={'break-all'}>
-                                {formatServiceAddress(match.node.serviceAddress)}
-                              </Text>
-                            </div>
-                            {verification.roles.length > 1 && (
-                              <div className={'flex flex-wrap items-center gap-1'}>
-                                {match.roles.map(role => (
-                                  <CustomBadge key={role} variant={'muted'} text={MASTERNODE_KEY_ROLE_LABELS[role]} />
-                                ))}
-                              </div>
-                            )}
-                          </div>
-                          <HighlightedIdentifier className={'min-w-0 text-[0.625rem]! font-mono! break-all opacity-75'}>
-                            {match.node.proTxHash}
-                          </HighlightedIdentifier>
-                        </div>
-                      )
-                    })}
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        )}
 
         {importableEntries.length > 0 && (
           <PasswordField

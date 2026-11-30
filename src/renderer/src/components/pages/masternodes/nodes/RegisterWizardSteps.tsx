@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import {
   Button,
   CheckIcon,
@@ -7,7 +8,20 @@ import {
   SuccessIcon,
   Text,
 } from '@renderer/components/dash-ui-kit-extended'
-import { EvoServerIcon, ServerIcon } from '@renderer/components/dash-ui-kit-extended/icons'
+import {
+  BoxIcon,
+  ContactsIcon,
+  EvoServerIcon,
+  KeyIcon,
+  LockIcon,
+  PendingIcon,
+  PercentIcon,
+  ServerIcon,
+  SignIcon,
+  TransactionsIcon,
+  WalletIcon,
+  WebIcon,
+} from '@renderer/components/dash-ui-kit-extended/icons'
 import RecipientInput from '@renderer/components/pages/transfer/RecipientInput'
 import Alert from '@renderer/components/ui/Alert'
 import Checkbox from '@renderer/components/ui/Checkbox'
@@ -37,12 +51,9 @@ import {
   OPERATOR_REWARD_PRESETS,
   REGISTER_WIZARD_COLLATERAL_SOURCE_OPTIONS,
   REGISTER_WIZARD_COPY,
-  REGISTER_WIZARD_OPERATOR_MODE_OPTIONS,
-  REGISTER_WIZARD_OWNER_MODE_OPTIONS,
-  REGISTER_WIZARD_PAYOUT_MODE_OPTIONS,
   REGISTER_WIZARD_SERVICE_MODE_OPTIONS,
   REGISTER_WIZARD_TOOLTIPS,
-  REGISTER_WIZARD_VOTING_MODE_OPTIONS,
+  WIZARD_SECTION_ICON_CHIP,
 } from '@renderer/constants/masternodeRegistration'
 import {
   EVO_MASTERNODE_TYPE,
@@ -52,6 +63,7 @@ import { CHIP_ACTION, SURFACE_ROW, SURFACE_SECTION } from '@renderer/constants/s
 import { AlertTone } from '@renderer/enums/AlertTone'
 import { SegmentedControlAppearance } from '@renderer/enums/SegmentedControlAppearance'
 import type {
+  RegisterStepAddressesProps,
   RegisterStepCollateralProps,
   RegisterStepNodeTypeProps,
   RegisterStepReviewProps,
@@ -75,6 +87,99 @@ import {
   validateServiceEndpoint,
 } from '@renderer/utils/masternodeActions'
 import MasternodeFieldInput from './MasternodeFieldInput'
+
+function WizardSectionTitle({
+  icon,
+  title,
+  tooltip,
+  tooltipAriaLabel,
+}: {
+  icon: ReactNode
+  title: string
+  tooltip?: string
+  tooltipAriaLabel?: string
+}): React.JSX.Element {
+  return (
+    <div className={'flex items-center gap-2'}>
+      <span aria-hidden={'true'} className={WIZARD_SECTION_ICON_CHIP}>{icon}</span>
+      <Text size={12} weight={'bold'} color={'brand'}>{title}</Text>
+      {tooltip != null && (
+        <InfoTooltip
+          content={tooltip}
+          ariaLabel={tooltipAriaLabel ?? title}
+          className={'size-4 [&_svg]:size-3.5'}
+        />
+      )}
+    </div>
+  )
+}
+
+function WalletKeyPreviewRow({
+  value,
+  keyIndex,
+  keyPreviewLoading,
+  confirmingCollateral,
+  keyPreviewError,
+  note,
+}: {
+  value: string | null
+  keyIndex: number | null
+  keyPreviewLoading: boolean
+  confirmingCollateral: boolean
+  keyPreviewError: string | null
+  note: string
+}): React.JSX.Element {
+  return (
+    <>
+      <div className={'flex items-center justify-between gap-2 rounded-[.875rem] dash-block px-3.5 py-2.5'}>
+        {keyPreviewLoading ? (
+          <div className={'flex items-center gap-2'} role={'status'}>
+            <Spinner size={14} className={'dash-text-primary shrink-0'} />
+            <Text size={12} weight={'medium'} color={'brand'} opacity={70}>
+              {REGISTER_WIZARD_COPY.keyPreviewLoadingLabel}
+            </Text>
+          </div>
+        ) : value != null ? (
+          <>
+            <HighlightedIdentifier className={'min-w-0 flex-1 text-xs! font-mono! break-all'}>
+              {value}
+            </HighlightedIdentifier>
+            {keyIndex != null && (
+              <CustomBadge
+                variant={'accent'}
+                size={'xs'}
+                text={`${REGISTER_WIZARD_COPY.walletKeyIndexPrefix}${keyIndex}`}
+                className={'shrink-0'}
+              />
+            )}
+            <CopyButton text={value} className={'shrink-0'} />
+          </>
+        ) : confirmingCollateral ? (
+          <div className={'flex items-center gap-2'}>
+            <PendingIcon size={14} className={'shrink-0'} />
+            <Text size={12} weight={'medium'} color={'brand'} opacity={70}>
+              {REGISTER_WIZARD_COPY.keyPreviewConfirmingLabel}
+            </Text>
+          </div>
+        ) : (
+          <div className={'flex min-w-0 flex-col gap-1'}>
+            <Text size={12} weight={'medium'} color={'brand'} opacity={70}>
+              {REGISTER_WIZARD_COPY.walletDerivedFallbackLabel}
+            </Text>
+            {keyPreviewError != null && (
+              <Text size={12} weight={'medium'} color={'brand'} opacity={50}>
+                {keyPreviewError}
+              </Text>
+            )}
+          </div>
+        )}
+      </div>
+      <Text size={12} weight={'medium'} color={'brand'} opacity={60}>
+        {note}
+      </Text>
+    </>
+  )
+}
 
 export function RegisterStepNodeType({
   draft,
@@ -202,14 +307,11 @@ export function RegisterStepCollateral({
     <div className={'flex flex-col gap-3'}>
       <div className={`flex flex-col gap-3 ${SURFACE_SECTION}`}>
         <div className={'flex flex-wrap items-center justify-between gap-2'}>
-          <div className={'flex items-center gap-1.5'}>
-            <Text size={12} weight={'bold'} color={'brand'}>{REGISTER_MASTERNODE_COPY.collateralLabel}</Text>
-            <InfoTooltip
-              content={REGISTER_WIZARD_TOOLTIPS.collateralStep}
-              ariaLabel={REGISTER_MASTERNODE_COPY.collateralLabel}
-              className={'size-4 [&_svg]:size-3.5'}
-            />
-          </div>
+          <WizardSectionTitle
+            icon={<BoxIcon size={12} color={'currentColor'} />}
+            title={REGISTER_MASTERNODE_COPY.collateralLabel}
+            tooltip={REGISTER_WIZARD_TOOLTIPS.collateralStep}
+          />
           <SegmentedControl
             appearance={SegmentedControlAppearance.Pill}
             ariaLabel={REGISTER_WIZARD_COPY.collateralSourceLabel}
@@ -290,6 +392,7 @@ export function RegisterStepCollateral({
 export function RegisterStepAddresses({
   draft,
   updateDraft,
+  validation,
   network,
   defaultPayoutAddress,
   addressOptions,
@@ -297,10 +400,14 @@ export function RegisterStepAddresses({
   addressesLoading,
   addressesError,
   onRetryAddresses,
-}: RegisterStepSharedProps): React.JSX.Element {
+  keyPreview,
+  keyPreviewLoading,
+  keyPreviewError,
+}: RegisterStepAddressesProps): React.JSX.Element {
   const addressNetwork = network ?? undefined
   const rewardBps = parseOperatorRewardBps(draft.operatorRewardPercent)
   const walletPayoutBadge = defaultPayoutAddress != null ? badgeFor(defaultPayoutAddress) : undefined
+  const confirmingCollateral = validation.selectedCoin != null && isConfirmingUtxo(validation.selectedCoin)
 
   return (
     <div className={'flex flex-col gap-3'}>
@@ -315,28 +422,30 @@ export function RegisterStepAddresses({
 
       <div className={`flex flex-col gap-2 ${SURFACE_SECTION}`}>
         <div className={'flex flex-wrap items-center justify-between gap-2'}>
-          <div className={'flex items-center gap-1.5'}>
-            <Text size={12} weight={'bold'} color={'brand'}>{REGISTER_WIZARD_COPY.payoutKeyLabel}</Text>
-            <InfoTooltip
-              content={REGISTER_WIZARD_TOOLTIPS.payoutKey}
-              ariaLabel={REGISTER_WIZARD_COPY.payoutKeyLabel}
-              className={'size-4 [&_svg]:size-3.5'}
-            />
-          </div>
-          <SegmentedControl
-            appearance={SegmentedControlAppearance.Pill}
-            ariaLabel={REGISTER_WIZARD_COPY.payoutKeyLabel}
-            options={REGISTER_WIZARD_PAYOUT_MODE_OPTIONS}
-            value={draft.payoutMode}
-            onChange={payoutMode => updateDraft({ payoutMode })}
+          <WizardSectionTitle
+            icon={<WalletIcon size={12} color={'currentColor'} />}
+            title={REGISTER_WIZARD_COPY.payoutKeyLabel}
+            tooltip={REGISTER_WIZARD_TOOLTIPS.payoutKey}
+          />
+          <Checkbox
+            appearance={'subtle'}
+            className={'flex-row-reverse!'}
+            checked={draft.payoutMode === 'external'}
+            onChange={checked => updateDraft({ payoutMode: checked ? 'external' : 'wallet' })}
+            label={<Text size={12} weight={'medium'} color={'brand'} opacity={50}>{REGISTER_WIZARD_COPY.customAddressCheckboxLabel}</Text>}
           />
         </div>
         {draft.payoutMode === 'wallet' ? (
           defaultPayoutAddress != null ? (
             <>
-              <div className={'flex flex-wrap items-center gap-2 rounded-[.875rem] dash-block px-3.5 py-2.5'}>
-                <HighlightedIdentifier className={'min-w-0 text-xs!'}>{defaultPayoutAddress}</HighlightedIdentifier>
-                {walletPayoutBadge && <CustomBadge text={walletPayoutBadge} variant={'accent'} size={'xs'} className={'shrink-0'} />}
+              <div className={'flex items-center justify-between gap-2 rounded-[.875rem] dash-block px-3.5 py-2.5'}>
+                <div className={'flex min-w-0 flex-1 items-center gap-2'}>
+                  <HighlightedIdentifier className={'min-w-0 flex-1 text-xs! font-mono! break-all'}>
+                    {defaultPayoutAddress}
+                  </HighlightedIdentifier>
+                  {walletPayoutBadge && <CustomBadge text={walletPayoutBadge} variant={'accent'} size={'xs'} className={'shrink-0'} />}
+                </div>
+                <CopyButton text={defaultPayoutAddress} className={'shrink-0'} />
               </div>
               <Text size={12} weight={'medium'} color={'brand'} opacity={60}>
                 {REGISTER_WIZARD_COPY.payoutWalletNote}
@@ -372,26 +481,28 @@ export function RegisterStepAddresses({
 
       <div className={`flex flex-col gap-2 ${SURFACE_SECTION}`}>
         <div className={'flex flex-wrap items-center justify-between gap-2'}>
-          <div className={'flex items-center gap-1.5'}>
-            <Text size={12} weight={'bold'} color={'brand'}>{REGISTER_WIZARD_COPY.ownerKeyLabel}</Text>
-            <InfoTooltip
-              content={REGISTER_WIZARD_TOOLTIPS.ownerKey}
-              ariaLabel={REGISTER_WIZARD_COPY.ownerKeyLabel}
-              className={'size-4 [&_svg]:size-3.5'}
-            />
-          </div>
-          <SegmentedControl
-            appearance={SegmentedControlAppearance.Pill}
-            ariaLabel={REGISTER_WIZARD_COPY.ownerKeyLabel}
-            options={REGISTER_WIZARD_OWNER_MODE_OPTIONS}
-            value={draft.ownerMode}
-            onChange={ownerMode => updateDraft({ ownerMode })}
+          <WizardSectionTitle
+            icon={<ContactsIcon size={12} color={'currentColor'} />}
+            title={REGISTER_WIZARD_COPY.ownerKeyLabel}
+            tooltip={REGISTER_WIZARD_TOOLTIPS.ownerKey}
+          />
+          <Checkbox
+            appearance={'subtle'}
+            className={'flex-row-reverse!'}
+            checked={draft.ownerMode === 'external'}
+            onChange={checked => updateDraft({ ownerMode: checked ? 'external' : 'wallet' })}
+            label={<Text size={12} weight={'medium'} color={'brand'} opacity={50}>{REGISTER_WIZARD_COPY.customAddressCheckboxLabel}</Text>}
           />
         </div>
         {draft.ownerMode === 'wallet' ? (
-          <Text size={12} weight={'medium'} color={'brand'} opacity={60}>
-            {REGISTER_WIZARD_COPY.ownerWalletNote}
-          </Text>
+          <WalletKeyPreviewRow
+            value={keyPreview?.ownerAddress ?? null}
+            keyIndex={keyPreview?.ownerKeyIndex ?? null}
+            keyPreviewLoading={keyPreviewLoading}
+            confirmingCollateral={confirmingCollateral}
+            keyPreviewError={keyPreviewError}
+            note={REGISTER_WIZARD_COPY.ownerWalletNote}
+          />
         ) : (
           <RecipientInput
             compact
@@ -412,26 +523,28 @@ export function RegisterStepAddresses({
 
       <div className={`flex flex-col gap-2 ${SURFACE_SECTION}`}>
         <div className={'flex flex-wrap items-center justify-between gap-2'}>
-          <div className={'flex items-center gap-1.5'}>
-            <Text size={12} weight={'bold'} color={'brand'}>{REGISTER_WIZARD_COPY.votingKeyLabel}</Text>
-            <InfoTooltip
-              content={REGISTER_WIZARD_TOOLTIPS.votingKey}
-              ariaLabel={REGISTER_WIZARD_COPY.votingKeyLabel}
-              className={'size-4 [&_svg]:size-3.5'}
-            />
-          </div>
-          <SegmentedControl
-            appearance={SegmentedControlAppearance.Pill}
-            ariaLabel={REGISTER_WIZARD_COPY.votingKeyLabel}
-            options={REGISTER_WIZARD_VOTING_MODE_OPTIONS}
-            value={draft.votingMode}
-            onChange={votingMode => updateDraft({ votingMode })}
+          <WizardSectionTitle
+            icon={<SignIcon size={12} color={'currentColor'} />}
+            title={REGISTER_WIZARD_COPY.votingKeyLabel}
+            tooltip={REGISTER_WIZARD_TOOLTIPS.votingKey}
+          />
+          <Checkbox
+            appearance={'subtle'}
+            className={'flex-row-reverse!'}
+            checked={draft.votingMode === 'external'}
+            onChange={checked => updateDraft({ votingMode: checked ? 'external' : 'wallet' })}
+            label={<Text size={12} weight={'medium'} color={'brand'} opacity={50}>{REGISTER_WIZARD_COPY.customAddressCheckboxLabel}</Text>}
           />
         </div>
         {draft.votingMode === 'wallet' ? (
-          <Text size={12} weight={'medium'} color={'brand'} opacity={60}>
-            {REGISTER_WIZARD_COPY.votingWalletNote}
-          </Text>
+          <WalletKeyPreviewRow
+            value={keyPreview?.votingAddress ?? null}
+            keyIndex={keyPreview?.votingKeyIndex ?? null}
+            keyPreviewLoading={keyPreviewLoading}
+            confirmingCollateral={confirmingCollateral}
+            keyPreviewError={keyPreviewError}
+            note={REGISTER_WIZARD_COPY.votingWalletNote}
+          />
         ) : (
           <RecipientInput
             compact
@@ -452,26 +565,28 @@ export function RegisterStepAddresses({
 
       <div className={`flex flex-col gap-2 ${SURFACE_SECTION}`}>
         <div className={'flex flex-wrap items-center justify-between gap-2'}>
-          <div className={'flex items-center gap-1.5'}>
-            <Text size={12} weight={'bold'} color={'brand'}>{REGISTER_WIZARD_COPY.operatorKeyLabel}</Text>
-            <InfoTooltip
-              content={REGISTER_WIZARD_TOOLTIPS.operatorKey}
-              ariaLabel={REGISTER_WIZARD_COPY.operatorKeyLabel}
-              className={'size-4 [&_svg]:size-3.5'}
-            />
-          </div>
-          <SegmentedControl
-            appearance={SegmentedControlAppearance.Pill}
-            ariaLabel={REGISTER_WIZARD_COPY.operatorKeyLabel}
-            options={REGISTER_WIZARD_OPERATOR_MODE_OPTIONS}
-            value={draft.operatorMode}
-            onChange={operatorMode => updateDraft({ operatorMode })}
+          <WizardSectionTitle
+            icon={<KeyIcon size={12} color={'currentColor'} />}
+            title={REGISTER_WIZARD_COPY.operatorKeyLabel}
+            tooltip={REGISTER_WIZARD_TOOLTIPS.operatorKey}
+          />
+          <Checkbox
+            appearance={'subtle'}
+            className={'flex-row-reverse!'}
+            checked={draft.operatorMode === 'external'}
+            onChange={checked => updateDraft({ operatorMode: checked ? 'external' : 'wallet' })}
+            label={<Text size={12} weight={'medium'} color={'brand'} opacity={50}>{REGISTER_WIZARD_COPY.customPublicKeyCheckboxLabel}</Text>}
           />
         </div>
         {draft.operatorMode === 'wallet' ? (
-          <Text size={12} weight={'medium'} color={'brand'} opacity={60}>
-            {REGISTER_WIZARD_COPY.operatorWalletNote}
-          </Text>
+          <WalletKeyPreviewRow
+            value={keyPreview?.operatorPublicKey ?? null}
+            keyIndex={keyPreview?.operatorKeyIndex ?? null}
+            keyPreviewLoading={keyPreviewLoading}
+            confirmingCollateral={confirmingCollateral}
+            keyPreviewError={keyPreviewError}
+            note={REGISTER_WIZARD_COPY.operatorWalletNote}
+          />
         ) : (
           <MasternodeFieldInput
             value={draft.operatorPublicKey}
@@ -485,14 +600,11 @@ export function RegisterStepAddresses({
 
       <div className={`flex flex-col gap-2.5 ${SURFACE_SECTION}`}>
         <div className={'flex flex-wrap items-center justify-between gap-2'}>
-          <div className={'flex items-center gap-1.5'}>
-            <Text size={12} weight={'bold'} color={'brand'}>{REGISTER_MASTERNODE_COPY.operatorRewardLabel}</Text>
-            <InfoTooltip
-              content={REGISTER_WIZARD_TOOLTIPS.operatorReward}
-              ariaLabel={REGISTER_MASTERNODE_COPY.operatorRewardLabel}
-              className={'size-4 [&_svg]:size-3.5'}
-            />
-          </div>
+          <WizardSectionTitle
+            icon={<PercentIcon size={12} color={'currentColor'} />}
+            title={REGISTER_MASTERNODE_COPY.operatorRewardLabel}
+            tooltip={REGISTER_WIZARD_TOOLTIPS.operatorReward}
+          />
           <div className={'flex items-center gap-1.5'}>
             <Text size={12} weight={'medium'} color={'brand'} opacity={40}>{REGISTER_WIZARD_COPY.operatorRewardPresetsLabel}</Text>
             {OPERATOR_REWARD_PRESETS.map(preset => (
@@ -574,14 +686,11 @@ export function RegisterStepNetwork({
 
       <div className={`flex flex-col gap-3 ${SURFACE_SECTION}`}>
         <div className={'flex flex-wrap items-center justify-between gap-2'}>
-          <div className={'flex items-center gap-1.5'}>
-            <Text size={12} weight={'bold'} color={'brand'}>{REGISTER_WIZARD_COPY.serviceModeLabel}</Text>
-            <InfoTooltip
-              content={REGISTER_WIZARD_TOOLTIPS.serviceEndpoint}
-              ariaLabel={REGISTER_WIZARD_COPY.serviceModeLabel}
-              className={'size-4 [&_svg]:size-3.5'}
-            />
-          </div>
+          <WizardSectionTitle
+            icon={<WebIcon size={12} color={'currentColor'} />}
+            title={REGISTER_WIZARD_COPY.serviceModeLabel}
+            tooltip={REGISTER_WIZARD_TOOLTIPS.serviceEndpoint}
+          />
           <SegmentedControl
             appearance={SegmentedControlAppearance.Pill}
             ariaLabel={REGISTER_WIZARD_COPY.serviceModeLabel}
@@ -628,6 +737,11 @@ export function RegisterStepNetwork({
 
       {draft.type === EVO_MASTERNODE_TYPE && (
         <div className={`flex flex-col gap-3 ${SURFACE_SECTION}`}>
+          <WizardSectionTitle
+            icon={<EvoServerIcon size={12} color={'currentColor'} />}
+            title={REGISTER_WIZARD_COPY.platformSectionLabel}
+            tooltip={REGISTER_WIZARD_TOOLTIPS.platformPorts}
+          />
           <div className={'flex flex-col gap-1.5'}>
             <div className={'flex items-center gap-1.5'}>
               <Text size={12} weight={'bold'} color={'brand'}>{REGISTER_MASTERNODE_COPY.platformNodeIdLabel}</Text>
@@ -728,6 +842,7 @@ export function RegisterStepReview({
   const collateralDisplay = draft.collateralSource !== 'manual'
     ? (activeCollateral !== '' && activeCollateral !== COMBINE_COLLATERAL_SELECTION ? activeCollateral : '—')
     : `${draft.manualTxid.trim()}:${draft.manualVout.trim()}`
+  const collateralAddress = validation.selectedCoin?.address ?? null
   const serviceDisplay = draft.serviceMode === 'later' || dto?.serviceAddress == null
     ? UNASSIGNED_SERVICE_ADDRESS
     : dto.serviceAddress
@@ -737,14 +852,11 @@ export function RegisterStepReview({
   return (
     <div className={'flex flex-col gap-3'}>
       <div className={`flex flex-col gap-2.5 ${SURFACE_SECTION}`}>
-        <div className={'flex items-center gap-1.5'}>
-          <Text size={12} weight={'bold'} color={'brand'}>{REGISTER_WIZARD_COPY.summaryCollateralSection}</Text>
-          <InfoTooltip
-            content={REGISTER_WIZARD_TOOLTIPS.reviewStep}
-            ariaLabel={REGISTER_WIZARD_COPY.summaryCollateralSection}
-            className={'size-4 [&_svg]:size-3.5'}
-          />
-        </div>
+        <WizardSectionTitle
+          icon={<BoxIcon size={12} color={'currentColor'} />}
+          title={REGISTER_WIZARD_COPY.summaryCollateralSection}
+          tooltip={REGISTER_WIZARD_TOOLTIPS.reviewStep}
+        />
         <div className={'flex items-center justify-between gap-4'}>
           <Text size={12} weight={'medium'} color={'brand'} opacity={60}>{REGISTER_MASTERNODE_COPY.typeLabel}</Text>
           <Text size={12} weight={'extrabold'} color={'brand'}>{draft.type === 'Evo' ? REGISTER_WIZARD_COPY.evoTitle : REGISTER_WIZARD_COPY.regularTitle}</Text>
@@ -753,10 +865,24 @@ export function RegisterStepReview({
           <Text size={12} weight={'medium'} color={'brand'} opacity={60}>{REGISTER_MASTERNODE_COPY.collateralLabel}</Text>
           <HighlightedIdentifier className={'min-w-0 text-xs!'}>{collateralDisplay}</HighlightedIdentifier>
         </div>
+        <div className={'flex items-center justify-between gap-4'}>
+          <Text size={12} weight={'medium'} color={'brand'} opacity={60}>{REGISTER_WIZARD_COPY.collateralAddressLabel}</Text>
+          {collateralAddress != null ? (
+            <div className={'flex min-w-0 items-center gap-2'}>
+              <HighlightedIdentifier className={'min-w-0 text-xs! font-mono! break-all'}>{collateralAddress}</HighlightedIdentifier>
+              <CopyButton text={collateralAddress} className={'shrink-0'} />
+            </div>
+          ) : (
+            <Text size={12} weight={'medium'} color={'brand'} opacity={60}>—</Text>
+          )}
+        </div>
       </div>
 
       <div className={`flex flex-col gap-2.5 ${SURFACE_SECTION}`}>
-        <Text size={12} weight={'bold'} color={'brand'}>{REGISTER_WIZARD_COPY.summaryAddressesSection}</Text>
+        <WizardSectionTitle
+          icon={<KeyIcon size={12} color={'currentColor'} />}
+          title={REGISTER_WIZARD_COPY.summaryAddressesSection}
+        />
         <div className={'flex items-center justify-between gap-4'}>
           <Text size={12} weight={'medium'} color={'brand'} opacity={60}>{REGISTER_MASTERNODE_COPY.payoutLabel}</Text>
           <div className={'flex min-w-0 items-center gap-2'}>
@@ -834,7 +960,10 @@ export function RegisterStepReview({
       </div>
 
       <div className={`flex flex-col gap-2.5 ${SURFACE_SECTION}`}>
-        <Text size={12} weight={'bold'} color={'brand'}>{REGISTER_WIZARD_COPY.summaryNetworkSection}</Text>
+        <WizardSectionTitle
+          icon={<WebIcon size={12} color={'currentColor'} />}
+          title={REGISTER_WIZARD_COPY.summaryNetworkSection}
+        />
         <div className={'flex items-center justify-between gap-4'}>
           <Text size={12} weight={'medium'} color={'brand'} opacity={60}>{REGISTER_MASTERNODE_COPY.serviceLabel}</Text>
           <Text size={12} weight={'medium'} color={'brand'} className={'tabular-nums'}>{serviceDisplay}</Text>
@@ -855,14 +984,11 @@ export function RegisterStepReview({
 
       <div className={`flex flex-col gap-3 ${SURFACE_SECTION}`}>
         <div className={'flex flex-wrap items-center justify-between gap-2'}>
-          <div className={'flex items-center gap-1.5'}>
-            <Text size={12} weight={'bold'} color={'brand'}>{REGISTER_WIZARD_COPY.previewTransactionSection}</Text>
-            <InfoTooltip
-              content={REGISTER_WIZARD_TOOLTIPS.feePreview}
-              ariaLabel={REGISTER_WIZARD_COPY.previewTransactionSection}
-              className={'size-4 [&_svg]:size-3.5'}
-            />
-          </div>
+          <WizardSectionTitle
+            icon={<TransactionsIcon size={12} color={'currentColor'} />}
+            title={REGISTER_WIZARD_COPY.previewTransactionSection}
+            tooltip={REGISTER_WIZARD_TOOLTIPS.feePreview}
+          />
           <div className={'flex items-center gap-1.5'}>
             <Checkbox
               appearance={'subtle'}
@@ -980,7 +1106,10 @@ export function RegisterStepReview({
 
       {canBroadcast && (
         <div className={`flex flex-col gap-3 ${SURFACE_SECTION}`}>
-          <div className={'flex items-center gap-1.5'}>
+          <div className={'flex items-center gap-2'}>
+            <span aria-hidden={'true'} className={WIZARD_SECTION_ICON_CHIP}>
+              <LockIcon size={12} color={'currentColor'} />
+            </span>
             <label htmlFor={'register-masternode-password'}>
               <Text size={12} weight={'bold'} color={'brand'}>{REGISTER_WIZARD_COPY.authorizeLabel}</Text>
             </label>
@@ -1010,9 +1139,12 @@ export function RegisterWizardDone({
   result,
   type,
   network,
+  collateralAddress,
   onViewNode,
   onDone,
 }: RegisterWizardDoneProps): React.JSX.Element {
+  const TypeIcon = type === EVO_MASTERNODE_TYPE ? EvoServerIcon : ServerIcon
+
   return (
     <div className={'flex flex-col gap-5 py-2'}>
       <div className={'flex flex-col items-center text-center gap-2'}>
@@ -1027,15 +1159,46 @@ export function RegisterWizardDone({
 
       <div className={`flex flex-col gap-3 ${SURFACE_SECTION}`}>
         <div className={'flex items-center justify-between gap-4'}>
-          <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{REGISTER_MASTERNODE_COPY.typeLabel}</Text>
+          <div className={'flex shrink-0 items-center gap-2'}>
+            <span aria-hidden={'true'} className={WIZARD_SECTION_ICON_CHIP}>
+              <TypeIcon size={12} color={'currentColor'} />
+            </span>
+            <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{REGISTER_MASTERNODE_COPY.typeLabel}</Text>
+          </div>
           <Text size={12} weight={'extrabold'} color={'brand'}>{type}</Text>
         </div>
         <div className={'flex items-center justify-between gap-4'}>
-          <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{REGISTER_MASTERNODE_COPY.networkFee}</Text>
+          <div className={'flex shrink-0 items-center gap-2'}>
+            <span aria-hidden={'true'} className={WIZARD_SECTION_ICON_CHIP}>
+              <BoxIcon size={12} color={'currentColor'} />
+            </span>
+            <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{REGISTER_WIZARD_COPY.collateralAddressLabel}</Text>
+          </div>
+          {collateralAddress != null ? (
+            <div className={'flex min-w-0 items-center gap-2'}>
+              <HighlightedIdentifier className={'min-w-0 text-xs! font-mono! break-all'}>{collateralAddress}</HighlightedIdentifier>
+              <CopyButton text={collateralAddress} className={'shrink-0'} />
+            </div>
+          ) : (
+            <Text size={12} weight={'medium'} color={'brand'} opacity={50}>—</Text>
+          )}
+        </div>
+        <div className={'flex items-center justify-between gap-4'}>
+          <div className={'flex shrink-0 items-center gap-2'}>
+            <span aria-hidden={'true'} className={WIZARD_SECTION_ICON_CHIP}>
+              <TransactionsIcon size={12} color={'currentColor'} />
+            </span>
+            <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{REGISTER_MASTERNODE_COPY.networkFee}</Text>
+          </div>
           <Text size={12} weight={'medium'} color={'brand'} className={'tabular-nums'}>{`${davToDash(result.fee)} ${DASH_UNIT}`}</Text>
         </div>
         <div className={'flex items-center justify-between gap-4'}>
-          <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{REGISTER_MASTERNODE_COPY.peersAcked}</Text>
+          <div className={'flex shrink-0 items-center gap-2'}>
+            <span aria-hidden={'true'} className={WIZARD_SECTION_ICON_CHIP}>
+              <WebIcon size={12} color={'currentColor'} />
+            </span>
+            <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{REGISTER_MASTERNODE_COPY.peersAcked}</Text>
+          </div>
           <Text size={12} weight={'medium'} color={'brand'} className={'tabular-nums'}>{String(result.peersAcked)}</Text>
         </div>
         <HashField
