@@ -224,14 +224,14 @@ describe('MasternodeService.discover', () => {
     expect(await masternodes.getMasternodesForDisplay(walletId)).toBeNull()
   })
 
-  it('shows the nodes a previous run stored, unknown, until this run has a list', async () => {
+  it("shows the nodes a previous run stored, their registration's own facts intact, until this run has a list", async () => {
     await discover(source([node('a', {ownerAddress: key('owner', 0)})]))
 
     const restarted = newService()
     expect((await restarted.getMasternodesForDisplay(walletId))!.map(
-      ({proTxHash, type, status, collateralTxid, collateralVout, serviceAddress, importedRoles}) =>
-        [proTxHash, type, status, collateralTxid, collateralVout, serviceAddress, importedRoles]))
-      .toEqual([['a', 'Unknown', 'Unknown', 'a'.repeat(64), 0, null, []]])
+      ({proTxHash, type, status, isShared, collateralTxid, collateralVout, serviceAddress, importedRoles}) =>
+        [proTxHash, type, status, isShared, collateralTxid, collateralVout, serviceAddress, importedRoles]))
+      .toEqual([['a', 'Regular', 'Unknown', false, 'a'.repeat(64), 0, null, []]])
     expect(await restarted.getMasternodes(walletId)).toBeNull()
 
     await restarted.discover(walletId)

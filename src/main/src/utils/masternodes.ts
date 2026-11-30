@@ -189,12 +189,18 @@ export function collateralUtxos(utxos: UTXO[]): UTXO[] {
 export function collateralsToStore(owned: Masternode[], stored: MasternodeCollateral[], followedNow: string[]): MasternodeCollateral[] {
   const storedByProTxHash = new Map(stored.map(row => [row.proTxHash, row]))
   const followed = new Set(followedNow)
-  return owned.flatMap(({proTxHash, collateralTxid, collateralVout}) => {
+  return owned.flatMap(({proTxHash, collateralTxid, collateralVout, type, isShared, shares}) => {
     const row = storedByProTxHash.get(proTxHash)
     const txid = collateralTxid ?? row?.txid
     const vout = collateralVout ?? row?.vout
     if (txid == null || vout == null) return []
-    return [{proTxHash, txid, vout, followed: (row?.followed ?? false) || followed.has(proTxHash)}]
+    return [{
+      proTxHash, txid, vout,
+      followed: (row?.followed ?? false) || followed.has(proTxHash),
+      type,
+      isShared: isShared ?? row?.isShared ?? null,
+      shares: shares ?? row?.shares ?? null,
+    }]
   })
 }
 
@@ -204,12 +210,37 @@ export function ownedCollaterals(stored: MasternodeCollateral[], listed: Mastern
   return stored.map(({proTxHash, txid, vout}) => ({proTxHash, txid, vout, address: addresses.get(`${txid}:${vout}`) ?? null}))
 }
 
+// A share row crosses to its column as JSON, a bigint being no JSON type.
+export function sharesToColumn(shares: OwnedMasternodeShare[] | null): string | null {
+  if (shares == null) return null
+  return JSON.stringify(shares.map(({amountDuffs, ...share}) => ({...share, amountDuffs: amountDuffs.toString()})))
+}
+
+export function sharesFromColumn(raw: unknown): OwnedMasternodeShare[] | null {
+  if (typeof raw !== 'string') return null
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return null
+    return parsed.map(({ownerAddress, amountDuffs, keyIndex, imported, canSign}) => ({
+      ownerAddress,
+      amountDuffs: BigInt(amountDuffs),
+      keyIndex: keyIndex ?? null,
+      imported: imported === true,
+      canSign: canSign === true,
+    }))
+  } catch {
+    return null
+  }
+}
+
 // The nodes a previous run stored, for display while this run's list has not
-// answered. The status and service are the network's to give: unknown, not stale.
+// answered. The type and shares are the registration's own, so a stored row
+// still tells the truth about them; the status and service are the network's
+// to give: unknown, not stale.
 export function storedMasternodes(stored: MasternodeCollateral[]): Masternode[] {
-  return stored.map(({proTxHash, txid, vout}) => ({
+  return stored.map(({proTxHash, txid, vout, type, isShared, shares}) => ({
     proTxHash,
-    type: UNKNOWN_MASTERNODE_TYPE,
+    type: type ?? UNKNOWN_MASTERNODE_TYPE,
     status: UNKNOWN_MASTERNODE_STATUS,
     posePenaltyScore: null,
     collateralTxid: txid,
@@ -226,8 +257,8 @@ export function storedMasternodes(stored: MasternodeCollateral[]): Masternode[] 
     lastPaidBlock: null,
     lastPaidTime: null,
     registeredHeight: null,
-    isShared: null,
-    shares: null,
+    isShared,
+    shares,
     ownerKeyIndex: null,
     votingKeyIndex: null,
     operatorKeyIndex: null,
