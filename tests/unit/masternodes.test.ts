@@ -2,7 +2,7 @@ import {describe, expect, it} from 'vitest'
 import {hexToBytes} from '@noble/hashes/utils.js'
 import {Script} from 'dash-core-sdk'
 import {DashscanMasternode} from '../../src/main/src/types/Dashscan'
-import {ImportedMasternodeKey, Masternode, NetworkMasternode} from '../../src/main/src/types/Masternode'
+import {ImportedMasternodeKey, Masternode, NetworkMasternode, OwnedMasternodeShare} from '../../src/main/src/types/Masternode'
 import {UTXO} from '../../src/main/src/types/UTXO'
 import {masternodeKeyDeriver, masternodeKeys} from '../../src/main/src/utils/masternodeKeys'
 import {
@@ -19,6 +19,8 @@ import {
   requireCollateral,
   requirePayout,
   revocableNode,
+  sharesFromColumn,
+  sharesToColumn,
   storedMasternodes,
   unmatchedImportedKeys,
   collateralsToStore,
@@ -158,14 +160,14 @@ describe('ownedMasternodes', () => {
   it('flags a collateral by its outpoint, not by its amount or address', () => {
     const coin = (txid: string, vout: number) =>
       ({txid, vout, satoshis: 100_000_000_000n, address: 'Xcollateral', height: 1, timestamp: null, confirmations: 1, isLocked: false})
-    expect(withCollateralFlag([coin('aa', 0), coin('aa', 1)], [{proTxHash: 'p', txid: 'aa', vout: 0, followed: false}]).map(({collateral}) => collateral))
+    expect(withCollateralFlag([coin('aa', 0), coin('aa', 1)], [{proTxHash: 'p', txid: 'aa', vout: 0, followed: false, type: null, isShared: null, shares: null}]).map(({collateral}) => collateral))
       .toEqual([true, false])
   })
 
   // An automatic send that took it would drop the masternode.
   it('keeps a collateral out of a selection unless coin control picked it', () => {
     const coins = [utxo('aa', 0, 100_000_000_000n), utxo('aa', 1, 5n)]
-    const collaterals = [{proTxHash: 'p', txid: 'aa', vout: 0, followed: false}]
+    const collaterals = [{proTxHash: 'p', txid: 'aa', vout: 0, followed: false, type: null, isShared: null, shares: null}]
     expect(withoutCollaterals(coins, collaterals).map(({vOut}) => vOut)).toEqual([1])
     expect(withoutCollaterals(coins, collaterals, {kind: 'address', address: 'Xcollateral'}).map(({vOut}) => vOut)).toEqual([1])
     expect(withoutCollaterals(coins, collaterals, {kind: 'outpoints', outpoints: [{txid: 'aa', vout: 0}]})).toHaveLength(2)
@@ -174,8 +176,8 @@ describe('ownedMasternodes', () => {
   // A p2p list knows a node's collateral only once its registration is indexed.
   it('keeps a stored collateral the list cannot give yet, and never unsets followed', () => {
     const stored = [
-      {proTxHash: 'a', txid: 'aa', vout: 0, followed: true},
-      {proTxHash: 'b', txid: 'bb', vout: 1, followed: false},
+      {proTxHash: 'a', txid: 'aa', vout: 0, followed: true, type: null, isShared: null, shares: null},
+      {proTxHash: 'b', txid: 'bb', vout: 1, followed: false, type: null, isShared: null, shares: null},
     ]
     const owned = [
       {...node('a', {collateralTxid: null, collateralVout: null}), ownerKeyIndex: 0, votingKeyIndex: null, operatorKeyIndex: null, importedRoles: [], importedSigningRoles: [], shares: []},
@@ -183,8 +185,19 @@ describe('ownedMasternodes', () => {
       {...node('c', {collateralTxid: null, collateralVout: null}), ownerKeyIndex: 1, votingKeyIndex: null, operatorKeyIndex: null, importedRoles: [], importedSigningRoles: [], shares: []},
     ]
     expect(collateralsToStore(owned, stored, ['b'])).toEqual([
-      {proTxHash: 'a', txid: 'aa', vout: 0, followed: true},
-      {proTxHash: 'b', txid: 'c'.repeat(64), vout: 0, followed: true},
+      {proTxHash: 'a', txid: 'aa', vout: 0, followed: true, type: 'Regular', isShared: false, shares: []},
+      {proTxHash: 'b', txid: 'c'.repeat(64), vout: 0, followed: true, type: 'Regular', isShared: false, shares: []},
+    ])
+  })
+
+  // A p2p list answers no shares until the registration block is indexed, so
+  // the row keeps what a previous run already knew.
+  it("carries the registration's own facts into the row, keeping what a null answer knew", () => {
+    const shares: OwnedMasternodeShare[] = [{ownerAddress: 'Xown', amountDuffs: 400_000_000_000n, keyIndex: 0, imported: false, canSign: true}]
+    const stored = [{proTxHash: 'a', txid: 'aa', vout: 0, followed: false, type: 'Evo', isShared: true, shares}]
+    const owned = [{...node('a', {type: 'Evo'}), ownerKeyIndex: 0, votingKeyIndex: null, operatorKeyIndex: null, importedRoles: [], importedSigningRoles: [], isShared: null, shares: null}]
+    expect(collateralsToStore(owned, stored, [])).toEqual([
+      {proTxHash: 'a', txid: 'c'.repeat(64), vout: 0, followed: false, type: 'Evo', isShared: true, shares},
     ])
   })
 
@@ -262,8 +275,8 @@ describe('ownedMasternodes', () => {
   it('names a stored collateral by the address the list gives that outpoint', () => {
     const [listed] = ownedMasternodes([node('a', {collateralAddress: 'Xheld'})], {...none, owner: new Map([['a', 0]])}, [], [], new Map())
     const stored = [
-      {proTxHash: 'a', txid: 'c'.repeat(64), vout: 0, followed: true},
-      {proTxHash: 'b', txid: 'c'.repeat(64), vout: 1, followed: false},
+      {proTxHash: 'a', txid: 'c'.repeat(64), vout: 0, followed: true, type: null, isShared: null, shares: null},
+      {proTxHash: 'b', txid: 'c'.repeat(64), vout: 1, followed: false, type: null, isShared: null, shares: null},
     ]
     expect(ownedCollaterals(stored, [listed])).toEqual([
       {proTxHash: 'a', txid: 'c'.repeat(64), vout: 0, address: 'Xheld'},
@@ -273,15 +286,38 @@ describe('ownedMasternodes', () => {
 })
 
 describe('storedMasternodes', () => {
-  it('keeps the stored collateral and leaves every network field unknown', () => {
-    expect(storedMasternodes([{proTxHash: 'p'.repeat(64), txid: 'c'.repeat(64), vout: 1, followed: false}])).toEqual([{
-      proTxHash: 'p'.repeat(64), type: 'Unknown', status: 'Unknown', posePenaltyScore: null,
+  it("serves a stored row's registration facts, the live network fields unknown", () => {
+    const shares: OwnedMasternodeShare[] = [{ownerAddress: 'Xown', amountDuffs: 400_000_000_000n, keyIndex: 0, imported: false, canSign: true}]
+    expect(storedMasternodes([{proTxHash: 'p'.repeat(64), txid: 'c'.repeat(64), vout: 1, followed: false, type: 'Evo', isShared: true, shares}])).toEqual([{
+      proTxHash: 'p'.repeat(64), type: 'Evo', status: 'Unknown', posePenaltyScore: null,
       collateralTxid: 'c'.repeat(64), collateralVout: 1, collateralAddress: null,
       serviceAddress: null, payeeAddress: null, ownerAddress: null, votingAddress: '', operatorPublicKey: '',
       platformNodeId: null, platformP2PPort: null, platformHttpPort: null,
-      lastPaidBlock: null, lastPaidTime: null, registeredHeight: null, isShared: null, shares: null,
+      lastPaidBlock: null, lastPaidTime: null, registeredHeight: null, isShared: true, shares,
       ownerKeyIndex: null, votingKeyIndex: null, operatorKeyIndex: null, importedRoles: [], importedSigningRoles: [],
     }])
+  })
+
+  it('leaves a row from before the facts were kept unknown', () => {
+    expect(storedMasternodes([{proTxHash: 'p'.repeat(64), txid: 'c'.repeat(64), vout: 1, followed: false, type: null, isShared: null, shares: null}]))
+      .toMatchObject([{type: 'Unknown', status: 'Unknown', isShared: null, shares: null}])
+  })
+})
+
+describe('the shares column', () => {
+  it('round-trips share rows with their bigint amounts', () => {
+    const shares: OwnedMasternodeShare[] = [
+      {ownerAddress: 'Xown', amountDuffs: 400_000_000_000n, keyIndex: 2, imported: false, canSign: true},
+      {ownerAddress: 'Xother', amountDuffs: 100_000_000n, keyIndex: null, imported: true, canSign: false},
+    ]
+    expect(sharesFromColumn(sharesToColumn(shares))).toEqual(shares)
+    expect(sharesToColumn(null)).toBeNull()
+    expect(sharesFromColumn(null)).toBeNull()
+  })
+
+  it('answers null for a column it cannot read back', () => {
+    expect(sharesFromColumn('not json')).toBeNull()
+    expect(sharesFromColumn('{}')).toBeNull()
   })
 })
 
@@ -334,12 +370,18 @@ describe('requireCollateral', () => {
     expect(requireCollateral([utxo], [], wanted)).toBe(utxo)
   })
 
-  it('refuses a coin that is missing, unconfirmed, of another amount or already a collateral', () => {
+  it('refuses a coin that is missing, of another amount or already a collateral', () => {
     expect(() => requireCollateral([], [], wanted)).toThrow('not an unspent coin')
-    expect(() => requireCollateral([coin(1_000n * DASH, 0)], [], wanted)).toThrow('needs a confirmation')
     expect(() => requireCollateral([coin(4_000n * DASH)], [], wanted)).toThrow('exactly 1000 DASH')
-    const taken = [{proTxHash: 'bb', txid: 'aa'.repeat(32), vout: 1, followed: false}]
+    const taken = [{proTxHash: 'bb', txid: 'aa'.repeat(32), vout: 1, followed: false, type: null, isShared: null, shares: null}]
     expect(() => requireCollateral([coin(1_000n * DASH)], taken, wanted)).toThrow('already a masternode collateral')
+  })
+
+  // A preview prices a registration over a collateral the wallet just
+  // broadcast; the sign step is what waits for its confirmation.
+  it('answers a coin still in the mempool', () => {
+    const unconfirmed = coin(1_000n * DASH, 0)
+    expect(requireCollateral([unconfirmed], [], wanted)).toBe(unconfirmed)
   })
 })
 

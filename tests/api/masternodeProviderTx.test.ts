@@ -231,9 +231,20 @@ describe('MasternodeService provider transactions', () => {
   })
 
   // Core reads a collateral from the UTXO set only, so peers drop the tx silently.
-  it('refuses a collateral still in the mempool', async () => {
+  it('refuses to sign a collateral still in the mempool', async () => {
     utxos[0] = {...utxo(owned[0], 1_000n * DASH, 'cc'.repeat(32)), height: 0, confirmations: 0}
     await expect(register()).rejects.toThrow('needs a confirmation')
+    expect(broadcast).toEqual([])
+  })
+
+  it('previews a registration over a collateral still in the mempool, refusing only to sign it', async () => {
+    utxos[0] = {...utxo(owned[0], 1_000n * DASH, 'cc'.repeat(32)), height: 0, confirmations: 0}
+
+    const preview = await masternodes.previewRegistration(walletId, registration())
+
+    expect(preview.feeDuffs).toBeGreaterThan(0n)
+    expect(preview.inputs.map(({reference}) => reference)).toEqual([`${'aa'.repeat(32)}:0`])
+    await expect(masternodes.signAndBroadcastRegistration(walletId, preview.unsignedHex, PASSWORD)).rejects.toThrow('needs a confirmation')
     expect(broadcast).toEqual([])
   })
 

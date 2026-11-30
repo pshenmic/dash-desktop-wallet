@@ -550,6 +550,11 @@ export class MasternodeService {
     requirePayout(registration.payoutAddress, registration.ownerAddress, registration.votingAddress)
 
     const coin = requireCollateral(utxos, collaterals, registration)
+    // Peers drop a ProRegTx over a mempool collateral without a reason, so the
+    // preview may price one, but signing waits for its block.
+    if (coin.height === 0) {
+      throw new Error('The collateral needs a confirmation first: Core does not accept a mempool output as collateral')
+    }
     const paths = addressPaths(grouped)
     const collateralPath = paths.get(coin.address)
     if (collateralPath == null) throw new Error(`No derivation path for address ${coin.address}`)

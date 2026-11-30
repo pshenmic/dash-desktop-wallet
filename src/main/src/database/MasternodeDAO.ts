@@ -1,5 +1,6 @@
 import type {Knex} from 'knex'
 import {MasternodeCollateral} from '../types/Masternode'
+import {sharesFromColumn, sharesToColumn} from '../utils/masternodes'
 
 export class MasternodeDAO {
   knex: Knex
@@ -10,9 +11,12 @@ export class MasternodeDAO {
 
   getCollaterals = async (walletId: string): Promise<MasternodeCollateral[]> => {
     const rows = await this.knex('masternodes')
-      .select('pro_tx_hash', 'collateral_txid', 'collateral_vout', 'followed')
+      .select('pro_tx_hash', 'collateral_txid', 'collateral_vout', 'followed', 'type', 'is_shared', 'shares')
       .where('wallet_id', walletId)
-    return rows.map(row => ({proTxHash: row.pro_tx_hash, txid: row.collateral_txid, vout: row.collateral_vout, followed: Boolean(row.followed)}))
+    return rows.map(row => ({proTxHash: row.pro_tx_hash, txid: row.collateral_txid, vout: row.collateral_vout, followed: Boolean(row.followed),
+      type: row.type ?? null,
+      isShared: row.is_shared == null ? null : Boolean(row.is_shared),
+      shares: sharesFromColumn(row.shares)}))
   }
 
   getFollowedProTxHashes = async (walletId: string): Promise<string[]> => {
@@ -25,12 +29,15 @@ export class MasternodeDAO {
     await this.knex.transaction(async trx => {
       await trx('masternodes').where('wallet_id', walletId).delete()
       if (collaterals.length === 0) return
-      await trx('masternodes').insert(collaterals.map(({proTxHash, txid, vout, followed}) => ({
+      await trx('masternodes').insert(collaterals.map(({proTxHash, txid, vout, followed, type, isShared, shares}) => ({
         wallet_id: walletId,
         pro_tx_hash: proTxHash,
         collateral_txid: txid,
         collateral_vout: vout,
         followed,
+        type,
+        is_shared: isShared,
+        shares: sharesToColumn(shares),
       })))
     })
   }

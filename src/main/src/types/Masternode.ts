@@ -281,6 +281,9 @@ export interface MasternodeCollateral {
   txid: string
   vout: number
   followed: boolean
+  type: string | null
+  isShared: boolean | null
+  shares: OwnedMasternodeShare[] | null
 }
 
 export interface OwnedCollateral {
