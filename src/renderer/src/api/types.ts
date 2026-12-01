@@ -158,6 +158,12 @@ export interface CoreRecipient {
   amountDuffs: bigint
 }
 
+// Mirrors SigningKey in src/main/src/types/SigningKey: an imported key has no
+// derivation path and is identified by its role and address.
+export type SigningKeyDto =
+  | { kind: 'derived'; address: string; path: string; role: 'wallet' | 'owner' | 'voting' | 'collateral' }
+  | { kind: 'imported'; address: string; path: null; role: 'owner' | 'voting' }
+
 // An address narrows the automatic note selection; a picked note list is the
 // spend set itself, spent whole.
 export type ShieldedSpendSource =

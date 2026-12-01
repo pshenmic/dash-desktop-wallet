@@ -14,6 +14,12 @@ type CoreSpendSource =
 // transaction can pay many addresses, each its own amount.
 type CoreRecipient = { address: string; amountDuffs: bigint }
 
+// Mirrors SigningKey in src/main/src/types/SigningKey: an imported key has no
+// derivation path and is identified by its role and address.
+type SigningKey =
+  | { kind: 'derived'; address: string; path: string; role: 'wallet' | 'owner' | 'voting' | 'collateral' }
+  | { kind: 'imported'; address: string; path: null; role: 'owner' | 'voting' }
+
 // Mirrors IdentityKeysUpdate in src/main/src/types/IdentityKeys.
 type IdentityKeysUpdate = { add: Array<{ purpose: string; securityLevel: string; contractBounds: { contractId: string; documentType: string | null } | null }>; disable: number[] }
 
@@ -494,6 +500,9 @@ declare global {
       setAddressLocked: (walletId: string, address: string, locked: boolean) => Promise<void>
       setWalletLabel: (walletId: string, label: string | null) => Promise<void>
       sendTransaction: (walletId: string, recipients: CoreRecipient[], password: string, source?: CoreSpendSource, changeTo?: string) => Promise<unknown>
+      getSigningKeys: (walletId: string) => Promise<SigningKey[]>
+      signTransactionInput: (walletId: string, txHex: string, inputIndex: number, key: SigningKey, password: string) => Promise<string>
+      signData: (walletId: string, dataHex: string, key: SigningKey, password: string) => Promise<string>
       getTxLockStatus: (walletId: string, txid: string) => Promise<unknown>
       estimateFee: (walletId: string, operation: string, params: unknown) => Promise<{ feeCredits: bigint | null; feeDuffs: bigint | null; maxDuffs: bigint | null; maxPerTx: bigint | null; noteLimit: number | null }>
       previewTransaction: (walletId: string, operation: string, params: unknown) => Promise<{ inputs: PreviewEntry[]; outputs: PreviewEntry[]; feeDuffs: bigint | null; feeCredits: bigint | null; unsignedHex: string | null }>

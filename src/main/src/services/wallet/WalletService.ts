@@ -1,4 +1,6 @@
 import {randomBytes} from 'crypto'
+import {PrivateKey, Transaction as SDKTransaction} from 'dash-core-sdk'
+import {hexToBytes} from '@noble/hashes/utils.js'
 import {KeyPairController} from 'dash-platform-sdk/src/keyPair/index.js'
 import {PlatformWorkerService} from '../platform/PlatformWorkerService'
 import {WalletDAO} from '../../database/WalletDAO'
@@ -31,7 +33,8 @@ import {requireSelectedWallet, requireWallet} from '../../utils/requireWallet'
 import {mergePlatformTransactions} from '../../utils/platformExplorerTransactions'
 import {shieldedTransactionAmount} from '../../utils/shieldedTransactionAmount'
 import {dashPayAccountPath} from '../../utils/dashPayKeys'
-import {masternodeKeys} from '../../utils/masternodeKeys'
+import {masternodeKeyDeriver, masternodeKeys} from '../../utils/masternodeKeys'
+import {decryptImportedKey} from '../../utils/importedKeyEncryption'
 import {dashPayPayments} from '../../utils/dashPayContacts'
 import {DashPayDirection, DashPayPayment} from '../../types/DashPay'
 import {
@@ -41,6 +44,7 @@ import {
   DASHPAY_START_RETRY_MS,
   IDENTITY_LOOKAHEAD,
   IDENTITY_SCAN_LIMIT,
+  MASTERNODE_KEY_WINDOW,
   PLATFORM_ACCOUNT,
 } from '../../constants/addresses'
 import {coreFeeDuffsFor} from '../../utils/coreFeeRate'
@@ -49,6 +53,7 @@ import {coreAccountPath, coreAddressDeriver} from "../../utils/addressDiscovery"
 import {CoreSpendSource, ListedUtxo} from '../../types/CoinSelection'
 import {withCollateralFlag} from '../../utils/masternodes'
 import {CoreRecipient} from '../../types/CoreTransaction'
+import {SigningKey} from '../../types/SigningKey'
 import {requireCoreRecipients, selectableTransferUtxos, selectTransferInputs} from '../../utils/transferInputs'
 import {Preferences} from '../../preferences'
 import {ConnectionStatus} from '../../types/ConnectionStatus'
@@ -482,6 +487,71 @@ export class WalletService {
     changeTo?: string,
   ): Promise<SendResult> {
     return this.send(walletId, password, async () => recipients, source, changeTo)
+  }
+
+  async getSigningKeys(walletId: string): Promise<SigningKey[]> {
+    const wallet = await requireWallet(this.walletDAO, walletId)
+    const [grouped, keys, imported] = await Promise.all([
+      this.addressDAO.getAddressesByWalletId(walletId),
+      this.masternodeKeyDAO.getKeys(walletId),
+      this.masternodeKeyDAO.getImportedKeys(walletId),
+    ])
+    const byAddress = new Map<string, SigningKey>()
+    for (const address of [...grouped.receiving, ...grouped.change, ...(grouped.dashPay ?? [])]) {
+      byAddress.set(address.address, {kind: 'derived', address: address.address, path: address.derivationPath, role: 'wallet'})
+    }
+    if (keys != null) {
+      for (const role of ['owner', 'voting', 'collateral'] as const) {
+        const deriver = masternodeKeyDeriver(keys, wallet.network, role)
+        for (let index = 0; index < MASTERNODE_KEY_WINDOW.gapLimit; index++) {
+          const {address, derivationPath} = deriver.derive(index)
+          byAddress.set(address, {kind: 'derived', address, path: derivationPath, role})
+        }
+      }
+    }
+    for (const key of imported) {
+      if (!key.hasPrivateKey || (key.role !== 'owner' && key.role !== 'voting')) continue
+      if (!byAddress.has(key.publicKey)) {
+        byAddress.set(key.publicKey, {kind: 'imported', address: key.publicKey, path: null, role: key.role})
+      }
+    }
+    return [...byAddress.values()]
+  }
+
+  async signTransactionInput(
+    walletId: string,
+    txHex: string,
+    inputIndex: number,
+    key: SigningKey,
+    password: string,
+  ): Promise<string> {
+    return withUnlockedWallet(this.walletDAO, walletId, password, async ({wallet, seed}) => {
+      const transaction = SDKTransaction.fromHex(txHex)
+      if (key.kind === 'imported') {
+        const privateKey = await this.importedPrivateKey(walletId, key, seed)
+        this.coreTransactionService.signTransactionInputWithKey(transaction, inputIndex, privateKey, wallet.network)
+      } else {
+        this.coreTransactionService.signTransactionInput(transaction, inputIndex, key.path, seed, wallet.network)
+      }
+      return transaction.hex()
+    })
+  }
+
+  async signData(walletId: string, dataHex: string, key: SigningKey, password: string): Promise<string> {
+    return withUnlockedWallet(this.walletDAO, walletId, password, async ({wallet, seed}) => {
+      const data = hexToBytes(dataHex)
+      if (key.kind === 'imported') {
+        const privateKey = await this.importedPrivateKey(walletId, key, seed)
+        return this.coreTransactionService.signDataWithKey(data, privateKey)
+      }
+      return this.coreTransactionService.signData(data, key.path, seed, wallet.network)
+    })
+  }
+
+  private async importedPrivateKey(walletId: string, key: Extract<SigningKey, {kind: 'imported'}>, seed: Uint8Array): Promise<PrivateKey> {
+    const secret = await this.masternodeKeyDAO.getImportedKeySecret(walletId, key.role, key.address)
+    if (secret == null) throw new Error(`No stored private key for ${key.address}`)
+    return PrivateKey.fromWIF(decryptImportedKey(secret, seed))
   }
 
   // Recipients are resolved inside the unlock: a DashPay contact's address can
