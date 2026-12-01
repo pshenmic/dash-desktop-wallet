@@ -10,6 +10,7 @@ import {
 } from '@renderer/constants/masternodes'
 import { ProposalSegment, ProposalSort, ProposalStatus } from '@renderer/enums/Masternodes'
 import type { ProposalFilterOptions, VotingNodeEligibility } from '@renderer/types/GovernanceProposals'
+import { hasSignableVotingKey } from '@renderer/utils/masternodeNodes'
 
 export function proposalStartMs(proposal: Pick<ProposalDto, 'startEpoch'>): number {
   return proposal.startEpoch * 1000
@@ -99,13 +100,16 @@ export function totalSelectedVoteWeight(nodes: MasternodeDto[], selectedHashes: 
     .reduce((sum, node) => sum + masternodeVoteWeight(node), 0)
 }
 
-export function classifyVotingMasternodes(nodes: MasternodeDto[]): VotingNodeEligibility {
+export function classifyVotingMasternodes(
+  nodes: MasternodeDto[],
+  walletAddresses?: ReadonlySet<string>,
+): VotingNodeEligibility {
   const eligible: MasternodeDto[] = []
   const ineligible: Array<{ node: MasternodeDto; reason: string }> = []
   for (const node of nodes) {
     if (node.status === REGISTERING_MASTERNODE_STATUS) {
       ineligible.push({ node, reason: VOTE_PROPOSAL_COPY.pendingRegistrationReason })
-    } else if (node.votingKeyIndex == null && !node.importedSigningRoles.includes('voting')) {
+    } else if (!hasSignableVotingKey(node, walletAddresses)) {
       ineligible.push({
         node,
         reason: node.importedRoles.includes('voting')

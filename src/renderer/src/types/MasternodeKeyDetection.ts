@@ -32,8 +32,16 @@ export type KeyVerificationStatus =
   | { status: 'checking' }
   | { status: 'syncing' }
   | { status: 'unmatched' }
+  | { status: 'pending-share'; shareIndices: number[]; roles: ['owner'] }
   | { status: 'matched'; nodes: VerifiedMasternodeMatch[]; roles: MasternodeKeyRole[] }
   | { status: 'error'; message: string }
+
+export type UnmatchedWifRoleMap = Readonly<Record<string, 'owner' | 'voting'>>
+
+export interface PendingShareKeyTarget {
+  index: number
+  ownerAddress: string
+}
 
 export interface ImportableKeyEntry {
   keyId: string

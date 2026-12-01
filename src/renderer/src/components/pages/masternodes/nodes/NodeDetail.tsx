@@ -38,6 +38,7 @@ import { TRANSACTION_DETAIL_CARD_CLASS } from '@renderer/constants/transactionsP
 import { AlertTone } from '@renderer/enums/AlertTone'
 import { MasternodeDetailModal } from '@renderer/enums/Masternodes'
 import { NoResultsTone } from '@renderer/enums/NoResultsTone'
+import { useWalletAddressSet } from '@renderer/hooks/useAdresses'
 import { refreshMasternodes, useImportedMasternodeKeys, useMasternodes } from '@renderer/hooks/useMasternodes'
 import { useNow } from '@renderer/hooks/useNow'
 import { useReceiveRequests } from '@renderer/hooks/useReceiveRequests'
@@ -73,6 +74,7 @@ import UpdateServiceModal from './UpdateServiceModal'
 export default function NodeDetail({ walletId, proTxHash, onBack }: NodeDetailProps): React.JSX.Element {
   const { nodes, discovered, loading, err } = useMasternodes(walletId)
   const { importedKeys } = useImportedMasternodeKeys(walletId)
+  const walletAddresses = useWalletAddressSet(walletId)
   const { labelsByAddress } = useReceiveRequests(walletId)
   const now = useNow()
   const [activeModal, setActiveModal] = useState<MasternodeDetailModal | null>(null)
@@ -104,7 +106,7 @@ export default function NodeDetail({ walletId, proTxHash, onBack }: NodeDetailPr
   }
 
   const shared = isSharedNode(node)
-  const summary = shared ? calculateShareSummary(node.shares) : null
+  const summary = shared ? calculateShareSummary(node.shares, walletAddresses) : null
   const pendingRegistration = node.status === REGISTERING_MASTERNODE_STATUS
   const status = masternodeStatus(node.status)
   const typeBadge = masternodeType(node.type)
@@ -112,8 +114,8 @@ export default function NodeDetail({ walletId, proTxHash, onBack }: NodeDetailPr
   const serviceLabel = formatServiceAddress(node.serviceAddress)
   const hasAssignedService = serviceLabel !== NODE_DETAIL_COPY.unassignedService
   const lastPaidAgo = nodeLastPaidAgo(node, now)
-  const canUpdateRegistrar = canUpdateNodeRegistrar(node)
-  const registrarDisabledReason = updateRegistrarDisabledReason(node)
+  const canUpdateRegistrar = canUpdateNodeRegistrar(node, walletAddresses)
+  const registrarDisabledReason = updateRegistrarDisabledReason(node, walletAddresses)
   const canUpdateService = canUpdateNodeService(node)
   const serviceDisabledReason = updateServiceDisabledReason(node)
   const canRevoke = canRevokeNode(node)
@@ -144,7 +146,7 @@ export default function NodeDetail({ walletId, proTxHash, onBack }: NodeDetailPr
       key: 'owner',
       icon: <ContactsIcon size={14} color={'currentColor'} />,
       label: NODE_DETAIL_COPY.ownerAddress,
-      badge: pendingRegistration ? undefined : keyOriginBadge(node, 'owner'),
+      badge: pendingRegistration ? undefined : keyOriginBadge(node, 'owner', walletAddresses),
       value: node.ownerAddress,
       fallback: NODE_DETAIL_COPY.pendingIndex,
     }] : []),
@@ -152,7 +154,7 @@ export default function NodeDetail({ walletId, proTxHash, onBack }: NodeDetailPr
       key: 'voting',
       icon: <SignIcon size={14} color={'currentColor'} />,
       label: NODE_DETAIL_COPY.votingAddress,
-      badge: pendingRegistration ? undefined : keyOriginBadge(node, 'voting'),
+      badge: pendingRegistration ? undefined : keyOriginBadge(node, 'voting', walletAddresses),
       value: node.votingAddress || null,
       fallback: NODE_DETAIL_COPY.pendingIndex,
     },
@@ -182,7 +184,7 @@ export default function NodeDetail({ walletId, proTxHash, onBack }: NodeDetailPr
     <>
       <PageHeader
         icon={<MasternodeTypeIcon type={node.type} size={'md'} />}
-        title={nodeCardTitle(node, labelsByAddress)}
+        title={nodeCardTitle(node, labelsByAddress, walletAddresses)}
         subtitle={hasAssignedService ? (
           <span className={'inline-flex items-center gap-1.5 tabular-nums'}>
             <span>{serviceLabel}</span>
@@ -316,7 +318,7 @@ export default function NodeDetail({ walletId, proTxHash, onBack }: NodeDetailPr
             <DetailToken
               icon={<KeyIcon size={14} color={'currentColor'} className={NODE_DETAIL_ICON_CLASS} />}
               label={NODE_DETAIL_COPY.votingKey}
-              value={<Text size={14} weight={'medium'} color={'brand'}>{pendingRegistration ? NODE_DETAIL_COPY.pendingIndex : nodeVotingAccessLabel(node)}</Text>}
+              value={<Text size={14} weight={'medium'} color={'brand'}>{pendingRegistration ? NODE_DETAIL_COPY.pendingIndex : nodeVotingAccessLabel(node, walletAddresses)}</Text>}
             />
             <DetailToken
               icon={<BoxIcon size={14} color={'currentColor'} className={NODE_DETAIL_ICON_CLASS} />}
@@ -349,7 +351,7 @@ export default function NodeDetail({ walletId, proTxHash, onBack }: NodeDetailPr
             />
           </div>
         </div>
-        {shared && <NodeSharesCard node={node} />}
+        {shared && <NodeSharesCard node={node} walletAddresses={walletAddresses} />}
       </div>
 
       {activeModal === MasternodeDetailModal.UpdateRegistrar && (

@@ -161,12 +161,15 @@ function elements(node: ReactNode): ReactElement<Record<string, unknown>>[] {
   ]
 }
 
-function renderModal(open = true): ReactElement<Record<string, unknown>> {
+function renderModal(
+  open = true,
+  pendingShares?: readonly { index: number; ownerAddress: string }[],
+): ReactElement<Record<string, unknown>> {
   modalHarness.stateIndex = 0
   modalHarness.refIndex = 0
   modalHarness.effectIndex = 0
   modalHarness.pendingEffects = []
-  const tree = ManageMasternodeKeysModal({ walletId: 'wallet-1', open, onClose: vi.fn() })
+  const tree = ManageMasternodeKeysModal({ walletId: 'wallet-1', open, onClose: vi.fn(), pendingShares })
   const pending = modalHarness.pendingEffects.splice(0)
   for (const run of pending) run()
   return tree
@@ -178,12 +181,15 @@ async function flushMicrotasks(): Promise<void> {
   }
 }
 
-async function renderAndFlush(open = true): Promise<ReactElement<Record<string, unknown>>[]> {
-  let tree = renderModal(open)
+async function renderAndFlush(
+  open = true,
+  pendingShares?: readonly { index: number; ownerAddress: string }[],
+): Promise<ReactElement<Record<string, unknown>>[]> {
+  let tree = renderModal(open, pendingShares)
   await flushMicrotasks()
-  tree = renderModal(open)
+  tree = renderModal(open, pendingShares)
   await flushMicrotasks()
-  tree = renderModal(open)
+  tree = renderModal(open, pendingShares)
   return elements(tree)
 }
 
@@ -276,15 +282,18 @@ describe('ManageMasternodeKeysModal', () => {
     expect((actionsReady.props.primary as { disabled: boolean }).disabled).toBe(false)
   })
 
-  it('renders single-line red blocks with full raw key and concise reason (no derived identifier or CopyableError) and never imports them', async () => {
+  it('keeps invalid, network-mismatch, and RPC-error blocks red and non-importable while allowing pre-registration unmatched keys with Owner/Voting toggle', async () => {
     const longGarbage = 'not_a_valid_key_' + 'z'.repeat(32)
-    modalHarness.checkMasternodeKey.mockResolvedValue([])
+    modalHarness.checkMasternodeKey.mockImplementation(async (_w: string, role: string, key: string) => {
+      if (key === testnetWif2 && role === 'owner') throw new Error('RPC failed')
+      return []
+    })
 
     const initial = await renderAndFlush()
     const input = findDraftInput(initial)
     const preventDefault = vi.fn()
     ;(input.props.onPaste as (e: { clipboardData: { getData: () => string }; preventDefault: () => void }) => void)({
-      clipboardData: { getData: () => `${testnetWif1}\n${mainnetWif}\n${longGarbage}` },
+      clipboardData: { getData: () => `${testnetWif1}\n${testnetWif2}\n${mainnetWif}\n${longGarbage}` },
       preventDefault,
     })
     expect(preventDefault).toHaveBeenCalledTimes(1)
@@ -299,23 +308,58 @@ describe('ManageMasternodeKeysModal', () => {
       .filter(n => n.type === 'highlighted-identifier')
       .map(n => n.props.children)
     expect(identifiers).toContain(testnetWif1)
+    expect(identifiers).toContain(testnetWif2)
     expect(identifiers).toContain(mainnetWif)
     expect(identifiers).toContain(longGarbage)
-    expect(identifiers).not.toContain(testnetAddress1)
+    expect(identifiers).toContain(testnetAddress1)
     expect(identifiers).not.toContain(mainnetAddress)
-    expect(nodes.some(n => n.props.children === KEY_IMPORT_COPY.noNodeFoundShort)).toBe(true)
+    expect(nodes.some(n => n.props.children === 'RPC failed')).toBe(true)
     expect(nodes.some(n => n.props.children === KEY_IMPORT_COPY.mainnetKeyShort)).toBe(true)
     expect(nodes.some(n => n.props.children === KEY_IMPORT_COPY.invalidKeyShort)).toBe(true)
-    expect(nodes.some(n => n.type === 'password-field')).toBe(false)
 
-    const removeInvalidBtn = nodes.find(n => n.type === 'button' && n.props.className === CHIP_ACTION)!
+    const badges = nodes.filter(n => n.type === 'custom-badge').map(n => n.props.text)
+    expect(badges).toContain(KEY_IMPORT_COPY.preRegistrationBadge)
+
+    const votingRoleBtn = nodes.find(n => n.type === 'button' && n.props.children === 'Voting')!
+    ;(votingRoleBtn.props.onClick as () => void)()
+    const afterRolePick = await renderAndFlush()
+    const pwd = afterRolePick.find(n => n.type === 'password-field')!
+    ;(pwd.props.onChange as (v: string) => void)('pw-123')
+    const readyNodes = elements(renderModal())
+
+    const removeInvalidBtn = readyNodes.find(n => n.type === 'button' && n.props.className === CHIP_ACTION)!
     expect(removeInvalidBtn.props.children).toBe('Remove invalid (3)')
 
-    const actions = nodes.find(n => n.type === 'modal-actions')!
-    expect((actions.props.primary as { label: string; disabled: boolean }).label).toBe('Import matched keys')
-    expect((actions.props.primary as { disabled: boolean }).disabled).toBe(true)
-    await (actions.props.primary as { onClick: () => Promise<void> }).onClick()
-    expect(modalHarness.importMasternodeKey).not.toHaveBeenCalled()
+    const actions = readyNodes.find(n => n.type === 'modal-actions')!
+    expect((actions.props.primary as { label: string; disabled: boolean }).label).toBe('Import (1) key')
+    expect((actions.props.primary as { disabled: boolean }).disabled).toBe(false)
+    ;(actions.props.primary as { onClick: () => void }).onClick()
+    await flushMicrotasks()
+    expect(modalHarness.importMasternodeKey).toHaveBeenCalledTimes(1)
+    expect(modalHarness.importMasternodeKey).toHaveBeenCalledWith('wallet-1', 'voting', testnetWif1, 'pw-123')
+  })
+
+  it('auto-matches pending shared registration share owner keys with Owner role', async () => {
+    modalHarness.checkMasternodeKey.mockResolvedValue([])
+    const pendingShares = [{ index: 1, ownerAddress: testnetAddress1 }]
+    const initial = await renderAndFlush(true, pendingShares)
+    const input = findDraftInput(initial)
+    ;(input.props.onChange as (e: { target: { value: string } }) => void)({ target: { value: testnetWif1 } })
+
+    const nodes = await renderAndFlush(true, pendingShares)
+    expect(nodes.some(n => n.props.className === KEY_CARD_MATCHED_CLASS)).toBe(true)
+    expect(nodes.some(n => n.props.children === 'Pending shared registration · Share #2')).toBe(true)
+    const badges = nodes.filter(n => n.type === 'custom-badge').map(n => n.props.text)
+    expect(badges).toContain('Owner')
+    expect(badges).toContain(KEY_IMPORT_COPY.pendingShareBadge)
+
+    const pwd = nodes.find(n => n.type === 'password-field')!
+    ;(pwd.props.onChange as (v: string) => void)('pw-share')
+    const ready = elements(renderModal(true, pendingShares))
+    const actions = ready.find(n => n.type === 'modal-actions')!
+    ;(actions.props.primary as { onClick: () => void }).onClick()
+    await flushMicrotasks()
+    expect(modalHarness.importMasternodeKey).toHaveBeenCalledWith('wallet-1', 'owner', testnetWif1, 'pw-share')
   })
 
   it('supports Remove invalid button, single block removal, Enter, Backspace, and Blur commits', async () => {

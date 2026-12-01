@@ -1,3 +1,4 @@
+import type { MasternodeKeyRole } from '@renderer/api/types'
 import type { SharedRegistrationStage } from '@renderer/enums/Masternodes'
 import type { NodesTabProps } from './MasternodeScreens'
 
@@ -19,4 +20,10 @@ export interface SharedStageEligibility {
   canSign: boolean
   reason: string | null
   initialStage?: SharedRegistrationStage
+}
+
+export interface PendingPreRegistrationKeyEntry {
+  role: MasternodeKeyRole
+  publicKey: string
+  createdAt: number
 }

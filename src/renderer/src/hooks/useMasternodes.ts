@@ -16,6 +16,12 @@ import {
   readPendingMasternodes,
   subscribePendingMasternodes,
 } from '@renderer/utils/pendingMasternodes'
+import {
+  filterActiveUnmatchedPreRegistrationKeys,
+  prunePendingPreRegistrationKeys,
+  readPendingPreRegistrationKeys,
+  subscribePendingPreRegistrationKeys,
+} from '@renderer/utils/sharedRegistration'
 import { invalidateAsyncCache, prefetchAsyncCache, useAsyncWithCache } from './useAsyncWithCache'
 
 export function useMasternodes(walletId: string) {
@@ -76,7 +82,20 @@ export function useUnmatchedImportedMasternodeKeys(walletId: string): {
     null,
     { errorMessage: MASTERNODE_UNMATCHED_KEYS_ERROR, refreshIntervalMs: MASTERNODE_REFRESH_MS }
   )
-  return { unmatchedKeys: data ?? [], resolved: data !== null, loading, err }
+  const [preregVersion, setPreregVersion] = useState(0)
+
+  useEffect(() => subscribePendingPreRegistrationKeys(() => setPreregVersion(version => version + 1)), [])
+
+  useEffect(() => {
+    if (data != null) prunePendingPreRegistrationKeys(walletId, data)
+  }, [walletId, data])
+
+  const filtered = useMemo(
+    () => filterActiveUnmatchedPreRegistrationKeys(data, readPendingPreRegistrationKeys(walletId)),
+    [walletId, data, preregVersion],
+  )
+
+  return { unmatchedKeys: filtered ?? [], resolved: filtered !== null, loading, err }
 }
 
 export function refreshUnmatchedImportedMasternodeKeys(walletId: string): Promise<void> {

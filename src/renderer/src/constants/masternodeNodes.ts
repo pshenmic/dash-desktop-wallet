@@ -223,6 +223,8 @@ export const MANAGE_KEYS_COPY = {
   importButton: 'Import matched keys',
   importMatchedSingleButton: 'Import matched (1) key',
   importMatchedPluralButton: 'Import matched ({count}) keys',
+  importSingleKeyButton: 'Import (1) key',
+  importPluralKeysButton: 'Import ({count}) keys',
   importRoleButton: 'Import {role} key',
   authorizeLabel: 'Authorize with wallet password',
   importing: 'Importing…',

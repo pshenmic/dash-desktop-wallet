@@ -1,6 +1,7 @@
 import type { ImportedMasternodeKeyDto, MasternodeDto, MasternodeKeyRole, MasternodeRegistrarUpdateDto, Network } from '@renderer/api/types'
 import type { AlertTone } from '@renderer/enums/AlertTone'
 import type { MasternodeViewMode, PayoutChoiceKind, RegistrarKeyChoiceKind } from '@renderer/enums/Masternodes'
+import type { PendingShareKeyTarget } from './MasternodeKeyDetection'
 
 export interface MasternodeViewSwitchProps {
   value: MasternodeViewMode
@@ -21,6 +22,7 @@ export interface NodeRolePill {
 export interface NodeCardProps {
   node: MasternodeDto
   labelsByAddress?: ReadonlyMap<string, string>
+  walletAddresses?: ReadonlySet<string>
   now: number
   onOpen: (proTxHash: string) => void
 }
@@ -45,18 +47,22 @@ export interface MasternodeTypeIconProps {
 export interface NodeTableRowProps {
   node: MasternodeDto
   labelsByAddress?: ReadonlyMap<string, string>
+  walletAddresses?: ReadonlySet<string>
   now: number
   onOpen: (proTxHash: string) => void
 }
 
 export interface NodeSharesCardProps {
   node: MasternodeDto
+  walletAddresses?: ReadonlySet<string>
 }
 
 export interface ManageMasternodeKeysModalProps {
   walletId: string
   open: boolean
   onClose: () => void
+  pendingShares?: readonly PendingShareKeyTarget[]
+  fromSharedWizard?: boolean
 }
 
 export interface AddMasternodeModalProps {

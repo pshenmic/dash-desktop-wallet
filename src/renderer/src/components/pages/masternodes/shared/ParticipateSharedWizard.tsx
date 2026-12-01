@@ -35,6 +35,7 @@ import type { ParticipateSharedWizardProps } from '@renderer/types/SharedRegistr
 import { davToDash } from '@renderer/utils/balance'
 import { getErrorMessage } from '@renderer/utils/error'
 import { formatSharePercent, shareRatio } from '@renderer/utils/masternodeNodes'
+import { linkWalletShareOwnersForDiscovery } from '@renderer/utils/sharedOwnerDiscovery'
 import {
   canSignSharedStage,
   formatConsentSignaturesForCopy,
@@ -142,10 +143,12 @@ export default function ParticipateSharedWizard({
       }
       if (stage === SharedRegistrationStage.Consent) {
         const res = await API.signSharedMasternodeRegistrationConsent(walletId, normalizedHex, password)
+        await linkWalletShareOwnersForDiscovery(walletId, preview?.shares ?? res.preview.shares, password).catch(() => {})
         setPassword('')
         setConsentResult(res)
       } else {
         const res = await API.signSharedMasternodeRegistrationFunding(walletId, normalizedHex, password)
+        await linkWalletShareOwnersForDiscovery(walletId, preview?.shares ?? res.preview.shares, password).catch(() => {})
         setPassword('')
         setFundingResult(res)
       }
@@ -565,6 +568,8 @@ export default function ParticipateSharedWizard({
         <ManageMasternodeKeysModal
           walletId={walletId}
           open={keysOpen}
+          pendingShares={preview?.shares.map(share => ({ index: share.index, ownerAddress: share.ownerAddress }))}
+          fromSharedWizard
           onClose={() => {
             setKeysOpen(false)
             setPreviewNonce(n => n + 1)

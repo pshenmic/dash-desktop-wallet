@@ -81,3 +81,6 @@ export const SHARED_WIZARD_COPY = {
 } as const
 
 export const MIN_SHARED_TX_HEX_LENGTH = 64
+
+export const PENDING_PREREG_KEYS_STORAGE_PREFIX = 'masternodes.preregKeys'
+export const PENDING_PREREG_KEY_TTL_MS = 72 * 60 * 60 * 1000
