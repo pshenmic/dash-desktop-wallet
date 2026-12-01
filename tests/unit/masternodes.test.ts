@@ -403,6 +403,7 @@ describe('ownerNode', () => {
 
   it('answers a node whose owner key the wallet derives, and refuses any other', () => {
     expect(ownerNode([owned('aa', 3)], 'aa').ownerKeyIndex).toBe(3)
+    expect(ownerNode([owned('aa', null)], 'aa', new Map([['Xowner', "m/44'/5'/0'/0/0"]])).proTxHash).toBe('aa')
     expect(() => ownerNode([owned('aa', null)], 'aa')).toThrow('does not derive')
     expect(() => ownerNode([], 'aa')).toThrow('Not a masternode')
   })

@@ -270,6 +270,7 @@ export interface SharedRegistrationBase {
   keys: MasternodeKeys | null
   imported: ImportedMasternodeKey[]
   ownerIndexes: Map<string, number>
+  ownedPaths: Map<string, string>
   importedOwners: Set<string>
   signableShares: number[]
 }

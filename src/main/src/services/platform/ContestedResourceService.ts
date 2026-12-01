@@ -12,6 +12,7 @@ import {masternodeAccountPath} from '../../utils/masternodeKeys'
 import {requireProTxHash} from '../../utils/providerTx'
 import {requireWallet} from '../../utils/requireWallet'
 import {withUnlockedWallet} from '../../utils/walletSeed'
+import {derivePath256} from '../../utils/dashPayKeys'
 import {PlatformWorkerService} from './PlatformWorkerService'
 
 const log = new Logger('governance')
@@ -49,23 +50,30 @@ export class ContestedResourceService {
   ): Promise<{stHash: string}> {
     requireProTxHash(proTxHash)
     const {network} = await requireWallet(this.walletDAO, walletId)
-    const [owned, imported] = await Promise.all([
+    const [owned, imported, ownedPaths] = await Promise.all([
       this.masternodes.getMasternodes(walletId),
       this.masternodes.getImportedKeys(walletId),
+      this.masternodes.getOwnedAddressPaths(walletId),
     ])
     if (owned == null) throw new Error('The masternode list has not arrived yet')
 
     const signableImported = signableImportedVotingKeys(imported)
-    const {node, key} = votingKeyOf(owned, proTxHash, signableImported)
+    const {node, key} = votingKeyOf(owned, proTxHash, signableImported, ownedPaths)
     if (node.status === POSE_BANNED_STATUS) throw new Error(`Masternode ${proTxHash} is PoSe-banned`)
-    const secret = key.votingKeyIndex == null
+    const path = key.votingKeyIndex == null ? ownedPaths.get(key.votingAddress) ?? null : null
+    const secret = key.votingKeyIndex == null && path == null
       ? await this.masternodes.getImportedKeySecret(walletId, 'voting', key.votingAddress)
       : null
-    if (key.votingKeyIndex == null && secret == null) {
+    if (key.votingKeyIndex == null && path == null && secret == null) {
       throw new Error(`Masternode ${proTxHash} has no stored voting key to sign with`)
     }
 
     const votingKey = await withUnlockedWallet(this.walletDAO, walletId, password, async ({seed}) => {
+      if (path != null) {
+        const derived = derivePath256(HDKey.fromMasterSeed(seed, HD_VERSIONS[network]), path).privateKey
+        if (derived == null) throw new Error(`Failed to derive the voting key of ${proTxHash}`)
+        return derived
+      }
       if (key.votingKeyIndex == null) return PrivateKey.fromWIF(decryptImportedKey(secret!, seed)).bytes()
       const account = HDKey.fromMasterSeed(seed, HD_VERSIONS[network]).derive(masternodeAccountPath(network, 'voting'))
       const derived = account.deriveChild(key.votingKeyIndex).privateKey

@@ -134,6 +134,13 @@ describe('requireVotingNode', () => {
       {proTxHash: TXID, votingKeyIndex: null, votingAddress: 'Ximported', collateralTxid: TXID, collateralVout: 0})
   })
 
+  it('accepts a voting key held on an ordinary address the wallet owns', () => {
+    const node = owned({votingKeyIndex: null, votingAddress: 'Xreceive'})
+    expect(requireVotingNode([node], TXID, null, 0, new Set(), new Map([['Xreceive', "m/44'/5'/0'/0/0"]]))).toEqual(
+      {proTxHash: TXID, votingKeyIndex: null, votingAddress: 'Xreceive', collateralTxid: TXID, collateralVout: 0})
+    expect(() => requireVotingNode([node], TXID, null, 0)).toThrow('does not derive')
+  })
+
   it('refuses a node Core would not let vote', () => {
     expect(() => requireVotingNode([], TXID, null, 0)).toThrow("not one of this wallet's")
     expect(() => requireVotingNode([owned({status: 'POSE_BANNED'})], TXID, null, 0)).toThrow('PoSe-banned')
