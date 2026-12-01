@@ -188,6 +188,18 @@ describe('listing identities', () => {
     expect(request).not.toHaveBeenCalledWith('identityUpdateKeys', expect.anything(), expect.anything())
   })
 
+  it('hands the limits of a key to the worker, which stores them on the update transition', async () => {
+    const key: IdentityKeyRequest = {
+      purpose: 'AUTHENTICATION', securityLevel: 'HIGH', contractBounds: null,
+      totalBudget: 12_000_000_000n, expiresAt: 1_800_000_000_000,
+    }
+    request.mockResolvedValueOnce({stHash: 'hash'})
+
+    await identities.updateIdentityKeys(walletId, IDENTIFIER, {add: [key], disable: []}, PASSWORD)
+
+    expect(request).toHaveBeenCalledWith('identityUpdateKeys', 'testnet', expect.objectContaining({add: [key]}))
+  })
+
   it('pairs contact requests into contacts with their names, fetched again only on a refresh', async () => {
     network.requests = [dashPayContactRequest('sent', IDENTIFIER, ALICE, 10)]
     network.names.set(ALICE, ['alice.dash'])
