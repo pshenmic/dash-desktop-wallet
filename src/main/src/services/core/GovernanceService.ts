@@ -11,6 +11,7 @@ import {isHash} from '../../utils/providerTx'
 import {decryptImportedKey} from '../../utils/importedKeyEncryption'
 import {requireWallet} from '../../utils/requireWallet'
 import {withUnlockedWallet} from '../../utils/walletSeed'
+import {derivePath256} from '../../utils/dashPayKeys'
 import {Logger} from '../../utils/logger'
 import {MasternodeService} from './MasternodeService'
 import {WalletSyncService} from './WalletSyncService'
@@ -52,10 +53,11 @@ export class GovernanceService {
     requireVoteRequest(proposalHash, outcome, proTxHashes)
     const {network} = await requireWallet(this.walletDAO, walletId)
     const provider = this.providers.forWallet(walletId, network)
-    const [proposals, votes, imported] = await Promise.all([
+    const [proposals, votes, imported, ownedPaths] = await Promise.all([
       provider.getProposals(),
       provider.getProposalVotes(proposalHash),
       this.masternodeService.getImportedKeys(walletId),
+      this.masternodeService.getOwnedAddressPaths(walletId),
     ])
     if (proposals == null) throw new Error('The proposal list has not arrived yet')
     if (!proposals.some(({hash}) => hash === proposalHash)) throw new Error('Unknown proposal, or no superblock can pay it any more')
@@ -64,24 +66,28 @@ export class GovernanceService {
     if (owned == null) throw new Error('The masternode list has not arrived yet')
     const time = Math.floor(Date.now() / 1000)
     const signableImported = signableImportedVotingKeys(imported)
-    const nodes = proTxHashes.map(proTxHash => requireVotingNode(owned, proTxHash, votes, time, signableImported))
+    const nodes = proTxHashes.map(proTxHash => requireVotingNode(owned, proTxHash, votes, time, signableImported, ownedPaths))
 
     // Read before the seed is unlocked, so no database work happens while it is held.
     const importedSecrets = new Map<string, string>()
     for (const node of nodes) {
-      if (node.votingKeyIndex != null) continue
+      if (node.votingKeyIndex != null || ownedPaths.has(node.votingAddress)) continue
       const secret = await this.masternodeService.getImportedKeySecret(walletId, 'voting', node.votingAddress)
       if (secret == null) throw new Error(`Masternode ${node.proTxHash} has no stored voting key to sign with`)
       importedSecrets.set(node.proTxHash, secret)
     }
 
     const signed = await withUnlockedWallet(this.walletDAO, walletId, password, async ({seed}) => {
-      const account = HDKey.fromMasterSeed(seed, HD_VERSIONS[network]).derive(masternodeAccountPath(network, 'voting'))
+      const root = HDKey.fromMasterSeed(seed, HD_VERSIONS[network])
+      const account = root.derive(masternodeAccountPath(network, 'voting'))
       return nodes.map(({proTxHash, votingKeyIndex, votingAddress, collateralTxid, collateralVout}) => {
         const vote = new GovernanceVote(new OutPoint(collateralTxid, collateralVout), proposalHash, VOTE_OUTCOME_CODE[outcome], VoteSignal.FUNDING, time)
+        const path = ownedPaths.get(votingAddress)
         const key = votingKeyIndex != null
           ? PrivateKey.fromBytes(account.deriveChild(votingKeyIndex).privateKey!, network)
-          : PrivateKey.fromWIF(decryptImportedKey(importedSecrets.get(proTxHash)!, seed))
+          : path != null
+            ? PrivateKey.fromBytes(derivePath256(root, path).privateKey!, network)
+            : PrivateKey.fromWIF(decryptImportedKey(importedSecrets.get(proTxHash)!, seed))
         vote.sign(key, network)
         const signer = vote.recoverSigner(network).getAddress(sdkUtils.networkValueToEnumValue(network))
         if (signer !== votingAddress) throw new Error(`Masternode ${proTxHash} lists voting key ${votingAddress}, not ${signer}`)

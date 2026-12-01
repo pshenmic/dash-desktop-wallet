@@ -38,6 +38,7 @@ describe('GovernanceService.vote', () => {
   let votes: GovernanceVote[] | null
   let importedKeys: ImportedMasternodeKey[]
   let importedSecrets: Map<string, string>
+  let ownedPaths: Map<string, string>
   let refreshed: Array<string | undefined>
 
   const service = (): GovernanceService => new GovernanceService(
@@ -51,6 +52,7 @@ describe('GovernanceService.vote', () => {
       getMasternodes: async () => owned,
       getImportedKeys: async () => importedKeys,
       getImportedKeySecret: async (_walletId: string, _role: string, publicKey: string) => importedSecrets.get(publicKey) ?? null,
+      getOwnedAddressPaths: async () => ownedPaths,
     } as unknown as MasternodeService,
     {relayVote: async (vote: Uint8Array) => (relayed.push(vote), {peers: 3, accepted: 2})} as unknown as WalletSyncService,
   )
@@ -64,6 +66,7 @@ describe('GovernanceService.vote', () => {
     owned = null
     importedKeys = []
     importedSecrets = new Map()
+    ownedPaths = new Map()
   })
 
   // The node votes with key #2 of the wallet's voting chain, as the list states it.
@@ -101,6 +104,20 @@ describe('GovernanceService.vote', () => {
     expect(results).toEqual([{proTxHash: 'bb'.repeat(32), peers: 3, accepted: 2}])
     expect(governanceVote(SDKGovernanceVote.fromBytes(relayed[0]), 'mainnet')).toMatchObject({
       collateralTxid: 'bb'.repeat(32), collateralVout: 1, parentHash: PROPOSAL, outcome: 1, signal: 1, voter: votingAddress,
+    })
+  })
+
+  it.each(['mainnet', 'testnet'] as const)('signs a %s vote with a voting key held on a receive address', async (network: Network) => {
+    const walletId = await wallet(network)
+    const [receive] = (await wired.addressDAO.getAddressesByWalletId(walletId)).receiving
+    ownedPaths = new Map([[receive.address, receive.derivationPath]])
+    owned = [node('aa'.repeat(32), {votingAddress: receive.address, votingKeyIndex: null})]
+
+    const results = await service().vote(walletId, PROPOSAL, 'yes', ['aa'.repeat(32)], PASSWORD)
+
+    expect(results).toEqual([{proTxHash: 'aa'.repeat(32), peers: 3, accepted: 2}])
+    expect(governanceVote(SDKGovernanceVote.fromBytes(relayed[0]), network)).toMatchObject({
+      collateralTxid: 'aa'.repeat(32), collateralVout: 1, parentHash: PROPOSAL, outcome: 1, signal: 1, voter: receive.address,
     })
   })
 

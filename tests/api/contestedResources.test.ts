@@ -10,7 +10,8 @@ import {ImportedMasternodeKey, Masternode} from '../../src/main/src/types/Master
 import {encryptImportedKey} from '../../src/main/src/utils/importedKeyEncryption'
 import {masternodeAccountPath} from '../../src/main/src/utils/masternodeKeys'
 import {withUnlockedWallet} from '../../src/main/src/utils/walletSeed'
-import {harness, PASSWORD, VALID_SEEDPHRASE} from './harness'
+import {derivePath256} from '../../src/main/src/utils/dashPayKeys'
+import {harness, Harness, PASSWORD, VALID_SEEDPHRASE} from './harness'
 
 const PRO_TX_HASH = 'ab'.repeat(32)
 const CONTRACT_ID = 'GWRSAVFMjXx8HpQFaNJMqBV7MBgMK4br5UESsB4S31Ec'
@@ -33,25 +34,29 @@ type SentVote = {
 
 describe('reading contested resources', () => {
   let service: ContestedResourceService
+  let wired: Harness
   let walletDAO: WalletDAO
   let request: ReturnType<typeof vi.fn>
   let walletId: string
   let node: Pick<Masternode, 'proTxHash' | 'votingKeyIndex' | 'votingAddress' | 'status'>
   let imported: ImportedMasternodeKey[]
+  let ownedPaths: Map<string, string>
   let secrets: Map<string, string>
 
   beforeEach(async () => {
-    const wired = await harness()
+    wired = await harness()
     walletDAO = wired.walletDAO
     request = wired.request
     walletId = await wired.createWalletHandler.handle(null as never, VALID_SEEDPHRASE, 'testnet', PASSWORD)
     node = {proTxHash: PRO_TX_HASH, votingKeyIndex: null, votingAddress: 'Xvoting', status: 'ENABLED'}
     imported = []
+    ownedPaths = new Map()
     secrets = new Map()
     const masternodes = {
       getMasternodes: async () => [node as Masternode],
       getImportedKeys: async () => imported,
       getImportedKeySecret: async (_walletId: string, _role: string, address: string) => secrets.get(address) ?? null,
+      getOwnedAddressPaths: async () => ownedPaths,
     } as unknown as MasternodeService
     service = new ContestedResourceService(walletDAO, masternodes, {request} as unknown as PlatformWorkerService)
   })
@@ -102,5 +107,24 @@ describe('reading contested resources', () => {
     const seed = await withUnlockedWallet(walletDAO, walletId, PASSWORD, async ({seed}) => seed.slice())
     const account = HDKey.fromMasterSeed(seed, HD_VERSIONS.testnet).derive(masternodeAccountPath('testnet', 'voting'))
     expect(Buffer.from(sent!.votingKey)).toEqual(Buffer.from(account.deriveChild(3).privateKey!))
+  })
+
+  it('derives a voting key held on a receive address', async () => {
+    const [receive] = (await wired.addressDAO.getAddressesByWalletId(walletId)).receiving
+    node.votingKeyIndex = null
+    node.votingAddress = receive.address
+    ownedPaths = new Map([[receive.address, receive.derivationPath]])
+
+    let sent: SentVote | null = null
+    request.mockImplementation(async (_kind: string, _network: string, payload: SentVote) => {
+      sent = {...payload, votingKey: payload.votingKey.slice()}
+      return {stHash: 'st-hash'}
+    })
+
+    await service.vote(walletId, PRO_TX_HASH, RESOURCE, {kind: 'lock'}, PASSWORD)
+
+    const seed = await withUnlockedWallet(walletDAO, walletId, PASSWORD, async ({seed}) => seed.slice())
+    const derived = derivePath256(HDKey.fromMasterSeed(seed, HD_VERSIONS.testnet), receive.derivationPath).privateKey!
+    expect(Buffer.from(sent!.votingKey)).toEqual(Buffer.from(derived))
   })
 })

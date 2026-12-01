@@ -203,4 +203,20 @@ describe('shared registration participant signing', () => {
     expect(consent.signatures).toHaveLength(1)
     expect(sharedRegistrationConsentSigner(tx, consent.signatures[0].signature, 'mainnet')).toBe(deep.getAddress())
   })
+
+  it('consents with a receive-chain address the wallet owns', async () => {
+    const [{address, derivationPath}] = (await wired.addressDAO.getAddressesByWalletId(walletId)).receiving
+    const owner = await withUnlockedWallet(wired.walletDAO, walletId, PASSWORD, async ({seed}) => {
+      const derived = derivePath256(HDKey.fromMasterSeed(seed, HD_VERSIONS.mainnet), derivationPath)
+      return PrivateKey.fromBytes(derived.privateKey!, 'mainnet', true)
+    })
+    const other = PrivateKey.fromBytes(new Uint8Array(32).fill(8), 'mainnet')
+    const tx = sharedRegistration(owner, other)
+
+    expect(owner.getAddress()).toBe(address)
+    expect(await masternodes.previewSharedRegistration(walletId, tx.hex())).toMatchObject({signableShares: [0]})
+    const consent = await masternodes.signSharedRegistrationConsent(walletId, tx.hex(), PASSWORD)
+    expect(consent.signatures).toHaveLength(1)
+    expect(sharedRegistrationConsentSigner(tx, consent.signatures[0].signature, 'mainnet')).toBe(address)
+  })
 })
