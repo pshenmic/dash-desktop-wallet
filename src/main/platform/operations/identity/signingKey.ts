@@ -20,8 +20,9 @@ export async function signingKey(
   securityLevel?: string,
   keyId?: number,
 ): Promise<{privateKey: PrivateKeyWASM; publicKey: IdentityPublicKeyWASM}> {
+  const now = Date.now()
   const identityKeys = (await sdk.identities.getIdentityPublicKeys(identifier))
-    .filter(key => key.disabledAt == null && (keyId == null || key.keyId === keyId))
+    .filter(key => key.disabledAt == null && !key.isExpiredAt(now) && (keyId == null || key.keyId === keyId))
   const hdKey = sdk.keyPair.seedToHdKey(seed, network)
 
   const derived: Array<{keyIndex: number; privateKey: PrivateKeyWASM}> = []

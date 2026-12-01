@@ -20,7 +20,7 @@ export async function identityUpdateKeys(payload: Payload, ctx: OperationContext
   const existing = identity.getPublicKeys()
   const refusal = identityKeysUpdateError({add, disable}, existing.map(key => ({
     keyId: key.keyId, securityLevel: key.securityLevel, disabled: key.disabledAt != null,
-  })))
+  })), Date.now())
   if (refusal != null) throw new OperationError(refusal, 'internal')
 
   if (BigInt(identity.balance) < identityUpdateKeysFee({add, disable}, existing).feeCredits) {
