@@ -34,7 +34,7 @@ import {buildAssetLockProof} from './assetLockProof'
 import {DEDUCT_FROM_FIRST} from './address/signInputs'
 import {minimumFee} from './shielded/spend/fee'
 import {contractBoundsWASM, sdkContractBounds} from './identity/contractBounds'
-import {IdentityKeysUpdate} from '../../src/types/IdentityKeys'
+import {IdentityKeyRequest, IdentityKeysUpdate} from '../../src/types/IdentityKeys'
 import {DASHPAY_CONTRACT_ID, IDENTITY_KEY_DEFINITIONS, MAX_BUNDLE_ACTIONS, MIN_BUNDLE_ACTIONS} from '../../src/constants/credits'
 import {
   ASSET_LOCK_BASE_COST_CREDITS,
@@ -180,6 +180,17 @@ export async function dashPayContactRequestFee(ctx: OperationContext, recipient:
   }
 }
 
+// A key carrying a limit is stored as a V1 key: one version byte plus whichever
+// limits are set, bincode-encoded. The stored element grows by those bytes, so
+// the encoder decides them rather than a second copy of its rules here.
+function identityKeyLimitsBytes({totalBudget, expiresAt}: IdentityKeyRequest): bigint {
+  if (totalBudget == null && expiresAt == null) return 0n
+  const plain = new IdentityPublicKeyInCreationWASM(0, 'AUTHENTICATION', 'HIGH', 'ECDSA_SECP256K1', false, FEE_QUOTE_PUBLIC_KEY)
+  const limited = new IdentityPublicKeyInCreationWASM(0, 'AUTHENTICATION', 'HIGH', 'ECDSA_SECP256K1', false, FEE_QUOTE_PUBLIC_KEY,
+    undefined, undefined, totalBudget ?? undefined, expiresAt ?? undefined)
+  return BigInt(limited.bytes().length - plain.bytes().length)
+}
+
 // An identity update too: each added key by what it stores; an update that only
 // disables keys stores almost nothing and is priced at what testnet charged.
 export function identityUpdateKeysFee({add, disable}: IdentityKeysUpdate, existing: IdentityPublicKeyWASM[]): Result {
@@ -189,8 +200,9 @@ export function identityUpdateKeysFee({add, disable}: IdentityKeysUpdate, existi
   }
   const bound = new Set(existing.flatMap(key => key.contractBounds == null ? [] : [key.contractBounds.identifier.base58()]))
   let bytes = IDENTITY_UPDATE_BYTES
-  for (const {purpose, contractBounds} of add) {
-    bytes += IDENTITY_KEY_BYTES
+  for (const key of add) {
+    const {purpose, contractBounds} = key
+    bytes += IDENTITY_KEY_BYTES + identityKeyLimitsBytes(key)
     if (purpose === 'AUTHENTICATION' || purpose === 'TRANSFER') bytes += IDENTITY_KEY_REFERENCE_BYTES
     if (contractBounds == null) continue
     bytes += IDENTITY_KEY_BOUNDS_BYTES + (bound.has(contractBounds.contractId) ? 0n : IDENTITY_CONTRACT_BOUNDS_BYTES)
