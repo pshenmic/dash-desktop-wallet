@@ -20,7 +20,7 @@ import {
   TransactionsIcon,
   WalletIcon,
 } from '@renderer/components/dash-ui-kit-extended'
-import { BoxIcon, CoinControlListIcon } from '@renderer/components/dash-ui-kit-extended/icons'
+import { BoxIcon, CoinControlListIcon, CopyIcon2 } from '@renderer/components/dash-ui-kit-extended/icons'
 import MasternodeFieldInput from '@renderer/components/pages/masternodes/nodes/MasternodeFieldInput'
 import MasternodeTypeIcon from '@renderer/components/pages/masternodes/nodes/MasternodeTypeIcon'
 import RecipientInput from '@renderer/components/pages/transfer/RecipientInput'
@@ -1817,6 +1817,17 @@ export function SharedWizardDone({
 }: SharedWizardDoneProps): React.JSX.Element {
   const nodeType = inspection?.nodeType ?? 'Regular'
   const signedHexId = useId()
+  const [copiedHex, setCopiedHex] = useState(false)
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+
+  useEffect(() => () => clearTimeout(copyTimerRef.current), [])
+
+  const handleCopySignedHex = (): void => {
+    void navigator.clipboard.writeText(result.signedHex)
+    setCopiedHex(true)
+    clearTimeout(copyTimerRef.current)
+    copyTimerRef.current = setTimeout(() => setCopiedHex(false), 1500)
+  }
 
   return (
     <div className={'flex flex-col gap-5 py-2'}>
@@ -1851,10 +1862,6 @@ export function SharedWizardDone({
             {result.signedInputs.map(idx => `#${idx}`).join(', ')}
           </Text>
         </div>
-        <HashField
-          hash={result.preview.consentHash}
-          label={SHARED_WIZARD_COPY.consentHashLabel}
-        />
         <div className={'flex flex-col gap-1.5'}>
           <div className={'flex items-center justify-between gap-2'}>
             <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{SHARED_WIZARD_COPY.signedHexLabel}</Text>
@@ -1873,15 +1880,28 @@ export function SharedWizardDone({
         </div>
       </div>
 
-      <div className={'flex'}>
+      <div className={'flex flex-wrap gap-2'}>
+        <Button
+          type={'button'}
+          variant={'outline'}
+          colorScheme={'primary-light'}
+          size={'md'}
+          onClick={onDone}
+          className={'flex-1 rounded-[.9375rem] normal-case!'}
+        >
+          {SHARED_WIZARD_COPY.backToShared}
+        </Button>
         <Button
           type={'button'}
           colorScheme={'lightBlue-mint'}
           size={'md'}
-          onClick={onDone}
-          className={'flex-1 rounded-[.9375rem]'}
+          onClick={handleCopySignedHex}
+          className={'flex-1 rounded-[.9375rem] gap-2 normal-case!'}
         >
-          {SHARED_WIZARD_COPY.backToShared}
+          {copiedHex
+            ? <CheckIcon size={14} color={'currentColor'} className={'[&_circle]:hidden'} />
+            : <CopyIcon2 size={14} color={'currentColor'} />}
+          {copiedHex ? SHARED_WIZARD_COPY.copiedSignedHexButton : SHARED_WIZARD_COPY.copySignedHexButton}
         </Button>
       </div>
     </div>

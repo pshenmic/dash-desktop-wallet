@@ -19,8 +19,10 @@ import {
 import { ProRegTX } from 'dash-core-sdk/src/types/ExtraPayload/ProRegTX.js'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import type { SharedRegistrationFundingPreviewDto, WalletAddressDto } from '@renderer/api/types'
+import PendingSharedRegistrationCard from '@renderer/components/pages/masternodes/shared/PendingSharedRegistrationCard'
+import { SharedWizardDone } from '@renderer/components/pages/masternodes/shared/SharedWizardSteps'
 import TransferWizard from '@renderer/components/pages/transfer/TransferWizard'
-import { SHARED_WIZARD_COPY } from '@renderer/constants/sharedRegistration'
+import { PENDING_SHARED_CARD_COPY, SHARED_WIZARD_COPY } from '@renderer/constants/sharedRegistration'
 
 vi.stubGlobal('React', React)
 import { SharedRegistrationStage } from '@renderer/enums/Masternodes'
@@ -31,6 +33,7 @@ import {
   isPlausibleTxHex,
   normalizeSharedTxHex,
   recommendedSharedStage,
+  resolveNextFundingTxHex,
   resolveSharedWalletOwnership,
 } from '@renderer/utils/sharedRegistration'
 
@@ -311,5 +314,105 @@ describe('sharedRegistration helpers', () => {
     expect(skippedHtml).not.toContain('<svg')
     expect(skippedHtml).toContain('>1</span>')
     expect(skippedHtml).toContain('>2</span>')
+  })
+
+  it('keeps fundingTxHex empty across Step 3 to Step 4 unless all shares have already consented', () => {
+    const preparedHex = 'ab'.repeat(40)
+    const distinctCombinedHex = 'cd'.repeat(40)
+
+    expect(resolveNextFundingTxHex('', preparedHex, false)).toBe('')
+    expect(resolveNextFundingTxHex(preparedHex, preparedHex, false)).toBe('')
+    expect(resolveNextFundingTxHex(` 0x${preparedHex}\n`, preparedHex, false)).toBe('')
+    expect(resolveNextFundingTxHex(distinctCombinedHex, preparedHex, false)).toBe(distinctCombinedHex)
+
+    expect(resolveNextFundingTxHex('', distinctCombinedHex, true)).toBe(distinctCombinedHex)
+    expect(resolveNextFundingTxHex(preparedHex, distinctCombinedHex, true)).toBe(preparedHex)
+  })
+
+  it('omits consent digest from PendingSharedRegistrationCard and renders uniform compact footer buttons with themed close icon', () => {
+    const consentHtml = renderToStaticMarkup(
+      React.createElement(ThemeProvider, {
+        initialTheme: 'dark',
+        children: React.createElement(PendingSharedRegistrationCard, {
+          entry: {
+            consentHash: '74'.repeat(32),
+            nodeType: 'Regular',
+            serviceAddress: null,
+            votingAddress: 'yVoting',
+            operatorPublicKey: 'aa'.repeat(48),
+            collateralDuffs: 100_000_000_000n,
+            ownedDuffs: 10_000_000_000n,
+            ownedShareIndices: [0],
+            shares: [{ ownerAddress: 'ySrU1RQK1dDmFXhmEWLmaqTbT3LHoZfaBo', amountDuffs: 10_000_000_000n }],
+            stage: 'consent_signed',
+            signedInputs: [],
+            consentSignatures: [{ shareIndex: 0, signature: 'sig0==' }],
+            createdAt: 1,
+            updatedAt: 2,
+          },
+          onContinueSigning: vi.fn(),
+          onDismiss: vi.fn(),
+        }),
+      }),
+    )
+    expect(consentHtml).not.toContain(PENDING_SHARED_CARD_COPY.consentHashLabel)
+    expect(consentHtml).toContain('dash-text-default')
+    expect(consentHtml).toContain(PENDING_SHARED_CARD_COPY.copySignatureButton)
+    expect(consentHtml).toContain(PENDING_SHARED_CARD_COPY.continueSigningButton)
+    expect(consentHtml).toContain('dash-btn-base')
+
+    const fundingHtml = renderToStaticMarkup(
+      React.createElement(ThemeProvider, {
+        initialTheme: 'dark',
+        children: React.createElement(PendingSharedRegistrationCard, {
+          entry: {
+            consentHash: '74'.repeat(32),
+            nodeType: 'Regular',
+            serviceAddress: null,
+            votingAddress: 'yVoting',
+            operatorPublicKey: 'aa'.repeat(48),
+            collateralDuffs: 100_000_000_000n,
+            ownedDuffs: 10_000_000_000n,
+            ownedShareIndices: [0],
+            shares: [{ ownerAddress: 'ySrU1RQK1dDmFXhmEWLmaqTbT3LHoZfaBo', amountDuffs: 10_000_000_000n }],
+            stage: 'funding_signed',
+            signedInputs: [3],
+            signedFundingHex: 'ef'.repeat(48),
+            createdAt: 1,
+            updatedAt: 2,
+          },
+          onContinueSigning: vi.fn(),
+          onDismiss: vi.fn(),
+        }),
+      }),
+    )
+    expect(fundingHtml).not.toContain(PENDING_SHARED_CARD_COPY.consentHashLabel)
+    expect(fundingHtml).toContain(PENDING_SHARED_CARD_COPY.updateFundingButton)
+    expect(fundingHtml).toContain(PENDING_SHARED_CARD_COPY.copySignedHexButton)
+    const footerButtons = fundingHtml.match(/<button[^>]*>.*?<\/button>/g) ?? []
+    expect(footerButtons.some(btn => btn.includes(PENDING_SHARED_CARD_COPY.updateFundingButton) && btn.includes('dash-btn-base'))).toBe(true)
+    expect(footerButtons.some(btn => btn.includes(PENDING_SHARED_CARD_COPY.copySignedHexButton) && btn.includes('dash-btn-base'))).toBe(true)
+  })
+
+  it('omits consent digest and renders copy signed transaction CTA on SharedWizardDone', () => {
+    const signedHex = 'deadbeef'.repeat(16)
+    const doneHtml = renderToStaticMarkup(
+      React.createElement(ThemeProvider, {
+        initialTheme: 'dark',
+        children: React.createElement(SharedWizardDone, {
+          result: {
+            signedHex,
+            signedInputs: [3],
+            preview: makePreview(),
+          },
+          inspection: null,
+          onDone: vi.fn(),
+        }),
+      }),
+    )
+    expect(doneHtml).not.toContain(SHARED_WIZARD_COPY.consentHashLabel)
+    expect(doneHtml).toContain(signedHex)
+    expect(doneHtml).toContain(SHARED_WIZARD_COPY.backToShared)
+    expect(doneHtml).toContain(SHARED_WIZARD_COPY.copySignedHexButton)
   })
 })

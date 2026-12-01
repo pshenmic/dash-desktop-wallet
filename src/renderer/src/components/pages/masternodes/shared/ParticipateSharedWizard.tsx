@@ -40,6 +40,7 @@ import {
   inspectSharedRegistrationHex,
   isPlausibleTxHex,
   normalizeSharedTxHex,
+  resolveNextFundingTxHex,
   resolveSharedWalletOwnership,
 } from '@renderer/utils/sharedRegistration'
 import {
@@ -359,14 +360,15 @@ export default function ParticipateSharedWizard({
         }
         nextSkipped = [...skippedSet]
       }
+      const allConsented = consentState.inspection?.allSharesConsented === true
       return {
         ...current,
         active: true,
         step: nextStep,
         draft: {
           ...current.draft,
-          fundingTxHex: nextStep === 3 && current.draft.fundingTxHex.trim() === '' && current.draft.consentTxHex.trim() !== ''
-            ? current.draft.consentTxHex
+          fundingTxHex: nextStep === 3
+            ? resolveNextFundingTxHex(current.draft.fundingTxHex, current.draft.consentTxHex, allConsented)
             : current.draft.fundingTxHex,
           skippedSteps: nextSkipped,
         },
@@ -451,7 +453,6 @@ export default function ParticipateSharedWizard({
         consentState.normalizedHex,
         consentPassword,
       )
-      setConsentResult(res)
       persistPendingEntry(consentState, 'consent_signed', { consentSignatures: res.signatures })
       if (consentState.ownership.untrackedWalletOwnerAddresses.length > 0) {
         try {
@@ -469,6 +470,7 @@ export default function ParticipateSharedWizard({
           // Discovery registration is best-effort; consent signature already succeeded.
         }
       }
+      setConsentResult(res)
       setConsentPassword('')
     } catch (err) {
       setConsentSignError(getErrorMessage(err))
@@ -522,15 +524,14 @@ export default function ParticipateSharedWizard({
 
   const switchToFunding = (): void => {
     setAutoSwitchedNotice(false)
+    const allConsented = consentState.inspection?.allSharesConsented === true
     updateWizardState(current => ({
       ...current,
       active: true,
       step: 3,
       draft: {
         ...current.draft,
-        fundingTxHex: current.draft.consentTxHex.trim() !== ''
-          ? current.draft.consentTxHex
-          : current.draft.fundingTxHex,
+        fundingTxHex: resolveNextFundingTxHex(current.draft.fundingTxHex, current.draft.consentTxHex, allConsented),
         skippedSteps: current.draft.skippedSteps.filter(item => item !== 2),
       },
     }))
@@ -539,6 +540,7 @@ export default function ParticipateSharedWizard({
   const switchToConsent = (): void => {
     manualConsentStayRef.current = true
     setAutoSwitchedNotice(false)
+    const clearUnconsentedFunding = fundingState.inspection != null && !fundingState.inspection.allSharesConsented
     updateWizardState(current => ({
       ...current,
       active: true,
@@ -548,6 +550,7 @@ export default function ParticipateSharedWizard({
         consentTxHex: current.draft.fundingTxHex.trim() !== ''
           ? current.draft.fundingTxHex
           : current.draft.consentTxHex,
+        fundingTxHex: clearUnconsentedFunding ? '' : current.draft.fundingTxHex,
       },
     }))
   }

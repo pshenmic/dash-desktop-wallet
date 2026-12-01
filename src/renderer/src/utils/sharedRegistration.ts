@@ -157,3 +157,20 @@ export function formatConsentSignaturesForCopy(signatures: SharedRegistrationSig
   if (signatures.length === 1) return signatures[0].signature
   return signatures.map(entry => `${SHARED_WIZARD_COPY.shareSignatureLabelPrefix}${entry.shareIndex + 1}: ${entry.signature}`).join('\n')
 }
+
+export function resolveNextFundingTxHex(
+  currentFundingHex: string,
+  consentHex: string,
+  allSharesConsented: boolean,
+): string {
+  if (allSharesConsented) {
+    return currentFundingHex.trim() === '' && consentHex.trim() !== ''
+      ? consentHex
+      : currentFundingHex
+  }
+  const normalizedFunding = normalizeSharedTxHex(currentFundingHex)
+  if (normalizedFunding !== '' && normalizedFunding === normalizeSharedTxHex(consentHex)) {
+    return ''
+  }
+  return currentFundingHex
+}

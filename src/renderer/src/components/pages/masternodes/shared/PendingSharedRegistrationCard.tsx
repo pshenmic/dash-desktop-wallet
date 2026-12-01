@@ -1,10 +1,12 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   Button,
+  CheckIcon,
   CloseIcon,
   HighlightedIdentifier,
   Text,
 } from '@renderer/components/dash-ui-kit-extended'
+import { CopyIcon2 } from '@renderer/components/dash-ui-kit-extended/icons'
 import CopyButton from '@renderer/components/ui/CopyButton'
 import CustomBadge from '@renderer/components/ui/CustomBadge'
 import ShareBar from '@renderer/components/ui/ShareBar'
@@ -15,8 +17,12 @@ import {
   NODE_DETAIL_COPY,
   NODE_SHARES_FORMS,
 } from '@renderer/constants/masternodeNodes'
-import { PENDING_SHARED_CARD_COPY } from '@renderer/constants/sharedRegistration'
-import { CHIP_ACTION } from '@renderer/constants/surfaces'
+import {
+  PENDING_SHARED_CARD_ACTION_BUTTON_CLASS,
+  PENDING_SHARED_CARD_CLOSE_BUTTON_CLASS,
+  PENDING_SHARED_CARD_COPY,
+  PENDING_SHARED_CARD_DISMISS_CONFIRM_BUTTON_CLASS,
+} from '@renderer/constants/sharedRegistration'
 import { SharedRegistrationStage } from '@renderer/enums/Masternodes'
 import { StatusPillTone } from '@renderer/enums/StatusPillTone'
 import type { MasternodeShareSummary } from '@renderer/types/MasternodeNodes'
@@ -66,6 +72,9 @@ export default function PendingSharedRegistrationCard({
 }: PendingSharedRegistrationCardProps): React.JSX.Element {
   const [confirmDismiss, setConfirmDismiss] = useState(false)
   const [copiedPayload, setCopiedPayload] = useState(false)
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+
+  useEffect(() => () => clearTimeout(copyTimerRef.current), [])
 
   const chainBadge = masternodeChainBadge(entry.nodeType)
   const ratio = shareRatio(entry.ownedDuffs, entry.collateralDuffs)
@@ -94,7 +103,8 @@ export default function PendingSharedRegistrationCard({
   const copyPayload = (value: string): void => {
     void navigator.clipboard.writeText(value)
     setCopiedPayload(true)
-    setTimeout(() => setCopiedPayload(false), 1500)
+    clearTimeout(copyTimerRef.current)
+    copyTimerRef.current = setTimeout(() => setCopiedPayload(false), 1500)
   }
 
   return (
@@ -119,21 +129,25 @@ export default function PendingSharedRegistrationCard({
         </div>
         <div className={'flex shrink-0 items-center gap-1.5'}>
           {confirmDismiss ? (
-            <div className={'flex items-center gap-1'}>
-              <button
+            <div className={'flex items-center gap-1.5'}>
+              <Button
                 type={'button'}
-                onClick={() => onDismiss(entry.consentHash)}
-                className={`${CHIP_ACTION} text-dash-red!`}
-              >
-                {PENDING_SHARED_CARD_COPY.confirmDismissLabel}
-              </button>
-              <button
-                type={'button'}
+                size={'compact'}
+                colorScheme={'primary-light'}
                 onClick={() => setConfirmDismiss(false)}
-                className={CHIP_ACTION}
+                className={PENDING_SHARED_CARD_DISMISS_CONFIRM_BUTTON_CLASS}
               >
                 {PENDING_SHARED_CARD_COPY.cancelDismissLabel}
-              </button>
+              </Button>
+              <Button
+                type={'button'}
+                size={'compact'}
+                colorScheme={'danger-light'}
+                onClick={() => onDismiss(entry.consentHash)}
+                className={PENDING_SHARED_CARD_DISMISS_CONFIRM_BUTTON_CLASS}
+              >
+                {PENDING_SHARED_CARD_COPY.confirmDismissLabel}
+              </Button>
             </div>
           ) : (
             <>
@@ -145,24 +159,12 @@ export default function PendingSharedRegistrationCard({
                 onClick={() => setConfirmDismiss(true)}
                 aria-label={PENDING_SHARED_CARD_COPY.dismissButton}
                 title={PENDING_SHARED_CARD_COPY.dismissButton}
-                className={'rounded-md p-1 opacity-50 transition-opacity hover:opacity-100 cursor-pointer'}
+                className={PENDING_SHARED_CARD_CLOSE_BUTTON_CLASS}
               >
-                <CloseIcon size={12} />
+                <CloseIcon size={11} color={'currentColor'} />
               </button>
             </>
           )}
-        </div>
-      </div>
-
-      <div className={'flex min-w-0 flex-col gap-1'}>
-        <Text reset size={10} weight={'medium'} color={'brand'} opacity={50} transform={'uppercase'} className={'tracking-wider'}>
-          {PENDING_SHARED_CARD_COPY.consentHashLabel}
-        </Text>
-        <div className={'flex min-w-0 items-start gap-1.5'}>
-          <HighlightedIdentifier className={'min-w-0 flex-1 font-mono text-xs! leading-[1.15rem]! break-all font-medium!'}>
-            {entry.consentHash}
-          </HighlightedIdentifier>
-          <CopyButton text={entry.consentHash} className={'shrink-0'} />
         </div>
       </div>
 
@@ -235,45 +237,55 @@ export default function PendingSharedRegistrationCard({
           )}
         </div>
 
-        <div className={'flex flex-wrap items-center gap-1.5'}>
+        <div className={'flex flex-wrap items-center gap-2'}>
           {isConsentStage ? (
             <>
               {consentCopyValue != null && (
-                <button
+                <Button
                   type={'button'}
+                  size={'compact'}
+                  colorScheme={'primary-light'}
                   onClick={() => copyPayload(consentCopyValue)}
-                  className={CHIP_ACTION}
+                  className={PENDING_SHARED_CARD_ACTION_BUTTON_CLASS}
                 >
+                  {copiedPayload
+                    ? <CheckIcon size={12} color={'currentColor'} className={'[&_circle]:hidden'} />
+                    : <CopyIcon2 size={12} color={'currentColor'} />}
                   {copiedPayload ? PENDING_SHARED_CARD_COPY.copiedSignatureButton : PENDING_SHARED_CARD_COPY.copySignatureButton}
-                </button>
+                </Button>
               )}
               <Button
                 type={'button'}
                 size={'compact'}
                 colorScheme={'primary'}
                 onClick={() => onContinueSigning(SharedRegistrationStage.Funding)}
-                className={'shrink-0 rounded-[.75rem]'}
+                className={PENDING_SHARED_CARD_ACTION_BUTTON_CLASS}
               >
                 {PENDING_SHARED_CARD_COPY.continueSigningButton}
               </Button>
             </>
           ) : (
             <>
-              <button
+              <Button
                 type={'button'}
+                size={'compact'}
+                colorScheme={'primary-light'}
                 onClick={() => onContinueSigning(SharedRegistrationStage.Funding)}
-                className={CHIP_ACTION}
+                className={PENDING_SHARED_CARD_ACTION_BUTTON_CLASS}
               >
                 {PENDING_SHARED_CARD_COPY.updateFundingButton}
-              </button>
+              </Button>
               {fundingCopyValue != null ? (
                 <Button
                   type={'button'}
                   size={'compact'}
                   colorScheme={'lightBlue-mint'}
                   onClick={() => copyPayload(fundingCopyValue)}
-                  className={'shrink-0 rounded-[.75rem]'}
+                  className={PENDING_SHARED_CARD_ACTION_BUTTON_CLASS}
                 >
+                  {copiedPayload
+                    ? <CheckIcon size={12} color={'currentColor'} className={'[&_circle]:hidden'} />
+                    : <CopyIcon2 size={12} color={'currentColor'} />}
                   {copiedPayload ? PENDING_SHARED_CARD_COPY.copiedSignatureButton : PENDING_SHARED_CARD_COPY.copySignedHexButton}
                 </Button>
               ) : (
@@ -282,7 +294,7 @@ export default function PendingSharedRegistrationCard({
                   size={'compact'}
                   colorScheme={'lightBlue-mint'}
                   onClick={() => onContinueSigning(SharedRegistrationStage.Funding)}
-                  className={'shrink-0 rounded-[.75rem]'}
+                  className={PENDING_SHARED_CARD_ACTION_BUTTON_CLASS}
                 >
                   {PENDING_SHARED_CARD_COPY.continueSigningButton}
                 </Button>

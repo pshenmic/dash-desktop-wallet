@@ -133,6 +133,12 @@ export const SHARED_WIZARD_TOOLTIPS = {
   authorizeFunding: 'Enter your wallet password to sign only the funding input(s) owned by this wallet.',
 } as const
 
+export const PENDING_SHARED_CARD_ACTION_BUTTON_CLASS = 'h-8! px-3.5! text-xs! font-semibold normal-case! inline-flex shrink-0 items-center gap-1.5 rounded-[.625rem]!'
+
+export const PENDING_SHARED_CARD_DISMISS_CONFIRM_BUTTON_CLASS = 'h-7! px-2.5! text-xs! font-semibold normal-case! shrink-0 rounded-lg!'
+
+export const PENDING_SHARED_CARD_CLOSE_BUTTON_CLASS = 'flex size-6 cursor-pointer items-center justify-center rounded-md dash-text-default opacity-50 transition-all hover:bg-dash-primary-dark-blue/[0.06] dark:hover:bg-white/[0.08] hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-dash-brand dark:focus-visible:outline-dash-mint'
+
 export const PENDING_SHARED_CARD_COPY = {
   consentSignedStatus: 'Consent signed',
   fundingSignedStatus: 'Funding signed',
@@ -295,6 +301,8 @@ export const SHARED_WIZARD_COPY = {
   fundingDoneDescription: 'Only this wallet’s funding inputs were signed. Return the updated transaction hex to the coordinator to finalize and broadcast.',
   signedInputsLabel: 'Signed input indices',
   signedHexLabel: 'Partially signed ProRegTx hex',
+  copySignedHexButton: 'Copy signed transaction',
+  copiedSignedHexButton: 'Copied to clipboard',
   backToShared: 'Back to Shared',
 } as const
 
