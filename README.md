@@ -123,6 +123,38 @@ sudo rm /etc/apt/sources.list.d/dash-desktop-wallet.list /usr/share/keyrings/das
 
 Pre-releases are published on [GitHub Releases](https://github.com/pshenmic/dash-desktop-wallet/releases) only.
 
+### Verify your download
+
+Releases ship a signed checksum file: `SHA256SUMS` lists the SHA-256 of every asset, and `SHA256SUMS.asc` is its GPG signature. A release that does not include those two files predates signing and cannot be verified this way.
+
+Signing key fingerprint:
+
+```
+6BA5 4072 AE55 C0DC ED59  929A 8EB9 9B28 19E9 6368
+```
+
+Import the key and confirm the fingerprint matches the one above:
+
+```sh
+curl -fsSLO https://pshenmic.github.io/dash-desktop-wallet/key.asc
+gpg --import key.asc
+gpg --fingerprint "Dash Desktop Wallet"
+```
+
+Download `SHA256SUMS` and `SHA256SUMS.asc` from the same release, then verify the signature and the file you downloaded:
+
+```sh
+gpg --verify SHA256SUMS.asc SHA256SUMS
+sha256sum -c SHA256SUMS --ignore-missing      # macOS: shasum -a 256 -c SHA256SUMS
+```
+
+`gpg --verify` must report `Good signature`. A "not certified with a trusted signature" warning is expected — the fingerprint check above is what establishes trust.
+
+> [!NOTE]
+> `--ignore-missing` is GNU-only. On macOS either download every asset or check a single file with `grep <file> SHA256SUMS | shasum -a 256 -c -`.
+
+The APT repository is signed with the same key, so `apt` verifies what you install from it.
+
 ## Security & privacy
 
 - **Non-custodial.** Keys are derived on your machine; nobody else can move your funds.
