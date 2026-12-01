@@ -148,7 +148,16 @@ gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS --ignore-missing      # macOS: shasum -a 256 -c SHA256SUMS
 ```
 
-`gpg --verify` must report `Good signature`. A "not certified with a trusted signature" warning is expected — the fingerprint check above is what establishes trust.
+`gpg --verify` must report `Good signature`. The "not certified with a trusted signature" warning appears because the key has no trust path in your keyring yet — the fingerprint check above is what establishes trust, and the warning is not a sign of a bad download.
+
+After the fingerprint matches, record that check once so later verifications are quiet:
+
+```sh
+gpg --edit-key A0CEDD7911C63ACB60D3864894683166E3280A61
+# at the gpg> prompt: trust, then 5 (I trust ultimately), then y, then quit
+```
+
+Verification then prints `Good signature ... [ultimate]` without the warning. Do not run this before comparing the fingerprint: marking a key trusted without checking it removes the only signal GPG can give you.
 
 > [!NOTE]
 > `--ignore-missing` is GNU-only. On macOS either download every asset or check a single file with `grep <file> SHA256SUMS | shasum -a 256 -c -`.
