@@ -44,7 +44,7 @@
     "crypto-toothpick": "https://github.com/owl352/crypto-toothpick#291ee3edc0cd63faa27fd79666281005a3e0f8e4",
     "dash-core-p2p": "https://github.com/pshenmic/dash-core-p2p#d58cd47ba0630a7db62ba682ee53b6a3824d6572",
     "dash-core-sdk": "1.1.7",
-    "dash-platform-sdk": "1.7.0-dev.3",
+    "dash-platform-sdk": "1.7.0-dev.4",
     "dash-platform-shielded": "0.0.4",
     "dash-ui-kit": "1.0.94",
     "electron-log": "^5.4.4",
