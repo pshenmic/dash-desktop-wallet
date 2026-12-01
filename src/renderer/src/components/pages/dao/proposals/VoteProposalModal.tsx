@@ -23,6 +23,7 @@ import {
 import { NODE_DETAIL_COPY } from '@renderer/constants/masternodeNodes'
 import { CONTEST_VOTE_FORMS } from '@renderer/constants/nameContests'
 import { CHIP_ACTION, SURFACE_ROW, SURFACE_SECTION } from '@renderer/constants/surfaces'
+import { useWalletAddressSet } from '@renderer/hooks/useAdresses'
 import { refreshProposalTally, useProposalTally } from '@renderer/hooks/useGovernanceProposals'
 import { useMasternodes } from '@renderer/hooks/useMasternodes'
 import type { VoteProposalModalProps } from '@renderer/types/GovernanceProposals'
@@ -51,9 +52,10 @@ export default function VoteProposalModal({
   onClose,
 }: VoteProposalModalProps): React.JSX.Element {
   const { nodes } = useMasternodes(walletId)
+  const walletAddresses = useWalletAddressSet(walletId)
   const { tally } = useProposalTally(walletId, proposal.hash)
   const totalVotes = totalProposalVotes(tally)
-  const { eligible, ineligible } = useMemo(() => classifyVotingMasternodes(nodes), [nodes])
+  const { eligible, ineligible } = useMemo(() => classifyVotingMasternodes(nodes, walletAddresses), [nodes, walletAddresses])
   const [outcome, setOutcome] = useState<VoteOutcome>('yes')
   const [excludedHashes, setExcludedHashes] = useState<ReadonlySet<string>>(() => new Set())
 

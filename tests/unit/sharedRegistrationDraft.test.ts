@@ -20,10 +20,18 @@ describe('sharedRegistrationDraft', () => {
     expect(initial.active).toBe(false)
     expect(initial.step).toBe(0)
     expect(initial.draft.fundingMode).toBe('existing')
+    expect(initial.draft.createMode).toBe('external')
     expect(initial.draft.addressLayout).toBe('separate')
+    expect(initial.draft.pinnedWalletAddresses).toEqual({
+      funding: null,
+      owner: null,
+      reward: null,
+      refund: null,
+    })
+    expect(initial.draft.skippedSteps).toEqual([])
     expect(hasCustomSharedWizardDraft(initial)).toBe(false)
 
-    setSharedWizardActive('wallet-a', true, 2)
+    setSharedWizardActive('wallet-a', true, 2, [0, 1])
     saveSharedWizardState('wallet-a', {
       active: true,
       step: 9,

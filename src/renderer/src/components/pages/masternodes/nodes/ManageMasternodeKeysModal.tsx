@@ -79,6 +79,7 @@ export default function ManageMasternodeKeysModal({
   open,
   onClose,
   pendingShares,
+  fromSharedWizard = false,
 }: ManageMasternodeKeysModalProps): React.JSX.Element {
   const inputId = useId()
   const { status } = useAuth()
@@ -758,6 +759,19 @@ export default function ManageMasternodeKeysModal({
             onClick: () => { void handleImport() },
             disabled: !canImport,
             loading: submitting,
+          }}
+        />
+      ) : fromSharedWizard && importNotice != null ? (
+        <ModalActions
+          secondary={{
+            label: MANAGE_KEYS_COPY.close,
+            onClick: onClose,
+            disabled: busy,
+          }}
+          primary={{
+            label: 'Return to wizard',
+            onClick: onClose,
+            disabled: busy,
           }}
         />
       ) : (

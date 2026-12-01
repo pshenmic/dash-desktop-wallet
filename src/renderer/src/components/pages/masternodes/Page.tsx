@@ -126,8 +126,11 @@ export default function MasternodesPage({ walletId }: MasternodesPageProps): Rea
       ? 3
       : stage === SharedRegistrationStage.Consent
         ? 2
-        : undefined
-    setSharedWizardActive(walletId, true, targetStep)
+        : 0
+    const skippedSteps = stage === SharedRegistrationStage.Funding || stage === SharedRegistrationStage.Consent
+      ? [0, 1]
+      : []
+    setSharedWizardActive(walletId, true, targetStep, skippedSteps)
     const state: MasternodesNavigationState = { fromList: true }
     setSearchParams(prev => withParams(prev, {
       [MASTERNODE_PARAMS.tab]: MasternodesTab.Shared,
@@ -238,7 +241,7 @@ export default function MasternodesPage({ walletId }: MasternodesPageProps): Rea
                     onClick={tab === MasternodesTab.Shared ? () => openParticipate() : openRegister}
                     className={'rounded-[.75rem]'}
                   >
-                    {MASTERNODES_HEADER_COPY.registerButton}
+                    {tab === MasternodesTab.Shared ? MASTERNODES_HEADER_COPY.participateButton : MASTERNODES_HEADER_COPY.registerButton}
                   </Button>
                 </div>
               )}

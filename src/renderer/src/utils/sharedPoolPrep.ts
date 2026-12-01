@@ -48,17 +48,28 @@ export function resolvePoolAddresses(params: {
   receiving: readonly WalletAddressDto[]
   claimedAddresses?: ReadonlySet<string>
   selectedFundingAddress?: string | null
+  pinnedAddresses?: Partial<PoolPreparedAddresses>
 }): {
   addresses: PoolPreparedAddresses
   missingCount: number
   availableUnusedCount: number
 } {
   const unused = cleanUnusedReceivingAddresses(params.receiving, params.claimedAddresses)
+  const validWalletAddresses = new Set(params.receiving.filter(entry => !entry.isLocked).map(entry => entry.address))
+  const explicitFunding = params.selectedFundingAddress ?? null
+  const pinnedFunding = params.pinnedAddresses?.funding != null && validWalletAddresses.has(params.pinnedAddresses.funding)
+    ? params.pinnedAddresses.funding
+    : null
+  const funding = explicitFunding ?? pinnedFunding
+
   if (params.mode === 'single') {
-    const chosen = params.selectedFundingAddress ?? unused[0]?.address ?? null
+    const pinnedOwner = params.pinnedAddresses?.owner != null && validWalletAddresses.has(params.pinnedAddresses.owner)
+      ? params.pinnedAddresses.owner
+      : null
+    const chosen = funding ?? pinnedOwner ?? unused[0]?.address ?? null
     return {
       addresses: {
-        funding: chosen,
+        funding,
         owner: chosen,
         reward: chosen,
         refund: chosen,
@@ -68,20 +79,32 @@ export function resolvePoolAddresses(params: {
     }
   }
 
+  const taken = new Set<string>(funding != null ? [funding] : [])
   let cursor = 0
-  const nextUnused = (): string | null => {
-    const row = unused[cursor]
-    if (row == null) return null
-    cursor += 1
-    return row.address
+  const pickUnused = (): string | null => {
+    while (cursor < unused.length) {
+      const candidate = unused[cursor].address
+      cursor += 1
+      if (!taken.has(candidate)) {
+        taken.add(candidate)
+        return candidate
+      }
+    }
+    return null
   }
 
-  const funding = params.selectedFundingAddress ?? nextUnused()
-  const owner = nextUnused()
-  const reward = nextUnused()
-  const refund = nextUnused()
-  const requiredNewCount = (params.selectedFundingAddress == null ? 4 : 3)
-  const missingCount = Math.max(0, requiredNewCount - unused.length)
+  const pickRole = (pinned: string | null | undefined): string | null => {
+    if (pinned != null && validWalletAddresses.has(pinned) && !taken.has(pinned)) {
+      taken.add(pinned)
+      return pinned
+    }
+    return pickUnused()
+  }
+
+  const owner = pickRole(params.pinnedAddresses?.owner)
+  const reward = pickRole(params.pinnedAddresses?.reward)
+  const refund = pickRole(params.pinnedAddresses?.refund)
+  const missingCount = [owner, reward, refund].filter(value => value == null).length
 
   return {
     addresses: { funding, owner, reward, refund },

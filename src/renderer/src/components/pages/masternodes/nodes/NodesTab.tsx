@@ -15,6 +15,7 @@ import { SECTION_TABLE_HEADER, SECTION_TABLE_WRAPPER } from '@renderer/constants
 import { useConnectionModeContext } from '@renderer/contexts/ConnectionModeContext'
 import { MasternodeViewMode } from '@renderer/enums/Masternodes'
 import { NoResultsTone } from '@renderer/enums/NoResultsTone'
+import { useWalletAddressSet } from '@renderer/hooks/useAdresses'
 import { refreshMasternodes, useMasternodes } from '@renderer/hooks/useMasternodes'
 import { useMasternodeViewMode } from '@renderer/hooks/useMasternodeViewMode'
 import { useNow } from '@renderer/hooks/useNow'
@@ -42,11 +43,12 @@ export default function NodesTab({
   const { nodes, discovered, loading, err } = useMasternodes(walletId)
   const [viewMode, setViewMode] = useMasternodeViewMode()
   const now = useNow()
+  const walletAddresses = useWalletAddressSet(walletId)
   const { labelsByAddress } = useReceiveRequests(walletId)
   const [addOpen, setAddOpen] = useState(false)
   const appliedQuery = useDeferredValue(query)
   const soloNodes = useMemo(() => soloMasternodes(nodes), [nodes])
-  const filtered = useMemo(() => filterNodes(soloNodes, appliedQuery), [soloNodes, appliedQuery])
+  const filtered = useMemo(() => filterNodes(soloNodes, appliedQuery, undefined, walletAddresses), [soloNodes, appliedQuery, walletAddresses])
   const view = useMemo(() => windowList(filtered, visibleCount), [filtered, visibleCount])
   const hasNodes = soloNodes.length > 0
   const showSkeleton = loading && !discovered && !hasNodes
@@ -122,7 +124,7 @@ export default function NodesTab({
         ) : viewMode === MasternodeViewMode.Cards ? (
           <div className={MASTERNODE_CARDS_GRID}>
             {view.items.map(node => (
-              <NodeCard key={node.proTxHash} node={node} labelsByAddress={labelsByAddress} now={now} onOpen={onOpenNode} />
+              <NodeCard key={node.proTxHash} node={node} labelsByAddress={labelsByAddress} walletAddresses={walletAddresses} now={now} onOpen={onOpenNode} />
             ))}
           </div>
         ) : (
@@ -134,7 +136,7 @@ export default function NodesTab({
                 ))}
               </div>
               {view.items.map(node => (
-                <NodeTableRow key={node.proTxHash} node={node} labelsByAddress={labelsByAddress} now={now} onOpen={onOpenNode} />
+                <NodeTableRow key={node.proTxHash} node={node} labelsByAddress={labelsByAddress} walletAddresses={walletAddresses} now={now} onOpen={onOpenNode} />
               ))}
             </div>
           </div>

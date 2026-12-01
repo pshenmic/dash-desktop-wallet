@@ -1,5 +1,6 @@
 import { useDeferredValue, useMemo, useState } from 'react'
-import { Button, PlusIcon, Text } from '@renderer/components/dash-ui-kit-extended'
+import { Button, InfoCircleIcon, PlusIcon, Text } from '@renderer/components/dash-ui-kit-extended'
+import Alert from '@renderer/components/ui/Alert'
 import NoResults from '@renderer/components/ui/NoResults'
 import RetryButton from '@renderer/components/ui/RetryButton'
 import SearchField from '@renderer/components/ui/SearchField'
@@ -14,8 +15,10 @@ import { MASTERNODE_TABLE_GRID } from '@renderer/constants/masternodes'
 import { SECTION_TABLE_HEADER, SECTION_TABLE_WRAPPER } from '@renderer/constants/sectionTable'
 import { SHARED_TAB_COPY } from '@renderer/constants/sharedRegistration'
 import { useConnectionModeContext } from '@renderer/contexts/ConnectionModeContext'
-import { MasternodeViewMode } from '@renderer/enums/Masternodes'
+import { AlertTone } from '@renderer/enums/AlertTone'
+import { MasternodeViewMode, SharedRegistrationStage } from '@renderer/enums/Masternodes'
 import { NoResultsTone } from '@renderer/enums/NoResultsTone'
+import { useWalletAddressSet } from '@renderer/hooks/useAdresses'
 import { refreshMasternodes, useMasternodes, usePendingSharedRegistrations } from '@renderer/hooks/useMasternodes'
 import { useMasternodeViewMode } from '@renderer/hooks/useMasternodeViewMode'
 import { useNow } from '@renderer/hooks/useNow'
@@ -47,11 +50,12 @@ export default function SharedTab({
   const pendingRegistrations = usePendingSharedRegistrations(walletId)
   const [viewMode, setViewMode] = useMasternodeViewMode()
   const now = useNow()
+  const walletAddresses = useWalletAddressSet(walletId)
   const { labelsByAddress } = useReceiveRequests(walletId)
   const [addOpen, setAddOpen] = useState(false)
   const appliedQuery = useDeferredValue(query)
   const sharedNodes = useMemo(() => sharedMasternodes(nodes), [nodes])
-  const filtered = useMemo(() => filterNodes(sharedNodes, appliedQuery), [sharedNodes, appliedQuery])
+  const filtered = useMemo(() => filterNodes(sharedNodes, appliedQuery, undefined, walletAddresses), [sharedNodes, appliedQuery, walletAddresses])
   const view = useMemo(() => windowList(filtered, visibleCount), [filtered, visibleCount])
   const hasNodes = sharedNodes.length > 0
   const hasPending = pendingRegistrations.length > 0
@@ -85,11 +89,31 @@ export default function SharedTab({
             key={entry.consentHash}
             entry={entry}
             labelsByAddress={labelsByAddress}
+            walletAddresses={walletAddresses}
             onContinueSigning={onContinueSigning}
             onDismiss={hash => dismissPendingSharedRegistration(walletId, hash)}
           />
         ))}
       </div>
+      {!hasNodes && desired === 'rpc' && (
+        <Alert
+          tone={AlertTone.Info}
+          icon={<InfoCircleIcon size={16} color={'currentColor'} />}
+          title={SHARED_TAB_COPY.rpcPendingHintTitle}
+          description={SHARED_TAB_COPY.rpcPendingHintDescription}
+          actions={(
+            <Button
+              type={'button'}
+              size={'compact'}
+              colorScheme={'lightBlue-mint'}
+              onClick={() => setDesired('p2p')}
+              className={'rounded-[.75rem]'}
+            >
+              {NODES_TAB_COPY.switchToP2P}
+            </Button>
+          )}
+        />
+      )}
     </div>
   ) : null
 
@@ -107,10 +131,15 @@ export default function SharedTab({
       />
     )
   } else if (!hasNodes && !hasPending) {
+    const emptyDesc = desired === 'p2p' && !discovered
+      ? NODES_TAB_COPY.p2pSyncing
+      : desired === 'rpc'
+        ? SHARED_TAB_COPY.rpcEmptyDescription
+        : SHARED_TAB_COPY.emptyDescription
     body = (
       <NoResults
         title={SHARED_TAB_COPY.emptyTitle}
-        description={desired === 'p2p' && !discovered ? NODES_TAB_COPY.p2pSyncing : SHARED_TAB_COPY.emptyDescription}
+        description={emptyDesc}
         action={(
           <div className={'flex flex-wrap items-center justify-center gap-2'}>
             {actionButtons}
@@ -152,7 +181,7 @@ export default function SharedTab({
         ) : viewMode === MasternodeViewMode.Cards ? (
           <div className={MASTERNODE_CARDS_GRID}>
             {view.items.map(node => (
-              <NodeCard key={node.proTxHash} node={node} labelsByAddress={labelsByAddress} now={now} onOpen={onOpenNode} />
+              <NodeCard key={node.proTxHash} node={node} labelsByAddress={labelsByAddress} walletAddresses={walletAddresses} now={now} onOpen={onOpenNode} />
             ))}
           </div>
         ) : (
@@ -164,7 +193,7 @@ export default function SharedTab({
                 ))}
               </div>
               {view.items.map(node => (
-                <NodeTableRow key={node.proTxHash} node={node} labelsByAddress={labelsByAddress} now={now} onOpen={onOpenNode} />
+                <NodeTableRow key={node.proTxHash} node={node} labelsByAddress={labelsByAddress} walletAddresses={walletAddresses} now={now} onOpen={onOpenNode} />
               ))}
             </div>
           </div>
@@ -183,6 +212,7 @@ export default function SharedTab({
           open={addOpen}
           onClose={() => setAddOpen(false)}
           onSelectParticipate={onRegister}
+          onSelectSign={() => onContinueSigning(SharedRegistrationStage.Consent)}
           onSelectImport={onImportKeys}
         />
       )}

@@ -10,6 +10,7 @@ import { VOTE_PROPOSAL_COPY } from '@renderer/constants/governanceProposals'
 import { POSE_BANNED_MASTERNODE_STATUS, REGISTERING_MASTERNODE_STATUS } from '@renderer/constants/masternodes'
 import { UsernameStatus, UsernameVoteOutcome } from '@renderer/enums/DashPay'
 import type { MergedNameContest, PlatformVotingEligibility } from '@renderer/types/Dao'
+import { hasSignableVotingKey } from '@renderer/utils/masternodeNodes'
 import { walletNameContests } from './nameContests'
 
 function mapResourceOutcome(outcome: ContestedResourceDto['vote']['outcome']): UsernameVoteOutcome | null {
@@ -94,13 +95,16 @@ export function mergeContestedResources(
   return [...byKey.values()]
 }
 
-export function classifyPlatformVotingMasternodes(nodes: MasternodeDto[]): PlatformVotingEligibility {
+export function classifyPlatformVotingMasternodes(
+  nodes: MasternodeDto[],
+  walletAddresses?: ReadonlySet<string>,
+): PlatformVotingEligibility {
   const eligible: MasternodeDto[] = []
   const ineligible: Array<{ node: MasternodeDto; reason: string }> = []
   for (const node of nodes) {
     if (node.status === REGISTERING_MASTERNODE_STATUS) {
       ineligible.push({ node, reason: VOTE_PROPOSAL_COPY.pendingRegistrationReason })
-    } else if (node.votingKeyIndex == null && !node.importedSigningRoles.includes('voting')) {
+    } else if (!hasSignableVotingKey(node, walletAddresses)) {
       ineligible.push({
         node,
         reason: node.importedRoles.includes('voting')

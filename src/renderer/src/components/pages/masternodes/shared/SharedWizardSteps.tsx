@@ -55,6 +55,7 @@ import {
   POOL_PREP_MODE_OPTIONS,
   POOL_PREP_ROLE_META,
   SHARED_COIN_MODE_OPTIONS,
+  SHARED_CREATE_MODE_OPTIONS,
   SHARED_FUNDING_MODE_OPTIONS,
   SHARED_OWNER_RECIPIENT_COPY,
   SHARED_REFUND_RECIPIENT_COPY,
@@ -128,12 +129,22 @@ function WizardSectionTitle({
 }
 
 function SharedTxPreviewCards({ state }: { state: SharedPreviewViewState }): React.JSX.Element | null {
-  const { preview, inspection, signability } = state
+  const { preview, inspection, ownership } = state
   if (preview == null) return null
 
   const nodeTypeBadge = inspection != null ? masternodeChainBadge(inspection.nodeType) : null
-  const signableShareSet = new Set(signability.effectiveSignableShares)
-  const walletDerivedShareSet = new Set(signability.walletDerivedShareIndices)
+  const signableShareSet = new Set(preview.signableShares)
+  const walletOwnedShareSet = new Set(ownership.walletOwnedShareIndices)
+  const orderedShares = [...preview.shares].sort((a, b) => {
+    const aOwned = signableShareSet.has(a.index) ? 0 : 1
+    const bOwned = signableShareSet.has(b.index) ? 0 : 1
+    if (aOwned !== bOwned) return aOwned - bOwned
+    return a.index - b.index
+  })
+  const fundingCount = preview.fundingInputs.length
+  const fundingDisplay = fundingCount === 0
+    ? SHARED_WIZARD_COPY.zeroFundingInputsValue
+    : `${fundingCount} ${fundingCount === 1 ? 'input' : 'inputs'} · ${davToDash(preview.fundingTotalDuffs)} ${DASH_UNIT}`
 
   return (
     <>
@@ -188,13 +199,13 @@ function SharedTxPreviewCards({ state }: { state: SharedPreviewViewState }): Rea
         <div className={'flex items-center justify-between gap-4'}>
           <Text size={12} weight={'medium'} color={'brand'} opacity={60}>{SHARED_WIZARD_COPY.signableSharesLabel}</Text>
           <Text size={12} weight={'bold'} color={'brand'} className={'tabular-nums'}>
-            {`${signability.effectiveSignableShares.length} / ${preview.shares.length}`}
+            {`${preview.signableShares.length} / ${preview.shares.length}`}
           </Text>
         </div>
         <div className={'flex items-center justify-between gap-4'}>
           <Text size={12} weight={'medium'} color={'brand'} opacity={60}>{SHARED_WIZARD_COPY.walletFundingLabel}</Text>
           <Text size={12} weight={'bold'} color={'brand'} className={'tabular-nums'}>
-            {`${preview.fundingInputs.length} · ${davToDash(preview.fundingTotalDuffs)} ${DASH_UNIT}`}
+            {fundingDisplay}
           </Text>
         </div>
         <div className={'flex items-center justify-between gap-4'}>
@@ -209,9 +220,9 @@ function SharedTxPreviewCards({ state }: { state: SharedPreviewViewState }): Rea
           title={SHARED_WIZARD_COPY.sharesSection}
         />
         <div className={'flex flex-col gap-1.5'}>
-          {preview.shares.map((share) => {
+          {orderedShares.map((share) => {
             const owned = signableShareSet.has(share.index)
-            const walletDerived = walletDerivedShareSet.has(share.index)
+            const walletDerived = walletOwnedShareSet.has(share.index)
             const consented = inspection?.shareConsentValid[share.index] === true
             const ratio = shareRatio(share.amountDuffs, preview.collateralDuffs)
             return (
@@ -259,7 +270,7 @@ function SharedTxPreviewCards({ state }: { state: SharedPreviewViewState }): Rea
                           {SHARED_WIZARD_COPY.rewardAddressPrefix}
                         </Text>
                         <HighlightedIdentifier className={'min-w-0 text-[0.625rem]!'}>{share.rewardAddress}</HighlightedIdentifier>
-                        {signability.walletAddressSet.has(share.rewardAddress) && (
+                        {ownership.walletAddressSet.has(share.rewardAddress) && (
                           <CustomBadge variant={'default'} text={SHARED_WIZARD_COPY.thisWalletBadge} className={'shrink-0'} />
                         )}
                       </div>
@@ -270,7 +281,7 @@ function SharedTxPreviewCards({ state }: { state: SharedPreviewViewState }): Rea
                           {SHARED_WIZARD_COPY.refundAddressPrefix}
                         </Text>
                         <HighlightedIdentifier className={'min-w-0 text-[0.625rem]!'}>{share.refundAddress}</HighlightedIdentifier>
-                        {signability.walletAddressSet.has(share.refundAddress) && (
+                        {ownership.walletAddressSet.has(share.refundAddress) && (
                           <CustomBadge variant={'default'} text={SHARED_WIZARD_COPY.thisWalletBadge} className={'shrink-0'} />
                         )}
                       </div>
@@ -325,7 +336,7 @@ function SharedTxPreviewCards({ state }: { state: SharedPreviewViewState }): Rea
                 {output.address != null ? (
                   <>
                     <HighlightedIdentifier className={'min-w-0 text-xs! font-medium!'}>{output.address}</HighlightedIdentifier>
-                    {signability.walletAddressSet.has(output.address) && (
+                    {ownership.walletAddressSet.has(output.address) && (
                       <CustomBadge variant={'default'} text={SHARED_WIZARD_COPY.thisWalletBadge} className={'shrink-0'} />
                     )}
                   </>
@@ -434,10 +445,11 @@ export function SharedStepPrepareWallet({
     walletId,
   ])
 
+  const isConsolidate = draft.fundingMode === 'create' && draft.createMode === 'consolidate'
   const stakeDuffs = useMemo(() => {
-    if (draft.stakeAmountDash.trim() === '') return 0n
+    if (!isConsolidate || draft.stakeAmountDash.trim() === '') return 0n
     return dashToDuffs(draft.stakeAmountDash)
-  }, [draft.stakeAmountDash])
+  }, [isConsolidate, draft.stakeAmountDash])
   const hasValidStakeAmount = stakeDuffs >= PROREG_DUST_THRESHOLD_DUFFS
 
   const selectedKeys = useMemo(
@@ -461,7 +473,7 @@ export function SharedStepPrepareWallet({
   const targetValid = isValidDashChangeAddress(draft.depositAddress, addressNetwork)
 
   useEffect(() => {
-    if (draft.fundingMode !== 'create' || !hasValidStakeAmount || !targetValid || selectedOutpoints.length === 0 || selectedTotal < stakeDuffs) {
+    if (!isConsolidate || !hasValidStakeAmount || !targetValid || selectedOutpoints.length === 0 || selectedTotal < stakeDuffs) {
       setFeeDuffs(null)
       setFeeEstimating(false)
       setFeeError(null)
@@ -491,7 +503,7 @@ export function SharedStepPrepareWallet({
     return () => {
       cancelled = true
     }
-  }, [draft.fundingMode, draft.depositAddress, walletId, hasValidStakeAmount, targetValid, selectedOutpoints, selectedTotal, stakeDuffs])
+  }, [isConsolidate, draft.depositAddress, walletId, hasValidStakeAmount, targetValid, selectedOutpoints, selectedTotal, stakeDuffs])
 
   const summary = useMemo(
     () => summarizeCollateralPrepSelection(spendableCoins, selectedKeySet, stakeDuffs, feeDuffs),
@@ -599,6 +611,8 @@ export function SharedStepPrepareWallet({
     }
   }
 
+  const selectedCoinReady = selectedEntry != null && !selectedEntry.utxo.isLocked && !isConfirmingUtxo(selectedEntry.utxo)
+
   return (
     <div className={'flex flex-col gap-3'}>
       <div className={`flex flex-col gap-3 ${SURFACE_SECTION}`}>
@@ -651,9 +665,20 @@ export function SharedStepPrepareWallet({
                 )}
               />
             ) : allCoins.length === 0 ? (
-              <Text size={12} weight={'medium'} color={'brand'} opacity={60}>
-                {SHARED_WIZARD_COPY.noWalletCoins}
-              </Text>
+              <div className={'flex flex-wrap items-center justify-between gap-3 rounded-[.875rem] dash-block px-3.5 py-3'}>
+                <Text size={12} weight={'medium'} color={'brand'} opacity={60} className={'min-w-0 flex-1'}>
+                  {SHARED_WIZARD_COPY.noWalletCoins}
+                </Text>
+                <Button
+                  type={'button'}
+                  size={'compact'}
+                  colorScheme={'primary-light'}
+                  onClick={() => updateDraft({ fundingMode: 'create' })}
+                  className={'shrink-0 rounded-[.75rem]'}
+                >
+                  {SHARED_WIZARD_COPY.switchToCreateAction}
+                </Button>
+              </div>
             ) : (
               <>
                 <FadingScrollArea enabled className={COLLATERAL_PREP_UTXO_LIST_CLASS}>
@@ -779,37 +804,53 @@ export function SharedStepPrepareWallet({
                 />
               )}
 
-              <div className={`flex flex-col gap-2.5 ${SURFACE_SECTION}`}>
-                <div className={'flex flex-col gap-1'}>
-                  <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{SHARED_WIZARD_COPY.fundingAddressField}</Text>
-                  <div className={'flex items-center justify-between gap-2 rounded-[.875rem] dash-block px-3.5 py-2.5'}>
-                    <HighlightedIdentifier className={'min-w-0 flex-1 text-xs! font-mono! break-all'}>
-                      {selectedEntry.utxo.address}
-                    </HighlightedIdentifier>
-                    <CopyButton text={selectedEntry.utxo.address} className={'shrink-0'} />
+              {selectedCoinReady && (
+                <div className={`flex flex-col gap-2.5 ${SURFACE_SECTION}`}>
+                  <div className={'flex flex-col gap-1'}>
+                    <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{SHARED_WIZARD_COPY.fundingAddressField}</Text>
+                    <div className={'flex items-center justify-between gap-2 rounded-[.875rem] dash-block px-3.5 py-2.5'}>
+                      <HighlightedIdentifier className={'min-w-0 flex-1 text-xs! font-mono! break-all'}>
+                        {selectedEntry.utxo.address}
+                      </HighlightedIdentifier>
+                      <CopyButton text={selectedEntry.utxo.address} className={'shrink-0'} />
+                    </div>
+                  </div>
+                  <div className={'flex flex-col gap-1'}>
+                    <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{SHARED_WIZARD_COPY.fundingOutpointField}</Text>
+                    <div className={'flex items-center justify-between gap-2 rounded-[.875rem] dash-block px-3.5 py-2.5'}>
+                      <HighlightedIdentifier className={'min-w-0 flex-1 text-xs! font-mono! break-all'}>
+                        {selectedEntry.outpoint}
+                      </HighlightedIdentifier>
+                      <CopyButton text={selectedEntry.outpoint} className={'shrink-0'} />
+                    </div>
                   </div>
                 </div>
-                <div className={'flex flex-col gap-1'}>
-                  <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{SHARED_WIZARD_COPY.fundingOutpointField}</Text>
-                  <div className={'flex items-center justify-between gap-2 rounded-[.875rem] dash-block px-3.5 py-2.5'}>
-                    <HighlightedIdentifier className={'min-w-0 flex-1 text-xs! font-mono! break-all'}>
-                      {selectedEntry.outpoint}
-                    </HighlightedIdentifier>
-                    <CopyButton text={selectedEntry.outpoint} className={'shrink-0'} />
-                  </div>
-                </div>
-              </div>
+              )}
             </>
           )}
         </>
       ) : (
         <>
           <div className={`flex flex-col gap-3 ${SURFACE_SECTION}`}>
-            <WizardSectionTitle
-              icon={<ReceiveIcon size={12} color={'currentColor'} />}
-              title={SHARED_WIZARD_COPY.destinationAddressTitle}
-              tooltip={SHARED_WIZARD_TOOLTIPS.destinationAddress}
-            />
+            <div className={'flex flex-wrap items-center justify-between gap-2'}>
+              <WizardSectionTitle
+                icon={<ReceiveIcon size={12} color={'currentColor'} />}
+                title={SHARED_WIZARD_COPY.destinationAddressTitle}
+                tooltip={SHARED_WIZARD_TOOLTIPS.destinationAddress}
+              />
+              <SegmentedControl
+                appearance={SegmentedControlAppearance.Pill}
+                ariaLabel={SHARED_WIZARD_COPY.destinationAddressTitle}
+                options={SHARED_CREATE_MODE_OPTIONS}
+                value={draft.createMode}
+                onChange={(createMode) => {
+                  setSubmitError(null)
+                  updateDraft({ createMode })
+                }}
+                disabled={submitting}
+              />
+            </div>
+
             {(addressesLoading || creatingAddress) && draft.depositAddress === '' ? (
               <ListSkeleton rows={1} rowClassName={'h-[3.25rem] rounded-2xl'} />
             ) : (addressesError ?? deriveError) != null && draft.depositAddress === '' ? (
@@ -841,7 +882,7 @@ export function SharedStepPrepareWallet({
               </div>
             )}
 
-            <div className={'grid grid-cols-1 sm:grid-cols-2 gap-3'}>
+            <div className={`grid grid-cols-1 ${isConsolidate ? 'sm:grid-cols-2' : ''} gap-3`}>
               <div className={'flex flex-col gap-1.5'}>
                 <div className={'flex items-center justify-between gap-2'}>
                   <Text size={12} weight={'bold'} color={'brand'}>{SHARED_WIZARD_COPY.labelField}</Text>
@@ -870,32 +911,32 @@ export function SharedStepPrepareWallet({
                   disabled={submitting}
                 />
               </div>
-              <div className={'flex flex-col gap-1.5'}>
-                <Text size={12} weight={'bold'} color={'brand'}>{SHARED_WIZARD_COPY.stakeAmountLabel}</Text>
-                <MasternodeFieldInput
-                  value={draft.stakeAmountDash}
-                  onChange={(stakeAmountDash) => {
-                    setSubmitError(null)
-                    updateDraft({ stakeAmountDash })
-                  }}
-                  ariaLabel={SHARED_WIZARD_COPY.stakeAmountLabel}
-                  placeholder={SHARED_WIZARD_COPY.stakeAmountPlaceholder}
-                  tabular
-                  suffix={DASH_UNIT}
-                  disabled={submitting}
-                  invalid={draft.stakeAmountDash.trim() !== '' && !hasValidStakeAmount}
-                />
-              </div>
+              {isConsolidate && (
+                <div className={'flex flex-col gap-1.5'}>
+                  <Text size={12} weight={'bold'} color={'brand'}>{SHARED_WIZARD_COPY.stakeAmountLabel}</Text>
+                  <MasternodeFieldInput
+                    value={draft.stakeAmountDash}
+                    onChange={(stakeAmountDash) => {
+                      setSubmitError(null)
+                      updateDraft({ stakeAmountDash })
+                    }}
+                    ariaLabel={SHARED_WIZARD_COPY.stakeAmountLabel}
+                    placeholder={SHARED_WIZARD_COPY.stakeAmountPlaceholder}
+                    tabular
+                    suffix={DASH_UNIT}
+                    disabled={submitting}
+                    invalid={draft.stakeAmountDash.trim() !== '' && !hasValidStakeAmount}
+                  />
+                </div>
+              )}
             </div>
 
-            {!hasValidStakeAmount && (
-              <Text size={12} weight={'medium'} color={'brand'} opacity={60} className={'leading-[135%]'}>
-                {SHARED_WIZARD_COPY.externalDepositHint}
-              </Text>
-            )}
+            <Text size={12} weight={'medium'} color={'brand'} opacity={60} className={'leading-[135%]'}>
+              {isConsolidate ? SHARED_WIZARD_COPY.consolidateHint : SHARED_WIZARD_COPY.externalDepositHint}
+            </Text>
           </div>
 
-          {hasValidStakeAmount && (
+          {isConsolidate && hasValidStakeAmount && (
             <>
               <div className={`flex flex-col gap-2.5 ${SURFACE_SECTION}`}>
                 <div className={'flex flex-wrap items-center justify-between gap-2'}>
@@ -1020,8 +1061,9 @@ export function SharedStepPrepareWallet({
                   size={'md'}
                   disabled={!canCreateTransfer}
                   onClick={() => { void handleCreateTransfer() }}
-                  className={'mt-1 w-full rounded-[.9375rem]'}
+                  className={'mt-1 w-full rounded-[.9375rem] gap-2'}
                 >
+                  {submitting && <Spinner size={16} className={'text-current'} />}
                   {submitting ? SHARED_WIZARD_COPY.creatingTransfer : SHARED_WIZARD_COPY.createTransferButton}
                 </Button>
               </div>
@@ -1056,15 +1098,40 @@ export function SharedStepAddresses({
   const [actionError, setActionError] = useState<string | null>(null)
 
   const claimed = useMemo(() => new Set(claimedAddresses), [claimedAddresses])
+  const explicitFundingAddress = selectedCoin?.address ?? (draft.depositAddress.trim() || null)
   const { addresses, missingCount } = useMemo(
     () => resolvePoolAddresses({
       mode: draft.addressLayout,
       receiving,
       claimedAddresses: claimed,
-      selectedFundingAddress: selectedCoin?.address ?? null,
+      selectedFundingAddress: explicitFundingAddress,
+      pinnedAddresses: draft.pinnedWalletAddresses,
     }),
-    [draft.addressLayout, receiving, claimed, selectedCoin],
+    [draft.addressLayout, receiving, claimed, explicitFundingAddress, draft.pinnedWalletAddresses],
   )
+
+  useEffect(() => {
+    const pinned = draft.pinnedWalletAddresses
+    const nextFunding = explicitFundingAddress ?? pinned.funding
+    const nextOwner = addresses.owner ?? pinned.owner
+    const nextReward = addresses.reward ?? pinned.reward
+    const nextRefund = addresses.refund ?? pinned.refund
+    if (
+      nextFunding !== pinned.funding
+      || nextOwner !== pinned.owner
+      || nextReward !== pinned.reward
+      || nextRefund !== pinned.refund
+    ) {
+      updateDraft({
+        pinnedWalletAddresses: {
+          funding: nextFunding,
+          owner: nextOwner,
+          reward: nextReward,
+          refund: nextRefund,
+        },
+      })
+    }
+  }, [explicitFundingAddress, addresses.owner, addresses.reward, addresses.refund, draft.pinnedWalletAddresses])
 
   const resolvedOwner = draft.addressLayout === 'single'
     ? addresses.owner
@@ -1112,7 +1179,7 @@ export function SharedStepAddresses({
         }
       } else {
         const pairs: Array<[string | null, string]> = [
-          [selectedCoin?.address ?? addresses.funding, POOL_PREP_ROLE_META.funding.label],
+          [addresses.funding, POOL_PREP_ROLE_META.funding.label],
           [resolvedOwner, POOL_PREP_ROLE_META.owner.label],
           [resolvedReward, POOL_PREP_ROLE_META.reward.label],
           [resolvedRefund, POOL_PREP_ROLE_META.refund.label],
@@ -1135,7 +1202,7 @@ export function SharedStepAddresses({
     const text = formatPreparedPoolCopyText(
       draft.addressLayout,
       {
-        funding: selectedCoin?.address ?? addresses.funding,
+        funding: addresses.funding,
         owner: resolvedOwner,
         reward: resolvedReward,
         refund: resolvedRefund,
@@ -1186,16 +1253,16 @@ export function SharedStepAddresses({
 
   return (
     <div className={'flex flex-col gap-3'}>
-      <div className={'flex flex-wrap items-center justify-between gap-2 px-1'}>
-        <div className={'flex items-center gap-1.5'}>
-          <Text size={12} weight={'bold'} color={'brand'}>{SHARED_WIZARD_COPY.addressesHeader}</Text>
-          <InfoTooltip
-            content={SHARED_WIZARD_TOOLTIPS.addressesStep}
-            ariaLabel={SHARED_WIZARD_COPY.addressesHeader}
-            className={'size-4 [&_svg]:size-3.5'}
-          />
-        </div>
-        <div className={'flex flex-wrap items-center gap-2'}>
+      <div className={'flex flex-col gap-2.5 px-1'}>
+        <div className={'flex flex-wrap items-center justify-between gap-2'}>
+          <div className={'flex items-center gap-1.5'}>
+            <Text size={12} weight={'bold'} color={'brand'}>{SHARED_WIZARD_COPY.addressesHeader}</Text>
+            <InfoTooltip
+              content={SHARED_WIZARD_TOOLTIPS.addressesStep}
+              ariaLabel={SHARED_WIZARD_COPY.addressesHeader}
+              className={'size-4 [&_svg]:size-3.5'}
+            />
+          </div>
           <SegmentedControl
             appearance={SegmentedControlAppearance.Pill}
             ariaLabel={SHARED_WIZARD_COPY.addressLayoutLabel}
@@ -1206,43 +1273,67 @@ export function SharedStepAddresses({
               updateDraft({ addressLayout })
             }}
           />
-          {missingCount > 0 && (
+        </div>
+        <div className={'flex flex-wrap items-center justify-between gap-2'}>
+          <Text size={12} weight={'medium'} color={'brand'} opacity={60}>
+            {draft.addressLayout === 'single' ? SHARED_WIZARD_COPY.singleAddressNote : POOL_PREP_ROLE_META.owner.description}
+          </Text>
+          <div className={'flex flex-wrap items-center gap-2'}>
+            {missingCount > 0 && (
+              <button
+                type={'button'}
+                disabled={revealing}
+                onClick={() => { void handleGenerateAddresses() }}
+                className={`${CHIP_ACTION} inline-flex items-center gap-1`}
+              >
+                {revealing ? <Spinner size={11} /> : <PlusIcon size={11} color={'currentColor'} />}
+                {revealing ? SHARED_WIZARD_COPY.generatingAddresses : SHARED_WIZARD_COPY.generateMoreAddressesAction}
+              </button>
+            )}
             <button
               type={'button'}
-              disabled={revealing}
-              onClick={() => { void handleGenerateAddresses() }}
+              disabled={savingLabels}
+              onClick={() => { void handleSaveLabels() }}
               className={`${CHIP_ACTION} inline-flex items-center gap-1`}
             >
-              {revealing ? <Spinner size={11} /> : <PlusIcon size={11} color={'currentColor'} />}
-              {revealing ? SHARED_WIZARD_COPY.generatingAddresses : SHARED_WIZARD_COPY.generateMoreAddressesAction}
+              {labelsSaved && <CheckIcon size={11} color={'currentColor'} className={'[&_circle]:hidden'} />}
+              {savingLabels ? SHARED_WIZARD_COPY.savingLabels : labelsSaved ? SHARED_WIZARD_COPY.labelsSaved : SHARED_WIZARD_COPY.saveLabelsButton}
             </button>
-          )}
-          <button
-            type={'button'}
-            disabled={savingLabels}
-            onClick={() => { void handleSaveLabels() }}
-            className={`${CHIP_ACTION} inline-flex items-center gap-1`}
-          >
-            {labelsSaved && <CheckIcon size={11} color={'currentColor'} className={'[&_circle]:hidden'} />}
-            {savingLabels ? SHARED_WIZARD_COPY.savingLabels : labelsSaved ? SHARED_WIZARD_COPY.labelsSaved : SHARED_WIZARD_COPY.saveLabelsButton}
-          </button>
-          <button
-            type={'button'}
-            onClick={handleCopyAll}
-            className={`${CHIP_ACTION} inline-flex items-center gap-1`}
-          >
-            <CopyIcon size={11} color={'currentColor'} />
-            {copiedAll ? SHARED_WIZARD_COPY.copiedAllButton : SHARED_WIZARD_COPY.copyAllButton}
-          </button>
+            <button
+              type={'button'}
+              onClick={handleCopyAll}
+              className={`${CHIP_ACTION} inline-flex items-center gap-1`}
+            >
+              <CopyIcon size={11} color={'currentColor'} />
+              {copiedAll ? SHARED_WIZARD_COPY.copiedAllButton : SHARED_WIZARD_COPY.copyAllButton}
+            </button>
+          </div>
         </div>
       </div>
 
+      {addressesError != null && (
+        <Alert
+          tone={AlertTone.Warning}
+          icon={<InfoCircleIcon size={14} />}
+          title={addressesError}
+          actions={(
+            <Button type={'button'} size={'compact'} colorScheme={'primary-light'} onClick={onRetryAddresses}>
+              {REGISTER_WIZARD_COPY.retryButton}
+            </Button>
+          )}
+        />
+      )}
+
       {actionError != null && <CopyableError message={actionError} />}
 
-      {draft.addressLayout === 'single' && (
-        <Text size={12} weight={'medium'} color={'brand'} opacity={60} className={'px-1'}>
-          {SHARED_WIZARD_COPY.singleAddressNote}
-        </Text>
+      {addresses.funding != null && (
+        <div className={`flex flex-col gap-2 ${SURFACE_SECTION}`}>
+          <WizardSectionTitle
+            icon={<BoxIcon size={12} color={'currentColor'} />}
+            title={POOL_PREP_ROLE_META.funding.title}
+          />
+          {renderWalletAddressBox(addresses.funding, SHARED_WIZARD_COPY.fundingReferenceNote)}
+        </div>
       )}
 
       <div className={`flex flex-col gap-2 ${SURFACE_SECTION}`}>
@@ -1363,8 +1454,8 @@ export function SharedStepConsent({
   draft,
   updateDraft,
   state,
-  autoSwitchedNotice,
   consentResult,
+  alreadyConsentedInHex,
   password,
   onPasswordChange,
   passwordInvalid,
@@ -1372,6 +1463,7 @@ export function SharedStepConsent({
   signing,
   canSignConsent,
   onSignConsent,
+  onSwitchToFunding,
   onOpenKeys,
 }: SharedStepConsentProps): React.JSX.Element {
   const inputId = useId()
@@ -1385,14 +1477,44 @@ export function SharedStepConsent({
     setTimeout(() => setCopiedAll(false), 1500)
   }
 
+  const handlePasteConsent = async (): Promise<void> => {
+    try {
+      const text = await navigator.clipboard.readText()
+      if (text.trim() !== '') updateDraft({ consentTxHex: text })
+    } catch {
+    }
+  }
+
   return (
     <div className={'flex flex-col gap-3'}>
       <div className={`flex flex-col gap-2 ${SURFACE_SECTION}`}>
-        <WizardSectionTitle
-          icon={<SignIcon size={12} color={'currentColor'} />}
-          title={SHARED_WIZARD_COPY.preparedTxHexTitle}
-          tooltip={SHARED_WIZARD_TOOLTIPS.consentHex}
-        />
+        <div className={'flex flex-wrap items-center justify-between gap-2'}>
+          <WizardSectionTitle
+            icon={<SignIcon size={12} color={'currentColor'} />}
+            title={SHARED_WIZARD_COPY.preparedTxHexTitle}
+            tooltip={SHARED_WIZARD_TOOLTIPS.consentHex}
+          />
+          <div className={'flex items-center gap-1.5'}>
+            <button
+              type={'button'}
+              disabled={signing}
+              onClick={() => { void handlePasteConsent() }}
+              className={CHIP_ACTION}
+            >
+              {SHARED_WIZARD_COPY.pasteAction}
+            </button>
+            {draft.consentTxHex !== '' && (
+              <button
+                type={'button'}
+                disabled={signing}
+                onClick={() => updateDraft({ consentTxHex: '' })}
+                className={CHIP_ACTION}
+              >
+                {SHARED_WIZARD_COPY.clearAction}
+              </button>
+            )}
+          </div>
+        </div>
         <div className={`flex w-full flex-col items-stretch py-3 ${FIELD_COMPACT} ${state.previewError != null ? FIELD_INVALID : ''}`}>
           <textarea
             id={inputId}
@@ -1423,16 +1545,6 @@ export function SharedStepConsent({
 
       {!state.previewLoading && state.previewError != null && <CopyableError message={state.previewError} />}
 
-      {autoSwitchedNotice && (
-        <Alert
-          tone={AlertTone.Info}
-          icon={<InfoCircleIcon size={16} color={'currentColor'} />}
-          title={SHARED_WIZARD_COPY.autoSwitchedToFundingNote}
-        />
-      )}
-
-      {!state.previewLoading && state.preview != null && <SharedTxPreviewCards state={state} />}
-
       {consentResult != null && (
         <div className={'flex flex-col gap-3'}>
           <Alert
@@ -1445,7 +1557,7 @@ export function SharedStepConsent({
             <div className={'flex items-center justify-between gap-2'}>
               <WizardSectionTitle
                 icon={<SignIcon size={12} color={'currentColor'} />}
-                title={SHARED_WIZARD_COPY.consentDoneHeadline}
+                title={SHARED_WIZARD_COPY.consentSignaturesCardTitle}
               />
               {consentResult.signatures.length > 1 && (
                 <button type={'button'} onClick={handleCopyAllConsent} className={CHIP_ACTION}>
@@ -1454,19 +1566,43 @@ export function SharedStepConsent({
               )}
             </div>
             <div className={'flex flex-col gap-2'}>
-              {consentResult.signatures.map(entry => (
-                <HashField
-                  key={entry.shareIndex}
-                  label={`${SHARED_WIZARD_COPY.shareSignatureLabelPrefix}${entry.shareIndex + 1}`}
-                  hash={entry.signature}
-                />
-              ))}
+              {consentResult.signatures.map((entry) => {
+                const ownerAddress = state.preview?.shares.find(share => share.index === entry.shareIndex)?.ownerAddress
+                const baseLabel = `${SHARED_WIZARD_COPY.shareSignatureLabelPrefix}${entry.shareIndex + 1}`
+                return (
+                  <HashField
+                    key={entry.shareIndex}
+                    label={ownerAddress != null ? `${baseLabel} · ${ownerAddress}` : baseLabel}
+                    hash={entry.signature}
+                  />
+                )
+              })}
             </div>
           </div>
         </div>
       )}
 
-      {!state.previewLoading && state.preview != null && consentResult == null && !state.eligibility.canSign && state.eligibility.reason != null && (
+      {!state.previewLoading && state.preview != null && consentResult == null && alreadyConsentedInHex && (
+        <Alert
+          tone={AlertTone.Success}
+          icon={<CheckIcon size={16} color={'currentColor'} className={'[&_circle]:hidden'} />}
+          title={SHARED_WIZARD_COPY.alreadyConsentedTitle}
+          description={SHARED_WIZARD_COPY.alreadyConsentedDescription}
+          actions={(
+            <Button
+              type={'button'}
+              size={'compact'}
+              colorScheme={'lightBlue-mint'}
+              onClick={onSwitchToFunding}
+              className={'rounded-[.75rem]'}
+            >
+              {SHARED_WIZARD_COPY.switchToFundingAction}
+            </Button>
+          )}
+        />
+      )}
+
+      {!state.previewLoading && state.preview != null && consentResult == null && !alreadyConsentedInHex && !state.eligibility.canSign && state.eligibility.reason != null && (
         <Alert
           tone={AlertTone.Info}
           icon={<InfoCircleIcon size={16} color={'currentColor'} />}
@@ -1486,49 +1622,39 @@ export function SharedStepConsent({
         />
       )}
 
-      {!state.previewLoading && state.preview != null && consentResult == null && state.eligibility.canSign && (
-        <>
-          {state.signability.walletDerivedShareIndices.length > 0 && (
-            <Alert
-              tone={AlertTone.Info}
-              icon={<KeyIcon size={16} color={'currentColor'} />}
-              title={SHARED_WIZARD_COPY.walletDerivedConsentHint.replace(
-                '{shares}',
-                state.signability.walletDerivedShareIndices.map(index => String(index + 1)).join(', #'),
-              )}
-            />
-          )}
-          <div className={`flex flex-col gap-3 ${SURFACE_SECTION}`}>
-            <WizardSectionTitle
-              icon={<LockIcon size={12} color={'currentColor'} />}
-              title={SHARED_WIZARD_COPY.authorizeConsentLabel}
-              tooltip={SHARED_WIZARD_TOOLTIPS.authorizeConsent}
-            />
-            {signError != null && <CopyableError message={signError} />}
-            <PasswordField
-              id={passwordId}
-              hideLabel
-              value={password}
-              onChange={onPasswordChange}
-              onSubmit={onSignConsent}
-              error={passwordInvalid ? INVALID_WALLET_PASSWORD_MESSAGE : null}
-              disabled={signing}
-              autoFocus={false}
-            />
-            <Button
-              type={'button'}
-              colorScheme={'primary'}
-              size={'md'}
-              disabled={!canSignConsent}
-              onClick={onSignConsent}
-              className={'w-full rounded-[.9375rem] gap-2'}
-            >
-              {signing && <Spinner size={16} className={'text-current'} />}
-              {signing ? SHARED_WIZARD_COPY.signingConsent : SHARED_WIZARD_COPY.signConsentButton}
-            </Button>
-          </div>
-        </>
+      {!state.previewLoading && state.preview != null && consentResult == null && !alreadyConsentedInHex && state.eligibility.canSign && (
+        <div className={`flex flex-col gap-3 ${SURFACE_SECTION}`}>
+          <WizardSectionTitle
+            icon={<LockIcon size={12} color={'currentColor'} />}
+            title={SHARED_WIZARD_COPY.authorizeConsentLabel}
+            tooltip={SHARED_WIZARD_TOOLTIPS.authorizeConsent}
+          />
+          {signError != null && <CopyableError message={signError} />}
+          <PasswordField
+            id={passwordId}
+            hideLabel
+            value={password}
+            onChange={onPasswordChange}
+            onSubmit={onSignConsent}
+            error={passwordInvalid ? INVALID_WALLET_PASSWORD_MESSAGE : null}
+            disabled={signing}
+            autoFocus={false}
+          />
+          <Button
+            type={'button'}
+            colorScheme={'primary'}
+            size={'md'}
+            disabled={!canSignConsent}
+            onClick={onSignConsent}
+            className={'w-full rounded-[.9375rem] gap-2'}
+          >
+            {signing && <Spinner size={16} className={'text-current'} />}
+            {signing ? SHARED_WIZARD_COPY.signingConsent : SHARED_WIZARD_COPY.signConsentButton}
+          </Button>
+        </div>
       )}
+
+      {!state.previewLoading && state.preview != null && <SharedTxPreviewCards state={state} />}
     </div>
   )
 }
@@ -1544,19 +1670,50 @@ export function SharedStepFunding({
   signError,
   signing,
   onSubmit,
+  onSwitchToConsent,
   onOpenKeys,
 }: SharedStepFundingProps): React.JSX.Element {
   const inputId = useId()
   const passwordId = useId()
 
+  const handlePasteFunding = async (): Promise<void> => {
+    try {
+      const text = await navigator.clipboard.readText()
+      if (text.trim() !== '') updateDraft({ fundingTxHex: text })
+    } catch {
+    }
+  }
+
   return (
     <div className={'flex flex-col gap-3'}>
       <div className={`flex flex-col gap-2 ${SURFACE_SECTION}`}>
-        <WizardSectionTitle
-          icon={<TransactionsIcon size={12} color={'currentColor'} />}
-          title={SHARED_WIZARD_COPY.combinedTxHexTitle}
-          tooltip={SHARED_WIZARD_TOOLTIPS.fundingHex}
-        />
+        <div className={'flex flex-wrap items-center justify-between gap-2'}>
+          <WizardSectionTitle
+            icon={<TransactionsIcon size={12} color={'currentColor'} />}
+            title={SHARED_WIZARD_COPY.combinedTxHexTitle}
+            tooltip={SHARED_WIZARD_TOOLTIPS.fundingHex}
+          />
+          <div className={'flex items-center gap-1.5'}>
+            <button
+              type={'button'}
+              disabled={signing}
+              onClick={() => { void handlePasteFunding() }}
+              className={CHIP_ACTION}
+            >
+              {SHARED_WIZARD_COPY.pasteAction}
+            </button>
+            {draft.fundingTxHex !== '' && (
+              <button
+                type={'button'}
+                disabled={signing}
+                onClick={() => updateDraft({ fundingTxHex: '' })}
+                className={CHIP_ACTION}
+              >
+                {SHARED_WIZARD_COPY.clearAction}
+              </button>
+            )}
+          </div>
+        </div>
         <div className={`flex w-full flex-col items-stretch py-3 ${FIELD_COMPACT} ${state.previewError != null ? FIELD_INVALID : ''}`}>
           <textarea
             id={inputId}
@@ -1597,14 +1754,22 @@ export function SharedStepFunding({
 
       {!state.previewLoading && state.preview != null && (
         <>
-          <SharedTxPreviewCards state={state} />
-
           {!state.eligibility.canSign && state.eligibility.reason != null ? (
             <Alert
               tone={state.inspection != null && !state.inspection.allSharesConsented ? AlertTone.Warning : AlertTone.Info}
               icon={<InfoCircleIcon size={16} color={'currentColor'} />}
               title={state.eligibility.reason}
-              actions={state.inspection == null || state.inspection.allSharesConsented ? (
+              actions={state.inspection != null && !state.inspection.allSharesConsented ? (
+                <Button
+                  type={'button'}
+                  size={'compact'}
+                  colorScheme={'primary-light'}
+                  onClick={onSwitchToConsent}
+                  className={'rounded-[.75rem]'}
+                >
+                  {SHARED_WIZARD_COPY.switchToConsentAction}
+                </Button>
+              ) : (
                 <Button
                   type={'button'}
                   size={'compact'}
@@ -1615,7 +1780,7 @@ export function SharedStepFunding({
                   <KeyIcon size={12} color={'currentColor'} />
                   {SHARED_WIZARD_COPY.importKeysAction}
                 </Button>
-              ) : undefined}
+              )}
             />
           ) : (
             <div className={`flex flex-col gap-3 ${SURFACE_SECTION}`}>
@@ -1637,6 +1802,8 @@ export function SharedStepFunding({
               />
             </div>
           )}
+
+          <SharedTxPreviewCards state={state} />
         </>
       )}
     </div>
@@ -1649,6 +1816,7 @@ export function SharedWizardDone({
   onDone,
 }: SharedWizardDoneProps): React.JSX.Element {
   const nodeType = inspection?.nodeType ?? 'Regular'
+  const signedHexId = useId()
 
   return (
     <div className={'flex flex-col gap-5 py-2'}>
@@ -1687,10 +1855,22 @@ export function SharedWizardDone({
           hash={result.preview.consentHash}
           label={SHARED_WIZARD_COPY.consentHashLabel}
         />
-        <HashField
-          hash={result.signedHex}
-          label={SHARED_WIZARD_COPY.signedHexLabel}
-        />
+        <div className={'flex flex-col gap-1.5'}>
+          <div className={'flex items-center justify-between gap-2'}>
+            <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{SHARED_WIZARD_COPY.signedHexLabel}</Text>
+            <CopyButton text={result.signedHex} />
+          </div>
+          <div className={`flex w-full flex-col items-stretch py-2.5 ${FIELD_COMPACT}`}>
+            <textarea
+              id={signedHexId}
+              readOnly
+              rows={4}
+              aria-label={SHARED_WIZARD_COPY.signedHexLabel}
+              value={result.signedHex}
+              className={'w-full resize-y bg-transparent p-0 font-mono text-xs leading-relaxed break-all outline-none dash-text-default'}
+            />
+          </div>
+        </div>
       </div>
 
       <div className={'flex'}>

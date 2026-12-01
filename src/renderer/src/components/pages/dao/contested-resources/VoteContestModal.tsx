@@ -13,6 +13,7 @@ import { CONTEST_DETAIL_COPY, CONTEST_VOTE_FORMS } from '@renderer/constants/nam
 import { CHIP_ACTION, ICON_CHIP, SURFACE_ROW, SURFACE_SECTION } from '@renderer/constants/surfaces'
 import { IdentityAvatarSize } from '@renderer/enums/IdentityAvatarSize'
 import { SignedActionDoneTone } from '@renderer/enums/SignedActionDoneTone'
+import { useWalletAddressSet } from '@renderer/hooks/useAdresses'
 import { refreshContestedResources } from '@renderer/hooks/useContestedResources'
 import { refreshDashPay } from '@renderer/hooks/useDashPayRefresh'
 import { useMasternodes } from '@renderer/hooks/useMasternodes'
@@ -44,7 +45,11 @@ export default function VoteContestModal({
   onClose,
 }: VoteContestModalProps): React.JSX.Element {
   const { nodes } = useMasternodes(walletId)
-  const { eligible, ineligible } = useMemo(() => classifyPlatformVotingMasternodes(nodes), [nodes])
+  const walletAddresses = useWalletAddressSet(walletId)
+  const { eligible, ineligible } = useMemo(
+    () => classifyPlatformVotingMasternodes(nodes, walletAddresses),
+    [nodes, walletAddresses],
+  )
   const sortedContenders = useMemo(
     () => [...contest.contenders].sort((a, b) => b.votes - a.votes),
     [contest.contenders],

@@ -51,6 +51,10 @@ vi.mock('@renderer/hooks/useMasternodes', () => ({
   useMasternodes: () => ({ nodes: harness.nodes }),
 }))
 
+vi.mock('@renderer/hooks/useAdresses', () => ({
+  useWalletAddressSet: () => new Set<string>(),
+}))
+
 vi.mock('@renderer/hooks/useGovernanceProposals', () => ({
   useProposalTally: () => ({ tally: harness.tally, loading: false, err: null, retry: vi.fn() }),
   refreshProposalTally: vi.fn(),

@@ -27,6 +27,7 @@ import { MasternodeViewMode, NodeSegment, PayoutChoiceKind, RegistrarKeyChoiceKi
 import { StatusPillTone } from '@renderer/enums/StatusPillTone'
 import type { RegisterWizardDraft } from '@renderer/types/MasternodeRegistrationWizard'
 import { classifyVotingMasternodes } from '@renderer/utils/governanceProposals'
+import { classifyPlatformVotingMasternodes } from '@renderer/utils/contestedResources'
 import {
   buildMasternodeRegistration,
   buildRegistrarUpdate,
@@ -1569,5 +1570,53 @@ describe('isBannedMasternode and resolveRegistrarUpdateDraft', () => {
     expect(resolveRegistrarUpdateDraft({ ...baseInput, votingAddress: 'invalid-voting' }).error).toContain('voting')
     expect(resolveRegistrarUpdateDraft({ ...baseInput, votingAddress: collateral }).error).toContain('collateral')
     expect(resolveRegistrarUpdateDraft({ ...baseInput, votingAddress: payee }).error).toContain('payout')
+  })
+
+  it('recognizes non-DIP-3 wallet receive/change owner and voting addresses across nodes and DAO voting', () => {
+    const receiveOwner = 'yReceiveOwner1'
+    const receiveVoting = 'yReceiveVoting1'
+    const walletAddresses = new Set([receiveOwner, receiveVoting])
+    const receiveNode: MasternodeDto = {
+      ...regularNode,
+      type: 'Evo',
+      ownerKeyIndex: null,
+      votingKeyIndex: null,
+      operatorKeyIndex: null,
+      ownerAddress: receiveOwner,
+      votingAddress: receiveVoting,
+      importedRoles: [],
+      importedSigningRoles: [],
+    }
+
+    expect(canUpdateNodeRegistrar(receiveNode)).toBe(false)
+    expect(canUpdateNodeRegistrar(receiveNode, walletAddresses)).toBe(true)
+    expect(updateRegistrarDisabledReason(receiveNode, walletAddresses)).toBeUndefined()
+    expect(hasVotingKey(receiveNode)).toBe(false)
+    expect(hasVotingKey(receiveNode, walletAddresses)).toBe(true)
+    expect(keyOriginBadge(receiveNode, 'owner', walletAddresses)).toEqual({
+      variant: 'accent',
+      text: NODE_DETAIL_COPY.walletKeyBadge,
+    })
+    expect(keyOriginBadge(receiveNode, 'voting', walletAddresses)).toEqual({
+      variant: 'accent',
+      text: NODE_DETAIL_COPY.walletKeyBadge,
+    })
+    expect(nodeRolePills(receiveNode, walletAddresses)).toEqual([
+      expect.objectContaining({ role: 'owner', origin: 'wallet', canSign: true }),
+      expect.objectContaining({ role: 'operator', origin: 'external', canSign: false }),
+      expect.objectContaining({ role: 'voting', origin: 'wallet', canSign: true }),
+    ])
+
+    const share = makeShare({ ownerAddress: receiveOwner, keyIndex: null, imported: false, canSign: false })
+    expect(isOwnedShare(share, walletAddresses)).toBe(true)
+    expect(shareOriginBadge(share, walletAddresses)).toEqual({
+      variant: 'accent',
+      text: NODE_DETAIL_COPY.walletKeyBadge,
+    })
+
+    expect(classifyVotingMasternodes([receiveNode]).eligible).toEqual([])
+    expect(classifyVotingMasternodes([receiveNode], walletAddresses).eligible).toEqual([receiveNode])
+    expect(classifyPlatformVotingMasternodes([receiveNode]).eligible).toEqual([])
+    expect(classifyPlatformVotingMasternodes([receiveNode], walletAddresses).eligible).toEqual([receiveNode])
   })
 })

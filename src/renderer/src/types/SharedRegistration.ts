@@ -5,6 +5,7 @@ import type {
   SharedRegistrationConsentResultDto,
   SharedRegistrationFundingPreviewDto,
   SharedRegistrationFundingResultDto,
+  SharedRegistrationSignatureDto,
   WalletAddressDto,
 } from '@renderer/api/types'
 import type { SharedRegistrationStage } from '@renderer/enums/Masternodes'
@@ -20,6 +21,7 @@ export interface AddSharedMasternodeModalProps {
   open: boolean
   onClose: () => void
   onSelectParticipate: () => void
+  onSelectSign: () => void
   onSelectImport: () => void
 }
 
@@ -46,11 +48,10 @@ export interface ParsedSharedRegistrationInspection {
   signedInputIndices: number[]
 }
 
-export interface EffectiveSharedSignability {
-  effectiveSignableShares: number[]
-  walletDerivedShareIndices: number[]
-  walletDerivedOwnerAddresses: string[]
+export interface SharedWalletOwnership {
   walletAddressSet: Set<string>
+  walletOwnedShareIndices: number[]
+  untrackedWalletOwnerAddresses: string[]
 }
 
 export type PendingSharedRegistrationStage = 'consent_signed' | 'funding_signed'
@@ -72,6 +73,8 @@ export interface PendingSharedRegistrationEntry {
   shares: PendingSharedRegistrationShare[]
   stage: PendingSharedRegistrationStage
   signedInputs: number[]
+  consentSignatures?: SharedRegistrationSignatureDto[]
+  signedFundingHex?: string | null
   createdAt: number
   updatedAt: number
 }
@@ -88,6 +91,8 @@ export interface SerializedPendingSharedRegistrationEntry {
   shares: Array<{ ownerAddress: string; amountDuffs: string }>
   stage: PendingSharedRegistrationStage
   signedInputs: number[]
+  consentSignatures?: SharedRegistrationSignatureDto[]
+  signedFundingHex?: string | null
   createdAt: number
   updatedAt: number
 }
@@ -100,6 +105,7 @@ export interface PendingPreRegistrationKeyEntry {
 
 export type PoolAddressAllocationMode = 'separate' | 'single'
 export type SharedFundingMode = 'existing' | 'create'
+export type SharedCreateFundMode = 'external' | 'consolidate'
 export type SharedKeyMode = 'wallet' | 'external'
 export type SharedCoinSelectionMode = 'auto' | 'manual'
 export type PoolRoleSlot = 'funding' | 'owner' | 'reward' | 'refund'
@@ -113,6 +119,7 @@ export interface PoolPreparedAddresses {
 
 export interface SharedWizardDraft {
   fundingMode: SharedFundingMode
+  createMode: SharedCreateFundMode
   selectedOutpoint: string
   depositAddress: string
   depositLabel: string
@@ -120,6 +127,7 @@ export interface SharedWizardDraft {
   coinSelectionMode: SharedCoinSelectionMode
   manualCoinKeys: string[]
   addressLayout: PoolAddressAllocationMode
+  pinnedWalletAddresses: PoolPreparedAddresses
   ownerMode: SharedKeyMode
   customOwnerAddress: string
   rewardMode: SharedKeyMode
@@ -128,6 +136,7 @@ export interface SharedWizardDraft {
   customRefundAddress: string
   consentTxHex: string
   fundingTxHex: string
+  skippedSteps: number[]
 }
 
 export interface PersistedSharedWizardState {
@@ -144,6 +153,7 @@ export interface SharedWizardStepMeta {
 export interface PendingSharedRegistrationCardProps {
   entry: PendingSharedRegistrationEntry
   labelsByAddress?: ReadonlyMap<string, string>
+  walletAddresses?: ReadonlySet<string>
   onContinueSigning: (stage: SharedRegistrationStage) => void
   onDismiss: (consentHash: string) => void
 }
@@ -199,7 +209,7 @@ export interface SharedPreviewViewState {
   previewLoading: boolean
   previewError: string | null
   inspection: ParsedSharedRegistrationInspection | null
-  signability: EffectiveSharedSignability
+  ownership: SharedWalletOwnership
   eligibility: SharedStageEligibility
 }
 
@@ -207,8 +217,8 @@ export interface SharedStepConsentProps {
   draft: SharedWizardDraft
   updateDraft: (patch: Partial<SharedWizardDraft>) => void
   state: SharedPreviewViewState
-  autoSwitchedNotice: boolean
   consentResult: SharedRegistrationConsentResultDto | null
+  alreadyConsentedInHex: boolean
   password: string
   onPasswordChange: (value: string) => void
   passwordInvalid: boolean
@@ -216,6 +226,7 @@ export interface SharedStepConsentProps {
   signing: boolean
   canSignConsent: boolean
   onSignConsent: () => void
+  onSwitchToFunding: () => void
   onOpenKeys: () => void
 }
 
@@ -230,6 +241,7 @@ export interface SharedStepFundingProps {
   signError: string | null
   signing: boolean
   onSubmit: () => void
+  onSwitchToConsent: () => void
   onOpenKeys: () => void
 }
 

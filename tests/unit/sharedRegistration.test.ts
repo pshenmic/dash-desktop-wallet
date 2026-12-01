@@ -31,7 +31,7 @@ import {
   isPlausibleTxHex,
   normalizeSharedTxHex,
   recommendedSharedStage,
-  resolveEffectiveSharedSignability,
+  resolveSharedWalletOwnership,
 } from '@renderer/utils/sharedRegistration'
 
 function makePreview(overrides: Partial<SharedRegistrationFundingPreviewDto> = {}): SharedRegistrationFundingPreviewDto {
@@ -171,13 +171,22 @@ describe('sharedRegistration helpers', () => {
     })
     expect(canSignSharedStage(noShares, SharedRegistrationStage.Funding)).toEqual({ canSign: true, reason: null })
 
-    const walletDerivedSignability = resolveEffectiveSharedSignability(noShares, [makeWalletAddress('Xowner1')])
-    expect(walletDerivedSignability.effectiveSignableShares).toEqual([1])
-    expect(walletDerivedSignability.walletDerivedShareIndices).toEqual([1])
-    expect(canSignSharedStage(noShares, SharedRegistrationStage.Consent, walletDerivedSignability)).toEqual({
+    const backendWalletSharePreview = makePreview({ signableShares: [1] })
+    const ownershipBeforeImport = resolveSharedWalletOwnership(backendWalletSharePreview, [makeWalletAddress('Xowner1')])
+    expect(ownershipBeforeImport.walletOwnedShareIndices).toEqual([1])
+    expect(ownershipBeforeImport.untrackedWalletOwnerAddresses).toEqual(['Xowner1'])
+    expect(canSignSharedStage(backendWalletSharePreview, SharedRegistrationStage.Consent)).toEqual({
       canSign: true,
       reason: null,
     })
+
+    const ownershipAfterImport = resolveSharedWalletOwnership(
+      backendWalletSharePreview,
+      [makeWalletAddress('Xowner1')],
+      [{ role: 'owner', publicKey: 'Xowner1' }],
+    )
+    expect(ownershipAfterImport.walletOwnedShareIndices).toEqual([1])
+    expect(ownershipAfterImport.untrackedWalletOwnerAddresses).toEqual([])
 
     const partialInspection = {
       nodeType: 'Regular' as const,
@@ -189,7 +198,7 @@ describe('sharedRegistration helpers', () => {
       allSharesConsented: false,
       signedInputIndices: [],
     }
-    expect(canSignSharedStage(fullPreview, SharedRegistrationStage.Funding, walletDerivedSignability, partialInspection)).toEqual({
+    expect(canSignSharedStage(fullPreview, SharedRegistrationStage.Funding, partialInspection)).toEqual({
       canSign: false,
       reason: 'Only 1 of 2 shares have consented so far. Wait for the combined ProRegTx after every participant signs Step 1.',
     })
@@ -222,9 +231,8 @@ describe('sharedRegistration helpers', () => {
     expect(prepared!.allSharesConsented).toBe(false)
     expect(prepared!.signedInputIndices).toEqual([])
 
-    const preview = makePreview({ signableShares: [] })
-    const signability = resolveEffectiveSharedSignability(preview, [makeWalletAddress('Xowner1')])
-    expect(recommendedSharedStage(preview, signability, prepared)).toBe(SharedRegistrationStage.Consent)
+    const preview = makePreview({ signableShares: [1] })
+    expect(recommendedSharedStage(preview, prepared)).toBe(SharedRegistrationStage.Consent)
 
     const combinedHex = buildSharedProRegHex({
       type: 0,
@@ -240,7 +248,7 @@ describe('sharedRegistration helpers', () => {
     expect(combined!.consentedShareCount).toBe(2)
     expect(combined!.allSharesConsented).toBe(true)
     expect(combined!.signedInputIndices).toEqual([0])
-    expect(recommendedSharedStage(preview, signability, combined)).toBe(SharedRegistrationStage.Funding)
+    expect(recommendedSharedStage(preview, combined)).toBe(SharedRegistrationStage.Funding)
     expect(inspectSharedRegistrationHex('not-hex', 'testnet')).toBeNull()
   })
 
@@ -249,13 +257,13 @@ describe('sharedRegistration helpers', () => {
     expect(formatConsentSignaturesForCopy([
       { shareIndex: 0, signature: 'sig0==' },
       { shareIndex: 2, signature: 'sig2==' },
-    ])).toBe('0: sig0==\n2: sig2==')
+    ])).toBe('Share #1: sig0==\nShare #3: sig2==')
   })
 
-  it('makes forward steps clickable in TransferWizard only when allowAnyStepClick is enabled', () => {
+  it('makes forward steps clickable and renders skipped earlier steps without checkmarks when configured', () => {
     const steps = [
-      { label: 'Step One', canAdvance: true, content: React.createElement('div', null, 'One') },
-      { label: 'Step Two', canAdvance: true, content: React.createElement('div', null, 'Two') },
+      { label: 'Step One', canAdvance: false, content: React.createElement('div', null, 'One') },
+      { label: 'Step Two', canAdvance: false, content: React.createElement('div', null, 'Two') },
       { label: 'Step Three', content: React.createElement('div', null, 'Three') },
     ]
     const defaultHtml = renderToStaticMarkup(
@@ -286,5 +294,22 @@ describe('sharedRegistration helpers', () => {
     )
     expect(jumpHtml).toContain('Step Two</span></button>')
     expect(jumpHtml).toContain('Step Three</span></button>')
+
+    const skippedHtml = renderToStaticMarkup(
+      React.createElement(ThemeProvider, {
+        initialTheme: 'dark',
+        children: React.createElement(TransferWizard, {
+          steps,
+          currentStep: 2,
+          allowStepClick: true,
+          allowAnyStepClick: true,
+          skippedSteps: new Set([0, 1]),
+          onSubmit: vi.fn(),
+        }),
+      }),
+    )
+    expect(skippedHtml).not.toContain('<svg')
+    expect(skippedHtml).toContain('>1</span>')
+    expect(skippedHtml).toContain('>2</span>')
   })
 })

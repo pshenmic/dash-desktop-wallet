@@ -19,9 +19,9 @@ import {
 } from '@renderer/utils/masternodeNodes'
 import ShareBar from '@renderer/components/ui/ShareBar'
 
-export default function NodeSharesCard({ node }: NodeSharesCardProps): React.JSX.Element {
+export default function NodeSharesCard({ node, walletAddresses }: NodeSharesCardProps): React.JSX.Element {
   const { desired, setDesired } = useConnectionModeContext()
-  const summary = calculateShareSummary(node.shares)
+  const summary = calculateShareSummary(node.shares, walletAddresses)
 
   return (
     <section className={TRANSACTION_DETAIL_CARD_CLASS}>
@@ -55,7 +55,7 @@ export default function NodeSharesCard({ node }: NodeSharesCardProps): React.JSX
                     <Text size={12} weight={'medium'} color={'brand'} opacity={50} className={'shrink-0 tabular-nums'}>
                       {`#${index + 1}`}
                     </Text>
-                    <CustomBadge {...shareOriginBadge(share)} className={'shrink-0'} />
+                    <CustomBadge {...shareOriginBadge(share, walletAddresses)} className={'shrink-0'} />
                     <HighlightedIdentifier className={'min-w-0 font-medium!'}>{share.ownerAddress}</HighlightedIdentifier>
                     <CopyButton text={share.ownerAddress} className={'shrink-0'} />
                   </div>

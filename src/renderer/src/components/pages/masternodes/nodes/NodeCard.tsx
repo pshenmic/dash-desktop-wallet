@@ -40,16 +40,16 @@ import {
 } from '@renderer/utils/masternodeNodes'
 import MasternodeTypeIcon from './MasternodeTypeIcon'
 
-export default function NodeCard({ node, labelsByAddress, now, onOpen }: NodeCardProps): React.JSX.Element {
+export default function NodeCard({ node, labelsByAddress, walletAddresses, now, onOpen }: NodeCardProps): React.JSX.Element {
   const status = masternodeStatus(node.status)
   const chainBadge = masternodeChainBadge(node.type)
   const shared = isSharedNode(node)
-  const title = nodeCardTitle(node, labelsByAddress)
+  const title = nodeCardTitle(node, labelsByAddress, walletAddresses)
   const serviceLabel = formatServiceAddress(node.serviceAddress)
   const hasAssignedService = serviceLabel !== NODE_DETAIL_COPY.unassignedService
-  const summary = shared ? calculateShareSummary(node.shares) : null
+  const summary = shared ? calculateShareSummary(node.shares, walletAddresses) : null
   const lastPaidAgo = nodeLastPaidAgo(node, now)
-  const rolePills = nodeRolePills(node)
+  const rolePills = nodeRolePills(node, walletAddresses)
 
   return (
     <ContextMenu

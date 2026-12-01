@@ -14,6 +14,7 @@ export default function TransferWizard({
   currentStep,
   allowStepClick = false,
   allowAnyStepClick = false,
+  skippedSteps,
   footerNotice,
   fullWidth = false,
   onStepChange,
@@ -34,18 +35,19 @@ export default function TransferWizard({
       <div className={`w-full ${fullWidth ? '' : 'max-w-170'} min-w-0 flex flex-col`}>
         <ol className={"flex items-center"}>
           {steps.map((s, i) => {
-            const done = i < current
+            const skipped = skippedSteps?.has(i) ?? false
+            const done = i < current && !skipped
             const active = i === current
-            const canJumpAhead = allowAnyStepClick && i > current && steps.slice(0, i).every(prev => prev.canAdvance !== false)
-            const clickable = allowStepClick && !submitBusy && (done || canJumpAhead)
+            const canJumpAhead = allowAnyStepClick && i > current
+            const clickable = allowStepClick && !submitBusy && (done || (i < current && skipped) || canJumpAhead)
             const stepBody = (
               <>
-                <span className={`${compactSteps ? 'size-7' : 'size-9'} shrink-0 rounded-full border flex items-center justify-center ${active || done ? 'border-dash-brand dark:border-dash-mint bg-dash-brand/5 dark:bg-dash-mint/5' : 'border-dash-primary-dark-blue/15 dark:border-white/15'}`}>
+                <span className={`${compactSteps ? 'size-7' : 'size-9'} shrink-0 rounded-full border flex items-center justify-center transition-colors ${active || done ? 'border-dash-brand dark:border-dash-mint bg-dash-brand/5 dark:bg-dash-mint/5' : clickable ? 'border-dash-primary-dark-blue/20 dark:border-white/20 group-hover:border-dash-brand/50 dark:group-hover:border-dash-mint/50' : 'border-dash-primary-dark-blue/15 dark:border-white/15'}`}>
                   {done
                     ? <CheckIcon size={compactSteps ? 12 : 14} color={"currentColor"} className={"text-dash-brand dark:text-dash-mint [&_circle]:hidden"} />
-                    : <Text size={compactSteps ? 12 : 14} weight={"medium"} color={active ? 'blue-mint' : 'brand'} opacity={active ? 100 : 50}>{i + 1}</Text>}
+                    : <Text size={compactSteps ? 12 : 14} weight={"medium"} color={active ? 'blue-mint' : 'brand'} opacity={active ? 100 : clickable ? 70 : 50}>{i + 1}</Text>}
                 </span>
-                <Text size={compactSteps ? 12 : 14} weight={active ? 'extrabold' : 'medium'} color={active || done ? 'blue-mint' : 'brand'} opacity={active || done ? 100 : 50} className={"whitespace-nowrap"}>{s.label}</Text>
+                <Text size={compactSteps ? 12 : 14} weight={active ? 'extrabold' : 'medium'} color={active || done ? 'blue-mint' : 'brand'} opacity={active || done ? 100 : clickable ? 70 : 50} className={"whitespace-nowrap"}>{s.label}</Text>
               </>
             )
             return (
@@ -55,7 +57,7 @@ export default function TransferWizard({
                     <button
                       type={"button"}
                       onClick={() => goTo(i)}
-                      className={`flex items-center ${compactSteps ? 'gap-1.5' : 'gap-2'} cursor-pointer hover:opacity-80 transition-opacity`}
+                      className={`group flex items-center ${compactSteps ? 'gap-1.5' : 'gap-2'} cursor-pointer hover:opacity-90 transition-opacity`}
                     >
                       {stepBody}
                     </button>

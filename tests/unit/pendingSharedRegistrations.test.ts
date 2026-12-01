@@ -91,7 +91,9 @@ afterEach(() => {
 
 describe('pendingSharedRegistrations', () => {
   it('round-trips bigint amounts, upgrades consent_signed to funding_signed, and supports dismiss & TTL expiry', () => {
-    const consentEntry = makeEntry()
+    const consentEntry = makeEntry({
+      consentSignatures: [{ shareIndex: 0, signature: 'sig0==' }],
+    })
     recordPendingSharedRegistration('wallet-1', consentEntry)
 
     const loaded = readPendingSharedRegistrations('wallet-1', 1_001_000)
@@ -99,10 +101,12 @@ describe('pendingSharedRegistrations', () => {
     expect(loaded[0].collateralDuffs).toBe(100_000_000_000n)
     expect(loaded[0].ownedDuffs).toBe(20_000_000_000n)
     expect(loaded[0].stage).toBe('consent_signed')
+    expect(loaded[0].consentSignatures).toEqual([{ shareIndex: 0, signature: 'sig0==' }])
 
     recordPendingSharedRegistration('wallet-1', makeEntry({
       stage: 'funding_signed',
       signedInputs: [3],
+      signedFundingHex: 'deadbeef',
       createdAt: 1_005_000,
       updatedAt: 1_005_000,
     }))
@@ -110,6 +114,8 @@ describe('pendingSharedRegistrations', () => {
     expect(upgraded).toHaveLength(1)
     expect(upgraded[0].stage).toBe('funding_signed')
     expect(upgraded[0].signedInputs).toEqual([3])
+    expect(upgraded[0].consentSignatures).toEqual([{ shareIndex: 0, signature: 'sig0==' }])
+    expect(upgraded[0].signedFundingHex).toBe('deadbeef')
     expect(upgraded[0].createdAt).toBe(1_000_000)
 
     expect(readPendingSharedRegistrations('wallet-1', 1_005_000 + PENDING_SHARED_TTL_MS + 1)).toEqual([])

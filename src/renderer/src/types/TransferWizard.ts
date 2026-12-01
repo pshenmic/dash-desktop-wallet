@@ -15,6 +15,7 @@ export interface TransferWizardProps {
   currentStep?: number
   allowStepClick?: boolean
   allowAnyStepClick?: boolean
+  skippedSteps?: ReadonlySet<number>
   footerNotice?: ReactNode
   fullWidth?: boolean
   onStepChange?: (index: number) => void

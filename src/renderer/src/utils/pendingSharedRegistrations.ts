@@ -71,6 +71,8 @@ function deserializeRegistration(raw: SerializedPendingSharedRegistrationEntry):
       })),
       stage: raw.stage === 'funding_signed' ? 'funding_signed' : 'consent_signed',
       signedInputs: Array.isArray(raw.signedInputs) ? raw.signedInputs : [],
+      consentSignatures: Array.isArray(raw.consentSignatures) ? raw.consentSignatures : undefined,
+      signedFundingHex: typeof raw.signedFundingHex === 'string' && raw.signedFundingHex !== '' ? raw.signedFundingHex : null,
       createdAt: Number(raw.createdAt),
       updatedAt: Number(raw.updatedAt),
     }
@@ -168,6 +170,10 @@ export function recordPendingSharedRegistration(
     ownedShareIndices: entry.ownedShareIndices.length > 0 ? entry.ownedShareIndices : prev.ownedShareIndices,
     ownedDuffs: entry.ownedDuffs > 0n ? entry.ownedDuffs : prev.ownedDuffs,
     signedInputs: entry.signedInputs.length > 0 ? entry.signedInputs : prev.signedInputs,
+    consentSignatures: entry.consentSignatures != null && entry.consentSignatures.length > 0
+      ? entry.consentSignatures
+      : prev.consentSignatures,
+    signedFundingHex: entry.signedFundingHex ?? prev.signedFundingHex ?? null,
     stage: prev.stage === 'funding_signed' ? 'funding_signed' : entry.stage,
   }
   const rest = existing.filter(item => item.consentHash !== entry.consentHash)

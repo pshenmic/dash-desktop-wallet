@@ -8,6 +8,7 @@ const sharedWizardDrafts = new Map<string, PersistedSharedWizardState>()
 export function createInitialSharedWizardDraft(): SharedWizardDraft {
   return {
     fundingMode: 'existing',
+    createMode: 'external',
     selectedOutpoint: '',
     depositAddress: '',
     depositLabel: '',
@@ -15,6 +16,12 @@ export function createInitialSharedWizardDraft(): SharedWizardDraft {
     coinSelectionMode: 'auto',
     manualCoinKeys: [],
     addressLayout: 'separate',
+    pinnedWalletAddresses: {
+      funding: null,
+      owner: null,
+      reward: null,
+      refund: null,
+    },
     ownerMode: 'wallet',
     customOwnerAddress: '',
     rewardMode: 'wallet',
@@ -23,7 +30,15 @@ export function createInitialSharedWizardDraft(): SharedWizardDraft {
     customRefundAddress: '',
     consentTxHex: '',
     fundingTxHex: '',
+    skippedSteps: [],
   }
+}
+
+function isPinnedAddressesEqual(
+  a: SharedWizardDraft['pinnedWalletAddresses'],
+  b: SharedWizardDraft['pinnedWalletAddresses'],
+): boolean {
+  return a.funding === b.funding && a.owner === b.owner && a.reward === b.reward && a.refund === b.refund
 }
 
 export function hasCustomSharedWizardDraft(
@@ -34,6 +49,12 @@ export function hasCustomSharedWizardDraft(
   return (Object.keys(initial) as Array<keyof SharedWizardDraft>).some((key) => {
     const cur = state.draft[key]
     const init = initial[key]
+    if (key === 'pinnedWalletAddresses') {
+      return !isPinnedAddressesEqual(
+        cur as SharedWizardDraft['pinnedWalletAddresses'],
+        init as SharedWizardDraft['pinnedWalletAddresses'],
+      )
+    }
     if (Array.isArray(cur) && Array.isArray(init)) {
       return cur.length !== init.length || cur.some((v, idx) => v !== init[idx])
     }
@@ -76,12 +97,13 @@ export function setSharedWizardActive(
   walletId: string | undefined,
   active: boolean,
   step?: number,
+  skippedSteps?: number[],
 ): PersistedSharedWizardState {
   const current = getOrCreateSharedWizardState(walletId)
   const next: PersistedSharedWizardState = {
-    ...current,
     active,
     step: step == null ? current.step : Math.min(Math.max(step, 0), 3),
+    draft: skippedSteps == null ? current.draft : { ...current.draft, skippedSteps },
   }
   saveSharedWizardState(walletId, next)
   return next

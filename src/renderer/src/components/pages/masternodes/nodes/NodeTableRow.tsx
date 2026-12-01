@@ -29,14 +29,14 @@ import {
 } from '@renderer/utils/masternodeNodes'
 import MasternodeTypeIcon from './MasternodeTypeIcon'
 
-export default function NodeTableRow({ node, labelsByAddress, now, onOpen }: NodeTableRowProps): React.JSX.Element {
+export default function NodeTableRow({ node, labelsByAddress, walletAddresses, now, onOpen }: NodeTableRowProps): React.JSX.Element {
   const status = masternodeStatus(node.status)
   const typeBadge = masternodeType(node.type)
   const shared = isSharedNode(node)
-  const customLabel = nodeCustomLabel(node, labelsByAddress)
-  const summary = shared ? calculateShareSummary(node.shares) : null
+  const customLabel = nodeCustomLabel(node, labelsByAddress, walletAddresses)
+  const summary = shared ? calculateShareSummary(node.shares, walletAddresses) : null
   const lastPaidAgo = nodeLastPaidAgo(node, now)
-  const rolePills = nodeRolePills(node)
+  const rolePills = nodeRolePills(node, walletAddresses)
 
   return (
     <ContextMenu

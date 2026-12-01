@@ -22,6 +22,7 @@ export interface NodeRolePill {
 export interface NodeCardProps {
   node: MasternodeDto
   labelsByAddress?: ReadonlyMap<string, string>
+  walletAddresses?: ReadonlySet<string>
   now: number
   onOpen: (proTxHash: string) => void
 }
@@ -46,12 +47,14 @@ export interface MasternodeTypeIconProps {
 export interface NodeTableRowProps {
   node: MasternodeDto
   labelsByAddress?: ReadonlyMap<string, string>
+  walletAddresses?: ReadonlySet<string>
   now: number
   onOpen: (proTxHash: string) => void
 }
 
 export interface NodeSharesCardProps {
   node: MasternodeDto
+  walletAddresses?: ReadonlySet<string>
 }
 
 export interface ManageMasternodeKeysModalProps {
@@ -59,6 +62,7 @@ export interface ManageMasternodeKeysModalProps {
   open: boolean
   onClose: () => void
   pendingShares?: readonly PendingShareKeyTarget[]
+  fromSharedWizard?: boolean
 }
 
 export interface AddMasternodeModalProps {
