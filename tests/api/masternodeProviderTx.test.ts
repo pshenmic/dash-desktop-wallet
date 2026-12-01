@@ -434,6 +434,17 @@ describe('MasternodeService provider transactions', () => {
       expect(payload.scriptPayout.getAddress('testnet')).toBe(owned[2])
     })
 
+    it('signs with an owner key held on a receive address', async () => {
+      const [{address}] = (await wired.addressDAO.getAddressesByWalletId(walletId)).receiving
+      list = [node(PRO_TX_HASH, {
+        collateralTxid: 'cc'.repeat(32), collateralAddress: owned[0], payeeAddress: owned[2],
+        ownerAddress: address, votingAddress: key('voting', 0), operatorPublicKey: key('operator', 0),
+      })]
+      const {payload} = await update({})
+
+      expect(payloadSigner(payload)).toBe(address)
+    })
+
     it('rotates to the lowest wallet keys no listed node carries', async () => {
       const {payload} = await update({operator: {kind: 'wallet'}, voting: {kind: 'wallet'}})
       expect(payload.pubKeyOperator).toBe(key('operator', 1))

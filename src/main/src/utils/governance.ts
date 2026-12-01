@@ -108,16 +108,18 @@ export function signableImportedVotingKeys(imported: ImportedMasternodeKey[]): S
 }
 
 // The voting key a node signs with, derived or imported with its secret stored.
-// signableImportedVoting holds imported voting addresses whose secret is stored.
+// signableImportedVoting holds imported voting addresses whose secret is stored;
+// signableOwnedVoting maps the addresses of keys this wallet owns to their paths.
 export function votingKeyOf(
   owned: Masternode[],
   proTxHash: string,
   signableImportedVoting: ReadonlySet<string> = new Set(),
+  signableOwnedVoting: ReadonlyMap<string, string> = new Map(),
 ): {node: Masternode; key: VotingKeyNode} {
   const node = owned.find(candidate => candidate.proTxHash === proTxHash)
   if (node == null) throw new Error(`Masternode ${proTxHash} is not one of this wallet's`)
   const {votingKeyIndex, votingAddress} = node
-  if (votingKeyIndex == null && !signableImportedVoting.has(votingAddress)) {
+  if (votingKeyIndex == null && !signableImportedVoting.has(votingAddress) && !signableOwnedVoting.has(votingAddress)) {
     throw new Error(`Masternode ${proTxHash} carries a voting key this wallet does not derive`)
   }
   return {node, key: {proTxHash, votingKeyIndex, votingAddress}}
@@ -131,8 +133,9 @@ export function requireVotingNode(
   votes: GovernanceVote[] | null,
   time: number,
   signableImportedVoting: ReadonlySet<string> = new Set(),
+  signableOwnedVoting: ReadonlyMap<string, string> = new Map(),
 ): VotingNode {
-  const {node, key} = votingKeyOf(owned, proTxHash, signableImportedVoting)
+  const {node, key} = votingKeyOf(owned, proTxHash, signableImportedVoting, signableOwnedVoting)
   if (node.status === POSE_BANNED_STATUS) throw new Error(`Masternode ${proTxHash} is PoSe-banned`)
   const {collateralTxid, collateralVout} = node
   if (collateralTxid == null || collateralVout == null) throw new Error(`Masternode ${proTxHash} has no known collateral yet`)

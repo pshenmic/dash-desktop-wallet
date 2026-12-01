@@ -141,15 +141,16 @@ export function requirePayout(payoutAddress: string | null, ownerAddress: string
   return payoutAddress
 }
 
-// A node whose owner key the wallet derives, which is what lets it sign as owner.
-// A shared node's registrar rotates only by every share owner signing together.
-export function ownerNode(owned: Masternode[], proTxHash: string): Masternode & {ownerKeyIndex: number} {
+// A node whose owner key this wallet can sign with, which is what lets it sign
+// as owner. `ownedAddresses` is the address book, for keys held on an ordinary
+// chain. A shared node's registrar rotates only by every share owner signing together.
+export function ownerNode(owned: Masternode[], proTxHash: string, ownedAddresses: ReadonlyMap<string, string> = new Map()): Masternode {
   const node = owned.find(entry => entry.proTxHash === proTxHash)
   if (node == null) throw new Error('Not a masternode of this wallet')
-  const {ownerKeyIndex} = node
-  if (ownerKeyIndex == null) throw new Error("This wallet does not derive the masternode's owner key")
+  const derived = node.ownerKeyIndex != null || (node.ownerAddress != null && ownedAddresses.has(node.ownerAddress))
+  if (!derived) throw new Error("This wallet does not derive the masternode's owner key")
   if (node.isShared) throw new Error('A shared masternode needs every share owner to sign an update')
-  return {...node, ownerKeyIndex}
+  return node
 }
 
 // A node whose service the operator signs for. The key may be seed-derived or

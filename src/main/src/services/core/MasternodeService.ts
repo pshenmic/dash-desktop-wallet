@@ -45,6 +45,7 @@ import {ProviderTxSigner, TransactionInputToSign, TransferInput, TransferInputSe
 import {UTXO} from '../../types/UTXO'
 import {memoryWindowStore, runAddressWindow} from '../../utils/addressWindow'
 import {coreFeeDuffsFor} from '../../utils/coreFeeRate'
+import {derivePath256} from '../../utils/dashPayKeys'
 import {masternodeKeyDeriver, masternodePublicKey, masternodeAccountPath, ownerScanLimit, requireBasicOperatorKey} from '../../utils/masternodeKeys'
 import {masternodeIdentityRows} from '../../utils/masternodeIdentities'
 import {
@@ -166,6 +167,12 @@ export class MasternodeService {
     return this.masternodeKeyDAO.getImportedKeys(walletId)
   }
 
+  // A masternode key or a share owner may sit on any address this wallet owns,
+  // not only on a masternode chain, so signing resolves keys from this map.
+  async getOwnedAddressPaths(walletId: string): Promise<Map<string, string>> {
+    return addressPaths(await this.addressDAO.getAddressesByWalletId(walletId))
+  }
+
   // Kept even when no node carries it yet, so a later registration is found.
   // Answers the listed nodes that carry it, or null while no list has arrived to
   // search — p2p before its first proven list — which is not "none". The secret
@@ -219,7 +226,7 @@ export class MasternodeService {
   // share owner key this wallet holds. The coordinator combines these into
   // joinSigs before any funding input is signed.
   async signSharedRegistrationConsent(walletId: string, txHex: string, password: string): Promise<SharedRegistrationConsentResult> {
-    const {tx, network, shares, keys, ownerIndexes, importedOwners, signableShares} = await this.sharedRegistrationBase(walletId, txHex)
+    const {tx, network, shares, keys, ownerIndexes, ownedPaths, importedOwners, signableShares} = await this.sharedRegistrationBase(walletId, txHex)
     if (signableShares.length === 0) {
       throw new Error('This wallet holds no share owner key for this registration')
     }
@@ -227,7 +234,8 @@ export class MasternodeService {
     const signatures: SharedRegistrationSignature[] = []
 
     await withUnlockedWallet(this.walletDAO, walletId, password, async ({seed}) => {
-      const ownerAccount = keys == null ? null : HDKey.fromMasterSeed(seed, HD_VERSIONS[network]).derive(masternodeAccountPath(network, 'owner'))
+      const root = HDKey.fromMasterSeed(seed, HD_VERSIONS[network])
+      const ownerAccount = keys == null ? null : root.derive(masternodeAccountPath(network, 'owner'))
       for (const share of shares) {
         let key: PrivateKey | null = null
         if (importedOwners.has(share.ownerAddress)) {
@@ -236,7 +244,10 @@ export class MasternodeService {
           key = PrivateKey.fromWIF(decryptImportedKey(secret, seed))
         } else {
           const index = ownerIndexes.get(share.ownerAddress)
-          const privateKey = index == null || ownerAccount == null ? null : ownerAccount.deriveChild(index).privateKey
+          const path = ownedPaths.get(share.ownerAddress)
+          const privateKey = index != null && ownerAccount != null
+            ? ownerAccount.deriveChild(index).privateKey
+            : path == null ? null : derivePath256(root, path).privateKey
           if (privateKey == null) continue
           key = PrivateKey.fromBytes(privateKey, network, true)
         }
@@ -312,18 +323,22 @@ export class MasternodeService {
     const tx = Transaction.fromHex(txHex)
     const shares = sharedRegistrationShares(tx, wallet.network)
     sharedRegistrationCollateralDuffs(tx, shares)
-    const [keys, imported] = await Promise.all([
+    const [keys, imported, grouped] = await Promise.all([
       this.masternodeKeyDAO.getKeys(walletId),
       this.masternodeKeyDAO.getImportedKeys(walletId),
+      this.addressDAO.getAddressesByWalletId(walletId),
     ])
     const ownerIndexes = this.ownerIndexes(walletId, keys, wallet.network)
+    // A share owner is any address the member names, so every address this wallet
+    // owns can consent, not just those on the masternode owner chain.
+    const ownedPaths = addressPaths(grouped)
     const importedOwners = new Set(imported
       .filter(({role, hasPrivateKey}) => role === 'owner' && hasPrivateKey)
       .map(({publicKey}) => publicKey))
     const signableShares = shares
-      .filter(share => importedOwners.has(share.ownerAddress) || ownerIndexes.has(share.ownerAddress))
+      .filter(share => importedOwners.has(share.ownerAddress) || ownerIndexes.has(share.ownerAddress) || ownedPaths.has(share.ownerAddress))
       .map(({index}) => index)
-    return {tx, network: wallet.network, shares, keys, imported, ownerIndexes, importedOwners, signableShares}
+    return {tx, network: wallet.network, shares, keys, imported, ownerIndexes, ownedPaths, importedOwners, signableShares}
   }
 
   private async sharedRegistrationFunding(walletId: string, tx: Transaction, network: Network): Promise<SharedRegistrationFundingSource[]> {
@@ -737,9 +752,12 @@ export class MasternodeService {
     if (update.voting.kind === 'external') this.coreTransactionService.requireP2pkhAddress(update.voting.address, walletNetwork, 'voting')
     if (update.payoutAddress != null) this.coreTransactionService.classifyAddress(update.payoutAddress, walletNetwork)
     return this.sendProviderTx(walletId, password, async context => {
-      const {network, keys, owned, utxos} = context
-      const node = ownerNode(owned, proTxHash)
-      const owner = masternodeKeyDeriver(keys, network, 'owner').derive(node.ownerKeyIndex)
+      const {network, keys, owned, utxos, grouped} = context
+      const paths = addressPaths(grouped)
+      const node = ownerNode(owned, proTxHash, paths)
+      const owner = node.ownerKeyIndex != null
+        ? masternodeKeyDeriver(keys, network, 'owner').derive(node.ownerKeyIndex)
+        : {address: node.ownerAddress!, derivationPath: paths.get(node.ownerAddress!)!}
 
       const votingAddress = update.voting.kind === 'keep' ? node.votingAddress
         : update.voting.kind === 'wallet' ? masternodeKeyDeriver(keys, network, 'voting').derive(unusedKeyIndex(owned, 'voting')).address
