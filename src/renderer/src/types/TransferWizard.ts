@@ -14,6 +14,7 @@ export interface TransferWizardProps {
   submitBusy?: boolean
   currentStep?: number
   allowStepClick?: boolean
+  allowAnyStepClick?: boolean
   footerNotice?: ReactNode
   fullWidth?: boolean
   onStepChange?: (index: number) => void

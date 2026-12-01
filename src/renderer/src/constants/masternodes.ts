@@ -9,6 +9,7 @@ export const MASTERNODE_PARAMS = {
   node: 'node',
   register: 'register',
   participate: 'participate',
+  stage: 'stage',
 } as const
 
 export const MASTERNODES_TAB_LABELS: Record<MasternodesTab, string> = {

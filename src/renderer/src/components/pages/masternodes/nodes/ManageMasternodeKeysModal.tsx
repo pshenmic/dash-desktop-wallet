@@ -57,26 +57,28 @@ import {
   appendUniqueKeyTokens,
   areAllMatchedRolesImported,
   buildImportableKeyEntries,
-  countImportableKeys,
   detectedKeyPublicIdentifier,
   detectMasternodePrivateKeys,
   extractPastedKeyTokens,
   hasPendingKeyChecks,
-  importMatchedKeysButtonLabel,
   isRedMasternodeKeyItem,
+  isRoleAlreadyImportedWithSecret,
   isValidMasternodeKeyItem,
   matchedKeyIdentifierLabel,
+  primaryImportKeysButtonLabel,
   processDraftKeyInputChange,
   removeInvalidKeysButtonLabel,
   resolveVerifiedMasternodeMatches,
   shortNetworkMismatchLabel,
 } from '@renderer/utils/masternodeKeyDetection'
 import { formatServiceAddress, importedKeyStatusMessage } from '@renderer/utils/masternodeNodes'
+import { recordPendingPreRegistrationKey } from '@renderer/utils/pendingSharedRegistrations'
 
 export default function ManageMasternodeKeysModal({
   walletId,
   open,
   onClose,
+  pendingShares,
 }: ManageMasternodeKeysModalProps): React.JSX.Element {
   const inputId = useId()
   const { status } = useAuth()
@@ -86,6 +88,7 @@ export default function ManageMasternodeKeysModal({
   const [committedTokens, setCommittedTokens] = useState<string[]>([])
   const [draftInput, setDraftInput] = useState('')
   const [verifications, setVerifications] = useState<Record<string, KeyVerificationStatus>>({})
+  const [unmatchedWifRoles, setUnmatchedWifRoles] = useState<Record<string, 'owner' | 'voting'>>({})
   const [password, setPassword] = useState('')
   const [passwordInvalid, setPasswordInvalid] = useState(false)
   const [submitting, setSubmitting] = useState(false)
@@ -103,6 +106,7 @@ export default function ManageMasternodeKeysModal({
     setCommittedTokens([])
     setDraftInput('')
     setVerifications({})
+    setUnmatchedWifRoles({})
     setPassword('')
     setPasswordInvalid(false)
     setSubmitting(false)
@@ -148,6 +152,7 @@ export default function ManageMasternodeKeysModal({
           address: detection.address,
           ownerNodes,
           votingNodes,
+          pendingShares,
         })
       }
       if (epoch !== verifyEpochRef.current) return
@@ -192,11 +197,11 @@ export default function ManageMasternodeKeysModal({
   const hasPendingChecks = hasPendingKeyChecks(validItems, verifications)
 
   const importableEntries = useMemo(
-    () => buildImportableKeyEntries(detectedItems, verifications, importedKeys),
-    [detectedItems, verifications, importedKeys],
+    () => buildImportableKeyEntries(detectedItems, verifications, importedKeys, unmatchedWifRoles),
+    [detectedItems, verifications, importedKeys, unmatchedWifRoles],
   )
   const importableKeyCount = useMemo(
-    () => countImportableKeys(importableEntries),
+    () => new Set(importableEntries.map(entry => entry.keyId)).size,
     [importableEntries],
   )
 
@@ -261,10 +266,24 @@ export default function ManageMasternodeKeysModal({
     setCommittedTokens([])
     setDraftInput('')
     setVerifications({})
+    setUnmatchedWifRoles({})
     setPassword('')
     setPasswordInvalid(false)
     setImportError(null)
     setImportNotice(null)
+  }
+
+  const recordPreRegistrationIfUnmatched = (
+    entry: { keyId: string; role: 'owner' | 'voting' | 'operator' },
+    matched: readonly unknown[] | null,
+  ): void => {
+    if (matched == null || matched.length > 0) return
+    const item = detectedItems.find(candidate => candidate.id === entry.keyId)
+    if (item == null || (item.detection.kind !== 'bls' && item.detection.kind !== 'wif')) return
+    recordPendingPreRegistrationKey(walletId, {
+      role: entry.role,
+      publicKey: detectedKeyPublicIdentifier(item.detection),
+    })
   }
 
   const handleImport = async (): Promise<void> => {
@@ -287,6 +306,7 @@ export default function ManageMasternodeKeysModal({
       if (importableEntries.length === 1) {
         const entry = importableEntries[0]
         const matched = await API.importMasternodeKey(walletId, entry.role, entry.normalizedKey, password)
+        recordPreRegistrationIfUnmatched(entry, matched)
         await Promise.all([
           refreshImportedMasternodeKeys(walletId),
           refreshUnmatchedImportedMasternodeKeys(walletId),
@@ -304,6 +324,7 @@ export default function ManageMasternodeKeysModal({
           setCommittedTokens([])
           setDraftInput('')
           setVerifications({})
+          setUnmatchedWifRoles({})
           setPassword('')
         }
         return
@@ -311,6 +332,7 @@ export default function ManageMasternodeKeysModal({
 
       for (const entry of importableEntries) {
         const matched = await API.importMasternodeKey(walletId, entry.role, entry.normalizedKey, password)
+        recordPreRegistrationIfUnmatched(entry, matched)
         if (matched == null) anyNullMatch = true
         else {
           for (const node of matched) matchedHashes.add(node.proTxHash)
@@ -338,6 +360,7 @@ export default function ManageMasternodeKeysModal({
         setCommittedTokens([])
         setDraftInput('')
         setVerifications({})
+        setUnmatchedWifRoles({})
         setPassword('')
       }
     } catch (err) {
@@ -347,7 +370,7 @@ export default function ManageMasternodeKeysModal({
     }
   }
 
-  const primaryImportLabel = importMatchedKeysButtonLabel(importableKeyCount)
+  const primaryImportLabel = primaryImportKeysButtonLabel(importableEntries, verifications)
 
   return (
     <Modal
@@ -456,7 +479,7 @@ export default function ManageMasternodeKeysModal({
                     )
                   }
 
-                  if (verification.status === 'unmatched' || verification.status === 'error') {
+                  if (verification.status === 'error') {
                     return (
                       <div key={item.id} className={KEY_CARD_ERROR_CLASS}>
                         <ErrorIcon size={14} color={'currentColor'} className={'shrink-0 text-red-500'} />
@@ -464,11 +487,103 @@ export default function ManageMasternodeKeysModal({
                           {item.rawToken}
                         </HighlightedIdentifier>
                         <Text size={12} weight={'medium'} color={'red'} className={'shrink-0 text-[0.6875rem]! font-semibold!'}>
-                          {verification.status === 'unmatched'
-                            ? KEY_IMPORT_COPY.noNodeFoundShort
-                            : verification.message}
+                          {verification.message}
                         </Text>
                         {removeButton}
+                      </div>
+                    )
+                  }
+
+                  if (verification.status === 'pending-share') {
+                    const alreadyImported = isRoleAlreadyImportedWithSecret('owner', pubOrAddr, importedKeys)
+                    const sharesText = verification.shareIndices.map(index => `#${index + 1}`).join(', ')
+                    return (
+                      <div key={item.id} className={KEY_CARD_MATCHED_CLASS}>
+                        <div className={'flex items-center gap-2'}>
+                          <CheckIcon size={13} color={'currentColor'} className={'shrink-0 text-dash-green [&_circle]:hidden'} />
+                          <HighlightedIdentifier className={'min-w-0 flex-1 font-mono! text-xs! break-all'}>
+                            {item.rawToken}
+                          </HighlightedIdentifier>
+                          <div className={'flex shrink-0 flex-wrap items-center gap-1'}>
+                            <CustomBadge variant={'accent'} size={'xs'} text={MASTERNODE_KEY_ROLE_LABELS.owner} />
+                            <CustomBadge variant={'default'} size={'xs'} text={KEY_IMPORT_COPY.pendingShareBadge} />
+                            {alreadyImported && (
+                              <CustomBadge variant={'muted'} size={'xs'} text={KEY_IMPORT_COPY.alreadyImportedBadge} />
+                            )}
+                          </div>
+                          {removeButton}
+                        </div>
+                        <div className={'flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 pl-5'}>
+                          <Text size={10} weight={'medium'} color={'brand'} className={'font-semibold! opacity-55!'}>
+                            {KEY_IMPORT_COPY.ownerAddressLabel}
+                          </Text>
+                          <HighlightedIdentifier className={'min-w-0 font-mono! text-[0.6875rem]! break-all opacity-85'}>
+                            {pubOrAddr}
+                          </HighlightedIdentifier>
+                        </div>
+                        <div className={KEY_MATCHED_NODE_ROW_CLASS}>
+                          <Text size={10} weight={'medium'} color={'brand'} className={'font-semibold! opacity-75!'}>
+                            {KEY_IMPORT_COPY.pendingShareMatchTemplate.replace('{shares}', sharesText)}
+                          </Text>
+                        </div>
+                      </div>
+                    )
+                  }
+
+                  if (verification.status === 'unmatched') {
+                    const activeRole = detection.kind === 'bls' ? 'operator' : (unmatchedWifRoles[item.id] ?? 'owner')
+                    const alreadyImported = isRoleAlreadyImportedWithSecret(activeRole, pubOrAddr, importedKeys)
+                    return (
+                      <div key={item.id} className={`${KEY_CARD_NEUTRAL_CLASS} flex-col! items-stretch! gap-1.5 py-2`}>
+                        <div className={'flex items-center gap-2'}>
+                          <KeyIcon size={13} color={'currentColor'} className={'shrink-0 dash-text-primary'} />
+                          <HighlightedIdentifier className={'min-w-0 flex-1 font-mono! text-xs! break-all'}>
+                            {item.rawToken}
+                          </HighlightedIdentifier>
+                          <div className={'flex shrink-0 flex-wrap items-center gap-1'}>
+                            <CustomBadge variant={'muted'} size={'xs'} text={KEY_IMPORT_COPY.preRegistrationBadge} />
+                            {detection.kind === 'bls' && (
+                              <CustomBadge variant={'accent'} size={'xs'} text={MASTERNODE_KEY_ROLE_LABELS.operator} />
+                            )}
+                            {alreadyImported && (
+                              <CustomBadge variant={'muted'} size={'xs'} text={KEY_IMPORT_COPY.alreadyImportedBadge} />
+                            )}
+                          </div>
+                          {removeButton}
+                        </div>
+                        {detection.kind === 'wif' && (
+                          <div className={'flex flex-wrap items-center justify-between gap-2 pl-5'}>
+                            <div className={'flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5'}>
+                              <Text size={10} weight={'medium'} color={'brand'} className={'font-semibold! opacity-55!'}>
+                                {KEY_IMPORT_COPY.derivedAddressLabel}
+                              </Text>
+                              <HighlightedIdentifier className={'min-w-0 font-mono! text-[0.6875rem]! break-all opacity-85'}>
+                                {pubOrAddr}
+                              </HighlightedIdentifier>
+                            </div>
+                            <div className={'flex shrink-0 items-center gap-1'} role={'group'} aria-label={MANAGE_KEYS_COPY.roleLabel}>
+                              {(['owner', 'voting'] as const).map((roleOption) => {
+                                const active = activeRole === roleOption
+                                return (
+                                  <button
+                                    key={roleOption}
+                                    type={'button'}
+                                    disabled={busy}
+                                    aria-pressed={active}
+                                    onClick={() => setUnmatchedWifRoles(prev => ({ ...prev, [item.id]: roleOption }))}
+                                    className={`rounded-md px-2 py-0.5 text-[0.6875rem] font-semibold transition-colors cursor-pointer disabled:cursor-default ${
+                                      active
+                                        ? 'bg-dash-brand text-white dark:bg-dash-mint dark:text-dash-primary-dark-blue'
+                                        : 'dash-block-accent-10 dash-text-default opacity-70 hover:opacity-100'
+                                    }`}
+                                  >
+                                    {MASTERNODE_KEY_ROLE_LABELS[roleOption]}
+                                  </button>
+                                )
+                              })}
+                            </div>
+                          </div>
+                        )}
                       </div>
                     )
                   }

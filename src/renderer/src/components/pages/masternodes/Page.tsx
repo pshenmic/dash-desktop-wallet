@@ -15,7 +15,7 @@ import { PAGE_HEADERS } from '@renderer/constants/pageHeaders'
 import { SURFACE_PANEL } from '@renderer/constants/surfaces'
 import { useAuth } from '@renderer/contexts/AuthContext'
 import { AlertTone } from '@renderer/enums/AlertTone'
-import { MasternodesTab } from '@renderer/enums/Masternodes'
+import { MasternodesTab, SharedRegistrationStage } from '@renderer/enums/Masternodes'
 import { prefetchAddresses } from '@renderer/hooks/useAdresses'
 import { useDetailScrollRestore } from '@renderer/hooks/useDetailScrollRestore'
 import { useUnmatchedImportedMasternodeKeys } from '@renderer/hooks/useMasternodes'
@@ -25,6 +25,7 @@ import type { MasternodesPageProps } from '@renderer/types/MasternodeScreens'
 import { unmatchedImportedKeysTitle } from '@renderer/utils/masternodeNodes'
 import { getOrCreateRegisterWizardState, setRegisterWizardActive } from '@renderer/utils/masternodeRegistrationDraft'
 import { enumParam, withParams } from '@renderer/utils/searchParams'
+import { getOrCreateSharedWizardState, setSharedWizardActive } from '@renderer/utils/sharedRegistrationDraft'
 import ManageMasternodeKeysModal from './nodes/ManageMasternodeKeysModal'
 import NodeDetail from './nodes/NodeDetail'
 import NodesTab from './nodes/NodesTab'
@@ -48,14 +49,19 @@ export default function MasternodesPage({ walletId }: MasternodesPageProps): Rea
   const { unmatchedKeys } = useUnmatchedImportedMasternodeKeys(walletId)
   const tab = enumParam(MasternodesTab, searchParams.get(MASTERNODE_PARAMS.tab), MasternodesTab.Nodes)
   const detail = searchParams.get(MASTERNODE_PARAMS.node)
+  const rawStage = searchParams.get(MASTERNODE_PARAMS.stage)
+  const requestedStage = rawStage != null
+    ? enumParam(SharedRegistrationStage, rawStage, SharedRegistrationStage.Consent)
+    : null
   const persistedWizard = getOrCreateRegisterWizardState(walletId, network ?? null)
+  const persistedSharedWizard = getOrCreateSharedWizardState(walletId)
   const registering = tab === MasternodesTab.Nodes
     && detail == null
     && (searchParams.get(MASTERNODE_PARAMS.register) === '1'
       || (searchParams.get(MASTERNODE_PARAMS.tab) == null && persistedWizard.active))
   const participating = tab === MasternodesTab.Shared
     && detail == null
-    && searchParams.get(MASTERNODE_PARAMS.participate) === '1'
+    && (searchParams.get(MASTERNODE_PARAMS.participate) === '1' || persistedSharedWizard.active)
   const saveListScroll = useDetailScrollRestore(detail ?? (registering ? 'register' : participating ? 'participate' : null))
 
   useEffect(() => {
@@ -71,6 +77,7 @@ export default function MasternodesPage({ walletId }: MasternodesPageProps): Rea
       [MASTERNODE_PARAMS.node]: null,
       [MASTERNODE_PARAMS.register]: null,
       [MASTERNODE_PARAMS.participate]: null,
+      [MASTERNODE_PARAMS.stage]: null,
     }), { replace: true })
   }
 
@@ -113,23 +120,34 @@ export default function MasternodesPage({ walletId }: MasternodesPageProps): Rea
     setSearchParams(prev => withParams(prev, { [MASTERNODE_PARAMS.register]: null }), { replace: true })
   }
 
-  const openParticipate = (): void => {
+  const openParticipate = (stage?: SharedRegistrationStage): void => {
     saveListScroll()
+    const targetStep = stage === SharedRegistrationStage.Funding
+      ? 3
+      : stage === SharedRegistrationStage.Consent
+        ? 2
+        : undefined
+    setSharedWizardActive(walletId, true, targetStep)
     const state: MasternodesNavigationState = { fromList: true }
     setSearchParams(prev => withParams(prev, {
       [MASTERNODE_PARAMS.tab]: MasternodesTab.Shared,
       [MASTERNODE_PARAMS.node]: null,
       [MASTERNODE_PARAMS.register]: null,
       [MASTERNODE_PARAMS.participate]: '1',
+      [MASTERNODE_PARAMS.stage]: stage ?? null,
     }), { state })
   }
 
   const closeParticipate = (): void => {
+    setSharedWizardActive(walletId, false)
     if ((location.state as MasternodesNavigationState | null)?.fromList === true) {
       navigate(-1)
       return
     }
-    setSearchParams(prev => withParams(prev, { [MASTERNODE_PARAMS.participate]: null }), { replace: true })
+    setSearchParams(prev => withParams(prev, {
+      [MASTERNODE_PARAMS.participate]: null,
+      [MASTERNODE_PARAMS.stage]: null,
+    }), { replace: true })
   }
 
   const openNodeFromRegister = (proTxHash: string): void => {
@@ -169,8 +187,9 @@ export default function MasternodesPage({ walletId }: MasternodesPageProps): Rea
           visibleCount={sharedVisibleCount}
           onShowMore={() => setSharedVisibleCount(count => count + MASTERNODES_PAGE_SIZE)}
           onOpenNode={openDetail}
-          onRegister={openParticipate}
+          onRegister={() => openParticipate()}
           onImportKeys={() => setKeysOpen(true)}
+          onContinueSigning={stage => openParticipate(stage)}
         />
       ),
     },
@@ -192,6 +211,7 @@ export default function MasternodesPage({ walletId }: MasternodesPageProps): Rea
           <ParticipateSharedWizard
             key={walletId}
             walletId={walletId}
+            requestedStage={requestedStage}
             onBack={closeParticipate}
           />
         ) : (
@@ -215,7 +235,7 @@ export default function MasternodesPage({ walletId }: MasternodesPageProps): Rea
                     type={'button'}
                     size={'compact'}
                     colorScheme={'primary'}
-                    onClick={tab === MasternodesTab.Shared ? openParticipate : openRegister}
+                    onClick={tab === MasternodesTab.Shared ? () => openParticipate() : openRegister}
                     className={'rounded-[.75rem]'}
                   >
                     {MASTERNODES_HEADER_COPY.registerButton}

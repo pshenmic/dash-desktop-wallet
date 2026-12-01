@@ -16,7 +16,7 @@ import { SHARED_TAB_COPY } from '@renderer/constants/sharedRegistration'
 import { useConnectionModeContext } from '@renderer/contexts/ConnectionModeContext'
 import { MasternodeViewMode } from '@renderer/enums/Masternodes'
 import { NoResultsTone } from '@renderer/enums/NoResultsTone'
-import { refreshMasternodes, useMasternodes } from '@renderer/hooks/useMasternodes'
+import { refreshMasternodes, useMasternodes, usePendingSharedRegistrations } from '@renderer/hooks/useMasternodes'
 import { useMasternodeViewMode } from '@renderer/hooks/useMasternodeViewMode'
 import { useNow } from '@renderer/hooks/useNow'
 import { useReceiveRequests } from '@renderer/hooks/useReceiveRequests'
@@ -24,10 +24,12 @@ import { useScrollEndSentinel } from '@renderer/hooks/useScrollEndSentinel'
 import type { SharedTabProps } from '@renderer/types/SharedRegistration'
 import { windowList } from '@renderer/utils/listWindow'
 import { filterNodes, sharedMasternodes } from '@renderer/utils/masternodeNodes'
+import { dismissPendingSharedRegistration } from '@renderer/utils/pendingSharedRegistrations'
 import MasternodeViewSwitch from '../nodes/MasternodeViewSwitch'
 import NodeCard from '../nodes/NodeCard'
 import NodeTableRow from '../nodes/NodeTableRow'
 import AddSharedMasternodeModal from './AddSharedMasternodeModal'
+import PendingSharedRegistrationCard from './PendingSharedRegistrationCard'
 
 export default function SharedTab({
   walletId,
@@ -38,9 +40,11 @@ export default function SharedTab({
   onOpenNode,
   onRegister,
   onImportKeys,
+  onContinueSigning,
 }: SharedTabProps): React.JSX.Element {
-  const { desired } = useConnectionModeContext()
+  const { desired, setDesired } = useConnectionModeContext()
   const { nodes, discovered, loading, err } = useMasternodes(walletId)
+  const pendingRegistrations = usePendingSharedRegistrations(walletId)
   const [viewMode, setViewMode] = useMasternodeViewMode()
   const now = useNow()
   const { labelsByAddress } = useReceiveRequests(walletId)
@@ -50,10 +54,11 @@ export default function SharedTab({
   const filtered = useMemo(() => filterNodes(sharedNodes, appliedQuery), [sharedNodes, appliedQuery])
   const view = useMemo(() => windowList(filtered, visibleCount), [filtered, visibleCount])
   const hasNodes = sharedNodes.length > 0
-  const showSkeleton = loading && !discovered && !hasNodes
+  const hasPending = pendingRegistrations.length > 0
+  const showSkeleton = loading && !discovered && !hasNodes && !hasPending
   const sentinelRef = useScrollEndSentinel(view.hasMore && !showSkeleton, onShowMore, visibleCount)
 
-  const actionButton = (
+  const actionButtons = (
     <Button
       type={'button'}
       size={'compact'}
@@ -66,7 +71,29 @@ export default function SharedTab({
     </Button>
   )
 
-  let body: React.JSX.Element
+  const pendingSection = hasPending ? (
+    <div className={'flex flex-col gap-2.5'}>
+      <div className={'flex flex-wrap items-center justify-between gap-2'}>
+        <Text size={12} weight={'bold'} color={'brand'} opacity={60}>
+          {SHARED_TAB_COPY.pendingSectionTitle}
+        </Text>
+        {!hasNodes && actionButtons}
+      </div>
+      <div className={MASTERNODE_CARDS_GRID}>
+        {pendingRegistrations.map(entry => (
+          <PendingSharedRegistrationCard
+            key={entry.consentHash}
+            entry={entry}
+            labelsByAddress={labelsByAddress}
+            onContinueSigning={onContinueSigning}
+            onDismiss={hash => dismissPendingSharedRegistration(walletId, hash)}
+          />
+        ))}
+      </div>
+    </div>
+  ) : null
+
+  let body: React.JSX.Element | null
   if (showSkeleton) {
     body = viewMode === MasternodeViewMode.Cards
       ? <ListSkeleton rows={4} className={MASTERNODE_CARDS_GRID} rowClassName={'h-[14.5rem] rounded-[.9375rem]'} />
@@ -79,14 +106,31 @@ export default function SharedTab({
         action={<RetryButton onRetry={() => refreshMasternodes(walletId)} />}
       />
     )
-  } else if (!hasNodes) {
+  } else if (!hasNodes && !hasPending) {
     body = (
       <NoResults
         title={SHARED_TAB_COPY.emptyTitle}
         description={desired === 'p2p' && !discovered ? NODES_TAB_COPY.p2pSyncing : SHARED_TAB_COPY.emptyDescription}
-        action={actionButton}
+        action={(
+          <div className={'flex flex-wrap items-center justify-center gap-2'}>
+            {actionButtons}
+            {desired === 'rpc' && (
+              <Button
+                type={'button'}
+                size={'compact'}
+                colorScheme={'lightBlue-mint'}
+                onClick={() => setDesired('p2p')}
+                className={'rounded-[.75rem]'}
+              >
+                {NODES_TAB_COPY.switchToP2P}
+              </Button>
+            )}
+          </div>
+        )}
       />
     )
+  } else if (!hasNodes) {
+    body = null
   } else {
     body = (
       <div className={'flex flex-col gap-4'}>
@@ -132,6 +176,7 @@ export default function SharedTab({
 
   return (
     <div className={'flex flex-col gap-4 pt-2'}>
+      {pendingSection}
       {body}
       {addOpen && (
         <AddSharedMasternodeModal

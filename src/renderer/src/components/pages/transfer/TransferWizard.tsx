@@ -13,6 +13,7 @@ export default function TransferWizard({
   submitBusy = false,
   currentStep,
   allowStepClick = false,
+  allowAnyStepClick = false,
   footerNotice,
   fullWidth = false,
   onStepChange,
@@ -35,7 +36,8 @@ export default function TransferWizard({
           {steps.map((s, i) => {
             const done = i < current
             const active = i === current
-            const clickable = allowStepClick && done && !submitBusy
+            const canJumpAhead = allowAnyStepClick && i > current && steps.slice(0, i).every(prev => prev.canAdvance !== false)
+            const clickable = allowStepClick && !submitBusy && (done || canJumpAhead)
             const stepBody = (
               <>
                 <span className={`${compactSteps ? 'size-7' : 'size-9'} shrink-0 rounded-full border flex items-center justify-center ${active || done ? 'border-dash-brand dark:border-dash-mint bg-dash-brand/5 dark:bg-dash-mint/5' : 'border-dash-primary-dark-blue/15 dark:border-white/15'}`}>

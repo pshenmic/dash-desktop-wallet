@@ -1,5 +1,13 @@
+import type { TransferPageType } from '@renderer/constants'
 import { SharedRegistrationStage } from '@renderer/enums/Masternodes'
 import type { SegmentOption } from '@renderer/types/SegmentedControl'
+import type {
+  PoolAddressAllocationMode,
+  PoolRoleSlot,
+  SharedCoinSelectionMode,
+  SharedFundingMode,
+  SharedWizardStepMeta,
+} from '@renderer/types/SharedRegistration'
 
 export const SHARED_TAB_COPY = {
   searchPlaceholder: 'ProTxHash, service or share owner address',
@@ -12,72 +20,247 @@ export const SHARED_TAB_COPY = {
   noMatch: 'No shared nodes match',
   clearSearch: 'Clear search',
   segmentEmpty: 'No shared masternodes match this filter',
+  pendingSectionTitle: 'Pending shared registrations',
 } as const
 
 export const ADD_SHARED_MODAL_COPY = {
   title: 'Add shared masternode',
-  description: 'Sign a coordinator’s shared registration transaction or import existing shared masternode keys.',
+  description: 'Participate in a coordinator’s shared masternode registration or import existing shared masternode keys.',
   participateTitle: 'Participate in registration',
-  participateDescription: 'Preview a prepared or combined shared ProRegTx hex and sign share consent or funding inputs.',
+  participateDescription: 'Prepare your funding UTXO and wallet addresses, then sign share consent and funding inputs step by step.',
   importTitle: 'Import keys',
   importDescription: 'Paste share Owner, Voting (WIF) or Operator (BLS) private keys to discover and sign for shared nodes.',
 } as const
+
+export const SHARED_WIZARD_STEPS: readonly SharedWizardStepMeta[] = [
+  { id: 'prepare', label: 'Prepare Wallet' },
+  { id: 'addresses', label: 'Addresses & Keys' },
+  { id: 'consent', label: 'Sign Consent' },
+  { id: 'funding', label: 'Sign Funding' },
+] as const
 
 export const SHARED_STAGE_OPTIONS: SegmentOption<SharedRegistrationStage>[] = [
   { value: SharedRegistrationStage.Consent, label: 'Step 1 · Sign consent' },
   { value: SharedRegistrationStage.Funding, label: 'Step 2 · Sign funding' },
 ]
 
-export const SHARED_WIZARD_COPY = {
-  pageTitle: 'Shared masternode registration',
-  pageSubtitle: 'Review a coordinator’s shared ProRegTx, verify share stakes and outputs, then sign consent or funding inputs.',
-  backLabel: 'Back to Shared',
-  resetButton: 'Reset',
-  stageLabel: 'Signing stage',
-  stageHints: {
-    [SharedRegistrationStage.Consent]: 'Paste the prepared shared ProRegTx hex from the coordinator to inspect shares and sign your share owner consent.',
-    [SharedRegistrationStage.Funding]: 'Paste the combined ProRegTx hex (after the coordinator ran shared_combine with all joinSigs) to sign only your funding inputs.',
+export const SHARED_FUNDING_MODE_OPTIONS: SegmentOption<SharedFundingMode>[] = [
+  { value: 'existing', label: 'Select wallet UTXO' },
+  { value: 'create', label: 'Create / fund UTXO' },
+]
+
+export const SHARED_COIN_MODE_OPTIONS: SegmentOption<SharedCoinSelectionMode>[] = [
+  { value: 'auto', label: 'Auto-select' },
+  { value: 'manual', label: 'Manual' },
+]
+
+export const POOL_PREP_MODE_OPTIONS: SegmentOption<PoolAddressAllocationMode>[] = [
+  { value: 'separate', label: 'Separate addresses' },
+  { value: 'single', label: 'Single address' },
+]
+
+export const POOL_PREP_ROLE_ORDER: readonly PoolRoleSlot[] = ['funding', 'owner', 'reward', 'refund']
+
+export const POOL_PREP_ROLE_META: Record<PoolRoleSlot, { title: string; label: string; description: string }> = {
+  funding: {
+    title: 'Funding / UTXO address',
+    label: 'Pool · Funding',
+    description: 'Holds the confirmed unlocked UTXO you spend into the shared collateral output.',
   },
-  txHexLabel: 'Prepared / combined ProRegTx hex',
+  owner: {
+    title: 'Share owner address (ownerKeyAddr)',
+    label: 'Pool · Owner',
+    description: 'Clean wallet address used in Step 3 to sign share consent and track your stake after registration.',
+  },
+  reward: {
+    title: 'Reward payout address (scriptReward)',
+    label: 'Pool · Reward',
+    description: 'Receives your ongoing share of masternode block rewards.',
+  },
+  refund: {
+    title: 'Refund address (scriptRefund)',
+    label: 'Pool · Refund',
+    description: 'Receives your collateral share back if the shared masternode dissolves.',
+  },
+}
+
+export const SHARED_OWNER_RECIPIENT_COPY: TransferPageType['recipient'] = {
+  label: 'Custom share owner address',
+  placeholder: 'Enter Address…',
+  addressBook: 'Address Book',
+  addressManagement: 'Address Management',
+  noResults: 'No addresses found',
+}
+
+export const SHARED_REWARD_RECIPIENT_COPY: TransferPageType['recipient'] = {
+  label: 'Custom reward address',
+  placeholder: 'Enter Address…',
+  addressBook: 'Address Book',
+  addressManagement: 'Address Management',
+  noResults: 'No addresses found',
+}
+
+export const SHARED_REFUND_RECIPIENT_COPY: TransferPageType['recipient'] = {
+  label: 'Custom refund address',
+  placeholder: 'Enter Address…',
+  addressBook: 'Address Book',
+  addressManagement: 'Address Management',
+  noResults: 'No addresses found',
+}
+
+export const SHARED_WIZARD_TOOLTIPS = {
+  fundingStep: 'Pick an existing confirmed unlocked UTXO to contribute to the shared collateral, or fund a fresh UTXO inside your wallet without leaving the wizard.',
+  destinationAddress: 'Unused receiving address in this wallet where your exact stake UTXO can be sent or consolidated.',
+  coinsSelection: 'Choose which unlocked non-collateral coins fund your stake UTXO.',
+  addressesStep: 'Copy clean wallet addresses for the pool registration form (Owner, Reward, Refund). Any Receive address you use here works automatically in Sign Consent.',
+  ownerAddress: 'Signs your share consent digest (joinSigs) and identifies your share in the wallet once registered.',
+  rewardAddress: 'Receives masternode block reward payouts proportional to your collateral share.',
+  refundAddress: 'Receives your collateral share back when the shared masternode is dissolved or exited.',
+  consentHex: 'Paste the prepared shared ProRegTx hex given by the pool coordinator before joinSigs are assembled.',
+  fundingHex: 'Paste the combined shared ProRegTx hex (after the coordinator ran shared_combine with all joinSigs) to sign only your funding inputs.',
+  authorizeConsent: 'Enter your wallet password to unlock local keys, link any wallet-owned share owner address, and sign consent.',
+  authorizeFunding: 'Enter your wallet password to sign only the funding input(s) owned by this wallet.',
+} as const
+
+export const PENDING_SHARED_CARD_COPY = {
+  consentSignedStatus: 'Consent signed',
+  fundingSignedStatus: 'Funding signed',
+  defaultRegularTitle: 'Regular Masternode',
+  defaultEvoTitle: 'Evonode',
+  awaitingFundingHint: 'Consent submitted to pool. Waiting for coordinator’s combined ProRegTx to sign funding.',
+  awaitingBroadcastHint: 'Funding input(s) signed. Waiting for coordinator to broadcast and confirm on-chain.',
+  consentHashLabel: 'Consent digest',
+  serviceLabel: 'Service',
+  unassignedService: 'Unassigned',
+  yourStakeLabel: 'Your stake',
+  payoutLabel: 'Payout',
+  sharedPayoutValue: 'Distributed per share',
+  sharesSummaryPrefix: 'Shares',
+  signedInputsPrefix: 'Signed inputs: ',
+  continueSigningButton: 'Continue signing',
+  dismissButton: 'Dismiss',
+} as const
+
+export const SHARED_WIZARD_COPY = {
+  pageTitle: 'Participate in shared masternode',
+  pageSubtitle: 'Prepare your funding coin and pool addresses, sign share consent, and sign your funding inputs step by step.',
+  backLabel: 'Back to Shared',
+  resetButton: 'Reset form',
+  skipToSignAction: 'Already have ProRegTx? Skip to Sign →',
+  fundingSectionTitle: 'Funding UTXO',
+  fundingSelectDescription: 'Choose a confirmed unlocked coin in your wallet to paste its address or outpoint into the pool form, or switch to Create / fund UTXO to prepare an exact stake coin.',
+  fundingCreateDescription: 'Receive external funds onto a fresh wallet address or consolidate existing coins into a single unlocked UTXO of your exact stake amount.',
+  coinsSectionTitle: 'Wallet UTXOs',
+  noWalletCoins: 'No non-collateral UTXOs found in this wallet yet. Switch to Create / fund UTXO to get a clean Receive address.',
+  selectedUtxoLabel: 'Selected funding UTXO',
+  noneSelectedValue: 'None selected',
+  lockedWarningTitle: 'Selected UTXO is locked',
+  lockedWarningDescription: 'Shared registration refuses locked coins. Unlock this coin to use it as a funding input.',
+  unlockCoinAction: 'Unlock coin',
+  unlockingCoin: 'Unlocking…',
+  confirmingWarningTitle: 'UTXO is still confirming',
+  confirmingWarningDescription: 'Wait for 1 block confirmation before the coordinator includes this outpoint in ProRegTx.',
+  readyUtxoTitle: 'Funding UTXO ready for pool form',
+  readyUtxoDescription: 'Copy the funding address or outpoint below into the shared pool registration form, then continue to Addresses & Keys.',
+  fundingAddressField: 'Funding address',
+  fundingOutpointField: 'Funding outpoint (txid:vout)',
+  lockedBadge: 'Locked',
+  confirmingBadge: 'Confirming',
+  confirmedBadge: 'Confirmed',
+  destinationAddressTitle: 'Receiving / target address',
+  defaultStakeLabel: 'Shared pool stake',
+  labelField: 'Wallet label',
+  labelPlaceholder: 'e.g. Trustless Pool #1',
+  saveLabelAction: 'Save label',
+  savingLabel: 'Saving…',
+  labelSaved: 'Saved',
+  stakeAmountLabel: 'Exact stake UTXO amount (optional, DASH)',
+  stakeAmountPlaceholder: 'e.g. 100 (leave empty if funding externally)',
+  externalDepositHint: 'Send your share amount to the Receiving address above from anywhere, or enter an exact stake amount below to consolidate coins inside this wallet.',
+  createTransferSummary: 'Internal transfer summary',
+  stakeOutputLabel: 'Stake UTXO output',
+  selectedInputsLabel: 'Selected inputs',
+  networkFeeLabel: 'Network fee',
+  changeReturnedLabel: 'Change returned',
+  estimatingFee: 'Estimating…',
+  createTransferAuthorize: 'Authorize internal stake transfer',
+  createTransferButton: 'Create unlocked stake UTXO',
+  creatingTransfer: 'Creating stake UTXO…',
+  insufficientFundsPrefix: 'Need at least',
+  insufficientFundsSuffix: 'more DASH from selected coins to cover stake output and fee.',
+  addressesHeader: 'Pool participant addresses',
+  addressLayoutLabel: 'Layout',
+  singleAddressNote: 'All three roles (Owner, Reward, Refund) use this single clean Receive address.',
+  generateMoreAddressesAction: 'Generate clean address',
+  generatingAddresses: 'Generating…',
+  saveLabelsButton: 'Save labels',
+  savingLabels: 'Saving…',
+  labelsSaved: 'Saved',
+  copyAllButton: 'Copy all',
+  copiedAllButton: 'Copied',
+  customAddressCheckbox: 'Custom address',
+  ownerNote: 'Unused Receive address from this wallet. Step 3 automatically links its signing key and signs consent.',
+  rewardNote: 'Unused Receive address in this wallet that receives your share of block rewards.',
+  refundNote: 'Unused Receive address in this wallet that receives your collateral refund on exit.',
+  autoSwitchedToFundingNote: 'All shares already carry valid consent signatures — switched to Sign Funding automatically.',
+  preparedTxHexTitle: 'Prepared ProRegTx hex (Step 1 from coordinator)',
+  combinedTxHexTitle: 'Combined ProRegTx hex (after shared_combine)',
   txHexPlaceholder: 'Paste the hexadecimal shared ProRegTx from the coordinator…',
+  consentHint: 'Paste the prepared shared ProRegTx hex from the coordinator to inspect shares and sign your share owner consent.',
+  fundingHint: 'Paste the combined ProRegTx hex (with all joinSigs populated) to sign only your wallet’s funding inputs.',
   previewLoading: 'Decoding and verifying shared registration…',
   invalidTxHexHint: 'Enter a valid hexadecimal transaction payload.',
   summarySection: 'Registration summary',
+  nodeTypeLabel: 'Node type',
+  serviceLabel: 'Service',
+  unassignedService: 'Unassigned',
   consentHashLabel: 'Consent digest',
   collateralLabel: 'Total collateral',
+  consentedSharesLabel: 'Collected consents',
   signableSharesLabel: 'Your signable shares',
   walletFundingLabel: 'Your funding inputs',
   otherInputsLabel: 'Other / external inputs',
   sharesSection: 'Collateral share table',
   yourShareBadge: 'Your share',
+  walletAddressBadge: 'Wallet address',
+  thisWalletBadge: 'This wallet',
+  consentedBadge: 'Consented',
+  awaitingConsentBadge: 'Awaiting consent',
   participantBadge: 'Participant',
   rewardAddressPrefix: 'Reward: ',
   refundAddressPrefix: 'Refund: ',
+  fundingAndOutputsSection: 'Transaction inputs & outputs',
   fundingInputsSection: 'Funding inputs owned by this wallet',
   noWalletFundingInputs: 'No funding inputs in this transaction belong to this wallet.',
   outputsSection: 'Transaction outputs',
   collateralOutputBadge: 'Shared collateral',
+  collateralScriptDescription: 'Pool collateral output script',
   changeOutputFallback: 'Script output',
+  walletDerivedConsentHint: 'Share #{shares} uses a Receive/Change address from this wallet. Authorizing will link its owner key and sign consent in one step.',
   noSignableShares: 'This wallet holds no share owner key with a signing secret for this registration. Import your share owner key or switch wallets.',
   noFundingInputs: 'This wallet owns no unlocked funding input in this transaction. Make sure the input address or imported key is in this wallet.',
+  incompleteJoinSigsTemplate: 'Only {consented} of {total} shares have consented so far. Wait for the combined ProRegTx after every participant signs Step 1.',
   importKeysAction: 'Import keys',
-  authorizeLabel: 'Authorize with wallet password',
+  authorizeConsentLabel: 'Authorize share consent with wallet password',
+  authorizeFundingLabel: 'Authorize funding signature with wallet password',
   signConsentButton: 'Sign consent',
   signFundingButton: 'Sign funding inputs',
   signingConsent: 'Signing consent…',
   signingFunding: 'Signing funding inputs…',
-  cancelButton: 'Cancel',
   consentDoneHeadline: 'Share consent signed',
-  consentDoneDescription: 'Send these base64 consent signatures to the coordinator so they can assemble joinSigs with shared_combine.',
+  consentDoneDescription: 'Send these base64 consent signatures to the coordinator so they can assemble joinSigs with shared_combine, then click Continue below for Sign Funding.',
   copyAllSignatures: 'Copy all signatures',
   copiedAllSignatures: 'Copied all',
   shareSignatureLabelPrefix: 'Share #',
-  proceedToFunding: 'Continue to Step 2 · Sign funding',
   fundingDoneHeadline: 'Funding inputs signed',
-  fundingDoneDescription: 'Only this wallet’s funding inputs were signed. Return the updated transaction hex to the coordinator.',
+  fundingDoneDescription: 'Only this wallet’s funding inputs were signed. Return the updated transaction hex to the coordinator to finalize and broadcast.',
   signedInputsLabel: 'Signed input indices',
   signedHexLabel: 'Partially signed ProRegTx hex',
   backToShared: 'Back to Shared',
 } as const
 
 export const MIN_SHARED_TX_HEX_LENGTH = 64
+
+export const PENDING_SHARED_REGISTRATIONS_STORAGE_PREFIX = 'masternodes.shared.pending'
+export const PENDING_PREREG_KEYS_STORAGE_PREFIX = 'masternodes.preregKeys'
+export const PENDING_SHARED_TTL_MS = 72 * 60 * 60 * 1000

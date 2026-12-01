@@ -21,6 +21,7 @@ import {
   isValidMasternodeKeyItem,
   matchedKeyIdentifierLabel,
   normalizePastedMasternodeKey,
+  primaryImportKeysButtonLabel,
   processDraftKeyInputChange,
   removeInvalidKeysButtonLabel,
   resolveVerifiedMasternodeMatches,
@@ -156,7 +157,7 @@ describe('resolveVerifiedMasternodeMatches', () => {
     })).toEqual({ status: 'syncing' })
   })
 
-  it('returns unmatched when no masternodes carry the key', () => {
+  it('returns pending-share when WIF matches pending registration shares, and unmatched otherwise', () => {
     expect(resolveVerifiedMasternodeMatches({ kind: 'bls', operatorNodes: [] })).toEqual({ status: 'unmatched' })
     expect(resolveVerifiedMasternodeMatches({
       kind: 'wif',
@@ -164,6 +165,17 @@ describe('resolveVerifiedMasternodeMatches', () => {
       ownerNodes: [],
       votingNodes: [],
     })).toEqual({ status: 'unmatched' })
+    expect(resolveVerifiedMasternodeMatches({
+      kind: 'wif',
+      address: testnetAddress,
+      ownerNodes: [],
+      votingNodes: [],
+      pendingShares: [{ index: 2, ownerAddress: testnetAddress }],
+    })).toEqual({
+      status: 'pending-share',
+      shareIndices: [2],
+      roles: ['owner'],
+    })
   })
 
   it('deduplicates BLS operator nodes by proTxHash', () => {
@@ -307,6 +319,36 @@ describe('imported key checks and batch import entries', () => {
     expect(importMatchedKeysButtonLabel(1)).toBe('Import matched (1) key')
     expect(importMatchedKeysButtonLabel(2)).toBe('Import matched (2) keys')
     expect(importMatchedKeysButtonLabel(5)).toBe('Import matched (5) keys')
+
+    const unmatchedWifEntries = buildImportableKeyEntries(
+      items,
+      {
+        [wifItem.id]: { status: 'unmatched' },
+        [blsItem.id]: { status: 'unmatched' },
+      },
+      [],
+      { [wifItem.id]: 'voting' },
+    )
+    expect(unmatchedWifEntries).toEqual([
+      { keyId: wifItem.id, role: 'voting', normalizedKey: testnetWif },
+      { keyId: blsItem.id, role: 'operator', normalizedKey: sampleBlsHex },
+    ])
+    expect(primaryImportKeysButtonLabel(unmatchedWifEntries, {
+      [wifItem.id]: { status: 'unmatched' },
+      [blsItem.id]: { status: 'unmatched' },
+    })).toBe('Import (2) keys')
+
+    const pendingShareEntries = buildImportableKeyEntries(
+      [wifItem],
+      { [wifItem.id]: { status: 'pending-share', shareIndices: [0], roles: ['owner'] } },
+      [],
+    )
+    expect(pendingShareEntries).toEqual([
+      { keyId: wifItem.id, role: 'owner', normalizedKey: testnetWif },
+    ])
+    expect(primaryImportKeysButtonLabel(pendingShareEntries, {
+      [wifItem.id]: { status: 'pending-share', shareIndices: [0], roles: ['owner'] },
+    })).toBe('Import (1) key')
   })
 })
 
@@ -386,7 +428,8 @@ describe('token-block helpers and UI label helpers', () => {
     expect(isRedMasternodeKeyItem(validItem, {})).toBe(false)
     expect(isRedMasternodeKeyItem(validItem, { [validItem.id]: { status: 'checking' } })).toBe(false)
     expect(isRedMasternodeKeyItem(validItem, { [validItem.id]: { status: 'syncing' } })).toBe(false)
-    expect(isRedMasternodeKeyItem(validItem, { [validItem.id]: { status: 'unmatched' } })).toBe(true)
+    expect(isRedMasternodeKeyItem(validItem, { [validItem.id]: { status: 'unmatched' } })).toBe(false)
+    expect(isRedMasternodeKeyItem(validItem, { [validItem.id]: { status: 'pending-share', shareIndices: [0], roles: ['owner'] } })).toBe(false)
     expect(isRedMasternodeKeyItem(validItem, { [validItem.id]: { status: 'error', message: 'RPC failed' } })).toBe(true)
     expect(isRedMasternodeKeyItem(validItem, {
       [validItem.id]: { status: 'matched', nodes: [], roles: ['owner'] },

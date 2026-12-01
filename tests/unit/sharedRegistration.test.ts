@@ -1,12 +1,37 @@
-import { describe, expect, it } from 'vitest'
-import type { SharedRegistrationFundingPreviewDto } from '@renderer/api/types'
+import { describe, expect, it, vi } from 'vitest'
+import React from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { ThemeProvider } from 'dash-ui-kit/react'
+import {
+  CollateralShare,
+  ExtNetInfo,
+  Input,
+  NetInfoEntryType,
+  NetInfoPurpose,
+  OutPoint,
+  Output,
+  PrivateKey,
+  Script,
+  signHash,
+  Transaction,
+  TransactionType,
+} from 'dash-core-sdk'
+import { ProRegTX } from 'dash-core-sdk/src/types/ExtraPayload/ProRegTX.js'
+import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
+import type { SharedRegistrationFundingPreviewDto, WalletAddressDto } from '@renderer/api/types'
+import TransferWizard from '@renderer/components/pages/transfer/TransferWizard'
 import { SHARED_WIZARD_COPY } from '@renderer/constants/sharedRegistration'
+
+vi.stubGlobal('React', React)
 import { SharedRegistrationStage } from '@renderer/enums/Masternodes'
 import {
   canSignSharedStage,
   formatConsentSignaturesForCopy,
+  inspectSharedRegistrationHex,
   isPlausibleTxHex,
   normalizeSharedTxHex,
+  recommendedSharedStage,
+  resolveEffectiveSharedSignability,
 } from '@renderer/utils/sharedRegistration'
 
 function makePreview(overrides: Partial<SharedRegistrationFundingPreviewDto> = {}): SharedRegistrationFundingPreviewDto {
@@ -43,6 +68,85 @@ function makePreview(overrides: Partial<SharedRegistrationFundingPreviewDto> = {
   }
 }
 
+function makeWalletAddress(address: string): WalletAddressDto {
+  return {
+    walletId: 'w1',
+    accountId: 0,
+    address,
+    derivationPath: "m/44'/1'/0'/0/0",
+    index: 0,
+    isChange: 0,
+    isUsed: false,
+    isLocked: false,
+    balance: 0n,
+    txCount: 0,
+    label: null,
+    usdBalance: null,
+  }
+}
+
+function buildSharedProRegHex(options: {
+  type?: number
+  owners: PrivateKey[]
+  voting: PrivateKey
+  consentedIndices?: number[]
+  signedInput?: boolean
+}): string {
+  const p2pkh = (hash: string): Script => Script.fromHex(`76a914${hash}88ac`)
+  const shares = options.owners.map((owner, index) => new CollateralShare(
+    index === 0 ? 60_000_000_000n : 40_000_000_000n,
+    p2pkh('f5e39ebf4b0ede3685a8de904d71bea7c71a5f9d'),
+    p2pkh('868a3bf8d8cf221118b526b9c6b114dc3b18e4d7'),
+    owner.getPublicKey().getPublicKeyHash(),
+  ))
+  const netInfo = new ExtNetInfo(1, new Map([
+    [NetInfoPurpose.CORE_P2P, [{ type: NetInfoEntryType.Service, network: 1, address: '203.0.113.10', port: 19999 }]],
+  ]))
+  const opPub = 'b1861e7cebdb77ae860788edf2d8b80fda62bcd4647a4cee6841b753b7c438b4c084554b2d71703891092b6d9e509f05'
+  const payload = new ProRegTX(
+    3,
+    options.type ?? 0,
+    0,
+    new OutPoint('00'.repeat(32), 0),
+    undefined,
+    undefined,
+    '00'.repeat(20),
+    opPub,
+    options.voting.getPublicKey().getPublicKeyHash(),
+    500,
+    new Script(),
+    '00'.repeat(32),
+    options.type === 1 ? '11'.repeat(20) : undefined,
+    undefined,
+    undefined,
+    '',
+    {
+      netInfo,
+      payouts: [],
+      shares,
+      joinSigs: shares.map(() => '00'.repeat(65)),
+      earlyPeriodBlocks: 17280,
+      earlyPenalty: 500_000_000n,
+    },
+  )
+  const inputScript = options.signedInput ? Script.fromHex('4730440220' + '11'.repeat(64)) : new Script()
+  const tx = new Transaction(
+    [new Input('aa'.repeat(32), 0, inputScript, 0xffffffff)],
+    [new Output(100_000_000_000n, Script.sharedCollateral())],
+    0,
+    3,
+    TransactionType.TRANSACTION_PROVIDER_REGISTER,
+    payload,
+  )
+  const digest = hexToBytes(tx.consentHash()).toReversed()
+  payload.joinSigs = options.owners.map((owner, index) => (
+    options.consentedIndices?.includes(index)
+      ? bytesToHex(signHash(digest, owner))
+      : '00'.repeat(65)
+  ))
+  return tx.hex()
+}
+
 describe('sharedRegistration helpers', () => {
   it('normalizes whitespace and 0x prefixes from pasted tx hex and validates hex shape', () => {
     const sample = 'aa'.repeat(32)
@@ -53,7 +157,7 @@ describe('sharedRegistration helpers', () => {
     expect(isPlausibleTxHex('zz'.repeat(32))).toBe(false)
   })
 
-  it('determines signing eligibility separately for Consent and Funding stages', () => {
+  it('determines signing eligibility separately for Consent and Funding stages and blocks incomplete joinSigs', () => {
     expect(canSignSharedStage(null, SharedRegistrationStage.Consent)).toEqual({ canSign: false, reason: null })
 
     const fullPreview = makePreview()
@@ -67,11 +171,77 @@ describe('sharedRegistration helpers', () => {
     })
     expect(canSignSharedStage(noShares, SharedRegistrationStage.Funding)).toEqual({ canSign: true, reason: null })
 
+    const walletDerivedSignability = resolveEffectiveSharedSignability(noShares, [makeWalletAddress('Xowner1')])
+    expect(walletDerivedSignability.effectiveSignableShares).toEqual([1])
+    expect(walletDerivedSignability.walletDerivedShareIndices).toEqual([1])
+    expect(canSignSharedStage(noShares, SharedRegistrationStage.Consent, walletDerivedSignability)).toEqual({
+      canSign: true,
+      reason: null,
+    })
+
+    const partialInspection = {
+      nodeType: 'Regular' as const,
+      serviceAddress: '203.0.113.10:19999',
+      votingAddress: 'yVoting',
+      operatorPublicKey: 'aa'.repeat(48),
+      shareConsentValid: [true, false],
+      consentedShareCount: 1,
+      allSharesConsented: false,
+      signedInputIndices: [],
+    }
+    expect(canSignSharedStage(fullPreview, SharedRegistrationStage.Funding, walletDerivedSignability, partialInspection)).toEqual({
+      canSign: false,
+      reason: 'Only 1 of 2 shares have consented so far. Wait for the combined ProRegTx after every participant signs Step 1.',
+    })
+
     const noFunding = makePreview({ fundingInputs: [], fundingTotalDuffs: 0n })
     expect(canSignSharedStage(noFunding, SharedRegistrationStage.Funding)).toEqual({
       canSign: false,
       reason: SHARED_WIZARD_COPY.noFundingInputs,
     })
+  })
+
+  it('inspects shared ProRegTx hex for node type, service, joinSigs consent validity, signed inputs, and recommended stage', () => {
+    const owner1 = PrivateKey.fromBytes(new Uint8Array(32).fill(5), 'testnet')
+    const owner2 = PrivateKey.fromBytes(new Uint8Array(32).fill(6), 'testnet')
+    const voting = PrivateKey.fromBytes(new Uint8Array(32).fill(7), 'testnet')
+
+    const preparedHex = buildSharedProRegHex({
+      type: 1,
+      owners: [owner1, owner2],
+      voting,
+      consentedIndices: [0],
+    })
+    const prepared = inspectSharedRegistrationHex(preparedHex, 'testnet')
+    expect(prepared).not.toBeNull()
+    expect(prepared!.nodeType).toBe('Evo')
+    expect(prepared!.serviceAddress).toBe('203.0.113.10:19999')
+    expect(prepared!.votingAddress).toBe(voting.getAddress())
+    expect(prepared!.shareConsentValid).toEqual([true, false])
+    expect(prepared!.consentedShareCount).toBe(1)
+    expect(prepared!.allSharesConsented).toBe(false)
+    expect(prepared!.signedInputIndices).toEqual([])
+
+    const preview = makePreview({ signableShares: [] })
+    const signability = resolveEffectiveSharedSignability(preview, [makeWalletAddress('Xowner1')])
+    expect(recommendedSharedStage(preview, signability, prepared)).toBe(SharedRegistrationStage.Consent)
+
+    const combinedHex = buildSharedProRegHex({
+      type: 0,
+      owners: [owner1, owner2],
+      voting,
+      consentedIndices: [0, 1],
+      signedInput: true,
+    })
+    const combined = inspectSharedRegistrationHex(combinedHex, 'testnet')
+    expect(combined).not.toBeNull()
+    expect(combined!.nodeType).toBe('Regular')
+    expect(combined!.shareConsentValid).toEqual([true, true])
+    expect(combined!.consentedShareCount).toBe(2)
+    expect(combined!.allSharesConsented).toBe(true)
+    expect(combined!.signedInputIndices).toEqual([0])
+    expect(recommendedSharedStage(preview, signability, combined)).toBe(SharedRegistrationStage.Funding)
+    expect(inspectSharedRegistrationHex('not-hex', 'testnet')).toBeNull()
   })
 
   it('formats single and multi-share consent signatures cleanly for clipboard copy', () => {
@@ -80,5 +250,41 @@ describe('sharedRegistration helpers', () => {
       { shareIndex: 0, signature: 'sig0==' },
       { shareIndex: 2, signature: 'sig2==' },
     ])).toBe('0: sig0==\n2: sig2==')
+  })
+
+  it('makes forward steps clickable in TransferWizard only when allowAnyStepClick is enabled', () => {
+    const steps = [
+      { label: 'Step One', canAdvance: true, content: React.createElement('div', null, 'One') },
+      { label: 'Step Two', canAdvance: true, content: React.createElement('div', null, 'Two') },
+      { label: 'Step Three', content: React.createElement('div', null, 'Three') },
+    ]
+    const defaultHtml = renderToStaticMarkup(
+      React.createElement(ThemeProvider, {
+        initialTheme: 'dark',
+        children: React.createElement(TransferWizard, {
+          steps,
+          currentStep: 0,
+          allowStepClick: true,
+          onSubmit: vi.fn(),
+        }),
+      }),
+    )
+    expect(defaultHtml).not.toContain('Step Two</span></button>')
+    expect(defaultHtml).not.toContain('Step Three</span></button>')
+
+    const jumpHtml = renderToStaticMarkup(
+      React.createElement(ThemeProvider, {
+        initialTheme: 'dark',
+        children: React.createElement(TransferWizard, {
+          steps,
+          currentStep: 0,
+          allowStepClick: true,
+          allowAnyStepClick: true,
+          onSubmit: vi.fn(),
+        }),
+      }),
+    )
+    expect(jumpHtml).toContain('Step Two</span></button>')
+    expect(jumpHtml).toContain('Step Three</span></button>')
   })
 })

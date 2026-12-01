@@ -35,6 +35,8 @@ export const KEY_IMPORT_COPY = {
   waitingForSyncShort: 'Waiting for sync…',
   invalidKeyShort: 'Invalid key',
   noNodeFoundShort: 'No node found',
+  preRegistrationBadge: 'Pre-registration',
+  pendingShareBadge: 'Pending share',
   mainnetKeyShort: 'Mainnet key',
   testnetKeyShort: 'Testnet key',
   removeInvalidTemplate: 'Remove invalid ({count})',
@@ -43,6 +45,8 @@ export const KEY_IMPORT_COPY = {
   ownerAddressLabel: 'Owner address',
   votingAddressLabel: 'Voting address',
   ownerAndVotingAddressLabel: 'Owner & voting address',
+  derivedAddressLabel: 'Address',
+  pendingShareMatchTemplate: 'Pending shared registration · Share {shares}',
   alreadyImportedBadge: 'Already imported',
 } as const
 

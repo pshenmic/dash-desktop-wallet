@@ -10,12 +10,21 @@ import {
   MASTERNODE_UNMATCHED_KEYS_ERROR,
   MASTERNODE_UNMATCHED_KEYS_NAMESPACE,
 } from '@renderer/constants/masternodes'
+import type { PendingSharedRegistrationEntry } from '@renderer/types/SharedRegistration'
 import {
   mergePendingMasternodes,
   prunePendingMasternodes,
   readPendingMasternodes,
   subscribePendingMasternodes,
 } from '@renderer/utils/pendingMasternodes'
+import {
+  filterActiveUnmatchedImportedKeys,
+  prunePendingPreRegistrationKeys,
+  prunePendingSharedRegistrations,
+  readPendingPreRegistrationKeys,
+  readPendingSharedRegistrations,
+  subscribePendingSharedRegistrations,
+} from '@renderer/utils/pendingSharedRegistrations'
 import { invalidateAsyncCache, prefetchAsyncCache, useAsyncWithCache } from './useAsyncWithCache'
 
 export function useMasternodes(walletId: string) {
@@ -31,7 +40,10 @@ export function useMasternodes(walletId: string) {
   useEffect(() => subscribePendingMasternodes(() => setPendingVersion(version => version + 1)), [])
 
   useEffect(() => {
-    if (data != null) prunePendingMasternodes(walletId, data)
+    if (data != null) {
+      prunePendingMasternodes(walletId, data)
+      prunePendingSharedRegistrations(walletId, data)
+    }
   }, [walletId, data])
 
   const nodes = useMemo(
@@ -40,6 +52,17 @@ export function useMasternodes(walletId: string) {
   )
 
   return { nodes, discovered: data !== null || nodes.length > 0, loading, err }
+}
+
+export function usePendingSharedRegistrations(walletId: string): PendingSharedRegistrationEntry[] {
+  const [version, setVersion] = useState(0)
+
+  useEffect(() => subscribePendingSharedRegistrations(() => setVersion(v => v + 1)), [])
+
+  return useMemo(
+    () => readPendingSharedRegistrations(walletId),
+    [walletId, version],
+  )
 }
 
 export function refreshMasternodes(walletId: string): Promise<void> {
@@ -76,7 +99,24 @@ export function useUnmatchedImportedMasternodeKeys(walletId: string): {
     null,
     { errorMessage: MASTERNODE_UNMATCHED_KEYS_ERROR, refreshIntervalMs: MASTERNODE_REFRESH_MS }
   )
-  return { unmatchedKeys: data ?? [], resolved: data !== null, loading, err }
+  const [pendingVersion, setPendingVersion] = useState(0)
+
+  useEffect(() => subscribePendingSharedRegistrations(() => setPendingVersion(v => v + 1)), [])
+
+  useEffect(() => {
+    if (data != null) prunePendingPreRegistrationKeys(walletId, data)
+  }, [walletId, data])
+
+  const filtered = useMemo(
+    () => filterActiveUnmatchedImportedKeys(
+      data,
+      readPendingSharedRegistrations(walletId),
+      readPendingPreRegistrationKeys(walletId),
+    ),
+    [walletId, data, pendingVersion],
+  )
+
+  return { unmatchedKeys: filtered ?? [], resolved: filtered !== null, loading, err }
 }
 
 export function refreshUnmatchedImportedMasternodeKeys(walletId: string): Promise<void> {

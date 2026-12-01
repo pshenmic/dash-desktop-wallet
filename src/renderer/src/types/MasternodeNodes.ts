@@ -1,6 +1,7 @@
 import type { ImportedMasternodeKeyDto, MasternodeDto, MasternodeKeyRole, MasternodeRegistrarUpdateDto, Network } from '@renderer/api/types'
 import type { AlertTone } from '@renderer/enums/AlertTone'
 import type { MasternodeViewMode, PayoutChoiceKind, RegistrarKeyChoiceKind } from '@renderer/enums/Masternodes'
+import type { PendingShareKeyTarget } from './MasternodeKeyDetection'
 
 export interface MasternodeViewSwitchProps {
   value: MasternodeViewMode
@@ -57,6 +58,7 @@ export interface ManageMasternodeKeysModalProps {
   walletId: string
   open: boolean
   onClose: () => void
+  pendingShares?: readonly PendingShareKeyTarget[]
 }
 
 export interface AddMasternodeModalProps {

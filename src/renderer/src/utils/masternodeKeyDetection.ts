@@ -31,6 +31,8 @@ import type {
   DraftKeyInputUpdate,
   ImportableKeyEntry,
   KeyVerificationStatus,
+  PendingShareKeyTarget,
+  UnmatchedWifRoleMap,
   VerifiedMasternodeMatch,
 } from '@renderer/types/MasternodeKeyDetection'
 
@@ -164,6 +166,18 @@ export function importMatchedKeysButtonLabel(count: number): string {
   return MANAGE_KEYS_COPY.importMatchedPluralButton.replace('{count}', String(count))
 }
 
+export function primaryImportKeysButtonLabel(
+  entries: readonly ImportableKeyEntry[],
+  verifications: Readonly<Record<string, KeyVerificationStatus>>,
+): string {
+  const count = countImportableKeys(entries)
+  if (count <= 0) return MANAGE_KEYS_COPY.importButton
+  const allOnChainMatched = entries.every(entry => verifications[entry.keyId]?.status === 'matched')
+  if (allOnChainMatched) return importMatchedKeysButtonLabel(count)
+  if (count === 1) return MANAGE_KEYS_COPY.importSingleKeyButton
+  return MANAGE_KEYS_COPY.importPluralKeysButton.replace('{count}', String(count))
+}
+
 export function detectMasternodePrivateKeys(
   raw: string,
   walletNetwork: Network | null,
@@ -212,7 +226,13 @@ function wifNodeRoles(node: NetworkMasternodeDto, address: string): MasternodeKe
 export function resolveVerifiedMasternodeMatches(
   params:
     | { kind: 'bls'; operatorNodes: NetworkMasternodeDto[] | null }
-    | { kind: 'wif'; address: string; ownerNodes: NetworkMasternodeDto[] | null; votingNodes: NetworkMasternodeDto[] | null },
+    | {
+        kind: 'wif'
+        address: string
+        ownerNodes: NetworkMasternodeDto[] | null
+        votingNodes: NetworkMasternodeDto[] | null
+        pendingShares?: readonly PendingShareKeyTarget[]
+      },
 ): KeyVerificationStatus {
   if (params.kind === 'bls') {
     if (params.operatorNodes == null) return { status: 'syncing' }
@@ -230,7 +250,17 @@ export function resolveVerifiedMasternodeMatches(
     const roles = wifNodeRoles(node, params.address)
     return roles.length > 0 ? [{ node, roles }] : []
   })
-  if (nodes.length === 0) return { status: 'unmatched' }
+  if (nodes.length === 0) {
+    const matchedShares = (params.pendingShares ?? []).filter(share => share.ownerAddress === params.address)
+    if (matchedShares.length > 0) {
+      return {
+        status: 'pending-share',
+        shareIndices: matchedShares.map(share => share.index),
+        roles: ['owner'],
+      }
+    }
+    return { status: 'unmatched' }
+  }
   const roles = VERIFIED_ROLE_ORDER.filter(role => nodes.some(match => match.roles.includes(role)))
   return { status: 'matched', nodes, roles }
 }
@@ -258,14 +288,21 @@ export function buildImportableKeyEntries(
   items: readonly DetectedMasternodeKeyItem[],
   verifications: Readonly<Record<string, KeyVerificationStatus>>,
   importedKeys: readonly ImportedMasternodeKeyDto[],
+  unmatchedWifRoles: UnmatchedWifRoleMap = {},
 ): ImportableKeyEntry[] {
   const entries: ImportableKeyEntry[] = []
   for (const item of items) {
     if (item.detection.kind !== 'bls' && (item.detection.kind !== 'wif' || item.detection.networkMismatch)) continue
     const verification = verifications[item.id]
-    if (verification?.status !== 'matched') continue
+    if (verification == null) continue
     const pubOrAddr = detectedKeyPublicIdentifier(item.detection)
-    for (const role of verification.roles) {
+    let roles: readonly MasternodeKeyRole[] = []
+    if (verification.status === 'matched' || verification.status === 'pending-share') {
+      roles = verification.roles
+    } else if (verification.status === 'unmatched') {
+      roles = [item.detection.kind === 'bls' ? 'operator' : (unmatchedWifRoles[item.id] ?? 'owner')]
+    }
+    for (const role of roles) {
       if (isRoleAlreadyImportedWithSecret(role, pubOrAddr, importedKeys)) continue
       entries.push({
         keyId: item.id,
@@ -355,8 +392,7 @@ export function isRedMasternodeKeyItem(
 ): boolean {
   if (item.detection.kind === 'invalid') return true
   if (item.detection.kind === 'wif' && item.detection.networkMismatch) return true
-  const status = verifications[item.id]?.status
-  return status === 'unmatched' || status === 'error'
+  return verifications[item.id]?.status === 'error'
 }
 
 export function removeInvalidKeysButtonLabel(count: number): string {
