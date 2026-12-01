@@ -130,15 +130,15 @@ Releases ship a signed checksum file: `SHA256SUMS` lists the SHA-256 of every as
 Signing key fingerprint:
 
 ```
-6BA5 4072 AE55 C0DC ED59  929A 8EB9 9B28 19E9 6368
+A0CE DD79 11C6 3ACB 60D3  8648 9468 3166 E328 0A61
 ```
 
 Import the key and confirm the fingerprint matches the one above:
 
 ```sh
-curl -fsSLO https://pshenmic.github.io/dash-desktop-wallet/key.asc
-gpg --import key.asc
-gpg --fingerprint "Dash Desktop Wallet"
+curl -fsSL https://keys.openpgp.org/vks/v1/by-fingerprint/A0CEDD7911C63ACB60D3864894683166E3280A61 -o release-key.asc
+gpg --import release-key.asc
+gpg --fingerprint "Mikhail Pshenichnikov"
 ```
 
 Download `SHA256SUMS` and `SHA256SUMS.asc` from the same release, then verify the signature and the file you downloaded:
@@ -153,7 +153,9 @@ sha256sum -c SHA256SUMS --ignore-missing      # macOS: shasum -a 256 -c SHA256SU
 > [!NOTE]
 > `--ignore-missing` is GNU-only. On macOS either download every asset or check a single file with `grep <file> SHA256SUMS | shasum -a 256 -c -`.
 
-The APT repository is signed with the same key, so `apt` verifies what you install from it.
+The APT repository is verified with a different key, installed in the Linux steps above; this key signs only the release checksum files.
+
+If `keys.openpgp.org` is unreachable, the same key is published at <https://github.com/pshenmic.gpg> — check the fingerprint there too.
 
 ## Security & privacy
 
