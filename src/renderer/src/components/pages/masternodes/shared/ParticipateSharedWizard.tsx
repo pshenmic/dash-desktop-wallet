@@ -31,23 +31,29 @@ import { CHIP_ACTION, FIELD_COMPACT, SURFACE_PANEL, SURFACE_ROW, SURFACE_SECTION
 import { AlertTone } from '@renderer/enums/AlertTone'
 import { SharedRegistrationStage } from '@renderer/enums/Masternodes'
 import { SegmentedControlAppearance } from '@renderer/enums/SegmentedControlAppearance'
+import { useAuth } from '@renderer/contexts/AuthContext'
 import type { ParticipateSharedWizardProps } from '@renderer/types/SharedRegistration'
 import { davToDash } from '@renderer/utils/balance'
 import { getErrorMessage } from '@renderer/utils/error'
 import { formatSharePercent, shareRatio } from '@renderer/utils/masternodeNodes'
-import { linkWalletShareOwnersForDiscovery } from '@renderer/utils/sharedOwnerDiscovery'
 import {
   canSignSharedStage,
   formatConsentSignaturesForCopy,
   isPlausibleTxHex,
   normalizeSharedTxHex,
+  previewSharedRegistrationUniversal,
+  signSharedConsentUniversal,
+  signSharedFundingUniversal,
 } from '@renderer/utils/sharedRegistration'
 import ManageMasternodeKeysModal from '../nodes/ManageMasternodeKeysModal'
 
 export default function ParticipateSharedWizard({
   walletId,
+  network,
   onBack,
 }: ParticipateSharedWizardProps): React.JSX.Element {
+  const { status } = useAuth()
+  const resolvedNetwork = network ?? status?.network ?? 'mainnet'
   const inputId = useId()
   const passwordId = useId()
   const [stage, setStage] = useState<SharedRegistrationStage>(SharedRegistrationStage.Consent)
@@ -86,7 +92,7 @@ export default function ParticipateSharedWizard({
 
     setPreviewLoading(true)
     setPreviewError(null)
-    void API.previewSharedMasternodeRegistration(walletId, normalizedHex)
+    void previewSharedRegistrationUniversal(walletId, normalizedHex, resolvedNetwork)
       .then((res) => {
         if (requestId !== requestIdRef.current) return
         setPreview(res)
@@ -99,7 +105,7 @@ export default function ParticipateSharedWizard({
       .finally(() => {
         if (requestId === requestIdRef.current) setPreviewLoading(false)
       })
-  }, [walletId, normalizedHex, plausibleHex, previewNonce, consentResult, fundingResult])
+  }, [walletId, resolvedNetwork, normalizedHex, plausibleHex, previewNonce, consentResult, fundingResult])
 
   const eligibility = useMemo(() => canSignSharedStage(preview, stage), [preview, stage])
   const signableShareSet = useMemo(() => new Set(preview?.signableShares ?? []), [preview])
@@ -142,13 +148,11 @@ export default function ParticipateSharedWizard({
         return
       }
       if (stage === SharedRegistrationStage.Consent) {
-        const res = await API.signSharedMasternodeRegistrationConsent(walletId, normalizedHex, password)
-        await linkWalletShareOwnersForDiscovery(walletId, preview?.shares ?? res.preview.shares, password).catch(() => {})
+        const res = await signSharedConsentUniversal(walletId, normalizedHex, resolvedNetwork, password)
         setPassword('')
         setConsentResult(res)
       } else {
-        const res = await API.signSharedMasternodeRegistrationFunding(walletId, normalizedHex, password)
-        await linkWalletShareOwnersForDiscovery(walletId, preview?.shares ?? res.preview.shares, password).catch(() => {})
+        const res = await signSharedFundingUniversal(walletId, normalizedHex, resolvedNetwork, password)
         setPassword('')
         setFundingResult(res)
       }

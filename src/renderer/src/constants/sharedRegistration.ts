@@ -82,5 +82,21 @@ export const SHARED_WIZARD_COPY = {
 
 export const MIN_SHARED_TX_HEX_LENGTH = 64
 
+export const SHARED_REGISTRATION_NO_PENALTY_WARNING =
+  'This registration has no early-exit penalty: any participant can dissolve without cost beyond the transaction fee.'
+
+export const SHARED_REGISTRATION_ERRORS = {
+  notSharedRegistration: 'Not a shared masternode registration',
+  noCollateralOutput: 'A shared registration pays no collateral output',
+  collateralMismatch: (sum: bigint, collateral: bigint) =>
+    `The share table adds up to ${sum} duffs, not the collateral's ${collateral}`,
+  lockedUtxo: (address: string) =>
+    `The registration spends a coin this wallet has locked: ${address}`,
+  missingConsent: (shareIndex: number) =>
+    `The registration has not collected share ${shareIndex}'s consent yet`,
+  noSignableShares: 'This wallet holds no share owner key for this registration',
+  noFundingInputs: 'This wallet has no funding input in this registration',
+} as const
+
 export const PENDING_PREREG_KEYS_STORAGE_PREFIX = 'masternodes.preregKeys'
 export const PENDING_PREREG_KEY_TTL_MS = 72 * 60 * 60 * 1000
