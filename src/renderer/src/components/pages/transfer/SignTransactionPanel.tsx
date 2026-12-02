@@ -21,12 +21,10 @@ import { DASH_UNIT } from '@renderer/constants/balance'
 import { SIGNING_KEY_ROLE_LABELS, SIGN_TRANSACTION_COPY } from '@renderer/constants/signTransaction'
 import {
   CHIP_ACTION,
-  FIELD_COMPACT,
   POPOVER,
   POPOVER_OPTION,
   SURFACE_PANEL,
   SURFACE_ROW,
-  SURFACE_SECTION,
 } from '@renderer/constants/surfaces'
 import { useAdresses } from '@renderer/hooks/useAdresses'
 import { useClickOutside } from '@renderer/hooks/useClickOutside'
@@ -44,7 +42,7 @@ import {
   collectSelectedInputAssignments,
   decodeRawTransaction,
   filterSigningKeys,
-  formatReadyToSignSummary,
+  formatSelectedToSignCount,
   formatSignButtonLabel,
   formatSignedInputIndices,
   formatSigningCompleteness,
@@ -150,7 +148,7 @@ function SigningKeySelect({
         aria-expanded={open}
         aria-label={`${SIGN_TRANSACTION_COPY.signingKeyLabel} #${inputIndex}`}
         onClick={() => setOpen(prev => !prev)}
-        className={`flex w-full items-center justify-between gap-3 rounded-[.875rem] border border-dash-primary-dark-blue/12 dark:border-white/15 dash-block px-3.5 py-2.5 text-left transition-colors hover:dash-block-accent-5 disabled:cursor-default disabled:opacity-60 cursor-pointer`}
+        className="flex min-h-11 w-full items-center justify-between gap-3 rounded-xl border border-dash-primary-dark-blue/12 dark:border-white/15 bg-white/70 dark:bg-white/[0.04] px-3.5 py-2 text-left transition-colors hover:border-dash-primary-dark-blue/25 dark:hover:border-white/25 disabled:cursor-default disabled:opacity-60 cursor-pointer"
       >
         {value == null ? (
           <Text size={12} weight="medium" color="brand" opacity={60}>
@@ -436,21 +434,32 @@ export default function SignTransactionPanel({
       signedResult.totalInputs,
     )
     return (
-      <div className={`mx-auto flex w-full max-w-190 flex-col gap-5 ${SURFACE_PANEL}`}>
-        <div className="flex flex-col items-center gap-2 py-2 text-center">
-          <SuccessIcon size={44} />
-          <Text size={18} weight="extrabold" color="brand">
-            {signedResult.allInputsSigned
-              ? SIGN_TRANSACTION_COPY.signedHeadlineAll
-              : SIGN_TRANSACTION_COPY.signedHeadlinePartial}
-          </Text>
-          <Text size={12} weight="medium" color="brand" opacity={60}>
-            {completenessText}
-          </Text>
+      <div className={`mx-auto flex w-full max-w-170 flex-col gap-4 ${SURFACE_PANEL}`}>
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <SuccessIcon size={36} className="shrink-0" />
+            <div className="flex flex-col gap-0.5">
+              <Text size={16} weight="extrabold" color="brand">
+                {signedResult.allInputsSigned
+                  ? SIGN_TRANSACTION_COPY.signedHeadlineAll
+                  : SIGN_TRANSACTION_COPY.signedHeadlinePartial}
+              </Text>
+              <Text size={12} weight="medium" color="brand" opacity={60}>
+                {completenessText}
+              </Text>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={handleReset}
+            className={CHIP_ACTION}
+          >
+            {SIGN_TRANSACTION_COPY.resetButton}
+          </button>
         </div>
 
-        <div className={`flex flex-col gap-3 ${SURFACE_SECTION}`}>
-          <div className="flex items-center justify-between gap-4">
+        <div className={`flex flex-wrap items-center justify-between gap-3 ${SURFACE_ROW}`}>
+          <div className="flex items-center gap-2">
             <Text size={12} weight="medium" color="brand" opacity={50}>
               {SIGN_TRANSACTION_COPY.signedInputsLabel}
             </Text>
@@ -458,28 +467,24 @@ export default function SignTransactionPanel({
               {formatSignedInputIndices(signedResult.signedInputIndices)}
             </Text>
           </div>
-          <div className="flex items-center justify-between gap-4">
-            <Text size={12} weight="medium" color="brand" opacity={50}>
-              {SIGN_TRANSACTION_COPY.completenessLabel}
-            </Text>
-            <CustomBadge
-              variant={signedResult.allInputsSigned ? 'accent' : 'warning'}
-              text={completenessText}
-            />
-          </div>
-          <HashField
-            label={SIGN_TRANSACTION_COPY.signedHexLabel}
-            hash={signedResult.signedHex}
+          <CustomBadge
+            variant={signedResult.allInputsSigned ? 'accent' : 'warning'}
+            text={completenessText}
           />
         </div>
 
-        <div className="flex flex-wrap gap-3">
+        <HashField
+          label={SIGN_TRANSACTION_COPY.signedHexLabel}
+          hash={signedResult.signedHex}
+        />
+
+        <div className="grid grid-cols-2 gap-2.5">
           <Button
             type="button"
-            colorScheme="primary"
+            colorScheme="lightBlue-mint"
             size="md"
             onClick={handleCopySignedHex}
-            className="flex-1 rounded-[.9375rem] normal-case"
+            className="rounded-[.9375rem] normal-case"
           >
             {copiedSignedHex
               ? SIGN_TRANSACTION_COPY.copiedSignedHex
@@ -491,32 +496,78 @@ export default function SignTransactionPanel({
             colorScheme="primary-light"
             size="md"
             onClick={handleContinueSigning}
-            className="flex-1 rounded-[.9375rem] normal-case"
-          >
-            {SIGN_TRANSACTION_COPY.continueSigning}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            colorScheme="primary-light"
-            size="md"
-            onClick={handleReset}
             className="rounded-[.9375rem] normal-case"
           >
-            {SIGN_TRANSACTION_COPY.resetButton}
+            {SIGN_TRANSACTION_COPY.continueSigning}
           </Button>
         </div>
       </div>
     )
   }
 
+  if (decoded == null) {
+    return (
+      <div className={`mx-auto flex w-full max-w-170 flex-col gap-2.5 ${SURFACE_PANEL}`}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <label htmlFor={txHexId}>
+            <Text size={14} weight="medium" color="brand" opacity={50}>
+              {SIGN_TRANSACTION_COPY.rawHexSectionTitle}
+            </Text>
+          </label>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={signing}
+              onClick={() => { void handlePaste() }}
+              className={CHIP_ACTION}
+            >
+              {SIGN_TRANSACTION_COPY.pasteButton}
+            </button>
+            {txHex !== '' && (
+              <button
+                type="button"
+                disabled={signing}
+                onClick={handleReset}
+                className={CHIP_ACTION}
+              >
+                {SIGN_TRANSACTION_COPY.clearButton}
+              </button>
+            )}
+          </div>
+        </div>
+
+        <textarea
+          id={txHexId}
+          rows={5}
+          value={txHex}
+          onChange={event => updateTxHex(event.target.value)}
+          placeholder={SIGN_TRANSACTION_COPY.rawHexPlaceholder}
+          autoComplete="off"
+          autoCorrect="off"
+          autoCapitalize="off"
+          spellCheck={false}
+          disabled={signing}
+          className={`dash-block rounded-2xl px-4 py-3.5 min-h-[8rem] w-full resize-y font-mono text-xs leading-relaxed dash-text-default outline-none border border-transparent focus:border-dash-brand dark:focus:border-dash-mint placeholder:font-sans placeholder:text-sm placeholder:text-current placeholder:opacity-40 ${decodeError != null ? FIELD_INVALID : ''}`}
+        />
+
+        {decodeError != null ? (
+          <CopyableError message={decodeError} />
+        ) : (
+          <Text size={12} weight="medium" color="brand" opacity={50}>
+            {SIGN_TRANSACTION_COPY.rawHexHint}
+          </Text>
+        )}
+      </div>
+    )
+  }
+
   return (
-    <div className="mx-auto flex w-full max-w-190 flex-col gap-4">
-      <div className={`flex flex-col gap-3 ${SURFACE_PANEL}`}>
-        <div className={`flex flex-col gap-2.5 ${SURFACE_SECTION}`}>
+    <div className="mt-1 grid w-full min-w-0 grid-cols-1 items-start gap-3 pb-8 lg:grid-cols-[minmax(0,1fr)_21rem] lg:gap-4 xl:grid-cols-[minmax(0,1fr)_22rem] xl:gap-6">
+      <div className="flex min-w-0 flex-col gap-3">
+        <div className={`flex flex-col gap-2.5 ${SURFACE_PANEL}`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <label htmlFor={txHexId}>
-              <Text size={12} weight="bold" color="brand">
+              <Text size={14} weight="medium" color="brand" opacity={50}>
                 {SIGN_TRANSACTION_COPY.rawHexSectionTitle}
               </Text>
             </label>
@@ -529,334 +580,330 @@ export default function SignTransactionPanel({
               >
                 {SIGN_TRANSACTION_COPY.pasteButton}
               </button>
-              <button
-                type="button"
-                disabled={signing || txHex === ''}
-                onClick={handleReset}
-                className={`${CHIP_ACTION} disabled:cursor-default disabled:opacity-40`}
-              >
-                {SIGN_TRANSACTION_COPY.resetButton}
-              </button>
-            </div>
-          </div>
-
-          <div className={`flex w-full flex-col items-stretch py-3 ${FIELD_COMPACT} ${decodeError != null ? FIELD_INVALID : ''}`}>
-            <textarea
-              id={txHexId}
-              rows={4}
-              value={txHex}
-              onChange={event => updateTxHex(event.target.value)}
-              placeholder={SIGN_TRANSACTION_COPY.rawHexPlaceholder}
-              autoComplete="off"
-              autoCorrect="off"
-              autoCapitalize="off"
-              spellCheck={false}
-              disabled={signing}
-              className="min-h-[5.5rem] w-full resize-y bg-transparent p-0 font-mono text-xs leading-relaxed outline-none dash-text-default placeholder:font-sans placeholder:text-sm placeholder:text-current placeholder:opacity-40"
-            />
-          </div>
-
-          {decodeError != null && <CopyableError message={decodeError} />}
-        </div>
-      </div>
-
-      {decoded != null && (
-        <>
-          <div className={`flex flex-col gap-3 ${SURFACE_PANEL}`}>
-            <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-              <Text size={14} weight="extrabold" color="brand">
-                {SIGN_TRANSACTION_COPY.overviewTitle}
-              </Text>
-              <CustomBadge variant="accent" text={decoded.typeLabel} />
-            </div>
-
-            <div className={`flex flex-col gap-2.5 ${SURFACE_SECTION}`}>
-              <div className="flex flex-col gap-1">
-                <Text size={12} weight="medium" color="brand" opacity={50}>
-                  {SIGN_TRANSACTION_COPY.txidLabel}
-                </Text>
-                <div className="flex min-w-0 items-center gap-2">
-                  <HighlightedIdentifier className="min-w-0 flex-1 text-xs! font-medium!">
-                    {decoded.txid}
-                  </HighlightedIdentifier>
-                  <CopyButton
-                    text={decoded.txid}
-                    label={SIGN_TRANSACTION_COPY.copyTxidLabel}
-                    className="shrink-0"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2 pt-1">
-                <div className={`flex flex-col gap-0.5 ${SURFACE_ROW}`}>
-                  <Text size={10} weight="medium" color="brand" opacity={50}>
-                    {SIGN_TRANSACTION_COPY.versionLabel}
-                  </Text>
-                  <Text size={14} weight="extrabold" color="brand" className="tabular-nums">
-                    {String(decoded.version)}
-                  </Text>
-                </div>
-                <div className={`flex flex-col gap-0.5 ${SURFACE_ROW}`}>
-                  <Text size={10} weight="medium" color="brand" opacity={50}>
-                    {SIGN_TRANSACTION_COPY.inputsCountLabel}
-                  </Text>
-                  <Text size={14} weight="extrabold" color="brand" className="tabular-nums">
-                    {String(decoded.inputs.length)}
-                  </Text>
-                </div>
-                <div className={`flex flex-col gap-0.5 ${SURFACE_ROW}`}>
-                  <Text size={10} weight="medium" color="brand" opacity={50}>
-                    {SIGN_TRANSACTION_COPY.outputsCountLabel}
-                  </Text>
-                  <Text size={14} weight="extrabold" color="brand" className="tabular-nums">
-                    {String(decoded.outputs.length)}
-                  </Text>
-                </div>
-              </div>
-            </div>
-
-            <div className={`flex flex-col gap-2 ${SURFACE_SECTION}`}>
-              <Text size={12} weight="bold" color="brand">
-                {SIGN_TRANSACTION_COPY.outputsTitle}
-              </Text>
-              {decoded.outputs.length === 0 ? (
-                <Text size={12} weight="medium" color="brand" opacity={50}>
-                  {SIGN_TRANSACTION_COPY.noOutputs}
-                </Text>
-              ) : (
-                <div className="flex flex-col gap-1.5">
-                  {decoded.outputs.map((output) => {
-                    const fallbackLabel = output.scriptKind === 'sharedCollateral'
-                      ? SIGN_TRANSACTION_COPY.sharedCollateralFallback
-                      : output.scriptKind === 'opReturn'
-                        ? SIGN_TRANSACTION_COPY.opReturnFallback
-                        : SIGN_TRANSACTION_COPY.otherScriptFallback
-                    return (
-                      <div
-                        key={output.index}
-                        className={`flex flex-wrap items-center justify-between gap-3 ${SURFACE_ROW}`}
-                      >
-                        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-                          <Text size={12} weight="medium" color="brand" opacity={50} className="shrink-0 tabular-nums">
-                            {`#${output.index}`}
-                          </Text>
-                          <CustomBadge
-                            variant={OUTPUT_SCRIPT_BADGE_VARIANTS[output.scriptKind]}
-                            text={output.scriptLabel}
-                            className="shrink-0"
-                          />
-                          {output.address != null ? (
-                            <div className="flex min-w-0 flex-1 items-center gap-1.5">
-                              <HighlightedIdentifier className="min-w-0 text-xs! font-medium!">
-                                {output.address}
-                              </HighlightedIdentifier>
-                              <CopyButton text={output.address} className="shrink-0" />
-                            </div>
-                          ) : (
-                            <Text size={12} weight="medium" color="brand" opacity={60}>
-                              {fallbackLabel}
-                            </Text>
-                          )}
-                        </div>
-                        <Text size={12} weight="extrabold" color="brand" className="shrink-0 tabular-nums">
-                          {`${davToDash(output.satoshis)} ${DASH_UNIT}`}
-                        </Text>
-                      </div>
-                    )
-                  })}
-                </div>
+              {txHex !== '' && (
+                <button
+                  type="button"
+                  disabled={signing}
+                  onClick={handleReset}
+                  className={CHIP_ACTION}
+                >
+                  {SIGN_TRANSACTION_COPY.clearButton}
+                </button>
               )}
             </div>
           </div>
 
-          <div className={`flex flex-col gap-3 ${SURFACE_PANEL}`}>
-            <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-              <Text size={14} weight="extrabold" color="brand">
+          <textarea
+            id={txHexId}
+            rows={3}
+            value={txHex}
+            onChange={event => updateTxHex(event.target.value)}
+            placeholder={SIGN_TRANSACTION_COPY.rawHexPlaceholder}
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            disabled={signing}
+            className="dash-block rounded-2xl px-4 py-3 w-full resize-y font-mono text-xs leading-relaxed dash-text-default outline-none border border-transparent focus:border-dash-brand dark:focus:border-dash-mint placeholder:font-sans placeholder:text-sm placeholder:text-current placeholder:opacity-40"
+          />
+        </div>
+
+        <section className={`flex flex-col gap-3 ${SURFACE_PANEL}`}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Text size={14} weight="medium" color="brand">
                 {SIGN_TRANSACTION_COPY.inputsTitle}
               </Text>
-              <CustomBadge
-                variant={selectedAssignments.length > 0 ? 'accent' : 'muted'}
-                text={formatReadyToSignSummary(selectedAssignments.length, decoded.inputs.length)}
-              />
+              <CustomBadge variant="muted" text={String(decoded.inputs.length)} size="xs" />
             </div>
-
             {keysLoading && (
-              <div className="flex items-center gap-2 px-1" role="status">
+              <div className="flex items-center gap-1.5" role="status">
                 <Spinner size={14} className="dash-text-primary" />
-                <Text size={12} weight="medium" color="brand" opacity={60}>
+                <Text size={12} weight="medium" color="brand" opacity={50}>
                   {SIGN_TRANSACTION_COPY.loadingWalletKeys}
                 </Text>
               </div>
             )}
+          </div>
 
-            {keysError != null && (
-              <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-                <CopyableError message={keysError} />
-                <button
-                  type="button"
-                  onClick={() => setReloadNonce(n => n + 1)}
-                  className={CHIP_ACTION}
-                >
-                  {SIGN_TRANSACTION_COPY.retryButton}
-                </button>
-              </div>
-            )}
+          {keysError != null && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <CopyableError message={keysError} />
+              <button
+                type="button"
+                onClick={() => setReloadNonce(n => n + 1)}
+                className={CHIP_ACTION}
+              >
+                {SIGN_TRANSACTION_COPY.retryButton}
+              </button>
+            </div>
+          )}
 
-            {decoded.inputs.length === 0 ? (
-              <div className={SURFACE_SECTION}>
-                <Text size={12} weight="medium" color="brand" opacity={50}>
-                  {SIGN_TRANSACTION_COPY.noInputs}
-                </Text>
-              </div>
-            ) : (
-              <div className="flex flex-col gap-3">
-                {decoded.inputs.map((input) => {
-                  const matchedUtxo = matchUtxoForInput(input, utxos)
-                  const utxoLabel = matchedUtxo != null
-                    ? labelsByAddress.get(matchedUtxo.address)?.trim()
-                    : undefined
-                  const signerLabel = input.recoveredSignerAddress != null
-                    ? labelsByAddress.get(input.recoveredSignerAddress)?.trim()
-                    : undefined
-                  const assignedKey = effectiveAssignments[input.index] ?? null
-                  const outpoint = `${input.txId}:${input.vOut}`
+          {decoded.inputs.length === 0 ? (
+            <div className={SURFACE_ROW}>
+              <Text size={12} weight="medium" color="brand" opacity={50}>
+                {SIGN_TRANSACTION_COPY.noInputs}
+              </Text>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-2.5">
+              {decoded.inputs.map((input) => {
+                const matchedUtxo = matchUtxoForInput(input, utxos)
+                const utxoLabel = matchedUtxo != null
+                  ? labelsByAddress.get(matchedUtxo.address)?.trim()
+                  : undefined
+                const signerLabel = input.recoveredSignerAddress != null
+                  ? labelsByAddress.get(input.recoveredSignerAddress)?.trim()
+                  : undefined
+                const assignedKey = effectiveAssignments[input.index] ?? null
+                const outpoint = `${input.txId}:${input.vOut}`
 
-                  return (
-                    <div key={input.index} className={`flex flex-col gap-2.5 ${SURFACE_SECTION}`}>
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Text size={14} weight="extrabold" color="brand" className="tabular-nums">
-                            {`#${input.index}`}
-                          </Text>
+                return (
+                  <div key={input.index} className="flex flex-col gap-2.5 rounded-2xl dash-block px-4 py-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Text size={14} weight="extrabold" color="brand" className="tabular-nums">
+                          {`#${input.index}`}
+                        </Text>
+                        <CustomBadge
+                          variant={input.isSigned ? 'accent' : 'muted'}
+                          text={input.isSigned ? SIGN_TRANSACTION_COPY.signedBadge : SIGN_TRANSACTION_COPY.unsignedBadge}
+                        />
+                        {matchedUtxo?.isLocked && (
                           <CustomBadge
-                            variant={input.isSigned ? 'accent' : 'muted'}
-                            text={input.isSigned ? SIGN_TRANSACTION_COPY.signedBadge : SIGN_TRANSACTION_COPY.unsignedBadge}
+                            variant="warning"
+                            text={SIGN_TRANSACTION_COPY.lockedUtxoBadge}
                           />
-                          {matchedUtxo?.isLocked && (
-                            <CustomBadge
-                              variant="warning"
-                              text={SIGN_TRANSACTION_COPY.lockedUtxoBadge}
-                            />
-                          )}
-                        </div>
-                        {matchedUtxo != null && (
-                          <Text size={12} weight="extrabold" color="brand" className="tabular-nums">
-                            {`${davToDash(matchedUtxo.satoshis)} ${DASH_UNIT}`}
-                          </Text>
                         )}
                       </div>
-
-                      <div className="flex flex-col gap-1">
-                        <Text size={10} weight="medium" color="brand" opacity={50}>
-                          {SIGN_TRANSACTION_COPY.outpointLabel}
-                        </Text>
-                        <div className="flex min-w-0 items-center gap-1.5">
-                          <HighlightedIdentifier className="min-w-0 flex-1 text-xs!">
-                            {outpoint}
-                          </HighlightedIdentifier>
-                          <CopyButton text={outpoint} className="shrink-0" />
-                        </div>
-                      </div>
-
                       {matchedUtxo != null && (
-                        <div className="flex flex-col gap-1">
-                          <Text size={10} weight="medium" color="brand" opacity={50}>
-                            {SIGN_TRANSACTION_COPY.utxoAddressLabel}
-                          </Text>
-                          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                            <HighlightedIdentifier className="min-w-0 text-xs! font-medium!">
-                              {matchedUtxo.address}
-                            </HighlightedIdentifier>
-                            {utxoLabel && <CustomBadge variant="accent" text={utxoLabel} />}
-                          </div>
-                        </div>
-                      )}
-
-                      {input.isSigned && input.recoveredSignerAddress != null && (
-                        <div className="flex flex-col gap-1">
-                          <Text size={10} weight="medium" color="brand" opacity={50}>
-                            {SIGN_TRANSACTION_COPY.signedByLabel}
-                          </Text>
-                          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                            <HighlightedIdentifier className="min-w-0 text-xs! font-medium!">
-                              {input.recoveredSignerAddress}
-                            </HighlightedIdentifier>
-                            {signerLabel && <CustomBadge variant="accent" text={signerLabel} />}
-                          </div>
-                        </div>
-                      )}
-
-                      <div className="flex flex-col gap-1.5 pt-0.5">
-                        <Text size={10} weight="medium" color="brand" opacity={50}>
-                          {SIGN_TRANSACTION_COPY.signingKeyLabel}
+                        <Text size={12} weight="extrabold" color="brand" className="tabular-nums">
+                          {`${davToDash(matchedUtxo.satoshis)} ${DASH_UNIT}`}
                         </Text>
-                        <SigningKeySelect
-                          inputIndex={input.index}
-                          value={assignedKey}
-                          signingKeys={signingKeys}
-                          labelsByAddress={labelsByAddress}
-                          disabled={signing}
-                          onChange={(nextKey) => {
-                            setSignError(null)
-                            setManualOverrides(prev => ({
-                              ...prev,
-                              [input.index]: nextKey,
-                            }))
-                          }}
-                        />
+                      )}
+                    </div>
+
+                    <div className="flex flex-col gap-1">
+                      <Text size={10} weight="medium" color="brand" opacity={50}>
+                        {SIGN_TRANSACTION_COPY.outpointLabel}
+                      </Text>
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <HighlightedIdentifier className="min-w-0 flex-1 text-xs!">
+                          {outpoint}
+                        </HighlightedIdentifier>
+                        <CopyButton text={outpoint} className="shrink-0" />
                       </div>
                     </div>
-                  )
-                })}
-              </div>
-            )}
-          </div>
 
-          <div className={`flex flex-col gap-3 ${SURFACE_PANEL}`}>
-            <div className={`flex flex-col gap-3 ${SURFACE_SECTION}`}>
-              <label htmlFor={passwordId}>
-                <Text size={12} weight="bold" color="brand">
-                  {SIGN_TRANSACTION_COPY.authorizeTitle}
-                </Text>
-              </label>
+                    {matchedUtxo != null && (
+                      <div className="flex flex-col gap-1">
+                        <Text size={10} weight="medium" color="brand" opacity={50}>
+                          {SIGN_TRANSACTION_COPY.utxoAddressLabel}
+                        </Text>
+                        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                          <HighlightedIdentifier className="min-w-0 text-xs! font-medium!">
+                            {matchedUtxo.address}
+                          </HighlightedIdentifier>
+                          {utxoLabel && <CustomBadge variant="accent" text={utxoLabel} />}
+                        </div>
+                      </div>
+                    )}
 
-              <PasswordField
-                id={passwordId}
-                hideLabel
-                value={password}
-                onChange={(value) => {
-                  setPasswordError(null)
-                  setSignError(null)
-                  setPassword(value)
-                }}
-                onSubmit={() => { void handleSign() }}
-                error={passwordError}
-                disabled={signing}
-                autoFocus={false}
-              />
+                    {input.isSigned && input.recoveredSignerAddress != null && (
+                      <div className="flex flex-col gap-1">
+                        <Text size={10} weight="medium" color="brand" opacity={50}>
+                          {SIGN_TRANSACTION_COPY.signedByLabel}
+                        </Text>
+                        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                          <HighlightedIdentifier className="min-w-0 text-xs! font-medium!">
+                            {input.recoveredSignerAddress}
+                          </HighlightedIdentifier>
+                          {signerLabel && <CustomBadge variant="accent" text={signerLabel} />}
+                        </div>
+                      </div>
+                    )}
 
-              {selectedAssignments.length === 0 && decoded.inputs.length > 0 && (
-                <Text size={12} weight="medium" color="brand" opacity={50}>
-                  {SIGN_TRANSACTION_COPY.selectInputHint}
-                </Text>
-              )}
-
-              {signError != null && <CopyableError message={signError} />}
+                    <div className="flex flex-col gap-1.5 pt-0.5">
+                      <Text size={10} weight="medium" color="brand" opacity={50}>
+                        {SIGN_TRANSACTION_COPY.signingKeyLabel}
+                      </Text>
+                      <SigningKeySelect
+                        inputIndex={input.index}
+                        value={assignedKey}
+                        signingKeys={signingKeys}
+                        labelsByAddress={labelsByAddress}
+                        disabled={signing}
+                        onChange={(nextKey) => {
+                          setSignError(null)
+                          setManualOverrides(prev => ({
+                            ...prev,
+                            [input.index]: nextKey,
+                          }))
+                        }}
+                      />
+                    </div>
+                  </div>
+                )
+              })}
             </div>
+          )}
+        </section>
 
-            <Button
-              type="button"
-              colorScheme="primary"
-              size="md"
-              disabled={!canSubmit}
-              onClick={() => { void handleSign() }}
-              className="w-full rounded-[.9375rem] normal-case"
-            >
-              {formatSignButtonLabel(selectedAssignments.length, signing)}
-            </Button>
+        <section className={`flex flex-col gap-3 ${SURFACE_PANEL}`}>
+          <div className="flex items-center gap-2">
+            <Text size={14} weight="medium" color="brand">
+              {SIGN_TRANSACTION_COPY.outputsTitle}
+            </Text>
+            <CustomBadge variant="muted" text={String(decoded.outputs.length)} size="xs" />
           </div>
-        </>
-      )}
+
+          {decoded.outputs.length === 0 ? (
+            <div className={SURFACE_ROW}>
+              <Text size={12} weight="medium" color="brand" opacity={50}>
+                {SIGN_TRANSACTION_COPY.noOutputs}
+              </Text>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-2">
+              {decoded.outputs.map((output) => {
+                const fallbackLabel = output.scriptKind === 'sharedCollateral'
+                  ? SIGN_TRANSACTION_COPY.sharedCollateralFallback
+                  : output.scriptKind === 'opReturn'
+                    ? SIGN_TRANSACTION_COPY.opReturnFallback
+                    : SIGN_TRANSACTION_COPY.otherScriptFallback
+                return (
+                  <div
+                    key={output.index}
+                    className={`flex flex-wrap items-center justify-between gap-3 ${SURFACE_ROW}`}
+                  >
+                    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                      <Text size={12} weight="medium" color="brand" opacity={50} className="shrink-0 tabular-nums">
+                        {`#${output.index}`}
+                      </Text>
+                      <CustomBadge
+                        variant={OUTPUT_SCRIPT_BADGE_VARIANTS[output.scriptKind]}
+                        text={output.scriptLabel}
+                        className="shrink-0"
+                      />
+                      {output.address != null ? (
+                        <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                          <HighlightedIdentifier className="min-w-0 text-xs! font-medium!">
+                            {output.address}
+                          </HighlightedIdentifier>
+                          <CopyButton text={output.address} className="shrink-0" />
+                        </div>
+                      ) : (
+                        <Text size={12} weight="medium" color="brand" opacity={60}>
+                          {fallbackLabel}
+                        </Text>
+                      )}
+                    </div>
+                    <Text size={12} weight="extrabold" color="brand" className="shrink-0 tabular-nums">
+                      {`${davToDash(output.satoshis)} ${DASH_UNIT}`}
+                    </Text>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </section>
+      </div>
+
+      <aside className={`xl:sticky xl:top-0 flex min-w-0 flex-col gap-3 ${SURFACE_PANEL}`}>
+        <div className="flex min-w-0 flex-col gap-2.5 rounded-[.875rem] dash-block px-4 py-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <Text size={14} weight="medium" color="brand">
+              {SIGN_TRANSACTION_COPY.transactionDetailsTitle}
+            </Text>
+            <CustomBadge variant="accent" text={decoded.typeLabel} />
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <Text size={10} weight="medium" color="brand" opacity={50}>
+              {SIGN_TRANSACTION_COPY.txidLabel}
+            </Text>
+            <div className="flex min-w-0 items-center gap-1.5">
+              <HighlightedIdentifier className="min-w-0 flex-1 text-xs! font-medium!">
+                {decoded.txid}
+              </HighlightedIdentifier>
+              <CopyButton
+                text={decoded.txid}
+                label={SIGN_TRANSACTION_COPY.copyTxidLabel}
+                className="shrink-0"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-2 pt-1">
+            <div className="flex items-baseline justify-between gap-3">
+              <Text size={12} weight="medium" color="brand" opacity={50}>
+                {SIGN_TRANSACTION_COPY.versionLabel}
+              </Text>
+              <Text size={12} weight="extrabold" color="brand" className="tabular-nums">
+                {String(decoded.version)}
+              </Text>
+            </div>
+            <div className="flex items-baseline justify-between gap-3">
+              <Text size={12} weight="medium" color="brand" opacity={50}>
+                {SIGN_TRANSACTION_COPY.inputsCountLabel}
+              </Text>
+              <Text size={12} weight="extrabold" color="brand" className="tabular-nums">
+                {String(decoded.inputs.length)}
+              </Text>
+            </div>
+            <div className="flex items-baseline justify-between gap-3">
+              <Text size={12} weight="medium" color="brand" opacity={50}>
+                {SIGN_TRANSACTION_COPY.outputsCountLabel}
+              </Text>
+              <Text size={12} weight="extrabold" color="brand" className="tabular-nums">
+                {String(decoded.outputs.length)}
+              </Text>
+            </div>
+            <div className="flex items-baseline justify-between gap-3">
+              <Text size={12} weight="medium" color="brand" opacity={50}>
+                {SIGN_TRANSACTION_COPY.selectedToSignLabel}
+              </Text>
+              <Text size={12} weight="extrabold" color="brand" className="tabular-nums">
+                {formatSelectedToSignCount(selectedAssignments.length, decoded.inputs.length)}
+              </Text>
+            </div>
+          </div>
+        </div>
+
+        <PasswordField
+          id={passwordId}
+          label={SIGN_TRANSACTION_COPY.authorizeTitle}
+          value={password}
+          onChange={(value) => {
+            setPasswordError(null)
+            setSignError(null)
+            setPassword(value)
+          }}
+          onSubmit={() => { void handleSign() }}
+          error={passwordError}
+          disabled={signing}
+          autoFocus={false}
+        />
+
+        {signError && <CopyableError message={signError} />}
+
+        {selectedAssignments.length === 0 && decoded.inputs.length > 0 && (
+          <Text size={12} weight="medium" color="brand" opacity={50}>
+            {SIGN_TRANSACTION_COPY.selectInputHint}
+          </Text>
+        )}
+
+        <Button
+          type="button"
+          size="md"
+          colorScheme="lightBlue-mint"
+          disabled={!canSubmit}
+          onClick={() => { void handleSign() }}
+          className="w-full rounded-[.9375rem] normal-case"
+        >
+          {formatSignButtonLabel(selectedAssignments.length, signing)}
+        </Button>
+      </aside>
     </div>
   )
 }

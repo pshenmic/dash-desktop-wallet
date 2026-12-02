@@ -334,11 +334,10 @@ export function formatSigningCompleteness(signedCount: number, totalInputs: numb
     .replace('{total}', String(totalInputs))
 }
 
-export function formatReadyToSignSummary(selected: number, total: number): string {
-  return SIGN_TRANSACTION_COPY.readySummaryTemplate
+export function formatSelectedToSignCount(selected: number, total: number): string {
+  return SIGN_TRANSACTION_COPY.selectedToSignTemplate
     .replace('{selected}', String(selected))
     .replace('{total}', String(total))
-    .replace('{unit}', total === 1 ? 'input' : 'inputs')
 }
 
 export function formatSignButtonLabel(count: number, signing: boolean): string {

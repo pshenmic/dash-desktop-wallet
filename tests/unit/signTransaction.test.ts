@@ -19,7 +19,7 @@ import {
   collectSelectedInputAssignments,
   decodeRawTransaction,
   filterSigningKeys,
-  formatReadyToSignSummary,
+  formatSelectedToSignCount,
   formatSignButtonLabel,
   formatSignedInputIndices,
   formatSigningCompleteness,
@@ -380,8 +380,8 @@ describe('signTransaction utilities', () => {
       }),
     ).rejects.toThrow(SIGN_TRANSACTION_COPY.noInputsSelectedError)
 
-    expect(formatReadyToSignSummary(1, 3)).toBe('Ready to sign 1 of 3 inputs')
-    expect(formatReadyToSignSummary(1, 1)).toBe('Ready to sign 1 of 1 input')
+    expect(formatSelectedToSignCount(1, 3)).toBe('1 of 3')
+    expect(formatSelectedToSignCount(1, 1)).toBe('1 of 1')
     expect(formatSignButtonLabel(0, false)).toBe('Sign inputs')
     expect(formatSignButtonLabel(1, false)).toBe('Sign 1 input')
     expect(formatSignButtonLabel(2, false)).toBe('Sign 2 inputs')
