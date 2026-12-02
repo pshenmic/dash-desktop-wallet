@@ -278,7 +278,7 @@ export default function ManageMasternodeKeysModal({
     entry: { keyId: string; role: 'owner' | 'voting' | 'operator' },
     matched: readonly unknown[] | null,
   ): void => {
-    if (matched == null || matched.length > 0) return
+    if (matched != null && matched.length > 0) return
     const item = detectedItems.find(candidate => candidate.id === entry.keyId)
     if (item == null || (item.detection.kind !== 'bls' && item.detection.kind !== 'wif')) return
     recordPendingPreRegistrationKey(walletId, {
@@ -463,7 +463,7 @@ export default function ManageMasternodeKeysModal({
                   const pubOrAddr = detectedKeyPublicIdentifier(detection)
                   const verification: KeyVerificationStatus = verifications[item.id] ?? { status: 'checking' }
 
-                  if (verification.status === 'checking' || verification.status === 'syncing') {
+                  if (verification.status === 'checking') {
                     return (
                       <div key={item.id} className={KEY_CARD_NEUTRAL_CLASS}>
                         <Spinner size={13} className={'shrink-0'} />
@@ -471,9 +471,7 @@ export default function ManageMasternodeKeysModal({
                           {item.rawToken}
                         </HighlightedIdentifier>
                         <Text size={12} weight={'medium'} color={'brand'} opacity={60} className={'shrink-0'}>
-                          {verification.status === 'syncing'
-                            ? KEY_IMPORT_COPY.waitingForSyncShort
-                            : KEY_IMPORT_COPY.checkingShort}
+                          {KEY_IMPORT_COPY.checkingShort}
                         </Text>
                         {removeButton}
                       </div>
@@ -531,18 +529,27 @@ export default function ManageMasternodeKeysModal({
                     )
                   }
 
-                  if (verification.status === 'unmatched') {
+                  if (verification.status === 'unmatched' || verification.status === 'syncing') {
+                    const isSyncing = verification.status === 'syncing'
                     const activeRole = detection.kind === 'bls' ? 'operator' : (unmatchedWifRoles[item.id] ?? 'owner')
                     const alreadyImported = isRoleAlreadyImportedWithSecret(activeRole, pubOrAddr, importedKeys)
                     return (
                       <div key={item.id} className={`${KEY_CARD_NEUTRAL_CLASS} flex-col! items-stretch! gap-1.5 py-2`}>
                         <div className={'flex items-center gap-2'}>
-                          <KeyIcon size={13} color={'currentColor'} className={'shrink-0 dash-text-primary'} />
+                          {isSyncing ? (
+                            <Spinner size={13} className={'shrink-0'} />
+                          ) : (
+                            <KeyIcon size={13} color={'currentColor'} className={'shrink-0 dash-text-primary'} />
+                          )}
                           <HighlightedIdentifier className={'min-w-0 flex-1 font-mono! text-xs! break-all'}>
                             {item.rawToken}
                           </HighlightedIdentifier>
                           <div className={'flex shrink-0 flex-wrap items-center gap-1'}>
-                            <CustomBadge variant={'muted'} size={'xs'} text={KEY_IMPORT_COPY.preRegistrationBadge} />
+                            <CustomBadge
+                              variant={'muted'}
+                              size={'xs'}
+                              text={isSyncing ? KEY_IMPORT_COPY.listSyncingBadge : KEY_IMPORT_COPY.noOnChainMatchBadge}
+                            />
                             {detection.kind === 'bls' && (
                               <CustomBadge variant={'accent'} size={'xs'} text={MASTERNODE_KEY_ROLE_LABELS.operator} />
                             )}

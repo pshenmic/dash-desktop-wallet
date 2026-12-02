@@ -251,7 +251,7 @@ describe('ManageMasternodeKeysModal', () => {
     expect(findDraftInput(afterCommit).props.value).toBe('')
   })
 
-  it('shows syncing spinner, polls every 3000ms when checkMasternodeKey returns null, and unlocks when list arrives', async () => {
+  it('allows immediate import with Owner/Voting toggle while list is syncing, polls every 3000ms, and upgrades when list arrives', async () => {
     vi.useFakeTimers()
     const node = makeNetworkNode({ proTxHash: '1'.repeat(64), ownerAddress: testnetAddress1 })
     modalHarness.checkMasternodeKey.mockResolvedValue(null)
@@ -261,11 +261,20 @@ describe('ManageMasternodeKeysModal', () => {
     ;(input.props.onChange as (e: { target: { value: string } }) => void)({ target: { value: testnetWif1 } })
 
     const syncingNodes = await renderAndFlush()
-    expect(syncingNodes.some(n => n.props.className === KEY_CARD_NEUTRAL_CLASS)).toBe(true)
+    expect(syncingNodes.some(n => String(n.props.className).includes(KEY_CARD_NEUTRAL_CLASS))).toBe(true)
+    expect(syncingNodes.some(n => n.props.className === KEY_CARD_ERROR_CLASS)).toBe(false)
     expect(syncingNodes.some(n => n.type === 'spinner')).toBe(true)
-    expect(syncingNodes.some(n => n.props.children === KEY_IMPORT_COPY.waitingForSyncShort)).toBe(true)
-    const actionsWhileSyncing = syncingNodes.find(n => n.type === 'modal-actions')!
-    expect((actionsWhileSyncing.props.primary as { disabled: boolean }).disabled).toBe(true)
+    const syncingBadges = syncingNodes.filter(n => n.type === 'custom-badge').map(n => n.props.text)
+    expect(syncingBadges).toContain(KEY_IMPORT_COPY.listSyncingBadge)
+    expect(syncingNodes.some(n => n.type === 'button' && n.props.children === 'Owner')).toBe(true)
+    expect(syncingNodes.some(n => n.type === 'button' && n.props.children === 'Voting')).toBe(true)
+
+    const pwdWhileSyncing = syncingNodes.find(n => n.type === 'password-field')!
+    ;(pwdWhileSyncing.props.onChange as (v: string) => void)('secret-pw')
+    const readyWhileSyncing = elements(renderModal())
+    const actionsWhileSyncing = readyWhileSyncing.find(n => n.type === 'modal-actions')!
+    expect((actionsWhileSyncing.props.primary as { label: string; disabled: boolean }).label).toBe('Import (1) key')
+    expect((actionsWhileSyncing.props.primary as { disabled: boolean }).disabled).toBe(false)
 
     modalHarness.checkMasternodeKey.mockImplementation(async (_w: string, role: string) => (role === 'owner' ? [node] : []))
     await vi.advanceTimersByTimeAsync(KEY_CHECK_POLL_MS)
@@ -273,13 +282,45 @@ describe('ManageMasternodeKeysModal', () => {
 
     expect(matchedNodes.some(n => n.type === 'spinner')).toBe(false)
     expect(matchedNodes.some(n => n.props.className === KEY_CARD_MATCHED_CLASS)).toBe(true)
-    const pwd = matchedNodes.find(n => n.type === 'password-field')!
-    ;(pwd.props.onChange as (v: string) => void)('secret-pw')
-
-    const readyNodes = elements(renderModal())
-    const actionsReady = readyNodes.find(n => n.type === 'modal-actions')!
+    const actionsReady = matchedNodes.find(n => n.type === 'modal-actions')!
     expect((actionsReady.props.primary as { label: string; disabled: boolean }).label).toBe('Import matched (1) key')
     expect((actionsReady.props.primary as { disabled: boolean }).disabled).toBe(false)
+  })
+
+  it('imports WIF (with Voting role) and BLS keys directly while list is syncing', async () => {
+    modalHarness.checkMasternodeKey.mockResolvedValue(null)
+    modalHarness.importMasternodeKey.mockResolvedValue(null)
+
+    const initial = await renderAndFlush()
+    const input = findDraftInput(initial)
+    ;(input.props.onPaste as (e: { clipboardData: { getData: () => string }; preventDefault: () => void }) => void)({
+      clipboardData: { getData: () => `${testnetWif1}\n${sampleBlsHex}` },
+      preventDefault: vi.fn(),
+    })
+
+    const nodes = await renderAndFlush()
+    expect(nodes.some(n => n.props.className === KEY_CARD_ERROR_CLASS)).toBe(false)
+    const badges = nodes.filter(n => n.type === 'custom-badge').map(n => n.props.text)
+    expect(badges.filter(t => t === KEY_IMPORT_COPY.listSyncingBadge)).toHaveLength(2)
+    expect(badges).toContain('Operator')
+
+    const votingRoleBtn = nodes.find(n => n.type === 'button' && n.props.children === 'Voting')!
+    ;(votingRoleBtn.props.onClick as () => void)()
+    const afterRolePick = await renderAndFlush()
+    const pwd = afterRolePick.find(n => n.type === 'password-field')!
+    ;(pwd.props.onChange as (v: string) => void)('pw-sync')
+
+    const ready = elements(renderModal())
+    const actions = ready.find(n => n.type === 'modal-actions')!
+    expect((actions.props.primary as { label: string; disabled: boolean }).label).toBe('Import (2) keys')
+    expect((actions.props.primary as { disabled: boolean }).disabled).toBe(false)
+
+    ;(actions.props.primary as { onClick: () => void }).onClick()
+    await flushMicrotasks()
+
+    expect(modalHarness.importMasternodeKey).toHaveBeenCalledTimes(2)
+    expect(modalHarness.importMasternodeKey).toHaveBeenNthCalledWith(1, 'wallet-1', 'voting', testnetWif1, 'pw-sync')
+    expect(modalHarness.importMasternodeKey).toHaveBeenNthCalledWith(2, 'wallet-1', 'operator', sampleBlsHex, 'pw-sync')
   })
 
   it('keeps invalid, network-mismatch, and RPC-error blocks red and non-importable while allowing pre-registration unmatched keys with Owner/Voting toggle', async () => {
@@ -318,7 +359,7 @@ describe('ManageMasternodeKeysModal', () => {
     expect(nodes.some(n => n.props.children === KEY_IMPORT_COPY.invalidKeyShort)).toBe(true)
 
     const badges = nodes.filter(n => n.type === 'custom-badge').map(n => n.props.text)
-    expect(badges).toContain(KEY_IMPORT_COPY.preRegistrationBadge)
+    expect(badges).toContain(KEY_IMPORT_COPY.noOnChainMatchBadge)
 
     const votingRoleBtn = nodes.find(n => n.type === 'button' && n.props.children === 'Voting')!
     ;(votingRoleBtn.props.onClick as () => void)()

@@ -32,10 +32,10 @@ export const VERIFIED_ROLE_ORDER: readonly MasternodeKeyRole[] = ['owner', 'voti
 
 export const KEY_IMPORT_COPY = {
   checkingShort: 'Checking…',
-  waitingForSyncShort: 'Waiting for sync…',
+  listSyncingBadge: 'List syncing',
   invalidKeyShort: 'Invalid key',
   noNodeFoundShort: 'No node found',
-  preRegistrationBadge: 'Pre-registration',
+  noOnChainMatchBadge: 'No on-chain match',
   pendingShareBadge: 'Pending share',
   mainnetKeyShort: 'Mainnet key',
   testnetKeyShort: 'Testnet key',

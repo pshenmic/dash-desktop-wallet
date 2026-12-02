@@ -299,7 +299,7 @@ export function buildImportableKeyEntries(
     let roles: readonly MasternodeKeyRole[] = []
     if (verification.status === 'matched' || verification.status === 'pending-share') {
       roles = verification.roles
-    } else if (verification.status === 'unmatched') {
+    } else if (verification.status === 'unmatched' || verification.status === 'syncing') {
       roles = [item.detection.kind === 'bls' ? 'operator' : (unmatchedWifRoles[item.id] ?? 'owner')]
     }
     for (const role of roles) {
@@ -320,7 +320,7 @@ export function hasPendingKeyChecks(
 ): boolean {
   return validItems.some((item) => {
     const status = verifications[item.id]?.status
-    return status == null || status === 'checking' || status === 'syncing'
+    return status == null || status === 'checking'
   })
 }
 

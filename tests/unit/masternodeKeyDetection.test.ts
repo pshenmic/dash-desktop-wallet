@@ -273,14 +273,14 @@ describe('imported key checks and batch import entries', () => {
     ])
   })
 
-  it('tracks pending checking and syncing states for valid keys', () => {
+  it('tracks pending checking state while allowing syncing and unmatched keys to proceed', () => {
     const items = detectMasternodePrivateKeys(`${testnetWif}\n${mainnetWif}\ngarbage`, 'testnet')
     const valid = items.filter(isValidMasternodeKeyItem)
     expect(valid).toHaveLength(1)
 
     expect(hasPendingKeyChecks(valid, {})).toBe(true)
     expect(hasPendingKeyChecks(valid, { [valid[0].id]: { status: 'checking' } })).toBe(true)
-    expect(hasPendingKeyChecks(valid, { [valid[0].id]: { status: 'syncing' } })).toBe(true)
+    expect(hasPendingKeyChecks(valid, { [valid[0].id]: { status: 'syncing' } })).toBe(false)
     expect(hasPendingKeyChecks(valid, { [valid[0].id]: { status: 'unmatched' } })).toBe(false)
     expect(KEY_IMPORT_COPY.noNodeFoundShort).toBe('No node found')
     expect(KEY_IMPORT_COPY.invalidKeyShort).toBe('Invalid key')
@@ -336,6 +336,23 @@ describe('imported key checks and batch import entries', () => {
     expect(primaryImportKeysButtonLabel(unmatchedWifEntries, {
       [wifItem.id]: { status: 'unmatched' },
       [blsItem.id]: { status: 'unmatched' },
+    })).toBe('Import (2) keys')
+
+    const syncingEntries = buildImportableKeyEntries(
+      items,
+      {
+        [wifItem.id]: { status: 'syncing' },
+        [blsItem.id]: { status: 'syncing' },
+      },
+      [],
+    )
+    expect(syncingEntries).toEqual([
+      { keyId: wifItem.id, role: 'owner', normalizedKey: testnetWif },
+      { keyId: blsItem.id, role: 'operator', normalizedKey: sampleBlsHex },
+    ])
+    expect(primaryImportKeysButtonLabel(syncingEntries, {
+      [wifItem.id]: { status: 'syncing' },
+      [blsItem.id]: { status: 'syncing' },
     })).toBe('Import (2) keys')
 
     const pendingShareEntries = buildImportableKeyEntries(
