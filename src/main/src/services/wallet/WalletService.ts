@@ -1,6 +1,5 @@
 import {randomBytes} from 'crypto'
 import {PrivateKey, Transaction as SDKTransaction} from 'dash-core-sdk'
-import {hexToBytes} from '@noble/hashes/utils.js'
 import {KeyPairController} from 'dash-platform-sdk/src/keyPair/index.js'
 import {PlatformWorkerService} from '../platform/PlatformWorkerService'
 import {WalletDAO} from '../../database/WalletDAO'
@@ -518,33 +517,20 @@ export class WalletService {
     return [...byAddress.values()]
   }
 
-  async signTransactionInput(
-    walletId: string,
-    txHex: string,
-    inputIndex: number,
-    key: SigningKey,
-    password: string,
-  ): Promise<string> {
+  async signTransaction(walletId: string, txHex: string, key: SigningKey, password: string): Promise<string> {
     return withUnlockedWallet(this.walletDAO, walletId, password, async ({wallet, seed}) => {
       const transaction = SDKTransaction.fromHex(txHex)
       if (key.kind === 'imported') {
         const privateKey = await this.importedPrivateKey(walletId, key, seed)
-        this.coreTransactionService.signTransactionInputWithKey(transaction, inputIndex, privateKey, wallet.network)
+        for (let index = 0; index < transaction.inputs.length; index++) {
+          this.coreTransactionService.signTransactionWithKey(transaction, index, privateKey, wallet.network)
+        }
       } else {
-        this.coreTransactionService.signTransactionInput(transaction, inputIndex, key.path, seed, wallet.network)
+        for (let index = 0; index < transaction.inputs.length; index++) {
+          this.coreTransactionService.signTransaction(transaction, index, key.path, seed, wallet.network)
+        }
       }
       return transaction.hex()
-    })
-  }
-
-  async signData(walletId: string, dataHex: string, key: SigningKey, password: string): Promise<string> {
-    return withUnlockedWallet(this.walletDAO, walletId, password, async ({wallet, seed}) => {
-      const data = hexToBytes(dataHex)
-      if (key.kind === 'imported') {
-        const privateKey = await this.importedPrivateKey(walletId, key, seed)
-        return this.coreTransactionService.signDataWithKey(data, privateKey)
-      }
-      return this.coreTransactionService.signData(data, key.path, seed, wallet.network)
     })
   }
 

@@ -73,8 +73,7 @@ import {SetAddressLabel} from "./api/wallet/setAddressLabel";
 import {SetAddressLockedHandler} from './api/wallet/setAddressLocked'
 import {SetWalletLabel} from "./api/wallet/setWalletLabel";
 import {SendTransactionHandler} from "./api/wallet/sendTransaction";
-import {SignTransactionInputHandler} from "./api/wallet/signTransactionInput";
-import {SignDataHandler} from "./api/wallet/signData";
+import {SignTransactionHandler} from "./api/wallet/signTransaction";
 import {GetSigningKeysHandler} from "./api/wallet/getSigningKeys";
 import {GetTxLockStatusHandler} from "./api/wallet/getTxLockStatus";
 import {EstimateFeeHandler} from "./api/wallet/estimateFee";
@@ -275,8 +274,7 @@ export class WalletBackend {
     registerHandler('setAddressLocked', new SetAddressLockedHandler(this.walletService).handle)
     registerHandler('setWalletLabel', new SetWalletLabel(this.walletService).handle)
     registerHandler('sendTransaction', new SendTransactionHandler(this.walletService).handle)
-    registerHandler('signTransactionInput', new SignTransactionInputHandler(this.walletService).handle)
-    registerHandler('signData', new SignDataHandler(this.walletService).handle)
+    registerHandler('signTransaction', new SignTransactionHandler(this.walletService).handle)
     registerHandler('getSigningKeys', new GetSigningKeysHandler(this.walletService).handle)
     registerHandler('getTxLockStatus', new GetTxLockStatusHandler(this.coreLockService).handle)
     registerHandler('estimateFee', new EstimateFeeHandler(this.feeService).handle)

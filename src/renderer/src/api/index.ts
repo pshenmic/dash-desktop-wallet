@@ -423,12 +423,8 @@ export class API {
     return this.api.getSigningKeys(walletId) as Promise<SigningKeyDto[]>
   }
 
-  static async signTransactionInput(walletId: string, txHex: string, inputIndex: number, key: SigningKeyDto, password: string): Promise<string> {
-    return this.api.signTransactionInput(walletId, txHex, inputIndex, key, password)
-  }
-
-  static async signData(walletId: string, dataHex: string, key: SigningKeyDto, password: string): Promise<string> {
-    return this.api.signData(walletId, dataHex, key, password)
+  static async signTransaction(walletId: string, txHex: string, key: SigningKeyDto, password: string): Promise<string> {
+    return this.api.signTransaction(walletId, txHex, key, password)
   }
 
   static async getTxLockStatus(walletId: string, txid: string): Promise<TxLockStatus> {
