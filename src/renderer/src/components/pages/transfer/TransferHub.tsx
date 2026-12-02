@@ -88,6 +88,14 @@ import { AUTOMATIC_COIN_CONTROL, COIN_CONTROL_INVALID_MESSAGE } from "@renderer/
 import { DASH_UNIT } from "@renderer/constants/balance";
 import { PAGE_HEADERS } from "@renderer/constants/pageHeaders";
 import { SEND_MODE_LABEL, SEND_MODE_OPTIONS } from "@renderer/constants/sendMode";
+import {
+  TRANSFER_MODE_PARAM,
+  TRANSFER_PAGE_MODE_LABEL,
+  TRANSFER_PAGE_MODE_OPTIONS,
+} from "@renderer/constants/signTransaction";
+import type { TransferPageMode } from "@renderer/types/SignTransaction";
+import { withParams } from "@renderer/utils/searchParams";
+import SignTransactionPanel from "./SignTransactionPanel";
 import { CHIP_VALUE, SURFACE_SECTION } from "@renderer/constants/surfaces";
 import { coreSendChangeTo } from "@renderer/utils/changeAddress";
 import { INVALID_WALLET_PASSWORD_MESSAGE, sendPageData, WITHDRAWAL_SUCCESS_NOTE } from "@renderer/constants";
@@ -130,7 +138,24 @@ function WalletTransferHub(): React.JSX.Element {
   const walletId = status?.selectedWalletId ?? null
   const network = status?.network ?? null
 
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const pageMode: TransferPageMode = searchParams.get(TRANSFER_MODE_PARAM) === 'sign' ? 'sign' : 'send'
+  const changePageMode = (nextMode: TransferPageMode): void => {
+    if (nextMode === pageMode) return
+    setSearchParams(
+      prev => withParams(prev, { [TRANSFER_MODE_PARAM]: nextMode === 'sign' ? 'sign' : null }),
+      { replace: true },
+    )
+  }
+  const modeSwitch = (
+    <SegmentedControl
+      appearance={SegmentedControlAppearance.Pill}
+      ariaLabel={TRANSFER_PAGE_MODE_LABEL}
+      options={TRANSFER_PAGE_MODE_OPTIONS}
+      value={pageMode}
+      onChange={changePageMode}
+    />
+  )
   const [draft, setDraftState] = useState<SendDraft>(() =>
     getOrCreateSendDraft(walletId, searchParams.get('from'), searchParams.get('to')))
   const draftRef = useRef(draft)
@@ -1121,6 +1146,21 @@ function WalletTransferHub(): React.JSX.Element {
 
   const recipientsViewOpen = recipientsOpen && usesRecipientEditor && !coinControlOpen && !previewOpen
 
+  if (pageMode === 'sign') {
+    return (
+      <div className="relative flex flex-col h-[calc(100dvh-8rem)] pb-4">
+        <div className="flex flex-1 min-h-0 flex-col overflow-y-auto px-12 pb-8 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <PageHeader
+            title={PAGE_HEADERS.sign.title}
+            subtitle={PAGE_HEADERS.sign.subtitle}
+            titleAddon={modeSwitch}
+          />
+          <SignTransactionPanel walletId={walletId} network={network} />
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className={"relative flex flex-col h-[calc(100dvh-8rem)] pb-4"} inert={confirmOpen || verifying || notesUnlockOpen || resumeOpen || dismissConfirmOpen}>
       {previewOpen && review && <SendTransactionPreview
@@ -1166,6 +1206,7 @@ function WalletTransferHub(): React.JSX.Element {
         <PageHeader
           title={PAGE_HEADERS.send.title}
           subtitle={PAGE_HEADERS.send.subtitle}
+          titleAddon={modeSwitch}
           actions={<SegmentedControl
             appearance={SegmentedControlAppearance.Pill}
             ariaLabel={SEND_MODE_LABEL}

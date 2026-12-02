@@ -28,6 +28,10 @@ export const PAGE_HEADERS = {
       tail: ' Pick where the funds come from and where they go.',
     },
   },
+  sign: {
+    title: 'Sign',
+    subtitle: 'Inspect a raw Dash Core transaction and sign inputs with any key in this wallet.',
+  },
   recipients: {
     title: 'Recipients',
     subtitle: {
