@@ -48,7 +48,6 @@ export const OUTPUT_SCRIPT_LABELS: Readonly<Record<DecodedOutputScriptKind, stri
 export const SIGN_TRANSACTION_COPY = {
   rawHexSectionTitle: 'Raw transaction',
   rawHexPlaceholder: 'Paste a raw Dash Core transaction hex (with or without 0x prefix)…',
-  rawHexHint: 'Paste any standard or special Dash Core transaction hex to inspect outputs and sign inputs with keys from this wallet.',
   pasteButton: 'Paste',
   clearButton: 'Clear',
   resetButton: 'Reset',

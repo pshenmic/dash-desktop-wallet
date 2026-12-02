@@ -550,13 +550,7 @@ export default function SignTransactionPanel({
           className={`dash-block rounded-2xl px-4 py-3.5 min-h-[8rem] w-full resize-y font-mono text-xs leading-relaxed dash-text-default outline-none border border-transparent focus:border-dash-brand dark:focus:border-dash-mint placeholder:font-sans placeholder:text-sm placeholder:text-current placeholder:opacity-40 ${decodeError != null ? FIELD_INVALID : ''}`}
         />
 
-        {decodeError != null ? (
-          <CopyableError message={decodeError} />
-        ) : (
-          <Text size={12} weight="medium" color="brand" opacity={50}>
-            {SIGN_TRANSACTION_COPY.rawHexHint}
-          </Text>
-        )}
+        {decodeError != null && <CopyableError message={decodeError} />}
       </div>
     )
   }
