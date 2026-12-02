@@ -6,6 +6,7 @@ import {
   Script,
   Transaction as SDKTransaction,
   TransactionType,
+  signMessage,
   utils as sdkUtils,
 } from 'dash-core-sdk'
 import {Base58Check} from 'dash-core-sdk/src/base58check.js'
@@ -227,6 +228,31 @@ export class CoreTransactionService {
       this.signInput(transaction, input.index, key, input.script)
       return input.index
     })
+  }
+
+  signTransactionInput(
+    transaction: SDKTransaction,
+    index: number,
+    keyPath: string,
+    seed: Uint8Array,
+    network: Network,
+  ): void {
+    const hdKey = this.keyPair.seedToHdKey(seed, network)
+    this.signTransactionInputWithKey(transaction, index, this.derivedKey(keyPath, keyPath, hdKey, network), network)
+  }
+
+  signTransactionInputWithKey(transaction: SDKTransaction, index: number, privateKey: PrivateKey, network: Network): void {
+    const address = sdkUtils.publicKeyHashToAddress(sdkUtils.SHA256RIPEMD160(privateKey.getPublicKey().inner), network)
+    this.signInput(transaction, index, privateKey, Output.createP2PKH(0n, address).script)
+  }
+
+  signData(data: Uint8Array, keyPath: string, seed: Uint8Array, network: Network): string {
+    const hdKey = this.keyPair.seedToHdKey(seed, network)
+    return this.signDataWithKey(data, this.derivedKey(keyPath, keyPath, hdKey, network))
+  }
+
+  signDataWithKey(data: Uint8Array, privateKey: PrivateKey): string {
+    return Buffer.from(signMessage(data, privateKey)).toString('base64')
   }
 
   private derivedKey(derivationPath: string, address: string, hdKey: ReturnType<KeyPairController['seedToHdKey']>, network: Network): PrivateKey {
