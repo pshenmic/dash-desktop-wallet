@@ -17,6 +17,7 @@ import {
 import { COMBINE_COLLATERAL_SELECTION } from '@renderer/constants/masternodeRegistration'
 import {
   EVO_MASTERNODE_TYPE,
+  MASTERNODES_HEADER_COPY,
   MASTERNODE_TABLE_GRID,
   REGISTERING_MASTERNODE_STATUS,
   REGULAR_MASTERNODE_TYPE,
@@ -1618,5 +1619,10 @@ describe('isBannedMasternode and resolveRegistrarUpdateDraft', () => {
     expect(classifyVotingMasternodes([receiveNode], walletAddresses).eligible).toEqual([receiveNode])
     expect(classifyPlatformVotingMasternodes([receiveNode]).eligible).toEqual([])
     expect(classifyPlatformVotingMasternodes([receiveNode], walletAddresses).eligible).toEqual([receiveNode])
+  })
+
+  it('uses Participate instead of Register for the Shared tab header action label', () => {
+    expect(MASTERNODES_HEADER_COPY.registerButton).toBe('Register')
+    expect(MASTERNODES_HEADER_COPY.participateButton).toBe('Participate')
   })
 })

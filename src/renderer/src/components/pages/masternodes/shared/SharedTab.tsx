@@ -1,5 +1,5 @@
-import { useDeferredValue, useMemo, useState } from 'react'
-import { Button, PlusIcon, Text } from '@renderer/components/dash-ui-kit-extended'
+import { useDeferredValue, useMemo } from 'react'
+import { Button, Text } from '@renderer/components/dash-ui-kit-extended'
 import NoResults from '@renderer/components/ui/NoResults'
 import RetryButton from '@renderer/components/ui/RetryButton'
 import SearchField from '@renderer/components/ui/SearchField'
@@ -8,12 +8,10 @@ import ListSkeleton from '@renderer/components/ui/Skeleton'
 import {
   MASTERNODE_CARDS_GRID,
   NODE_TABLE_COLUMNS,
-  NODES_TAB_COPY,
 } from '@renderer/constants/masternodeNodes'
 import { MASTERNODE_TABLE_GRID } from '@renderer/constants/masternodes'
 import { SECTION_TABLE_HEADER, SECTION_TABLE_WRAPPER } from '@renderer/constants/sectionTable'
 import { SHARED_TAB_COPY } from '@renderer/constants/sharedRegistration'
-import { useConnectionModeContext } from '@renderer/contexts/ConnectionModeContext'
 import { MasternodeViewMode } from '@renderer/enums/Masternodes'
 import { NoResultsTone } from '@renderer/enums/NoResultsTone'
 import { useWalletAddressSet } from '@renderer/hooks/useAdresses'
@@ -28,7 +26,6 @@ import { filterNodes, sharedMasternodes } from '@renderer/utils/masternodeNodes'
 import MasternodeViewSwitch from '../nodes/MasternodeViewSwitch'
 import NodeCard from '../nodes/NodeCard'
 import NodeTableRow from '../nodes/NodeTableRow'
-import AddSharedMasternodeModal from './AddSharedMasternodeModal'
 
 export default function SharedTab({
   walletId,
@@ -37,16 +34,12 @@ export default function SharedTab({
   visibleCount,
   onShowMore,
   onOpenNode,
-  onRegister,
-  onImportKeys,
 }: SharedTabProps): React.JSX.Element {
-  const { desired } = useConnectionModeContext()
   const { nodes, discovered, loading, err } = useMasternodes(walletId)
   const [viewMode, setViewMode] = useMasternodeViewMode()
   const now = useNow()
   const walletAddresses = useWalletAddressSet(walletId)
   const { labelsByAddress } = useReceiveRequests(walletId)
-  const [addOpen, setAddOpen] = useState(false)
   const appliedQuery = useDeferredValue(query)
   const sharedNodes = useMemo(() => sharedMasternodes(nodes), [nodes])
   const filtered = useMemo(() => filterNodes(sharedNodes, appliedQuery, undefined, walletAddresses), [sharedNodes, appliedQuery, walletAddresses])
@@ -54,19 +47,6 @@ export default function SharedTab({
   const hasNodes = sharedNodes.length > 0
   const showSkeleton = loading && !discovered && !hasNodes
   const sentinelRef = useScrollEndSentinel(view.hasMore && !showSkeleton, onShowMore, visibleCount)
-
-  const actionButton = (
-    <Button
-      type={'button'}
-      size={'compact'}
-      colorScheme={'primary'}
-      onClick={() => setAddOpen(true)}
-      className={'inline-flex items-center gap-1.5 rounded-[.75rem]'}
-    >
-      <PlusIcon size={12} color={'currentColor'} />
-      {SHARED_TAB_COPY.addSharedButton}
-    </Button>
-  )
 
   let body: React.JSX.Element
   if (showSkeleton) {
@@ -82,13 +62,7 @@ export default function SharedTab({
       />
     )
   } else if (!hasNodes) {
-    body = (
-      <NoResults
-        title={SHARED_TAB_COPY.emptyTitle}
-        description={desired === 'p2p' && !discovered ? NODES_TAB_COPY.p2pSyncing : SHARED_TAB_COPY.emptyDescription}
-        action={actionButton}
-      />
-    )
+    body = <NoResults title={SHARED_TAB_COPY.emptyTitle} />
   } else {
     body = (
       <div className={'flex flex-col gap-4'}>
@@ -135,14 +109,6 @@ export default function SharedTab({
   return (
     <div className={'flex flex-col gap-4 pt-2'}>
       {body}
-      {addOpen && (
-        <AddSharedMasternodeModal
-          open={addOpen}
-          onClose={() => setAddOpen(false)}
-          onSelectParticipate={onRegister}
-          onSelectImport={onImportKeys}
-        />
-      )}
     </div>
   )
 }

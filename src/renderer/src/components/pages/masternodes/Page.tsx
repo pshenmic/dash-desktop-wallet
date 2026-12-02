@@ -153,8 +153,6 @@ export default function MasternodesPage({ walletId }: MasternodesPageProps): Rea
           visibleCount={nodeVisibleCount}
           onShowMore={() => setNodeVisibleCount(count => count + MASTERNODES_PAGE_SIZE)}
           onOpenNode={openDetail}
-          onRegister={openRegister}
-          onImportKeys={() => setKeysOpen(true)}
         />
       ),
     },
@@ -169,8 +167,6 @@ export default function MasternodesPage({ walletId }: MasternodesPageProps): Rea
           visibleCount={sharedVisibleCount}
           onShowMore={() => setSharedVisibleCount(count => count + MASTERNODES_PAGE_SIZE)}
           onOpenNode={openDetail}
-          onRegister={openParticipate}
-          onImportKeys={() => setKeysOpen(true)}
         />
       ),
     },
@@ -192,6 +188,7 @@ export default function MasternodesPage({ walletId }: MasternodesPageProps): Rea
           <ParticipateSharedWizard
             key={walletId}
             walletId={walletId}
+            network={status?.network ?? 'mainnet'}
             onBack={closeParticipate}
           />
         ) : (
@@ -200,27 +197,16 @@ export default function MasternodesPage({ walletId }: MasternodesPageProps): Rea
               title={PAGE_HEADERS.masternodes.title}
               subtitle={PAGE_HEADERS.masternodes.subtitle}
               actions={(
-                <div className={'flex flex-wrap items-center gap-2'}>
-                  <Button
-                    type={'button'}
-                    size={'compact'}
-                    colorScheme={'primary-light'}
-                    onClick={() => setKeysOpen(true)}
-                    className={'inline-flex items-center gap-1.5 rounded-[.75rem]'}
-                  >
-                    <KeyIcon size={12} color={'currentColor'} />
-                    {MASTERNODES_HEADER_COPY.importButton}
-                  </Button>
-                  <Button
-                    type={'button'}
-                    size={'compact'}
-                    colorScheme={'primary'}
-                    onClick={tab === MasternodesTab.Shared ? openParticipate : openRegister}
-                    className={'rounded-[.75rem]'}
-                  >
-                    {MASTERNODES_HEADER_COPY.registerButton}
-                  </Button>
-                </div>
+                <Button
+                  type={'button'}
+                  size={'compact'}
+                  colorScheme={'primary-light'}
+                  onClick={() => setKeysOpen(true)}
+                  className={'inline-flex items-center gap-1.5 rounded-[.75rem]'}
+                >
+                  <KeyIcon size={12} color={'currentColor'} />
+                  {MASTERNODES_HEADER_COPY.importButton}
+                </Button>
               )}
             />
             {unmatchedKeys.length > 0 && (
@@ -244,10 +230,22 @@ export default function MasternodesPage({ walletId }: MasternodesPageProps): Rea
               />
             )}
             <div className={`relative ${SURFACE_PANEL}`}>
+              <div className={'absolute right-[.9375rem] top-[.9375rem] z-10 flex items-center'}>
+                <Button
+                  type={'button'}
+                  size={'compact'}
+                  colorScheme={'primary'}
+                  onClick={tab === MasternodesTab.Shared ? openParticipate : openRegister}
+                  className={'rounded-[.75rem]'}
+                >
+                  {tab === MasternodesTab.Shared ? MASTERNODES_HEADER_COPY.participateButton : MASTERNODES_HEADER_COPY.registerButton}
+                </Button>
+              </div>
               <PageTabs
                 items={items}
                 value={tab}
                 onValueChange={value => selectTab(enumParam(MasternodesTab, value, MasternodesTab.Nodes))}
+                listClassName={'pr-32'}
               />
             </div>
           </>

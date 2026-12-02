@@ -19,6 +19,7 @@ export const MASTERNODES_TAB_LABELS: Record<MasternodesTab, string> = {
 export const MASTERNODES_HEADER_COPY = {
   importButton: 'Import',
   registerButton: 'Register',
+  participateButton: 'Participate',
 } as const
 
 export const MASTERNODES_PAGE_SIZE = 50

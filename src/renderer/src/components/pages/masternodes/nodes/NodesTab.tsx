@@ -1,5 +1,5 @@
-import { useDeferredValue, useMemo, useState } from 'react'
-import { Button, PlusIcon, Text } from '@renderer/components/dash-ui-kit-extended'
+import { useDeferredValue, useMemo } from 'react'
+import { Button, Text } from '@renderer/components/dash-ui-kit-extended'
 import ListSkeleton from '@renderer/components/ui/Skeleton'
 import NoResults from '@renderer/components/ui/NoResults'
 import RetryButton from '@renderer/components/ui/RetryButton'
@@ -12,7 +12,6 @@ import {
 } from '@renderer/constants/masternodeNodes'
 import { MASTERNODE_TABLE_GRID } from '@renderer/constants/masternodes'
 import { SECTION_TABLE_HEADER, SECTION_TABLE_WRAPPER } from '@renderer/constants/sectionTable'
-import { useConnectionModeContext } from '@renderer/contexts/ConnectionModeContext'
 import { MasternodeViewMode } from '@renderer/enums/Masternodes'
 import { NoResultsTone } from '@renderer/enums/NoResultsTone'
 import { useWalletAddressSet } from '@renderer/hooks/useAdresses'
@@ -22,9 +21,8 @@ import { useNow } from '@renderer/hooks/useNow'
 import { useReceiveRequests } from '@renderer/hooks/useReceiveRequests'
 import { useScrollEndSentinel } from '@renderer/hooks/useScrollEndSentinel'
 import { windowList } from '@renderer/utils/listWindow'
-import { emptyNodesDescription, filterNodes, soloMasternodes } from '@renderer/utils/masternodeNodes'
+import { filterNodes, soloMasternodes } from '@renderer/utils/masternodeNodes'
 import type { NodesTabProps } from '@renderer/types/MasternodeScreens'
-import AddMasternodeModal from './AddMasternodeModal'
 import MasternodeViewSwitch from './MasternodeViewSwitch'
 import NodeCard from './NodeCard'
 import NodeTableRow from './NodeTableRow'
@@ -36,16 +34,12 @@ export default function NodesTab({
   visibleCount,
   onShowMore,
   onOpenNode,
-  onRegister,
-  onImportKeys,
 }: NodesTabProps): React.JSX.Element {
-  const { desired, setDesired } = useConnectionModeContext()
   const { nodes, discovered, loading, err } = useMasternodes(walletId)
   const [viewMode, setViewMode] = useMasternodeViewMode()
   const now = useNow()
   const walletAddresses = useWalletAddressSet(walletId)
   const { labelsByAddress } = useReceiveRequests(walletId)
-  const [addOpen, setAddOpen] = useState(false)
   const appliedQuery = useDeferredValue(query)
   const soloNodes = useMemo(() => soloMasternodes(nodes), [nodes])
   const filtered = useMemo(() => filterNodes(soloNodes, appliedQuery, undefined, walletAddresses), [soloNodes, appliedQuery, walletAddresses])
@@ -53,19 +47,6 @@ export default function NodesTab({
   const hasNodes = soloNodes.length > 0
   const showSkeleton = loading && !discovered && !hasNodes
   const sentinelRef = useScrollEndSentinel(view.hasMore && !showSkeleton, onShowMore, visibleCount)
-
-  const actionButtons = (
-    <Button
-      type={'button'}
-      size={'compact'}
-      colorScheme={'primary'}
-      onClick={() => setAddOpen(true)}
-      className={'inline-flex items-center gap-1.5 rounded-[.75rem]'}
-    >
-      <PlusIcon size={12} color={'currentColor'} />
-      {NODES_TAB_COPY.addMasternodeButton}
-    </Button>
-  )
 
   let body: React.JSX.Element
   if (showSkeleton) {
@@ -81,28 +62,7 @@ export default function NodesTab({
       />
     )
   } else if (!hasNodes) {
-    body = (
-      <NoResults
-        title={NODES_TAB_COPY.emptyTitle}
-        description={emptyNodesDescription(desired, discovered)}
-        action={(
-          <div className={'flex flex-wrap items-center justify-center gap-2'}>
-            {actionButtons}
-            {desired === 'rpc' && (
-              <Button
-                type={'button'}
-                size={'compact'}
-                colorScheme={'lightBlue-mint'}
-                onClick={() => setDesired('p2p')}
-                className={'rounded-[.75rem]'}
-              >
-                {NODES_TAB_COPY.switchToP2P}
-              </Button>
-            )}
-          </div>
-        )}
-      />
-    )
+    body = <NoResults title={NODES_TAB_COPY.emptyTitle} />
   } else {
     body = (
       <div className={'flex flex-col gap-4'}>
@@ -149,14 +109,6 @@ export default function NodesTab({
   return (
     <div className={'flex flex-col gap-4 pt-2'}>
       {body}
-      {addOpen && (
-        <AddMasternodeModal
-          open={addOpen}
-          onClose={() => setAddOpen(false)}
-          onSelectRegister={onRegister}
-          onSelectImport={onImportKeys}
-        />
-      )}
     </div>
   )
 }
