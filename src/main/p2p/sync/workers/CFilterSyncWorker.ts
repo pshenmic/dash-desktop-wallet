@@ -120,6 +120,8 @@ export class CFilterSyncWorker extends Worker {
   // Held between a rewind and main's reseedUtxos answer: the spend map it
   // matches against still reflects orphaned blocks.
   private awaitingReseed = false
+  // Event listeners run synchronously inside the apply loop; one that calls back
+  // in would drain the entries that loop's snapshot still holds.
   private draining = false
 
   // ── per-phase state ─────────────────────────────────────────────────────
@@ -507,15 +509,14 @@ export class CFilterSyncWorker extends Worker {
     log.debug(`peerblock h=${height} from ${peer.host}  inflight-blocks=${this.blockFetcher.size}`)
     if (this.phase === 'cfilters') {
       this.matchedBlocks.set(height, block)
-      this.maybeDrainAndFinish().catch(err => {
-        log.error('drain failed:', err)
-        this.reportError(formatChainDbError(err), false)
-      })
+      this.maybeDrainAndFinish()
     } else {
-      this.applyBlock(block, height).catch(err => {
+      try {
+        this.applyBlock(block, height)
+      } catch (err) {
         log.error('applyBlock failed:', err)
         this.reportError(formatChainDbError(err), false)
-      })
+      }
     }
   }
 
@@ -863,10 +864,7 @@ export class CFilterSyncWorker extends Worker {
       this.cfilter.cursor = stopHeight + 1
     }
     if (this.cfilter.cursor > effectiveTip && this.cfilter.inflightBatches.size === 0) {
-      this.maybeDrainAndFinish().catch(err => {
-        log.error('drain failed:', err)
-        this.reportError(formatChainDbError(err), false)
-      })
+      this.maybeDrainAndFinish()
     }
   }
 
@@ -883,7 +881,7 @@ export class CFilterSyncWorker extends Worker {
   // detection needs an output recorded before the block spending it. Draining as
   // the scan runs is what lets gap exhaustion be caught mid-scan rather than
   // after it — and it keeps matched blocks from piling up in memory.
-  private async drainMatched(): Promise<boolean> {
+  private drainMatched(): boolean {
     if (this.draining || this.gapPausedAt != null || this.awaitingReseed) return false
     this.draining = true
     try {
@@ -892,7 +890,7 @@ export class CFilterSyncWorker extends Worker {
       for (const height of heights) {
         const block = this.matchedBlocks.get(height)!
         this.matchedBlocks.delete(height)
-        await this.applyBlock(block, height)
+        this.applyBlock(block, height)
         const exhausted = this.watchSet.exhaustedChain()
         if (exhausted != null) {
           this.holdForGap(exhausted, height)
@@ -930,31 +928,36 @@ export class CFilterSyncWorker extends Worker {
     })
   }
 
-  private async maybeDrainAndFinish(): Promise<void> {
+  private maybeDrainAndFinish(): void {
     if (this.phase !== 'cfilters') return
 
-    if (!await this.drainMatched()) return
-    if (this.gapPausedAt != null) return
-    if (this.cfilter.cursor <= this.effectiveScanTipHeight()) return
-    if (this.cfilter.inflightBatches.size > 0) return
-    if (this.blockFetcher.size > 0) {
-      const waiting = this.blockFetcher.heights()
-      log.info(`scan reached tip; waiting on ${waiting.length} block(s): ${waiting.slice(0, 10).join(',')}${waiting.length > 10 ? '…' : ''}`)
-      return
-    }
+    try {
+      if (!this.drainMatched()) return
+      if (this.gapPausedAt != null) return
+      if (this.cfilter.cursor <= this.effectiveScanTipHeight()) return
+      if (this.cfilter.inflightBatches.size > 0) return
+      if (this.blockFetcher.size > 0) {
+        const waiting = this.blockFetcher.heights()
+        log.info(`scan reached tip; waiting on ${waiting.length} block(s): ${waiting.slice(0, 10).join(',')}${waiting.length > 10 ? '…' : ''}`)
+        return
+      }
 
-    if (this.matchedBlocks.size > 0) return
+      if (this.matchedBlocks.size > 0) return
 
-    this.emit('cursorAdvanced', {walletId: this.walletId, height: this.effectiveScanTipHeight()})
-    this.emitStatus('synced')
+      this.emit('cursorAdvanced', {walletId: this.walletId, height: this.effectiveScanTipHeight()})
+      this.emitStatus('synced')
 
-    // Tip-follow re-enters the scan for every block, so the totals only say
-    // something on the completion that moved them.
-    const satoshis = this.watchSet.totalSatoshis()
-    if (this.watchSet.utxoCount !== this.reportedUtxos || satoshis !== this.reportedSatoshis) {
-      this.reportedUtxos = this.watchSet.utxoCount
-      this.reportedSatoshis = satoshis
-      log.info(`scan complete utxos=${this.reportedUtxos} balance=${satoshis} sats`)
+      // Tip-follow re-enters the scan for every block, so the totals only say
+      // something on the completion that moved them.
+      const satoshis = this.watchSet.totalSatoshis()
+      if (this.watchSet.utxoCount !== this.reportedUtxos || satoshis !== this.reportedSatoshis) {
+        this.reportedUtxos = this.watchSet.utxoCount
+        this.reportedSatoshis = satoshis
+        log.info(`scan complete utxos=${this.reportedUtxos} balance=${satoshis} sats`)
+      }
+    } catch (err) {
+      log.error('drain failed:', err)
+      this.reportError(formatChainDbError(err), false)
     }
   }
 
@@ -1019,15 +1022,12 @@ export class CFilterSyncWorker extends Worker {
       if (this.phase === 'cfilters') {
         this.emitStatus('cfilters')
         this.pumpCFilters()
-        this.maybeDrainAndFinish().catch(err => {
-          log.error('drain failed:', err)
-          this.reportError(formatChainDbError(err), false)
-        })
+        this.maybeDrainAndFinish()
       }
     }
   }
 
-  private async applyBlock(block: Block, height: number): Promise<void> {
+  private applyBlock(block: Block, height: number): void {
     if (this.stopped) return
     const match = this.watchSet.applyBlock(block, height)
     if (match == null) return
