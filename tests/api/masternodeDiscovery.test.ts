@@ -68,7 +68,7 @@ describe('MasternodeService.discover', () => {
   beforeEach(async () => {
     wired = await harness()
     walletId = await wired.createWalletHandler.handle(null as never, VALID_SEEDPHRASE, 'mainnet', PASSWORD)
-    keys = (await wired.masternodeKeyDAO.getKeys(walletId))!
+    keys = (await wired.walletDAO.getMasternodeKeys(walletId))!
     providers = {forWallet: (...args) => current.forWallet(...args)} as WalletProviderFactory
     network = null
     refreshes = vi.fn()

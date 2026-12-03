@@ -114,7 +114,7 @@ describe('MasternodeService provider transactions', () => {
   beforeEach(async () => {
     wired = await harness()
     walletId = await wired.createWalletHandler.handle(null as never, VALID_SEEDPHRASE, 'testnet', PASSWORD)
-    keys = (await wired.masternodeKeyDAO.getKeys(walletId))!
+    keys = (await wired.walletDAO.getMasternodeKeys(walletId))!
     owned = (await wired.walletService.getAddressesByWalletId(walletId)).receiving.slice(0, 3).map(a => a.address)
     utxos = [utxo(owned[0], 1_000n * DASH, 'cc'.repeat(32)), utxo(owned[1], DASH, 'aa'.repeat(32))]
     list = []

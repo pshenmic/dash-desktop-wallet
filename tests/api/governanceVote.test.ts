@@ -72,7 +72,7 @@ describe('GovernanceService.vote', () => {
   // The node votes with key #2 of the wallet's voting chain, as the list states it.
   async function wallet(network: Network): Promise<string> {
     const walletId = await wired.createWalletHandler.handle(null as never, VALID_SEEDPHRASE, network, PASSWORD)
-    const keys = (await wired.masternodeKeyDAO.getKeys(walletId))!
+    const keys = (await wired.walletDAO.getMasternodeKeys(walletId))!
     const votingAddress = masternodeKeyDeriver(keys, network, 'voting').derive(2).address
     owned = [node('aa'.repeat(32), {votingAddress}), node('bb'.repeat(32), {votingKeyIndex: null, importedRoles: ['voting']})]
     return walletId

@@ -152,7 +152,7 @@ export class WalletService {
     const coreAccountNode = await this.keyPair.derivePath(hdKey, coreAccountPath(coinType, accountId))
     await this.walletDAO.setCoreXpub(walletId, coreAccountNode.publicExtendedKey)
     await this.walletDAO.setDashPayXpub(walletId, (await this.keyPair.derivePath(hdKey, dashPayAccountPath(network))).publicExtendedKey)
-    await this.masternodeKeyDAO.saveKeys(walletId, providerKeys)
+    await this.walletDAO.saveMasternodeKeys(walletId, providerKeys)
 
     const coreXpub = coreAccountNode.publicExtendedKey
     const addresses: Address[] = []
@@ -492,7 +492,7 @@ export class WalletService {
     const wallet = await requireWallet(this.walletDAO, walletId)
     const [grouped, keys, imported] = await Promise.all([
       this.addressDAO.getAddressesByWalletId(walletId),
-      this.masternodeKeyDAO.getKeys(walletId),
+      this.walletDAO.getMasternodeKeys(walletId),
       this.masternodeKeyDAO.getImportedKeys(walletId),
     ])
     const byAddress = new Map<string, SigningKey>()

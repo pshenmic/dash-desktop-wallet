@@ -91,7 +91,7 @@ export async function harness(): Promise<Harness> {
 
   const masternodeKeyDAO = new MasternodeKeyDAO(knex)
   const masternodeIdentityDAO = new MasternodeIdentityDAO(knex)
-  const walletCredentialsService = new WalletCredentialsService(walletDAO, addressDAO, masternodeKeyDAO, new PlatformAddressDAO(knex), TEST_PBKDF2_ITERATIONS)
+  const walletCredentialsService = new WalletCredentialsService(walletDAO, addressDAO, new PlatformAddressDAO(knex), TEST_PBKDF2_ITERATIONS)
   const identityService = new IdentityService(walletDAO, identityDAO, masternodeIdentityDAO, dashPayCache, platform)
 
   // Stubbed rather than built: the real one reads the platform explorer, and

@@ -324,7 +324,7 @@ export class MasternodeService {
     const shares = sharedRegistrationShares(tx, wallet.network)
     sharedRegistrationCollateralDuffs(tx, shares)
     const [keys, imported, grouped] = await Promise.all([
-      this.masternodeKeyDAO.getKeys(walletId),
+      this.walletDAO.getMasternodeKeys(walletId),
       this.masternodeKeyDAO.getImportedKeys(walletId),
       this.addressDAO.getAddressesByWalletId(walletId),
     ])
@@ -856,7 +856,7 @@ export class MasternodeService {
     if (!this.listed.has(walletId)) await this.discover(walletId)
     const owned = this.listed.get(walletId)
     if (owned == null) throw new Error('The masternode list has not arrived yet')
-    const keys = await this.masternodeKeyDAO.getKeys(walletId)
+    const keys = await this.walletDAO.getMasternodeKeys(walletId)
     if (keys == null) throw new Error('Masternode keys are derived at the next password check')
 
     const provider = this.providers.forWallet(walletId, wallet.network)
@@ -949,7 +949,7 @@ export class MasternodeService {
   private async runDiscovery(walletId: string): Promise<void> {
     const wallet = await requireWallet(this.walletDAO, walletId)
     const [keys, imported] = await Promise.all([
-      this.masternodeKeyDAO.getKeys(walletId),
+      this.walletDAO.getMasternodeKeys(walletId),
       this.masternodeKeyDAO.getImportedKeys(walletId),
     ])
 

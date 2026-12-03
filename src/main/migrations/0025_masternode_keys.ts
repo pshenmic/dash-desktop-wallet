@@ -1,17 +1,15 @@
 import type {Knex} from 'knex'
 
 // DIP-3 provider account keys, public, so masternode keys derive without the
-// seed. A wallet has a full row or none; one created before this table gets its
-// row the next time the password is verified.
+// seed. A wallet has all five columns or none; one created before this
+// migration gets them the next time the password is verified.
 export async function up(knex: Knex): Promise<void> {
-  await knex.schema.createTable('masternode_keys', table => {
-    table.text('wallet_id').notNullable().references('wallet_id').inTable('wallet')
-    table.text('collateral_xpub').notNullable()
-    table.text('voting_xpub').notNullable()
-    table.text('owner_xpub').notNullable()
-    table.binary('operator_public_key').notNullable()
-    table.binary('operator_chain_code').notNullable()
-    table.primary(['wallet_id'])
+  await knex.schema.alterTable('wallet', table => {
+    table.text('masternode_collateral_xpub').nullable()
+    table.text('masternode_voting_xpub').nullable()
+    table.text('masternode_owner_xpub').nullable()
+    table.binary('masternode_operator_public_key').nullable()
+    table.binary('masternode_operator_chain_code').nullable()
   })
 
   // Only the collateral of the wallet's masternodes: it must stay unspendable
@@ -50,5 +48,11 @@ export async function up(knex: Knex): Promise<void> {
 export async function down(knex: Knex): Promise<void> {
   await knex.schema.dropTableIfExists('masternode_imported_keys')
   await knex.schema.dropTableIfExists('masternodes')
-  await knex.schema.dropTableIfExists('masternode_keys')
+  await knex.schema.alterTable('wallet', table => {
+    table.dropColumn('masternode_operator_chain_code')
+    table.dropColumn('masternode_operator_public_key')
+    table.dropColumn('masternode_owner_xpub')
+    table.dropColumn('masternode_voting_xpub')
+    table.dropColumn('masternode_collateral_xpub')
+  })
 }
