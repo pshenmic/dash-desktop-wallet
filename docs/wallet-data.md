@@ -54,18 +54,22 @@ process hears locks even in the default `rpc` mode.
   timeoutMs)`, which `AssetLockService` uses as a backstop; they also feed
   `markChainlockedUpTo`.
 
-## Locked addresses
+## Locked UTXOs
 
-A user lock (`setAddressLocked`) is the `addresses.is_locked` column. Both
-providers read the set when they assemble UTXOs, so every coin on a locked
-address is listed with `isLocked: true` — including coins that arrive after the
-lock — and every selection path (`selectCoins`, `maxSelectableAmount`,
-`selectTransferInputs`) already skips locked coins. Unlocking one outpoint does
-not lift an address lock; the address must be unlocked.
+A lock is an outpoint in `locked_utxos` (`TransactionDAO.setUtxoLocked`), not a
+property of the address or of `transaction_outputs` — rpc-mode coins have no
+local output row, and rewind/abandon rewrite the rows they do have. Both
+providers read the set when they assemble UTXOs and mark matching coins
+`isLocked: true`; every selection path (`selectCoins`, `maxSelectableAmount`,
+`selectTransferInputs`) skips them. Unlocking one outpoint leaves every other
+coin on the address alone.
 
-Locked addresses are also skipped when picking a change address, the asset-lock
-credit address, or the next receive address. A wallet whose change and receiving
-chains are all locked refuses rather than placing new funds on one.
+A payment request can carry `lockIncoming`: while it is set, each coin recorded
+on its address — from the lock pool's mempool `incomingTx` or an applied block —
+is locked by outpoint. Creating the request also locks the coins already on the
+address through `WalletService.lockAddressUtxos`, which reads the mode's UTXO
+provider. Deleting the request does not unlock them; spending one is an explicit
+`setUtxoLocked(false)` for that outpoint.
 
 ## Incoming mempool txs (lock pool)
 

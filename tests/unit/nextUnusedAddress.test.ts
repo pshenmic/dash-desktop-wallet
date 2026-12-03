@@ -7,7 +7,7 @@ import {CorePrevOutService} from '../../src/main/src/services/core/CorePrevOutSe
 
 const receiving = Array.from({length: 50}, (_, index) => ({address: `addr-${index}`, index}))
 
-function provider(used: string[], locked: string[] = []): {
+function provider(used: string[]): {
   provider: P2PWalletProvider
   getUsedAddresses: ReturnType<typeof vi.fn>
   getTransactionsByAddress: ReturnType<typeof vi.fn>
@@ -19,7 +19,7 @@ function provider(used: string[], locked: string[] = []): {
   const transactionDAO = {getUsedAddresses, getTransactionsByAddress} as unknown as TransactionDAO
   const addressDAO = {
     getAddressesByWalletId: async () => ({
-      receiving: receiving.map(address => ({...address, isLocked: locked.includes(address.address)})),
+      receiving,
       change: [],
     }),
   } as unknown as AddressDAO
@@ -58,18 +58,6 @@ describe('nextUnusedAddress on the local store', () => {
     const {provider: p} = provider(receiving.map(a => a.address))
 
     expect(await p.nextUnusedAddress()).toBe('addr-49')
-  })
-
-  it('skips locked addresses', async () => {
-    const {provider: p} = provider([], ['addr-0'])
-
-    expect(await p.nextUnusedAddress()).toBe('addr-1')
-  })
-
-  it('refuses when every receiving address is locked', async () => {
-    const {provider: p} = provider([], receiving.map(a => a.address))
-
-    await expect(p.nextUnusedAddress()).rejects.toThrow('Every receiving address is locked')
   })
 
   it('refuses a wallet with no receiving addresses', async () => {

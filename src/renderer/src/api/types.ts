@@ -30,7 +30,6 @@ export type WalletAddressDto = {
   index: number
   isChange: number
   isUsed: boolean
-  isLocked: boolean
   balance: bigint
   txCount: number
   label: string | null
@@ -740,6 +739,7 @@ export interface PaymentRequestDto {
   amountDuffs: bigint | null
   label: string | null
   message: string | null
+  lockIncoming: boolean
   createdAt: number
 }
 

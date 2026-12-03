@@ -135,7 +135,6 @@ export const apiDefinitions = (ipcRenderer) => ({
   getPlatformAddresses: (walletId: string) => ipcRenderer.invoke('getPlatformAddresses', walletId),
   addPlatformAddress: (walletId: string) => ipcRenderer.invoke('addPlatformAddress', walletId),
   setAddressLabel: (walletId: string, address: string, label: string) => ipcRenderer.invoke('setAddressLabel', walletId, address, label),
-  setAddressLocked: (walletId: string, address: string, locked: boolean) => ipcRenderer.invoke('setAddressLocked', walletId, address, locked),
   setWalletLabel: (walletId: string, label: string | null) => ipcRenderer.invoke('setWalletLabel', walletId, label),
   sendTransaction: (walletId: string, recipients: CoreRecipient[], password: string, source?: CoreSpendSource, changeTo?: string) => ipcRenderer.invoke('sendTransaction', walletId, recipients, password, source, changeTo),
   signTransaction: (walletId: string, txHex: string, inputs: SignTransactionInput[], password: string) => ipcRenderer.invoke('signTransaction', walletId, txHex, inputs, password),
@@ -200,7 +199,7 @@ export const apiDefinitions = (ipcRenderer) => ({
   addContact: (label: string, address: string, network: Network) => ipcRenderer.invoke('addContact', label, address, network),
   deleteContact: (id: number) => ipcRenderer.invoke('deleteContact', id),
 
-  createPaymentRequest: (walletId: string, address: string, amountDuffs: bigint | null, label: string | null, message: string | null) => ipcRenderer.invoke('createPaymentRequest', walletId, address, amountDuffs, label, message),
+  createPaymentRequest: (walletId: string, address: string, amountDuffs: bigint | null, label: string | null, message: string | null, lockIncoming?: boolean) => ipcRenderer.invoke('createPaymentRequest', walletId, address, amountDuffs, label, message, lockIncoming),
   getPaymentRequests: (walletId: string) => ipcRenderer.invoke('getPaymentRequests', walletId),
   deletePaymentRequest: (walletId: string, id: number) => ipcRenderer.invoke('deletePaymentRequest', walletId, id),
 

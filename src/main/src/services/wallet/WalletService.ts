@@ -162,7 +162,7 @@ export class WalletService {
       const deriver = coreAddressDeriver(coreXpub, network, isChange)
       for (let index = 0; index < CORE_ADDRESS_WINDOW.gapLimit; index++) {
         const {address, derivationPath} = deriver.derive(index)
-        addresses.push({walletId, accountId, address, derivationPath, index, isChange, isUsed: false, isLocked: false, label: null})
+        addresses.push({walletId, accountId, address, derivationPath, index, isChange, isUsed: false, label: null})
       }
     }
 
@@ -256,8 +256,22 @@ export class WalletService {
     return this.addressDAO.setAddressLabel(walletId, address, label)
   }
 
-  async setAddressLocked(walletId: string, address: string, locked: boolean): Promise<void> {
-    return this.addressDAO.setAddressLocked(walletId, address, locked)
+  // The retroactive half of a payment request's lockIncoming flag: every coin
+  // already sitting on the address is locked. The provider is the UTXO source
+  // in both connection modes; the local transaction store is not.
+  lockAddressUtxos = async (walletId: string, address: string): Promise<void> => {
+    const wallet = await requireWallet(this.walletDAO, walletId)
+    try {
+      const utxos = await this.providers.forWallet(walletId, wallet.network).getWalletUtxos()
+      for (const utxo of utxos) {
+        if (utxo.address !== address) continue
+        await this.transactionDAO.setUtxoLocked(walletId, utxo.txId, utxo.vOut, true)
+      }
+    } catch (err) {
+      // The request is local; a UTXO source outage must not block it. New coins
+      // still lock when the lock listener sees them.
+      log.warn(`${walletId}: could not lock coins already on ${address}:`, err)
+    }
   }
 
   async setWalletLabel(walletId: string, label: string | null): Promise<void> {
@@ -289,7 +303,6 @@ export class WalletService {
       index,
       isChange,
       isUsed: false,
-      isLocked: false,
       label: null
     }
     await this.addressDAO.insertAddresses([row])
