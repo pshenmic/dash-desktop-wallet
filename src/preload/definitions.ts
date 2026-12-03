@@ -71,6 +71,8 @@ export const apiDefinitions = (ipcRenderer) => ({
   getUsernames: (walletId: string) => ipcRenderer.invoke('getUsernames', walletId),
   refreshDashPay: (walletId: string) => ipcRenderer.invoke('refreshDashPay', walletId),
   registerUsername: (walletId: string, identifier: string, label: string, password: string) => ipcRenderer.invoke('registerUsername', walletId, identifier, label, password),
+  deleteUsername: (walletId: string, identifier: string, label: string, password: string) => ipcRenderer.invoke('deleteUsername', walletId, identifier, label, password),
+  tombstoneUsername: (walletId: string, identifier: string, label: string, password: string) => ipcRenderer.invoke('tombstoneUsername', walletId, identifier, label, password),
   searchUsernames: (walletId: string, prefix: string) => ipcRenderer.invoke('searchUsernames', walletId, prefix),
   getDashPayContacts: (walletId: string) => ipcRenderer.invoke('getDashPayContacts', walletId),
   sendDashPayContactRequest: (walletId: string, identifier: string, recipient: string, password: string) => ipcRenderer.invoke('sendDashPayContactRequest', walletId, identifier, recipient, password),

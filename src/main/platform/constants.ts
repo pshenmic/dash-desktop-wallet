@@ -114,6 +114,8 @@ export function laneFor(request: PlatformRequestMessage): string | null {
     case 'identityUpdateKeys':
     case 'dashPayContactRequestSend':
     case 'usernameRegister':
+    case 'usernameDelete':
+    case 'usernameTombstone':
       return `${request.network}:identity:${request.payload.identifier}`
 
     case 'transitionFee':

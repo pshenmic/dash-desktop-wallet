@@ -21,6 +21,8 @@ import {identityExists} from './operations/identity/exists'
 import {identityInfos} from './operations/identity/infos'
 import {usernameStatus} from './operations/username/status'
 import {usernameRegister} from './operations/username/register'
+import {usernameDelete} from './operations/username/delete'
+import {usernameTombstone} from './operations/username/tombstone'
 import {usernameSearch} from './operations/username/search'
 import {usernameContests} from './operations/username/contests'
 import {dashPayContactRequestSend} from './operations/dashpay/send'
@@ -236,6 +238,8 @@ export class PlatformService {
       case 'identityInfos': return identityInfos(request.payload, ctx)
       case 'usernameStatus': return usernameStatus(request.payload, ctx)
       case 'usernameRegister': return usernameRegister(request.payload, ctx)
+      case 'usernameDelete': return usernameDelete(request.payload, ctx)
+      case 'usernameTombstone': return usernameTombstone(request.payload, ctx)
       case 'usernameSearch': return usernameSearch(request.payload, ctx)
       case 'usernameContests': return usernameContests(request.payload, ctx)
       case 'dashPayContactRequestSend': return dashPayContactRequestSend(request.payload, ctx)

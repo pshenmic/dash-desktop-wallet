@@ -389,6 +389,15 @@ export interface PlatformOperations {
     payload: {seed: Uint8Array; identifier: string; identityIndex: number; label: string}
     result: UsernameCheck
   }
+  // DPNS v3 gives a name up either way: delete frees it, tombstone blocks it for good.
+  usernameDelete: {
+    payload: {seed: Uint8Array; identifier: string; identityIndex: number; label: string}
+    result: void
+  }
+  usernameTombstone: {
+    payload: {seed: Uint8Array; identifier: string; identityIndex: number; label: string}
+    result: void
+  }
   dashPayContactRequestSend: {
     payload: {seed: Uint8Array; identifier: string; identityIndex: number; recipient: string}
     result: {stHash: string}

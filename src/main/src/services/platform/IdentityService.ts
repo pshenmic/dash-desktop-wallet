@@ -240,6 +240,34 @@ export class IdentityService {
     return username
   }
 
+  // shortcut: neither action is fee-quoted before broadcast; an underfunded
+  // identity fails there. Add fee operations when the UI needs a cost preview.
+  async deleteUsername(walletId: string, identifier: string, label: string, password: string): Promise<void> {
+    const identity = await this.requireIdentity(walletId, identifier)
+
+    log.info(`${label}: deleting for ${identifier}`)
+    await withUnlockedWallet(this.walletDAO, walletId, password, ({wallet, seed}) =>
+      this.platform.request('usernameDelete', wallet.network, {seed, identifier, identityIndex: identity.identityIndex, label}))
+
+    this.forgetUsername(walletId, identifier, label)
+  }
+
+  async tombstoneUsername(walletId: string, identifier: string, label: string, password: string): Promise<void> {
+    const identity = await this.requireIdentity(walletId, identifier)
+
+    log.info(`${label}: tombstoning for ${identifier}`)
+    await withUnlockedWallet(this.walletDAO, walletId, password, ({wallet, seed}) =>
+      this.platform.request('usernameTombstone', wallet.network, {seed, identifier, identityIndex: identity.identityIndex, label}))
+
+    this.forgetUsername(walletId, identifier, label)
+  }
+
+  private forgetUsername(walletId: string, identifier: string, label: string): void {
+    const normalizedLabel = convertToHomographSafeChars(label)
+    const cache = this.dashPayCache.wallet(walletId)
+    cache.usernames = cache.usernames?.filter(username => username.identifier !== identifier || username.normalizedLabel !== normalizedLabel) ?? null
+  }
+
   async getIdentityPrivateKeys(walletId: string, identifier: string, password: string): Promise<IdentityPrivateKey[]> {
     const identity = await this.requireIdentity(walletId, identifier)
 
