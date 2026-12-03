@@ -9,7 +9,6 @@ import {
   masternodeKeys,
   masternodePublicKey,
   ownerScanLimit,
-  platformNodeId,
 } from '../../src/main/src/utils/masternodeKeys'
 
 // BIP39 seed of "abandon … about"; expected bytes are the dashbls and SLIP-10
@@ -45,12 +44,6 @@ describe('masternodeKeys', () => {
     const testnet = masternodeKeys(SEED, 'testnet')
     expect(masternodeKeyDeriver(testnet, 'testnet', 'operator').derive(0).address)
       .toBe('89d8beabae708de1638487f1aff44b38e8c07d9b09f22d76329d6c8ec01e2ad4d030b660bca40ddbd222373a72c5bcef')
-  })
-
-  it('derives platform node keys and their Tenderdash node id', () => {
-    expect(mainnet.platformNodeKeys).toHaveLength(10)
-    expect(bytesToHex(mainnet.platformNodeKeys[0])).toBe('3130c14339391cf26a68d86879e180ee9a16b660f5aa91f560f67c0abe8cf789')
-    expect(bytesToHex(platformNodeId(mainnet.platformNodeKeys[0]))).toBe('302f2615e6955cce8ed3cff81e8011bfd3a2991f')
   })
 
   it('stores owner and voting xpubs that reproduce the seed-derived keys', () => {

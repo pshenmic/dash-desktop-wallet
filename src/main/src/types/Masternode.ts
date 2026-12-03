@@ -7,7 +7,7 @@ import type {Network} from './Network'
 import type {PreviewEntry} from './TransactionPreview'
 import type {UTXO} from './UTXO'
 
-export type MasternodeKeyRole = 'collateral' | 'voting' | 'owner' | 'operator' | 'platformNode'
+export type MasternodeKeyRole = 'collateral' | 'voting' | 'owner' | 'operator'
 // The roles a masternode list can be searched by, each walked as a key chain.
 export type MasternodeKeyChain = 'owner' | 'voting' | 'operator'
 export type MasternodeKeyFilter = MasternodeKeyChain | 'collateral'
@@ -296,17 +296,11 @@ export interface OwnedCollateral {
 
 // What a wallet persists to derive its provider keys without the seed. The
 // operator node is BLS, which has no xpub encoding; its public key is the
-// standard compressed G1 point. Platform node keys are ed25519, indexed 0'…
+// standard compressed G1 point.
 export interface MasternodeKeys {
   collateralXpub: string
   votingXpub: string
   ownerXpub: string
   operatorPublicKey: Uint8Array
   operatorChainCode: Uint8Array
-  platformNodeKeys: Uint8Array[]
-}
-
-export interface ExtendedSecretKey {
-  privateKey: Uint8Array
-  chainCode: Uint8Array
 }
