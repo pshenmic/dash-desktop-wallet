@@ -8,7 +8,7 @@ import {MasternodeKeyDAO} from '../../database/MasternodeKeyDAO'
 import {MasternodeIdentityDAO} from '../../database/MasternodeIdentityDAO'
 import {WalletProvider} from '../../providers/WalletProvider'
 import {WalletProviderFactory} from '../../providers/WalletProviderFactory'
-import {MASTERNODE_KEY_CHAINS, MASTERNODE_KEY_WINDOW, MASTERNODE_WALKED_CHAINS, HD_VERSIONS} from '../../constants/addresses'
+import {MASTERNODE_KEY_CHAINS, MASTERNODE_KEY_MAX_INDEX, MASTERNODE_KEY_WINDOW, MASTERNODE_WALKED_CHAINS, HD_VERSIONS} from '../../constants/addresses'
 import {DUST_THRESHOLD_DUFFS, MASTERNODE_TYPE_CODE, PROTX_VERSION, REVOCATION_REASON_CODE, SHARED_REGISTRATION_NO_PENALTY_WARNING} from '../../constants/chain'
 import {MIN_RELAY_FEE_DUFFS} from '../../constants/fee/core'
 import {Preferences} from '../../preferences'
@@ -54,6 +54,7 @@ import {
   existingMasternodes,
   masternodeFilterValues,
   matchMasternodeKeys,
+  nodeKeyValues,
   operatedNode,
   ownedCollaterals,
   ownedMasternodes,
@@ -646,12 +647,14 @@ export class MasternodeService {
 
     // One index for all three: a node not confirmed yet lists no owner key, so
     // the owner chain alone would hand out the index that node already took.
-    const index = unusedKeyIndex(owned, ...MASTERNODE_KEY_CHAINS)
+    const index = provided.operatorPublicKey == null
+      ? await this.freeOperatorKeyIndex(owned, keys, network, provider)
+      : unusedKeyIndex(owned, ...MASTERNODE_KEY_CHAINS)
     const derived = (chain: MasternodeKeyChain): string => masternodeKeyDeriver(keys, network, chain).derive(index).address
     const ownerAddress = provided.ownerAddress ?? derived('owner')
     const votingAddress = provided.votingAddress ?? derived('voting')
     const operatorPublicKey = provided.operatorPublicKey ?? derived('operator')
-    await this.requireFreeOperatorKey(operatorPublicKey, provider)
+    if (provided.operatorPublicKey != null) await this.requireFreeOperatorKey(operatorPublicKey, provider)
     requirePayout(registration.payoutAddress, ownerAddress, votingAddress)
     return {
       payload: this.coreTransactionService.proRegPayload(registration, {
@@ -775,7 +778,7 @@ export class MasternodeService {
   // against it; a wallet one is unused by construction.
   private async operatorKey(node: Masternode, choice: OperatorKeyChoice, {network, keys, owned, imported, provider}: ProviderTxContext): Promise<string> {
     const deriver = masternodeKeyDeriver(keys, network, 'operator')
-    if (choice.kind === 'wallet') return deriver.derive(unusedKeyIndex(owned, 'operator')).address
+    if (choice.kind === 'wallet') return deriver.derive(await this.freeOperatorKeyIndex(owned, keys, network, provider, ['operator'])).address
     if (choice.kind === 'keep') {
       if (node.operatorKeyIndex != null) return deriver.derive(node.operatorKeyIndex).address
       return imported.find(key => key.role === 'operator' && carriesKey(node, key))?.publicKey
@@ -784,6 +787,33 @@ export class MasternodeService {
     const publicKey = requireBasicOperatorKey(choice.publicKey)
     await this.requireFreeOperatorKey(publicKey, provider, node.proTxHash)
     return publicKey
+  }
+
+  // A registration takes one index across owner, voting and operator, so it must
+  // be free on every chain. Operator keys are unique network-wide, and the list
+  // can carry one the local discovery did not claim; the network decides.
+  private async freeOperatorKeyIndex(
+    owned: Masternode[],
+    keys: MasternodeKeys,
+    network: Network,
+    provider: WalletProvider,
+    chains: MasternodeKeyChain[] = MASTERNODE_KEY_CHAINS,
+  ): Promise<number> {
+    const used = new Set(owned.flatMap(node => chains.map(chain => node[`${chain}KeyIndex` as const])))
+    const deriver = masternodeKeyDeriver(keys, network, 'operator')
+    const candidates: Array<{index: number; values: string[]}> = []
+    for (let index = 0; index <= MASTERNODE_KEY_MAX_INDEX && candidates.length < MASTERNODE_KEY_WINDOW.gapLimit; index++) {
+      if (used.has(index)) continue
+      candidates.push({index, values: masternodeFilterValues('operator', deriver.derive(index).address)})
+    }
+    if (candidates.length === 0) throw new Error('No unused operator key in this wallet')
+
+    const listed = await provider.getMasternodes('operator', candidates.flatMap(({values}) => values))
+    if (listed == null) throw new Error('The masternode list has not arrived yet')
+    const taken = new Set(listed.flatMap(node => nodeKeyValues('operator', node)))
+    const free = candidates.find(({values}) => values.every(value => !taken.has(value)))
+    if (free == null) throw new Error('No unused operator key in this wallet')
+    return free.index
   }
 
   // Core refuses a second node on one operator key. `except` is the node being

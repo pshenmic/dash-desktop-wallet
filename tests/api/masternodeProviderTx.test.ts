@@ -172,6 +172,18 @@ describe('MasternodeService provider transactions', () => {
     expect(payload.getVotingAddress('testnet')).toBe(key('voting', 1))
   })
 
+  // Discovery runs once per service; a node that arrives in the list later must
+  // still keep its operator key out of the next registration.
+  it('skips an operator key the network carries after discovery ran', async () => {
+    await masternodes.previewRegistration(walletId, registration())
+    list = [node('33'.repeat(32), {operatorPublicKey: key('operator', 0)})]
+
+    const preview = await masternodes.previewRegistration(walletId, registration())
+
+    expect(preview.operatorPublicKey).toBe(key('operator', 1))
+    expect(preview.operatorKeyIndex).toBe(1)
+  })
+
   it('registers with the owner, voting and operator keys the caller supplies', async () => {
     const {payload} = await register({
       ownerAddress: key('owner', 7), votingAddress: key('voting', 7), operatorPublicKey: key('operator', 7).toUpperCase(),
