@@ -50,11 +50,8 @@ type CoreSpendSource =
 // transaction can pay many addresses, each its own amount.
 type CoreRecipient = { address: string; amountDuffs: bigint }
 
-// Mirrors SigningKey in src/main/src/types/SigningKey: an imported key has no
-// derivation path and is identified by its role and address.
-type SigningKey =
-  | { kind: 'derived'; address: string; path: string; role: 'wallet' | 'owner' | 'voting' | 'collateral' }
-  | { kind: 'imported'; address: string; path: null; role: 'owner' | 'voting' }
+// Mirrors SignTransactionInput in src/main/src/types/SigningKey.
+type SignTransactionInput = { inputIndex: number; address?: string }
 
 // Mirrors IdentityKeysUpdate in src/main/src/types/IdentityKeys.
 type IdentityKeysUpdate = { add: Array<{ purpose: string; securityLevel: string; contractBounds: { contractId: string; documentType: string | null } | null }>; disable: number[] }
@@ -141,8 +138,7 @@ export const apiDefinitions = (ipcRenderer) => ({
   setAddressLocked: (walletId: string, address: string, locked: boolean) => ipcRenderer.invoke('setAddressLocked', walletId, address, locked),
   setWalletLabel: (walletId: string, label: string | null) => ipcRenderer.invoke('setWalletLabel', walletId, label),
   sendTransaction: (walletId: string, recipients: CoreRecipient[], password: string, source?: CoreSpendSource, changeTo?: string) => ipcRenderer.invoke('sendTransaction', walletId, recipients, password, source, changeTo),
-  getSigningKeys: (walletId: string) => ipcRenderer.invoke('getSigningKeys', walletId),
-  signTransaction: (walletId: string, txHex: string, key: SigningKey, password: string) => ipcRenderer.invoke('signTransaction', walletId, txHex, key, password),
+  signTransaction: (walletId: string, txHex: string, inputs: SignTransactionInput[], password: string) => ipcRenderer.invoke('signTransaction', walletId, txHex, inputs, password),
   getTxLockStatus: (walletId: string, txid: string) => ipcRenderer.invoke('getTxLockStatus', walletId, txid),
   estimateFee: (walletId: string, operation: string, params: unknown) => ipcRenderer.invoke('estimateFee', walletId, operation, params),
   previewTransaction: (walletId: string, operation: string, params: unknown) => ipcRenderer.invoke('previewTransaction', walletId, operation, params),

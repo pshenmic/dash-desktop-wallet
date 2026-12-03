@@ -160,9 +160,11 @@ export interface CoreRecipient {
 
 // Mirrors SigningKey in src/main/src/types/SigningKey: an imported key has no
 // derivation path and is identified by its role and address.
-export type SigningKeyDto =
-  | { kind: 'derived'; address: string; path: string; role: 'wallet' | 'owner' | 'voting' | 'collateral' }
-  | { kind: 'imported'; address: string; path: null; role: 'owner' | 'voting' }
+// One input to sign; the address is optional when the spent output is stored.
+export interface SignTransactionInputDto {
+  inputIndex: number
+  address?: string
+}
 
 // An address narrows the automatic note selection; a picked note list is the
 // spend set itself, spent whole.
