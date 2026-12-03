@@ -121,8 +121,23 @@ interface SharedRegistrationOutputDTO {
   collateral: boolean
 }
 
+interface SharedRegistrationPayoutDTO {
+  address: string | null
+  reward: number
+}
+
 interface SharedRegistrationPreviewDTO {
   consentHash: string
+  type: 'Regular' | 'Evo'
+  collateral: { txid: string; vout: number }
+  serviceAddress: string | null
+  operatorPublicKey: string
+  operatorReward: number
+  votingAddress: string
+  payouts: SharedRegistrationPayoutDTO[]
+  platformNodeId: string | null
+  platformP2PPort: number | null
+  platformHttpPort: number | null
   shares: SharedRegistrationShareDTO[]
   signableShares: number[]
   outputs: SharedRegistrationOutputDTO[]

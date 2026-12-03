@@ -5,12 +5,15 @@ import {
   Input,
   OutPoint,
   Output,
+  PayoutShare,
   PrivateKey,
   Script,
   Transaction,
   TransactionType,
+  utils as sdkUtils,
 } from 'dash-core-sdk'
 import {ProRegTX} from 'dash-core-sdk/src/types/ExtraPayload/ProRegTX.js'
+import {hexToBytes} from '@noble/hashes/utils.js'
 import {HDKey} from '@scure/bip32'
 import {HD_VERSIONS} from '../../src/main/src/constants/addresses'
 import {SEQUENCE_FINAL} from '../../src/main/src/constants/chain'
@@ -43,7 +46,7 @@ function sharedRegistration(owner: PrivateKey, other: PrivateKey, consents?: str
     '00'.repeat(20), 'b1861e7cebdb77ae860788edf2d8b80fda62bcd4647a4cee6841b753b7c438b4c084554b2d71703891092b6d9e509f05',
     '40660b7a7c0ef6cd15a5cb8912cc86326661e19b', 500, new Script(), '00'.repeat(32),
     undefined, undefined, undefined, '',
-    {netInfo: new ExtNetInfo(), payouts: [], shares, joinSigs: consents ?? shares.map(() => '00'.repeat(65)), earlyPeriodBlocks: 17280, earlyPenalty: 500_000_000n})
+    {netInfo: new ExtNetInfo(), payouts: [new PayoutShare(p2pkh('11'.repeat(20)), 5000)], shares, joinSigs: consents ?? shares.map(() => '00'.repeat(65)), earlyPeriodBlocks: 17280, earlyPenalty: 500_000_000n})
   const tx = new Transaction([new Input(FUNDING_TXID, 0, new Script(), SEQUENCE_FINAL)],
     [new Output(1_000_000_00000n, Script.sharedCollateral())], 0, 3,
     TransactionType.TRANSACTION_PROVIDER_REGISTER, payload)
@@ -106,6 +109,19 @@ describe('shared registration participant signing', () => {
     const tx = sharedRegistration(owner, other)
 
     expect(await masternodes.previewSharedRegistration(walletId, tx.hex())).toMatchObject({
+      type: 'Regular',
+      collateral: {txid: '00'.repeat(32), vout: 1},
+      serviceAddress: null,
+      operatorPublicKey: 'b1861e7cebdb77ae860788edf2d8b80fda62bcd4647a4cee6841b753b7c438b4c084554b2d71703891092b6d9e509f05',
+      operatorReward: 500,
+      votingAddress: sdkUtils.publicKeyHashToAddress(hexToBytes('40660b7a7c0ef6cd15a5cb8912cc86326661e19b'), sdkUtils.networkValueToEnumValue('mainnet')),
+      payouts: [{
+        address: sdkUtils.publicKeyHashToAddress(hexToBytes('11'.repeat(20)), sdkUtils.networkValueToEnumValue('mainnet')),
+        reward: 5000,
+      }],
+      platformNodeId: null,
+      platformP2PPort: null,
+      platformHttpPort: null,
       signableShares: [0],
       fundingInputs: [{index: 0, address, amountDuffs: 100_000_000_000n}],
       fundingTotalDuffs: 100_000_000_000n,

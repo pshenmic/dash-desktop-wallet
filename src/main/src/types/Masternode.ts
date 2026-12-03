@@ -226,9 +226,24 @@ export interface SharedRegistrationOutput {
   collateral: boolean
 }
 
-// What any shared registration step shows before signing.
-export interface SharedRegistrationPreview {
+// One owner payout entry of a shared registration: where that part of the
+// reward goes, in basis points of the owner reward.
+export interface SharedRegistrationPayout {
+  address: string | null
+  reward: number
+}
+
+// What any shared registration step shows before signing. A shared
+// registration has no top-level owner key; its owners are the shares'.
+export interface SharedRegistrationPreview extends MasternodePlatformFields {
   consentHash: string
+  type: MasternodeType
+  collateral: {txid: string; vout: number}
+  serviceAddress: string | null
+  operatorPublicKey: string
+  operatorReward: number
+  votingAddress: string
+  payouts: SharedRegistrationPayout[]
   shares: SharedRegistrationShare[]
   signableShares: number[]
   outputs: SharedRegistrationOutput[]

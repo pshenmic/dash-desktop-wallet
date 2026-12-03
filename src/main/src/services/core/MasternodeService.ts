@@ -408,10 +408,24 @@ export class MasternodeService {
   private sharedRegistrationPreview(
     {tx, shares, signableShares, network}: Pick<SharedRegistrationBase, 'tx' | 'shares' | 'signableShares' | 'network'>,
   ): SharedRegistrationPreview {
-    const earlyPenalty = (tx.extraPayload as ProRegTX).earlyPenalty ?? 0n
+    const payload = tx.extraPayload as ProRegTX
+    const earlyPenalty = payload.earlyPenalty ?? 0n
     const collateralScript = Script.sharedCollateral().hex()
     return {
       consentHash: tx.consentHash(),
+      type: payload.type === MASTERNODE_TYPE_CODE.Evo ? 'Evo' : 'Regular',
+      collateral: {txid: payload.collateralOutpoint.txId, vout: payload.collateralOutpoint.vOut},
+      serviceAddress: payload.ipAddress == null ? null : `${payload.ipAddress}:${payload.port}`,
+      operatorPublicKey: requireBasicOperatorKey(payload.pubKeyOperator),
+      operatorReward: payload.operatorReward,
+      votingAddress: payload.getVotingAddress(network),
+      payouts: (payload.payouts ?? []).map(payout => ({
+        address: payout.getPayoutAddress(network) ?? null,
+        reward: payout.reward,
+      })),
+      platformNodeId: payload.platformNodeID ?? null,
+      platformP2PPort: payload.platformP2PPort ?? null,
+      platformHttpPort: payload.platformHTTPPort ?? null,
       shares,
       signableShares,
       outputs: tx.outputs.map(output => ({
