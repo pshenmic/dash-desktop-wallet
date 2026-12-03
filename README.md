@@ -123,6 +123,49 @@ sudo rm /etc/apt/sources.list.d/dash-desktop-wallet.list /usr/share/keyrings/das
 
 Pre-releases are published on [GitHub Releases](https://github.com/pshenmic/dash-desktop-wallet/releases) only.
 
+### Verify your download
+
+Releases ship a signed checksum file: `SHA256SUMS` lists the SHA-256 of every asset, and `SHA256SUMS.asc` is its GPG signature. A release that does not include those two files predates signing and cannot be verified this way.
+
+Signing key fingerprint:
+
+```
+A0CE DD79 11C6 3ACB 60D3  8648 9468 3166 E328 0A61
+```
+
+Import the key and confirm the fingerprint matches the one above:
+
+```sh
+curl -fsSL https://keys.openpgp.org/vks/v1/by-fingerprint/A0CEDD7911C63ACB60D3864894683166E3280A61 -o release-key.asc
+gpg --import release-key.asc
+gpg --fingerprint "Mikhail Pshenichnikov"
+```
+
+Download `SHA256SUMS` and `SHA256SUMS.asc` from the same release, then verify the signature and the file you downloaded:
+
+```sh
+gpg --verify SHA256SUMS.asc SHA256SUMS
+sha256sum -c SHA256SUMS --ignore-missing      # macOS: shasum -a 256 -c SHA256SUMS
+```
+
+`gpg --verify` must report `Good signature`. The "not certified with a trusted signature" warning appears because the key has no trust path in your keyring yet — the fingerprint check above is what establishes trust, and the warning is not a sign of a bad download.
+
+After the fingerprint matches, record that check once so later verifications are quiet:
+
+```sh
+gpg --edit-key A0CEDD7911C63ACB60D3864894683166E3280A61
+# at the gpg> prompt: trust, then 5 (I trust ultimately), then y, then quit
+```
+
+Verification then prints `Good signature ... [ultimate]` without the warning. Do not run this before comparing the fingerprint: marking a key trusted without checking it removes the only signal GPG can give you.
+
+> [!NOTE]
+> `--ignore-missing` is GNU-only. On macOS either download every asset or check a single file with `grep <file> SHA256SUMS | shasum -a 256 -c -`.
+
+The APT repository is verified with a different key, installed in the Linux steps above; this key signs only the release checksum files.
+
+If `keys.openpgp.org` is unreachable, the same key is published at <https://github.com/pshenmic.gpg> — check the fingerprint there too.
+
 ## Security & privacy
 
 - **Non-custodial.** Keys are derived on your machine; nobody else can move your funds.
