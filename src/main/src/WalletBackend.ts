@@ -39,7 +39,6 @@ import { SignAndBroadcastMasternodeRegistrationHandler } from './api/masternodes
 import { PreviewMasternodeRegistrationHandler } from './api/masternodes/previewMasternodeRegistration'
 import { PreviewSharedMasternodeRegistrationHandler } from './api/masternodes/previewSharedMasternodeRegistration'
 import { SignSharedMasternodeRegistrationConsentHandler } from './api/masternodes/signSharedMasternodeRegistrationConsent'
-import { SignSharedMasternodeRegistrationFundingHandler } from './api/masternodes/signSharedMasternodeRegistrationFunding'
 import { GetMasternodeIdentitiesHandler } from './api/masternodes/getMasternodeIdentities'
 import { UpdateMasternodeRegistrarHandler } from './api/masternodes/updateMasternodeRegistrar'
 import { UpdateMasternodeServiceHandler } from './api/masternodes/updateMasternodeService'
@@ -243,7 +242,6 @@ export class WalletBackend {
     registerHandler('signAndBroadcastMasternodeRegistration', new SignAndBroadcastMasternodeRegistrationHandler(this.masternodeService).handle)
     registerHandler('previewSharedMasternodeRegistration', new PreviewSharedMasternodeRegistrationHandler(this.masternodeService).handle)
     registerHandler('signSharedMasternodeRegistrationConsent', new SignSharedMasternodeRegistrationConsentHandler(this.masternodeService).handle)
-    registerHandler('signSharedMasternodeRegistrationFunding', new SignSharedMasternodeRegistrationFundingHandler(this.masternodeService).handle)
     registerHandler('getMasternodeIdentities', new GetMasternodeIdentitiesHandler(this.identityService).handle)
     registerHandler('updateMasternodeRegistrar', new UpdateMasternodeRegistrarHandler(this.masternodeService).handle)
     registerHandler('updateMasternodeService', new UpdateMasternodeServiceHandler(this.masternodeService).handle)

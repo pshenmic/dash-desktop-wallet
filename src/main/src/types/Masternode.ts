@@ -1,4 +1,4 @@
-import type {Script, Transaction} from 'dash-core-sdk'
+import type {Transaction} from 'dash-core-sdk'
 import type {ProRegTX} from 'dash-core-sdk/src/types/ExtraPayload/ProRegTX.js'
 import type {WalletProvider} from '../providers/WalletProvider'
 import type {ProviderPayload, ProviderTxSigner} from './CoreTransaction'
@@ -212,12 +212,6 @@ export interface SharedRegistrationFundingInput {
   amountDuffs: bigint
 }
 
-// How to obtain the key for one funding input: a wallet derivation path, or an
-// imported owner/voting key whose secret is stored.
-export type SharedRegistrationFundingSource =
-  | {kind: 'wallet'; index: number; address: string; amountDuffs: bigint; script: Script; derivationPath: string}
-  | {kind: 'imported'; index: number; address: string; amountDuffs: bigint; script: Script; role: 'owner' | 'voting'; publicKey: string}
-
 // One output of a prepared registration, so a participant sees where the coins
 // go: the collateral output has no address and is flagged.
 export interface SharedRegistrationOutput {
@@ -268,12 +262,6 @@ export interface SharedRegistrationSignature {
 export interface SharedRegistrationConsentResult {
   preview: SharedRegistrationPreview
   signatures: SharedRegistrationSignature[]
-}
-
-export interface SharedRegistrationFundingResult {
-  preview: SharedRegistrationFundingPreview
-  signedHex: string
-  signedInputs: number[]
 }
 
 // A shared registration read back before either side signs: its shares, the keys

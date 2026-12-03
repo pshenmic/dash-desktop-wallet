@@ -281,12 +281,6 @@ export interface SharedRegistrationConsentResultDto {
   signatures: SharedRegistrationSignatureDto[]
 }
 
-export interface SharedRegistrationFundingResultDto {
-  preview: SharedRegistrationFundingPreviewDto
-  signedHex: string
-  signedInputs: number[]
-}
-
 export interface MasternodeShareDto {
   ownerAddress: string
   amountDuffs: bigint

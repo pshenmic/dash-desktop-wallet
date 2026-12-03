@@ -39,7 +39,6 @@ import {
   ProviderTxSigner,
   RecipientType,
   TransferInput,
-  TransactionInputToSign,
 } from '../../types/CoreTransaction'
 import {MasternodeRegistration, MasternodeServiceUpdate, MasternodeType, ProviderKeyIds, RevocationReason} from '../../types/Masternode'
 import {buildAssetLockOutputs} from '../../utils/assetLockTx'
@@ -210,25 +209,8 @@ export class CoreTransactionService {
     return transaction
   }
 
-  // Signs only the named inputs of an already-built transaction, leaving every
-  // other participant's input untouched. SIGHASH_ALL covers the whole tx, so the
-  // prevout script of the signed input is all the hasher needs from the caller.
-  signTransactionInputs(
-    transaction: SDKTransaction,
-    inputs: TransactionInputToSign[],
-    seed: Uint8Array,
-    network: Network,
-  ): number[] {
-    const hdKey = this.keyPair.seedToHdKey(seed, network)
-    return inputs.map(input => {
-      const key = input.key.kind === 'privateKey'
-        ? input.key.privateKey
-        : this.derivedKey(input.key.derivationPath, input.address, hdKey, network)
-      this.signInput(transaction, input.index, key, input.script)
-      return input.index
-    })
-  }
-
+  // Signs one input of an already-built transaction from a derivation path,
+  // leaving every other participant's scriptSig untouched.
   signTransaction(
     transaction: SDKTransaction,
     index: number,
