@@ -37,7 +37,7 @@ export default function Identities(): React.JSX.Element {
   const walletId = status?.selectedWalletId ?? undefined
   const { identities, loading, err } = useIdentities(walletId)
   const { masternodeIdentities, loading: mnLoading, err: mnErr } = useMasternodeIdentities(walletId)
-  const usernamesWalletId = identities.length > 0 || masternodeIdentities.length > 0 ? walletId : undefined
+  const usernamesWalletId = identities.length > 0 ? walletId : undefined
   const { usernames } = useDashPayUsernames(usernamesWalletId)
   usePeriodicDashPayRefresh(usernamesWalletId)
   const { query, setQuery } = useOutletContext<IdentitiesSearchState>()
@@ -66,14 +66,11 @@ export default function Identities(): React.JSX.Element {
     matchesIdentityQuery(identity.identifier, [...identity.usernames, ...votingNames], query))
 
   const masternodeRows = useMemo(
-    () => groupMasternodeIdentities(masternodeIdentities).map(view => ({
-      view,
-      votingNames: identityVotingNames(view.identity, usernames),
-    })),
-    [masternodeIdentities, usernames],
+    () => groupMasternodeIdentities(masternodeIdentities),
+    [masternodeIdentities],
   )
-  const visibleMasternodes = masternodeRows.filter(({ view, votingNames }) =>
-    matchesMasternodeIdentityQuery(view, votingNames, query))
+  const visibleMasternodes = masternodeRows.filter(view =>
+    matchesMasternodeIdentityQuery(view, query))
 
   const assetsList = [
     {
@@ -171,11 +168,11 @@ export default function Identities(): React.JSX.Element {
             )}
             {!mnLoading && !mnErr && visibleMasternodes.length > 0 && (
               <ul className={"contents"}>
-                {visibleMasternodes.map(({ view, votingNames }) => (
+                {visibleMasternodes.map(view => (
                   <IdentityRow
                     key={view.identity.identifier}
                     identity={view.identity}
-                    votingNames={votingNames}
+                    votingNames={[]}
                     readOnly
                     badges={view.bindings.map(binding => (
                       <CustomBadge

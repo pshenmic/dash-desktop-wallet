@@ -107,6 +107,7 @@ export const PAGE_HEADERS = {
   },
   identity: {
     subtitle: 'Balance, usernames and keys of this identity.',
+    masternodeSubtitle: 'Balance, linked masternode and keys of this identity.',
     back: 'Back to identities',
   },
   shielded: {
