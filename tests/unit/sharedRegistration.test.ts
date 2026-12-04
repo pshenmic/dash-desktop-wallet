@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import {
   CollateralShare,
   ExtNetInfo,
@@ -15,31 +14,41 @@ import { ProRegTX } from 'dash-core-sdk/src/types/ExtraPayload/ProRegTX.js'
 import { API } from '@renderer/api'
 import type {
   ImportedMasternodeKeyDto,
-  ListedUtxo,
   SharedRegistrationFundingPreviewDto,
-  SigningKeyDto,
 } from '@renderer/api/types'
 import { SHARED_REGISTRATION_NO_PENALTY_WARNING, SHARED_WIZARD_COPY } from '@renderer/constants/sharedRegistration'
 import { SharedRegistrationStage } from '@renderer/enums/Masternodes'
 import {
-  buildSigningKeyMap,
-  buildUniversalSharedPreview,
   canSignSharedStage,
+  decodeSharedRegistrationTransaction,
   filterActiveUnmatchedPreRegistrationKeys,
   formatConsentSignaturesForCopy,
   isPlausibleTxHex,
   normalizeSharedTxHex,
-  previewSharedRegistrationUniversal,
+  previewSharedRegistration,
   prunePendingPreRegistrationKeys,
   readPendingPreRegistrationKeys,
   recordPendingPreRegistrationKey,
-  signSharedConsentUniversal,
-  signSharedFundingUniversal,
+  signSharedConsent,
+  signSharedFunding,
 } from '@renderer/utils/sharedRegistration'
 
 function makePreview(overrides: Partial<SharedRegistrationFundingPreviewDto> = {}): SharedRegistrationFundingPreviewDto {
   return {
     consentHash: 'ab'.repeat(32),
+    type: 'Evo',
+    collateral: { txid: '00'.repeat(32), vout: 1 },
+    serviceAddress: '45.67.89.10:19999',
+    operatorPublicKey: 'b1861e7cebdb77ae860788edf2d8b80fda62bcd4647a4cee6841b753b7c438b4c084554b2d71703891092b6d9e509f05',
+    operatorReward: 500,
+    votingAddress: 'XvotingAddr0',
+    payouts: [
+      { address: 'Xpayout0', reward: 6000 },
+      { address: 'Xpayout1', reward: 4000 },
+    ],
+    platformNodeId: 'ab'.repeat(20),
+    platformP2PPort: 26656,
+    platformHttpPort: 443,
     shares: [
       {
         index: 0,
@@ -213,132 +222,90 @@ function makeSharedProRegTx(options: {
   return new Transaction(inputs, outputs, 0, 3, TransactionType.TRANSACTION_PROVIDER_REGISTER, payload)
 }
 
-function makeUtxo(overrides: Partial<ListedUtxo> = {}): ListedUtxo {
-  return {
-    txid: TEST_TXID_0,
-    vout: 0,
-    satoshis: 30_000_000_000n,
-    address: TEST_FUNDING_KEY.getAddress(),
-    height: 100,
-    timestamp: null,
-    confirmations: 10,
-    isLocked: false,
-    collateral: false,
-    ...overrides,
-  }
-}
-
-describe('universal shared registration preview & signing', () => {
+describe('shared registration backend IPC preview & signing', () => {
   afterEach(() => {
     vi.restoreAllMocks()
   })
 
-  it('prefers derived signing keys over imported keys deterministically', () => {
-    const addr = TEST_OWNER.getAddress()
-    const imported: SigningKeyDto = { kind: 'imported', address: addr, path: null, role: 'owner' }
-    const derived: SigningKeyDto = { kind: 'derived', address: addr, path: "m/44'/5'/0'/0/0", role: 'owner' }
-
-    const map = buildSigningKeyMap([imported, derived])
-    expect(map.get(addr)).toEqual(derived)
-  })
-
-  it('decodes shared ProRegTx preview, matches signable shares & funding UTXOs, and detects zero-penalty warning', () => {
+  it('decodes shared ProRegTx and detects zero-penalty warning or invalid transactions', () => {
     const tx = makeSharedProRegTx({ earlyPenalty: 0n })
-    const ownerAddress = TEST_OWNER.getAddress()
-    const fundAddress = TEST_FUNDING_KEY.getAddress()
-    const ownerKey: SigningKeyDto = { kind: 'derived', address: ownerAddress, path: "m/44'/5'/0'/2/0", role: 'owner' }
-    const fundKey0: SigningKeyDto = { kind: 'derived', address: fundAddress, path: "m/44'/5'/0'/0/0", role: 'wallet' }
-    const utxos: ListedUtxo[] = [
-      makeUtxo({ txid: TEST_TXID_0, vout: 0, satoshis: 25_000_000_000n, address: fundAddress }),
-      makeUtxo({ txid: TEST_TXID_2, vout: 0, satoshis: 35_000_000_000n, address: ownerAddress }),
-    ]
-
-    const preview = buildUniversalSharedPreview(tx.hex(), 'mainnet', [ownerKey, fundKey0], utxos)
-    expect(preview.consentHash).toBe(tx.consentHash())
-    expect(preview.collateralDuffs).toBe(100_000_000_000n)
-    expect(preview.warning).toBe(SHARED_REGISTRATION_NO_PENALTY_WARNING)
-    expect(preview.signableShares).toEqual([0])
-    expect(preview.shares[0].ownerAddress).toBe(ownerAddress)
-    expect(preview.fundingInputs).toEqual([
-      { index: 0, address: fundAddress, amountDuffs: 25_000_000_000n, signingKey: fundKey0 },
-      { index: 2, address: ownerAddress, amountDuffs: 35_000_000_000n, signingKey: ownerKey },
-    ])
-    expect(preview.fundingTotalDuffs).toBe(60_000_000_000n)
-    expect(preview.unresolvedInputs).toBe(1)
-  })
-
-  it('throws when a funding UTXO is locked or transaction is not a shared ProRegTx', () => {
-    const tx = makeSharedProRegTx()
-    const fundAddress = TEST_FUNDING_KEY.getAddress()
-    const fundKey: SigningKeyDto = { kind: 'derived', address: fundAddress, path: "m/44'/5'/0'/0/0", role: 'wallet' }
-    const lockedUtxo = makeUtxo({ txid: TEST_TXID_0, vout: 0, address: fundAddress, isLocked: true })
-
-    expect(() => buildUniversalSharedPreview(tx.hex(), 'mainnet', [fundKey], [lockedUtxo]))
-      .toThrow(`The registration spends a coin this wallet has locked: ${fundAddress}`)
+    const decoded = decodeSharedRegistrationTransaction(tx.hex(), 'mainnet')
+    expect(decoded.consentHash).toBe(tx.consentHash())
+    expect(decoded.collateralDuffs).toBe(100_000_000_000n)
+    expect(decoded.warning).toBe(SHARED_REGISTRATION_NO_PENALTY_WARNING)
+    expect(decoded.shares).toHaveLength(2)
 
     const normalTx = new Transaction([], [new Output(1_000_000n, Script.fromHex(`76a914${'11'.repeat(20)}88ac`))])
-    expect(() => buildUniversalSharedPreview(normalTx.hex(), 'mainnet', [fundKey], []))
+    expect(() => decodeSharedRegistrationTransaction(normalTx.hex(), 'mainnet'))
       .toThrow('Not a shared masternode registration')
   })
 
-  it('loads signing keys and UTXOs for previewSharedRegistrationUniversal', async () => {
+  it('delegates previewSharedRegistration to API.previewSharedMasternodeRegistration with normalized hex', async () => {
     const tx = makeSharedProRegTx()
-    const ownerAddress = TEST_OWNER.getAddress()
-    const ownerKey: SigningKeyDto = { kind: 'imported', address: ownerAddress, path: null, role: 'owner' }
-    vi.spyOn(API, 'getSigningKeys').mockResolvedValue([ownerKey])
-    vi.spyOn(API, 'getUtxos').mockResolvedValue([])
+    const previewResponse = makePreview({ consentHash: tx.consentHash(), warning: null })
+    const previewSpy = vi.spyOn(API, 'previewSharedMasternodeRegistration').mockResolvedValue(previewResponse)
 
-    const preview = await previewSharedRegistrationUniversal('wallet-1', tx.hex(), 'mainnet')
-    expect(preview.signableShares).toEqual([0])
-    expect(preview.warning).toBeNull()
+    const preview = await previewSharedRegistration('wallet-1', ` 0x${tx.hex()} `)
+    expect(previewSpy).toHaveBeenCalledWith('wallet-1', tx.hex())
+    expect(preview).toEqual(previewResponse)
   })
 
-  it('signs consent via API.signData with internal-order consent digest hex and links share owners', async () => {
+  it('signs consent via API.signSharedMasternodeRegistrationConsent and links share owners', async () => {
     const tx = makeSharedProRegTx()
-    const ownerAddress = TEST_OWNER.getAddress()
-    const ownerKey: SigningKeyDto = { kind: 'derived', address: ownerAddress, path: "m/44'/5'/0'/2/0", role: 'owner' }
-    const expectedDigestHex = bytesToHex(hexToBytes(tx.consentHash()).toReversed())
-
-    vi.spyOn(API, 'getSigningKeys').mockResolvedValue([ownerKey])
-    const signDataSpy = vi.spyOn(API, 'signData').mockResolvedValue('base64-sig-0==')
+    const previewResponse = makePreview({ consentHash: tx.consentHash() })
+    const consentSpy = vi.spyOn(API, 'signSharedMasternodeRegistrationConsent').mockResolvedValue({
+      preview: previewResponse,
+      signatures: [{ shareIndex: 0, signature: 'base64-sig-0==' }],
+    })
     vi.spyOn(API, 'getAddresses').mockResolvedValue({ receiving: [], change: [] })
     vi.spyOn(API, 'getImportedMasternodeKeys').mockResolvedValue([])
 
-    const result = await signSharedConsentUniversal('wallet-1', tx.hex(), 'mainnet', 'secret')
-    expect(signDataSpy).toHaveBeenCalledTimes(1)
-    expect(signDataSpy).toHaveBeenCalledWith('wallet-1', expectedDigestHex, ownerKey, 'secret')
+    const result = await signSharedConsent('wallet-1', `0x${tx.hex()}`, 'secret')
+    expect(consentSpy).toHaveBeenCalledWith('wallet-1', tx.hex(), 'secret')
     expect(result.signatures).toEqual([{ shareIndex: 0, signature: 'base64-sig-0==' }])
-    expect(result.preview.consentHash).toBe(tx.consentHash())
+    expect(result.preview).toEqual(previewResponse)
   })
 
-  it('refuses funding signing when any joinSig is missing or zero, and signs matched inputs sequentially', async () => {
+  it('refuses funding signing when any joinSig is missing or fundingInputs empty, and signs via API.signTransaction', async () => {
     const unconsentedTx = makeSharedProRegTx({ joinSigs: ['11'.repeat(65), '00'.repeat(65)] })
-    await expect(signSharedFundingUniversal('wallet-1', unconsentedTx.hex(), 'mainnet', 'secret'))
+    await expect(signSharedFunding('wallet-1', unconsentedTx.hex(), 'mainnet', 'secret'))
       .rejects.toThrow("The registration has not collected share 1's consent yet")
 
     const consentedTx = makeSharedProRegTx({ joinSigs: ['11'.repeat(65), '22'.repeat(65)] })
     const initialHex = consentedTx.hex()
     const ownerAddress = TEST_OWNER.getAddress()
     const fundAddress = TEST_FUNDING_KEY.getAddress()
-    const ownerKey: SigningKeyDto = { kind: 'derived', address: ownerAddress, path: "m/44'/5'/0'/2/0", role: 'owner' }
-    const fundKey: SigningKeyDto = { kind: 'derived', address: fundAddress, path: "m/44'/5'/0'/0/0", role: 'wallet' }
-    const utxos: ListedUtxo[] = [
-      makeUtxo({ txid: TEST_TXID_0, vout: 0, satoshis: 40_000_000_000n, address: fundAddress }),
-      makeUtxo({ txid: TEST_TXID_2, vout: 0, satoshis: 60_000_000_000n, address: ownerAddress }),
-    ]
 
-    vi.spyOn(API, 'getSigningKeys').mockResolvedValue([ownerKey, fundKey])
-    vi.spyOn(API, 'getUtxos').mockResolvedValue(utxos)
+    vi.spyOn(API, 'previewSharedMasternodeRegistration').mockResolvedValueOnce(
+      makePreview({ fundingInputs: [], fundingTotalDuffs: 0n }),
+    )
+    await expect(signSharedFunding('wallet-1', initialHex, 'mainnet', 'secret'))
+      .rejects.toThrow('This wallet has no funding input in this registration')
+
+    const previewResponse = makePreview({
+      fundingInputs: [
+        { index: 0, address: fundAddress, amountDuffs: 40_000_000_000n },
+        { index: 2, address: ownerAddress, amountDuffs: 60_000_000_000n },
+      ],
+      fundingTotalDuffs: 100_000_000_000n,
+    })
+    vi.spyOn(API, 'previewSharedMasternodeRegistration').mockResolvedValueOnce(previewResponse)
     vi.spyOn(API, 'getAddresses').mockResolvedValue({ receiving: [], change: [] })
     vi.spyOn(API, 'getImportedMasternodeKeys').mockResolvedValue([])
-    const signInputSpy = vi.spyOn(API, 'signTransactionInput')
-      .mockResolvedValueOnce('signed-step-0')
-      .mockResolvedValueOnce('signed-step-2')
+    const signTxSpy = vi.spyOn(API, 'signTransaction').mockResolvedValue('signed-combined-hex')
 
-    const result = await signSharedFundingUniversal('wallet-1', initialHex, 'mainnet', 'secret')
-    expect(signInputSpy).toHaveBeenNthCalledWith(1, 'wallet-1', initialHex, 0, fundKey, 'secret')
-    expect(signInputSpy).toHaveBeenNthCalledWith(2, 'wallet-1', 'signed-step-0', 2, ownerKey, 'secret')
+    const result = await signSharedFunding('wallet-1', initialHex, 'mainnet', 'secret')
+    expect(signTxSpy).toHaveBeenCalledWith(
+      'wallet-1',
+      initialHex,
+      [
+        { inputIndex: 0, address: fundAddress },
+        { inputIndex: 2, address: ownerAddress },
+      ],
+      'secret',
+    )
     expect(result.signedInputs).toEqual([0, 2])
-    expect(result.signedHex).toBe('signed-step-2')
+    expect(result.signedHex).toBe('signed-combined-hex')
+    expect(result.preview).toEqual(previewResponse)
   })
 })

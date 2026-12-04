@@ -440,6 +440,7 @@ export default function RegisterMasternodeWizard({
           {...sharedStepProps}
           activeCollateral={activeCollateral}
           preview={effectivePreview}
+          keyPreview={keyPreview}
           previewLoading={previewLoading}
           previewError={previewError}
           customFeeError={customFeeError}

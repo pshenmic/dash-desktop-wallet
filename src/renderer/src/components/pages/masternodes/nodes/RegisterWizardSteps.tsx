@@ -823,6 +823,7 @@ export function RegisterStepReview({
   onRetryAddresses,
   activeCollateral,
   preview,
+  keyPreview,
   previewLoading,
   previewError,
   customFeeError,
@@ -849,6 +850,7 @@ export function RegisterStepReview({
     : dto.serviceAddress
   const rewardBps = dto?.operatorReward ?? (parseOperatorRewardBps(draft.operatorRewardPercent) ?? 0)
   const changeTotal = preview?.outputs.reduce((sum, entry) => sum + entry.amount, 0n) ?? 0n
+  const resolvedKeysPreview = preview ?? keyPreview
   const awaitingCollateralConfirmation = (validation.selectedCoin != null && isConfirmingUtxo(validation.selectedCoin))
     || isCollateralConfirmationError(previewError)
 
@@ -896,62 +898,75 @@ export function RegisterStepReview({
           <div className={'flex min-w-0 items-center gap-2'}>
             {payoutBadge && <CustomBadge text={payoutBadge} variant={'accent'} size={'xs'} className={'shrink-0'} />}
             <HighlightedIdentifier className={'min-w-0 text-xs!'}>{resolvedPayout || '—'}</HighlightedIdentifier>
+            {resolvedPayout !== '' && <CopyButton text={resolvedPayout} className={'shrink-0'} />}
           </div>
         </div>
         <div className={'flex items-center justify-between gap-4'}>
           <Text size={12} weight={'medium'} color={'brand'} opacity={60}>{REGISTER_WIZARD_COPY.ownerKeyLabel}</Text>
           <div className={'flex min-w-0 items-center gap-2'}>
-            {preview != null ? (
+            {resolvedKeysPreview != null ? (
               <>
                 <CustomBadge
-                  variant={preview.ownerKeyIndex != null ? 'accent' : 'muted'}
-                  text={preview.ownerKeyIndex != null ? `${REGISTER_WIZARD_COPY.walletKeyIndexPrefix}${preview.ownerKeyIndex}` : REGISTER_WIZARD_COPY.customKeyBadge}
+                  variant={resolvedKeysPreview.ownerKeyIndex != null ? 'accent' : 'muted'}
+                  text={resolvedKeysPreview.ownerKeyIndex != null ? `${REGISTER_WIZARD_COPY.walletKeyIndexPrefix}${resolvedKeysPreview.ownerKeyIndex}` : REGISTER_WIZARD_COPY.customKeyBadge}
                   className={'shrink-0'}
                 />
-                <HighlightedIdentifier className={'min-w-0 text-xs!'}>{preview.ownerAddress}</HighlightedIdentifier>
+                <HighlightedIdentifier className={'min-w-0 text-xs!'}>{resolvedKeysPreview.ownerAddress}</HighlightedIdentifier>
+                <CopyButton text={resolvedKeysPreview.ownerAddress} className={'shrink-0'} />
               </>
             ) : draft.ownerMode === 'wallet' ? (
               <Text size={12} weight={'medium'} color={'brand'}>{REGISTER_WIZARD_COPY.walletDerivedValue}</Text>
             ) : (
-              <HighlightedIdentifier className={'min-w-0 text-xs!'}>{draft.ownerAddress.trim()}</HighlightedIdentifier>
+              <>
+                <HighlightedIdentifier className={'min-w-0 text-xs!'}>{draft.ownerAddress.trim()}</HighlightedIdentifier>
+                {draft.ownerAddress.trim() !== '' && <CopyButton text={draft.ownerAddress.trim()} className={'shrink-0'} />}
+              </>
             )}
           </div>
         </div>
         <div className={'flex items-center justify-between gap-4'}>
           <Text size={12} weight={'medium'} color={'brand'} opacity={60}>{REGISTER_WIZARD_COPY.votingKeyLabel}</Text>
           <div className={'flex min-w-0 items-center gap-2'}>
-            {preview != null ? (
+            {resolvedKeysPreview != null ? (
               <>
                 <CustomBadge
-                  variant={preview.votingKeyIndex != null ? 'accent' : 'muted'}
-                  text={preview.votingKeyIndex != null ? `${REGISTER_WIZARD_COPY.walletKeyIndexPrefix}${preview.votingKeyIndex}` : REGISTER_WIZARD_COPY.customKeyBadge}
+                  variant={resolvedKeysPreview.votingKeyIndex != null ? 'accent' : 'muted'}
+                  text={resolvedKeysPreview.votingKeyIndex != null ? `${REGISTER_WIZARD_COPY.walletKeyIndexPrefix}${resolvedKeysPreview.votingKeyIndex}` : REGISTER_WIZARD_COPY.customKeyBadge}
                   className={'shrink-0'}
                 />
-                <HighlightedIdentifier className={'min-w-0 text-xs!'}>{preview.votingAddress}</HighlightedIdentifier>
+                <HighlightedIdentifier className={'min-w-0 text-xs!'}>{resolvedKeysPreview.votingAddress}</HighlightedIdentifier>
+                <CopyButton text={resolvedKeysPreview.votingAddress} className={'shrink-0'} />
               </>
             ) : draft.votingMode === 'wallet' ? (
               <Text size={12} weight={'medium'} color={'brand'}>{REGISTER_WIZARD_COPY.walletDerivedValue}</Text>
             ) : (
-              <HighlightedIdentifier className={'min-w-0 text-xs!'}>{draft.votingAddress.trim()}</HighlightedIdentifier>
+              <>
+                <HighlightedIdentifier className={'min-w-0 text-xs!'}>{draft.votingAddress.trim()}</HighlightedIdentifier>
+                {draft.votingAddress.trim() !== '' && <CopyButton text={draft.votingAddress.trim()} className={'shrink-0'} />}
+              </>
             )}
           </div>
         </div>
         <div className={'flex items-center justify-between gap-4'}>
           <Text size={12} weight={'medium'} color={'brand'} opacity={60}>{REGISTER_WIZARD_COPY.operatorKeyLabel}</Text>
           <div className={'flex min-w-0 items-center gap-2'}>
-            {preview != null ? (
+            {resolvedKeysPreview != null ? (
               <>
                 <CustomBadge
-                  variant={preview.operatorKeyIndex != null ? 'accent' : 'muted'}
-                  text={preview.operatorKeyIndex != null ? `${REGISTER_WIZARD_COPY.walletKeyIndexPrefix}${preview.operatorKeyIndex}` : REGISTER_WIZARD_COPY.customKeyBadge}
+                  variant={resolvedKeysPreview.operatorKeyIndex != null ? 'accent' : 'muted'}
+                  text={resolvedKeysPreview.operatorKeyIndex != null ? `${REGISTER_WIZARD_COPY.walletKeyIndexPrefix}${resolvedKeysPreview.operatorKeyIndex}` : REGISTER_WIZARD_COPY.customKeyBadge}
                   className={'shrink-0'}
                 />
-                <HighlightedIdentifier className={'min-w-0 text-xs!'}>{preview.operatorPublicKey}</HighlightedIdentifier>
+                <HighlightedIdentifier className={'min-w-0 text-xs!'}>{resolvedKeysPreview.operatorPublicKey}</HighlightedIdentifier>
+                <CopyButton text={resolvedKeysPreview.operatorPublicKey} className={'shrink-0'} />
               </>
             ) : draft.operatorMode === 'wallet' ? (
               <Text size={12} weight={'medium'} color={'brand'}>{REGISTER_WIZARD_COPY.walletDerivedValue}</Text>
             ) : (
-              <HighlightedIdentifier className={'min-w-0 text-xs!'}>{draft.operatorPublicKey.trim().toLowerCase()}</HighlightedIdentifier>
+              <>
+                <HighlightedIdentifier className={'min-w-0 text-xs!'}>{draft.operatorPublicKey.trim().toLowerCase()}</HighlightedIdentifier>
+                {draft.operatorPublicKey.trim() !== '' && <CopyButton text={draft.operatorPublicKey.trim().toLowerCase()} className={'shrink-0'} />}
+              </>
             )}
           </div>
         </div>

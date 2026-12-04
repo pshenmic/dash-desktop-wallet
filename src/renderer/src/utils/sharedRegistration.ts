@@ -1,18 +1,15 @@
-import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { ExtraPayload, Script, Transaction, TransactionType, utils as sdkUtils } from 'dash-core-sdk'
 import { API } from '@renderer/api'
 import type {
   ImportedMasternodeKeyDto,
-  ListedUtxo,
   Network,
   SharedRegistrationConsentResultDto,
   SharedRegistrationFundingPreviewDto,
-  SharedRegistrationFundingResultDto,
   SharedRegistrationOutputDto,
   SharedRegistrationPreviewDto,
   SharedRegistrationShareDto,
   SharedRegistrationSignatureDto,
-  SigningKeyDto,
+  SignTransactionInputDto,
 } from '@renderer/api/types'
 import {
   MIN_SHARED_TX_HEX_LENGTH,
@@ -26,9 +23,8 @@ import { SharedRegistrationStage } from '@renderer/enums/Masternodes'
 import type {
   DecodedSharedRegistrationTx,
   PendingPreRegistrationKeyEntry,
+  SharedRegistrationFundingResult,
   SharedStageEligibility,
-  UniversalSharedFundingInput,
-  UniversalSharedRegistrationPreview,
 } from '@renderer/types/SharedRegistration'
 import { linkWalletShareOwnersForDiscovery } from '@renderer/utils/sharedOwnerDiscovery'
 
@@ -40,17 +36,6 @@ export function isPlausibleTxHex(hex: string): boolean {
   return hex.length >= MIN_SHARED_TX_HEX_LENGTH
     && hex.length % 2 === 0
     && /^[0-9a-fA-F]+$/.test(hex)
-}
-
-export function buildSigningKeyMap(signingKeys: SigningKeyDto[]): Map<string, SigningKeyDto> {
-  const keyByAddress = new Map<string, SigningKeyDto>()
-  for (const key of signingKeys) {
-    const existing = keyByAddress.get(key.address)
-    if (existing == null || (existing.kind === 'imported' && key.kind === 'derived')) {
-      keyByAddress.set(key.address, key)
-    }
-  }
-  return keyByAddress
 }
 
 export function decodeSharedRegistrationTransaction(
@@ -96,106 +81,29 @@ export function decodeSharedRegistrationTransaction(
   }
 }
 
-export function buildUniversalSharedBasePreview(
-  decoded: DecodedSharedRegistrationTx,
-  keyByAddress: Map<string, SigningKeyDto>,
-): SharedRegistrationPreviewDto {
-  const signableShares = decoded.shares
-    .filter(share => keyByAddress.has(share.ownerAddress))
-    .map(share => share.index)
-  return {
-    consentHash: decoded.consentHash,
-    shares: decoded.shares,
-    signableShares,
-    outputs: decoded.outputs,
-    collateralDuffs: decoded.collateralDuffs,
-    warning: decoded.warning,
-  }
-}
-
-export function buildUniversalSharedPreview(
-  txHex: string,
-  network: Network,
-  signingKeys: SigningKeyDto[],
-  utxos: ListedUtxo[],
-): UniversalSharedRegistrationPreview {
-  const decoded = decodeSharedRegistrationTransaction(txHex, network)
-  const keyByAddress = buildSigningKeyMap(signingKeys)
-  const base = buildUniversalSharedBasePreview(decoded, keyByAddress)
-  const utxoByOutpoint = new Map(utxos.map(utxo => [`${utxo.txid}:${utxo.vout}`, utxo]))
-  const fundingInputs: UniversalSharedFundingInput[] = []
-
-  decoded.tx.inputs.forEach((input, index) => {
-    const utxo = utxoByOutpoint.get(`${input.txId}:${input.vOut}`)
-    if (utxo == null) return
-    if (utxo.isLocked) {
-      throw new Error(SHARED_REGISTRATION_ERRORS.lockedUtxo(utxo.address))
-    }
-    const signingKey = keyByAddress.get(utxo.address)
-    if (signingKey != null) {
-      fundingInputs.push({
-        index,
-        address: utxo.address,
-        amountDuffs: utxo.satoshis,
-        signingKey,
-      })
-    }
-  })
-
-  const fundingTotalDuffs = fundingInputs.reduce((total, input) => total + input.amountDuffs, 0n)
-  return {
-    ...base,
-    fundingInputs,
-    fundingTotalDuffs,
-    unresolvedInputs: decoded.tx.inputs.length - fundingInputs.length,
-  }
-}
-
-export async function previewSharedRegistrationUniversal(
+export async function previewSharedRegistration(
   walletId: string,
   txHex: string,
-  network: Network,
-): Promise<UniversalSharedRegistrationPreview> {
-  const [signingKeys, utxos] = await Promise.all([
-    API.getSigningKeys(walletId),
-    API.getUtxos(walletId),
-  ])
-  return buildUniversalSharedPreview(txHex, network, signingKeys, utxos)
+): Promise<SharedRegistrationFundingPreviewDto> {
+  return API.previewSharedMasternodeRegistration(walletId, normalizeSharedTxHex(txHex))
 }
 
-export async function signSharedConsentUniversal(
+export async function signSharedConsent(
   walletId: string,
   txHex: string,
-  network: Network,
   password: string,
 ): Promise<SharedRegistrationConsentResultDto> {
-  const decoded = decodeSharedRegistrationTransaction(txHex, network)
-  const signingKeys = await API.getSigningKeys(walletId)
-  const keyByAddress = buildSigningKeyMap(signingKeys)
-  const preview = buildUniversalSharedBasePreview(decoded, keyByAddress)
-  if (preview.signableShares.length === 0) {
-    throw new Error(SHARED_REGISTRATION_ERRORS.noSignableShares)
-  }
-
-  const digestHex = bytesToHex(hexToBytes(preview.consentHash).toReversed())
-  const signatures: SharedRegistrationSignatureDto[] = []
-  for (const shareIndex of preview.signableShares) {
-    const share = decoded.shares[shareIndex]
-    const signingKey = keyByAddress.get(share.ownerAddress)!
-    const signature = await API.signData(walletId, digestHex, signingKey, password)
-    signatures.push({ shareIndex: share.index, signature })
-  }
-
-  await linkWalletShareOwnersForDiscovery(walletId, decoded.shares, password).catch(() => {})
-  return { preview, signatures }
+  const res = await API.signSharedMasternodeRegistrationConsent(walletId, normalizeSharedTxHex(txHex), password)
+  await linkWalletShareOwnersForDiscovery(walletId, res.preview.shares, password).catch(() => {})
+  return res
 }
 
-export async function signSharedFundingUniversal(
+export async function signSharedFunding(
   walletId: string,
   txHex: string,
   network: Network,
   password: string,
-): Promise<SharedRegistrationFundingResultDto> {
+): Promise<SharedRegistrationFundingResult> {
   const normalizedHex = normalizeSharedTxHex(txHex)
   const decoded = decodeSharedRegistrationTransaction(normalizedHex, network)
   const consents = decoded.payload.joinSigs ?? []
@@ -207,28 +115,27 @@ export async function signSharedFundingUniversal(
     throw new Error(SHARED_REGISTRATION_ERRORS.missingConsent(unconsented))
   }
 
-  const [signingKeys, utxos] = await Promise.all([
-    API.getSigningKeys(walletId),
-    API.getUtxos(walletId),
-  ])
-  const preview = buildUniversalSharedPreview(normalizedHex, network, signingKeys, utxos)
+  const preview = await API.previewSharedMasternodeRegistration(walletId, normalizedHex)
   if (preview.fundingInputs.length === 0) {
     throw new Error(SHARED_REGISTRATION_ERRORS.noFundingInputs)
   }
 
-  let currentHex = normalizedHex
-  const signedInputs: number[] = []
-  for (const input of preview.fundingInputs) {
-    currentHex = await API.signTransactionInput(walletId, currentHex, input.index, input.signingKey, password)
-    signedInputs.push(input.index)
-  }
+  const inputsToSign: SignTransactionInputDto[] = preview.fundingInputs.map(input => ({
+    inputIndex: input.index,
+    address: input.address,
+  }))
+  const signedHex = await API.signTransaction(walletId, normalizedHex, inputsToSign, password)
 
   await linkWalletShareOwnersForDiscovery(walletId, preview.shares, password).catch(() => {})
-  return { preview, signedHex: currentHex, signedInputs }
+  return {
+    preview,
+    signedHex,
+    signedInputs: preview.fundingInputs.map(input => input.index),
+  }
 }
 
 export function canSignSharedStage(
-  preview: SharedRegistrationFundingPreviewDto | null,
+  preview: Pick<SharedRegistrationPreviewDto, 'signableShares'> & Pick<SharedRegistrationFundingPreviewDto, 'fundingInputs'> | null,
   stage: SharedRegistrationStage,
 ): SharedStageEligibility {
   if (preview == null) return { canSign: false, reason: null }

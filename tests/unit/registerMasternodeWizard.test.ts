@@ -362,6 +362,7 @@ describe('RegisterWizardSteps UI', () => {
         ...sharedProps,
         validation: makeValidation({ selectedCoin: makeCoin({ address: collateralAddr }) }),
         activeCollateral: `${'a'.repeat(64)}:0`,
+        keyPreview: null,
         preview: makePreview(),
         previewLoading: false,
         previewError: null,
@@ -417,6 +418,7 @@ describe('RegisterWizardSteps UI', () => {
     const baseReviewProps = {
       ...sharedProps,
       activeCollateral: `${'a'.repeat(64)}:0`,
+      keyPreview: null,
       preview: null,
       previewLoading: false,
       customFeeError: null,
@@ -485,6 +487,23 @@ describe('RegisterWizardSteps UI', () => {
     expect(normalErrorMarkup).toContain(REGISTER_WIZARD_COPY.retryButton)
     expect(normalErrorMarkup).not.toContain(REGISTER_WIZARD_COPY.awaitingCollateralConfirmationTitle)
     expect(normalErrorMarkup).not.toContain(REGISTER_MASTERNODE_COPY.confirmingBadge)
+
+    const fallbackKeyPreview = makePreview({
+      ownerAddress: makeDashAddress(140, 31),
+      votingAddress: makeDashAddress(140, 32),
+      operatorPublicKey: 'ef'.repeat(48),
+    })
+    const keyPreviewFallbackMarkup = renderWithTheme(
+      React.createElement(RegisterStepReview, {
+        ...baseReviewProps,
+        keyPreview: fallbackKeyPreview,
+        preview: null,
+        previewError: null,
+      }),
+    )
+    expect(keyPreviewFallbackMarkup).toContain(fallbackKeyPreview.ownerAddress)
+    expect(keyPreviewFallbackMarkup).toContain(fallbackKeyPreview.votingAddress)
+    expect(keyPreviewFallbackMarkup).toContain(fallbackKeyPreview.operatorPublicKey)
   })
 
   it('renders max-h-[600px], duplicated Selected inputs row, and LockIcon on locked exact collateral coins in PrepareCollateralSection', () => {

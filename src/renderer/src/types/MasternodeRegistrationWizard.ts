@@ -131,6 +131,7 @@ export type FeeSelectableUtxo = SelectableUtxo & { collateral?: boolean }
 export interface RegisterStepReviewProps extends RegisterStepSharedProps {
   activeCollateral: string
   preview: MasternodeRegistrationPreviewDto | null
+  keyPreview: MasternodeRegistrationPreviewDto | null
   previewLoading: boolean
   previewError: string | null
   customFeeError: string | null

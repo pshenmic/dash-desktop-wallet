@@ -3,7 +3,6 @@ import { API } from '@renderer/api'
 import type {
   SharedRegistrationConsentResultDto,
   SharedRegistrationFundingPreviewDto,
-  SharedRegistrationFundingResultDto,
 } from '@renderer/api/types'
 import {
   Button,
@@ -26,24 +25,29 @@ import Spinner from '@renderer/components/ui/Spinner'
 import { INVALID_WALLET_PASSWORD_MESSAGE } from '@renderer/constants'
 import { FIELD_INVALID } from '@renderer/constants/addressField'
 import { DASH_UNIT } from '@renderer/constants/balance'
+import { NODE_CARD_COPY, NODE_DETAIL_COPY } from '@renderer/constants/masternodeNodes'
+import { EVO_MASTERNODE_TYPE } from '@renderer/constants/masternodes'
 import { SHARED_STAGE_OPTIONS, SHARED_WIZARD_COPY } from '@renderer/constants/sharedRegistration'
 import { CHIP_ACTION, FIELD_COMPACT, SURFACE_PANEL, SURFACE_ROW, SURFACE_SECTION } from '@renderer/constants/surfaces'
 import { AlertTone } from '@renderer/enums/AlertTone'
 import { SharedRegistrationStage } from '@renderer/enums/Masternodes'
 import { SegmentedControlAppearance } from '@renderer/enums/SegmentedControlAppearance'
 import { useAuth } from '@renderer/contexts/AuthContext'
-import type { ParticipateSharedWizardProps } from '@renderer/types/SharedRegistration'
+import type {
+  ParticipateSharedWizardProps,
+  SharedRegistrationFundingResult,
+} from '@renderer/types/SharedRegistration'
 import { davToDash } from '@renderer/utils/balance'
 import { getErrorMessage } from '@renderer/utils/error'
-import { formatSharePercent, shareRatio } from '@renderer/utils/masternodeNodes'
+import { formatServiceAddress, formatSharePercent, shareRatio } from '@renderer/utils/masternodeNodes'
 import {
   canSignSharedStage,
   formatConsentSignaturesForCopy,
   isPlausibleTxHex,
   normalizeSharedTxHex,
-  previewSharedRegistrationUniversal,
-  signSharedConsentUniversal,
-  signSharedFundingUniversal,
+  previewSharedRegistration,
+  signSharedConsent,
+  signSharedFunding,
 } from '@renderer/utils/sharedRegistration'
 import ManageMasternodeKeysModal from '../nodes/ManageMasternodeKeysModal'
 
@@ -67,7 +71,7 @@ export default function ParticipateSharedWizard({
   const [signError, setSignError] = useState<string | null>(null)
   const [signing, setSigning] = useState(false)
   const [consentResult, setConsentResult] = useState<SharedRegistrationConsentResultDto | null>(null)
-  const [fundingResult, setFundingResult] = useState<SharedRegistrationFundingResultDto | null>(null)
+  const [fundingResult, setFundingResult] = useState<SharedRegistrationFundingResult | null>(null)
   const [keysOpen, setKeysOpen] = useState(false)
   const [copiedAll, setCopiedAll] = useState(false)
   const requestIdRef = useRef(0)
@@ -92,7 +96,7 @@ export default function ParticipateSharedWizard({
 
     setPreviewLoading(true)
     setPreviewError(null)
-    void previewSharedRegistrationUniversal(walletId, normalizedHex, resolvedNetwork)
+    void previewSharedRegistration(walletId, normalizedHex)
       .then((res) => {
         if (requestId !== requestIdRef.current) return
         setPreview(res)
@@ -148,11 +152,11 @@ export default function ParticipateSharedWizard({
         return
       }
       if (stage === SharedRegistrationStage.Consent) {
-        const res = await signSharedConsentUniversal(walletId, normalizedHex, resolvedNetwork, password)
+        const res = await signSharedConsent(walletId, normalizedHex, password)
         setPassword('')
         setConsentResult(res)
       } else {
-        const res = await signSharedFundingUniversal(walletId, normalizedHex, resolvedNetwork, password)
+        const res = await signSharedFunding(walletId, normalizedHex, resolvedNetwork, password)
         setPassword('')
         setFundingResult(res)
       }
@@ -359,17 +363,78 @@ export default function ParticipateSharedWizard({
               <div className={`flex flex-col gap-2.5 ${SURFACE_SECTION}`}>
                 <Text size={12} weight={'bold'} color={'brand'}>{SHARED_WIZARD_COPY.summarySection}</Text>
                 <div className={'flex items-center justify-between gap-4'}>
-                  <Text size={12} weight={'medium'} color={'brand'} opacity={60}>{SHARED_WIZARD_COPY.consentHashLabel}</Text>
-                  <div className={'flex min-w-0 items-center gap-2'}>
-                    <HighlightedIdentifier className={'min-w-0 text-xs!'}>{preview.consentHash}</HighlightedIdentifier>
-                    <CopyButton text={preview.consentHash} className={'shrink-0'} />
-                  </div>
+                  <Text size={12} weight={'medium'} color={'brand'} opacity={60}>{SHARED_WIZARD_COPY.nodeTypeLabel}</Text>
+                  <Text size={12} weight={'extrabold'} color={'brand'}>
+                    {preview.type === EVO_MASTERNODE_TYPE ? NODE_CARD_COPY.evoTitle : NODE_CARD_COPY.regularTitle}
+                  </Text>
                 </div>
                 <div className={'flex items-center justify-between gap-4'}>
                   <Text size={12} weight={'medium'} color={'brand'} opacity={60}>{SHARED_WIZARD_COPY.collateralLabel}</Text>
                   <Text size={12} weight={'extrabold'} color={'brand'} className={'tabular-nums'}>
                     {`${davToDash(preview.collateralDuffs)} ${DASH_UNIT}`}
                   </Text>
+                </div>
+                <div className={'flex items-center justify-between gap-4'}>
+                  <Text size={12} weight={'medium'} color={'brand'} opacity={60}>{SHARED_WIZARD_COPY.collateralOutpointLabel}</Text>
+                  <div className={'flex min-w-0 items-center gap-2'}>
+                    <HighlightedIdentifier className={'min-w-0 text-xs!'}>{`${preview.collateral.txid}:${preview.collateral.vout}`}</HighlightedIdentifier>
+                    <CopyButton text={`${preview.collateral.txid}:${preview.collateral.vout}`} className={'shrink-0'} />
+                  </div>
+                </div>
+                <div className={'flex items-center justify-between gap-4'}>
+                  <Text size={12} weight={'medium'} color={'brand'} opacity={60}>{SHARED_WIZARD_COPY.serviceAddressLabel}</Text>
+                  <div className={'flex min-w-0 items-center gap-2'}>
+                    <Text size={12} weight={'medium'} color={'brand'} className={'tabular-nums'}>
+                      {formatServiceAddress(preview.serviceAddress)}
+                    </Text>
+                    {formatServiceAddress(preview.serviceAddress) !== NODE_DETAIL_COPY.unassignedService && (
+                      <CopyButton text={formatServiceAddress(preview.serviceAddress)} className={'shrink-0'} />
+                    )}
+                  </div>
+                </div>
+                <div className={'flex items-center justify-between gap-4'}>
+                  <Text size={12} weight={'medium'} color={'brand'} opacity={60}>{SHARED_WIZARD_COPY.votingAddressLabel}</Text>
+                  <div className={'flex min-w-0 items-center gap-2'}>
+                    <HighlightedIdentifier className={'min-w-0 text-xs!'}>{preview.votingAddress}</HighlightedIdentifier>
+                    <CopyButton text={preview.votingAddress} className={'shrink-0'} />
+                  </div>
+                </div>
+                <div className={'flex items-center justify-between gap-4'}>
+                  <Text size={12} weight={'medium'} color={'brand'} opacity={60}>{SHARED_WIZARD_COPY.operatorPublicKeyLabel}</Text>
+                  <div className={'flex min-w-0 items-center gap-2'}>
+                    <HighlightedIdentifier className={'min-w-0 text-xs!'}>{preview.operatorPublicKey}</HighlightedIdentifier>
+                    <CopyButton text={preview.operatorPublicKey} className={'shrink-0'} />
+                  </div>
+                </div>
+                <div className={'flex items-center justify-between gap-4'}>
+                  <Text size={12} weight={'medium'} color={'brand'} opacity={60}>{SHARED_WIZARD_COPY.operatorRewardLabel}</Text>
+                  <Text size={12} weight={'medium'} color={'brand'} className={'tabular-nums'}>
+                    {`${(preview.operatorReward / 100).toFixed(2)}%`}
+                  </Text>
+                </div>
+                {preview.type === EVO_MASTERNODE_TYPE && preview.platformNodeId != null && (
+                  <div className={'flex items-center justify-between gap-4'}>
+                    <Text size={12} weight={'medium'} color={'brand'} opacity={60}>{SHARED_WIZARD_COPY.platformNodeIdLabel}</Text>
+                    <div className={'flex min-w-0 items-center gap-2'}>
+                      <HighlightedIdentifier className={'min-w-0 text-xs!'}>{preview.platformNodeId}</HighlightedIdentifier>
+                      <CopyButton text={preview.platformNodeId} className={'shrink-0'} />
+                    </div>
+                  </div>
+                )}
+                {preview.type === EVO_MASTERNODE_TYPE && preview.platformP2PPort != null && preview.platformHttpPort != null && (
+                  <div className={'flex items-center justify-between gap-4'}>
+                    <Text size={12} weight={'medium'} color={'brand'} opacity={60}>{SHARED_WIZARD_COPY.platformPortsLabel}</Text>
+                    <Text size={12} weight={'medium'} color={'brand'} className={'tabular-nums'}>
+                      {`${preview.platformP2PPort} / ${preview.platformHttpPort}`}
+                    </Text>
+                  </div>
+                )}
+                <div className={'flex items-center justify-between gap-4'}>
+                  <Text size={12} weight={'medium'} color={'brand'} opacity={60}>{SHARED_WIZARD_COPY.consentHashLabel}</Text>
+                  <div className={'flex min-w-0 items-center gap-2'}>
+                    <HighlightedIdentifier className={'min-w-0 text-xs!'}>{preview.consentHash}</HighlightedIdentifier>
+                    <CopyButton text={preview.consentHash} className={'shrink-0'} />
+                  </div>
                 </div>
                 <div className={'flex items-center justify-between gap-4'}>
                   <Text size={12} weight={'medium'} color={'brand'} opacity={60}>{SHARED_WIZARD_COPY.signableSharesLabel}</Text>
@@ -388,6 +453,36 @@ export default function ParticipateSharedWizard({
                   <Text size={12} weight={'medium'} color={'brand'} className={'tabular-nums'}>{String(preview.unresolvedInputs)}</Text>
                 </div>
               </div>
+
+              {preview.payouts.length > 0 && (
+                <div className={`flex flex-col gap-2 ${SURFACE_SECTION}`}>
+                  <Text size={12} weight={'bold'} color={'brand'}>{SHARED_WIZARD_COPY.payoutsSection}</Text>
+                  <div className={'flex flex-col gap-1.5'}>
+                    {preview.payouts.map((payout, idx) => (
+                      <div key={`${idx}:${payout.address ?? 'script'}`} className={`flex items-center justify-between gap-3 ${SURFACE_ROW}`}>
+                        <div className={'flex min-w-0 flex-1 items-center gap-2'}>
+                          <Text size={12} weight={'medium'} color={'brand'} opacity={50} className={'shrink-0 tabular-nums'}>
+                            {`#${idx + 1}`}
+                          </Text>
+                          {payout.address != null ? (
+                            <div className={'flex min-w-0 items-center gap-1.5'}>
+                              <HighlightedIdentifier className={'min-w-0 text-xs! font-medium!'}>{payout.address}</HighlightedIdentifier>
+                              <CopyButton text={payout.address} className={'shrink-0'} />
+                            </div>
+                          ) : (
+                            <Text size={12} weight={'medium'} color={'brand'} opacity={60}>
+                              {SHARED_WIZARD_COPY.payoutAddressFallback}
+                            </Text>
+                          )}
+                        </div>
+                        <Text size={12} weight={'extrabold'} color={'brand'} className={'shrink-0 tabular-nums'}>
+                          {`${(payout.reward / 100).toFixed(2)}%`}
+                        </Text>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               <div className={`flex flex-col gap-2 ${SURFACE_SECTION}`}>
                 <Text size={12} weight={'bold'} color={'brand'}>{SHARED_WIZARD_COPY.sharesSection}</Text>
