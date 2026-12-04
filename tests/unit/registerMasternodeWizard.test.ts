@@ -506,7 +506,7 @@ describe('RegisterWizardSteps UI', () => {
     expect(keyPreviewFallbackMarkup).toContain(fallbackKeyPreview.operatorPublicKey)
   })
 
-  it('renders max-h-[600px], duplicated Selected inputs row, and LockIcon on locked exact collateral coins in PrepareCollateralSection', () => {
+  it('hides the Auto-select UTXO list and shows the list for an exact collateral selection', () => {
     const exactLocked = makeCoin({
       txid: 'b'.repeat(64),
       vout: 0,
@@ -547,16 +547,16 @@ describe('RegisterWizardSteps UI', () => {
       }),
     )
 
-    expect(combineMarkup).toContain('max-h-[600px]')
-    expect(combineMarkup.split(MASTERNODE_COLLATERAL_PREP_COPY.selectedInputsLabel).length - 1).toBe(2)
-    expect(combineMarkup).toContain('viewBox="0 0 8 10"')
+    expect(combineMarkup).not.toContain('max-h-[600px]')
+    expect(combineMarkup.split(MASTERNODE_COLLATERAL_PREP_COPY.selectedInputsLabel).length - 1).toBe(1)
+    expect(combineMarkup).toContain(MASTERNODE_COLLATERAL_PREP_COPY.summarySection)
 
-    const unlockedExactMarkup = renderWithTheme(
+    const exactMarkup = renderWithTheme(
       React.createElement(PrepareCollateralSection, {
         walletId: 'w1',
         type: 'Regular',
         network: 'testnet',
-        utxos: [makeCoin({ txid: 'd'.repeat(64), isLocked: false })],
+        utxos: [exactLocked],
         receiving: [],
         requests: [],
         claimedAddresses: new Set<string>(),
@@ -565,7 +565,7 @@ describe('RegisterWizardSteps UI', () => {
         addressesLoading: false,
         addressesError: null,
         onRetryAddresses: () => {},
-        activeExactOutpoint: `${'d'.repeat(64)}:0`,
+        activeExactOutpoint: `${exactLocked.txid}:${exactLocked.vout}`,
         preparedOutpoint: null,
         utxosLoading: false,
         utxosError: null,
@@ -576,10 +576,10 @@ describe('RegisterWizardSteps UI', () => {
       }),
     )
 
-    expect(unlockedExactMarkup).toContain('max-h-[600px]')
-    expect(unlockedExactMarkup).toContain(MASTERNODE_COLLATERAL_PREP_COPY.selectedInputsLabel)
-    expect(unlockedExactMarkup).toContain(`1 · ${davToDash(100_000_000_000n)} ${DASH_UNIT}`)
-    expect(unlockedExactMarkup).not.toContain('viewBox="0 0 8 10"')
+    expect(exactMarkup).toContain('max-h-[600px]')
+    expect(exactMarkup).toContain(MASTERNODE_COLLATERAL_PREP_COPY.selectedInputsLabel)
+    expect(exactMarkup).toContain(`1 · ${davToDash(100_000_000_000n)} ${DASH_UNIT}`)
+    expect(exactMarkup).toContain('viewBox="0 0 8 10"')
   })
 })
 
@@ -762,6 +762,10 @@ describe('Collateral locking hooks in PrepareCollateralSection and RegisterMaste
     }
 
     let tree = renderSection()
+    expect(collectElements(tree).filter(el => el.type === 'mock-check-row')).toHaveLength(0)
+    const autoModeControl = collectElements(tree).find(el => el.props.ariaLabel === MASTERNODE_COLLATERAL_PREP_COPY.coinModeAriaLabel)!
+    ;(autoModeControl.props.onChange as (mode: string) => void)('manual')
+    tree = renderSection()
     const checkRows = collectElements(tree).filter(el => el.type === 'mock-check-row')
     const exactRow = checkRows.find(el => String(el.props.label).includes(exactCoin.txid))
     expect(exactRow).toBeDefined()
@@ -772,6 +776,11 @@ describe('Collateral locking hooks in PrepareCollateralSection and RegisterMaste
     expect(setUtxoLocked).toHaveBeenCalledWith('wallet-1', exactCoin.txid, 0, true)
     expect(invalidateAsyncCache).toHaveBeenCalledWith('receiveAddress', 'wallet-1')
     expect(onRetryUtxos).toHaveBeenCalledTimes(1)
+
+    const manualModeControl = collectElements(tree).find(el => el.props.ariaLabel === MASTERNODE_COLLATERAL_PREP_COPY.coinModeAriaLabel)!
+    ;(manualModeControl.props.onChange as (mode: string) => void)('auto')
+    tree = renderSection()
+    expect(collectElements(tree).filter(el => el.type === 'mock-check-row')).toHaveLength(0)
 
     setUtxoLocked.mockClear()
     invalidateAsyncCache.mockClear()

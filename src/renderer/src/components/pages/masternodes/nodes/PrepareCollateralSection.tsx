@@ -238,6 +238,7 @@ export default function PrepareCollateralSection({
     [coins, selectedKeySet, requiredDuffs, feeDuffs],
   )
   const displayedSelection = displayedCollateralCoinsSelection(activeExactCoin, activeExactOutpoint, summary)
+  const showUtxoList = coinMode === 'manual' || activeExactOutpoint != null
 
   const handleCoinModeChange = (nextMode: CollateralPrepCoinMode): void => {
     setSubmitError(null)
@@ -372,7 +373,7 @@ export default function PrepareCollateralSection({
         </div>
 
         {utxosLoading && allCoins.length === 0 ? (
-          <ListSkeleton rows={2} rowClassName={'h-14 rounded-[.875rem]'} />
+          showUtxoList && <ListSkeleton rows={2} rowClassName={'h-14 rounded-[.875rem]'} />
         ) : utxosError != null && allCoins.length === 0 ? (
           <Alert
             tone={AlertTone.Warning}
@@ -402,8 +403,8 @@ export default function PrepareCollateralSection({
                 )}
               />
             )}
-            <FadingScrollArea enabled className={COLLATERAL_PREP_UTXO_LIST_CLASS}>
-              <div className={`flex flex-col gap-2 pr-0.5 transition-opacity ${activeExactOutpoint == null && coinMode === 'auto' ? 'opacity-60 hover:opacity-85' : ''}`}>
+            {showUtxoList && <FadingScrollArea enabled className={COLLATERAL_PREP_UTXO_LIST_CLASS}>
+              <div className={'flex flex-col gap-2 pr-0.5'}>
                 {allCoins.map(coin => {
                   const key = prepOutpointKey(coin)
                   const addrBadge = badgeFor(coin.address)
@@ -436,11 +437,6 @@ export default function PrepareCollateralSection({
                         }
                         if (activeExactOutpoint != null) {
                           onStartCombineMode()
-                          setCoinMode('manual')
-                          setManualKeys([key])
-                          return
-                        }
-                        if (coinMode === 'auto') {
                           setCoinMode('manual')
                           setManualKeys([key])
                           return
@@ -494,15 +490,17 @@ export default function PrepareCollateralSection({
                   )
                 })}
               </div>
-            </FadingScrollArea>
-            <div className={'flex items-center justify-between gap-4 border-t border-dash-primary-dark-blue/8 pt-2.5 dark:border-white/10'}>
-              <Text size={12} weight={'medium'} color={'brand'} opacity={60}>
-                {MASTERNODE_COLLATERAL_PREP_COPY.selectedInputsLabel}
-              </Text>
-              <Text size={12} weight={'extrabold'} color={'brand'} className={'tabular-nums'}>
-                {`${displayedSelection.count} · ${davToDash(displayedSelection.totalDuffs)} ${DASH_UNIT}`}
-              </Text>
-            </div>
+            </FadingScrollArea>}
+            {showUtxoList && (
+              <div className={'flex items-center justify-between gap-4 border-t border-dash-primary-dark-blue/8 pt-2.5 dark:border-white/10'}>
+                <Text size={12} weight={'medium'} color={'brand'} opacity={60}>
+                  {MASTERNODE_COLLATERAL_PREP_COPY.selectedInputsLabel}
+                </Text>
+                <Text size={12} weight={'extrabold'} color={'brand'} className={'tabular-nums'}>
+                  {`${displayedSelection.count} · ${davToDash(displayedSelection.totalDuffs)} ${DASH_UNIT}`}
+                </Text>
+              </div>
+            )}
           </>
         )}
       </div>
