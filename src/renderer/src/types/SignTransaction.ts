@@ -1,7 +1,16 @@
 import type { TransactionType } from 'dash-core-sdk'
-import type { Network, SigningKeyDto } from '@renderer/api/types'
+import type { Network } from '@renderer/api/types'
 
 export type TransferPageMode = 'send' | 'sign'
+
+export type SigningKeyRole = 'wallet' | 'owner' | 'voting'
+
+export interface SigningKeyOption {
+  kind: 'derived' | 'imported'
+  address: string
+  path: string | null
+  role: SigningKeyRole
+}
 
 export interface SignTransactionPanelProps {
   walletId: string | null
@@ -47,7 +56,7 @@ export type DecodedTransactionResult =
 
 export interface InputSigningAssignment {
   inputIndex: number
-  key: SigningKeyDto
+  key: SigningKeyOption
 }
 
 export interface SignedTransactionResult {

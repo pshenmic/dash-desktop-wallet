@@ -12,10 +12,12 @@ import {
 } from 'dash-core-sdk'
 import type { OPCODES_ENUM } from 'dash-core-sdk/src/constants.js'
 import { ProRegTX } from 'dash-core-sdk/src/types/ExtraPayload/ProRegTX.js'
-import type { ListedUtxo, SigningKeyDto } from '@renderer/api/types'
+import type { ListedUtxo, SignTransactionInputDto } from '@renderer/api/types'
 import { SIGN_TRANSACTION_COPY } from '@renderer/constants/signTransaction'
+import type { SigningKeyOption } from '@renderer/types/SignTransaction'
 import {
   buildInitialInputKeyAssignments,
+  buildSigningKeyOptions,
   collectSelectedInputAssignments,
   decodeRawTransaction,
   filterSigningKeys,
@@ -228,17 +230,36 @@ describe('signTransaction utilities', () => {
     })
   })
 
+  it('builds deduplicated signing key options from derived addresses and signable imported masternode keys', () => {
+    const addrA = KEY_A.getAddress()
+    const addrB = KEY_B.getAddress()
+    const options = buildSigningKeyOptions(
+      [{ address: addrA, derivationPath: "m/44'/1'/0'/0/0" }],
+      [{ address: addrA, derivationPath: "m/44'/1'/0'/1/0" }],
+      [
+        { role: 'owner', publicKey: addrA, hasPrivateKey: true },
+        { role: 'owner', publicKey: addrB, hasPrivateKey: true },
+        { role: 'voting', publicKey: 'yWatchOnly', hasPrivateKey: false },
+        { role: 'operator', publicKey: '89'.repeat(48), hasPrivateKey: true },
+      ],
+    )
+    expect(options).toEqual([
+      { kind: 'derived', address: addrA, path: "m/44'/1'/0'/0/0", role: 'wallet' },
+      { kind: 'imported', address: addrB, path: null, role: 'owner' },
+    ])
+  })
+
   it('auto-matches unsigned inputs to wallet UTXOs and signingKeys, respecting signed status and manual overrides', () => {
     const partialHex = buildStandardTxHex(new Set([0]))
     const decoded = decodeRawTransaction(partialHex, 'testnet').transaction!
 
-    const keyA: SigningKeyDto = {
+    const keyA: SigningKeyOption = {
       kind: 'derived',
       address: KEY_A.getAddress(),
       path: "m/44'/1'/0'/0/0",
       role: 'wallet',
     }
-    const keyB: SigningKeyDto = {
+    const keyB: SigningKeyOption = {
       kind: 'imported',
       address: KEY_B.getAddress(),
       path: null,
@@ -287,9 +308,9 @@ describe('signTransaction utilities', () => {
   })
 
   it('filters signing keys by address, label, role, and imported status', () => {
-    const keys: SigningKeyDto[] = [
+    const keys: SigningKeyOption[] = [
       { kind: 'derived', address: 'yWalletAddr111', path: "m/44'/1'/0'/0/0", role: 'wallet' },
-      { kind: 'derived', address: 'yCollateral222', path: "m/9'/1'/3'/0'/0'", role: 'collateral' },
+      { kind: 'derived', address: 'yChangeAddr222', path: "m/44'/1'/0'/1/0", role: 'wallet' },
       { kind: 'imported', address: 'yOwnerImported333', path: null, role: 'owner' },
       { kind: 'imported', address: 'yVotingImported444', path: null, role: 'voting' },
     ]
@@ -300,33 +321,35 @@ describe('signTransaction utilities', () => {
 
     expect(filterSigningKeys(keys, '', labels)).toHaveLength(4)
     expect(filterSigningKeys(keys, 'treasury', labels)).toEqual([keys[0]])
-    expect(filterSigningKeys(keys, 'collateral', labels)).toEqual([keys[1]])
+    expect(filterSigningKeys(keys, 'm/44\'/1\'/0\'/1/0', labels)).toEqual([keys[1]])
     expect(filterSigningKeys(keys, 'imported', labels)).toEqual([keys[2], keys[3]])
     expect(filterSigningKeys(keys, 'alpha', labels)).toEqual([keys[2]])
     expect(filterSigningKeys(keys, 'voting444', labels)).toEqual([])
     expect(filterSigningKeys(keys, '444', labels)).toEqual([keys[3]])
   })
 
-  it('signs selected inputs sequentially and reports partial vs full completion', async () => {
+  it('signs selected inputs in one signTransaction call and reports partial vs full completion', async () => {
     const unsignedHex = buildStandardTxHex()
-    const keyA: SigningKeyDto = {
+    const keyA: SigningKeyOption = {
       kind: 'derived',
       address: KEY_A.getAddress(),
       path: "m/44'/1'/0'/0/0",
       role: 'wallet',
     }
-    const keyB: SigningKeyDto = {
+    const keyB: SigningKeyOption = {
       kind: 'imported',
       address: KEY_B.getAddress(),
       path: null,
       role: 'owner',
     }
 
-    const calls: Array<{ hex: string; inputIndex: number; key: SigningKeyDto }> = []
-    const signInput = vi.fn(async (currentHex: string, inputIndex: number, key: SigningKeyDto) => {
-      calls.push({ hex: currentHex, inputIndex, key })
-      const tx = Transaction.fromHex(currentHex)
-      tx.inputs[inputIndex].scriptSig = buildSignedScriptSig(inputIndex === 0 ? KEY_A : KEY_B)
+    const calls: Array<{ hex: string; inputs: SignTransactionInputDto[] }> = []
+    const signTransaction = vi.fn(async (txHex: string, inputs: SignTransactionInputDto[]) => {
+      calls.push({ hex: txHex, inputs })
+      const tx = Transaction.fromHex(txHex)
+      for (const { inputIndex } of inputs) {
+        tx.inputs[inputIndex].scriptSig = buildSignedScriptSig(inputIndex === 0 ? KEY_A : KEY_B)
+      }
       return tx.hex()
     })
 
@@ -334,10 +357,13 @@ describe('signTransaction utilities', () => {
       initialHex: unsignedHex,
       assignments: [{ inputIndex: 1, key: keyB }],
       network: 'testnet',
-      signInput,
+      signTransaction,
     })
 
-    expect(calls).toHaveLength(1)
+    expect(calls).toEqual([{
+      hex: unsignedHex,
+      inputs: [{ inputIndex: 1, address: KEY_B.getAddress() }],
+    }])
     expect(partial.signedInputIndices).toEqual([1])
     expect(partial.signedCount).toBe(1)
     expect(partial.totalInputs).toBe(2)
@@ -354,14 +380,16 @@ describe('signTransaction utilities', () => {
         { inputIndex: 0, key: keyA },
       ],
       network: 'testnet',
-      signInput,
+      signTransaction,
     })
 
-    expect(calls).toHaveLength(2)
-    expect(calls[0].inputIndex).toBe(0)
-    expect(calls[0].hex).toBe(unsignedHex)
-    expect(calls[1].inputIndex).toBe(1)
-    expect(calls[1].hex).not.toBe(unsignedHex)
+    expect(calls).toEqual([{
+      hex: unsignedHex,
+      inputs: [
+        { inputIndex: 0, address: KEY_A.getAddress() },
+        { inputIndex: 1, address: KEY_B.getAddress() },
+      ],
+    }])
     expect(full.signedInputIndices).toEqual([0, 1])
     expect(full.signedCount).toBe(2)
     expect(full.totalInputs).toBe(2)
@@ -376,7 +404,7 @@ describe('signTransaction utilities', () => {
         initialHex: buildStandardTxHex(),
         assignments: [],
         network: 'testnet',
-        signInput: vi.fn(),
+        signTransaction: vi.fn(),
       }),
     ).rejects.toThrow(SIGN_TRANSACTION_COPY.noInputsSelectedError)
 

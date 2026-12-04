@@ -1,7 +1,6 @@
 import { TransactionType } from 'dash-core-sdk'
-import type { SigningKeyDto } from '@renderer/api/types'
 import type { SegmentOption } from '@renderer/types/SegmentedControl'
-import type { DecodedOutputScriptKind, TransferPageMode } from '@renderer/types/SignTransaction'
+import type { DecodedOutputScriptKind, SigningKeyRole, TransferPageMode } from '@renderer/types/SignTransaction'
 
 export const TRANSFER_MODE_PARAM = 'mode'
 
@@ -30,11 +29,10 @@ export const TRANSACTION_TYPE_LABELS: Readonly<Record<number, string>> = {
   [TransactionType.TRANSACTION_PROVIDER_UPDATE_SHARED_REGISTRAR]: 'ProUpSharedRegTx',
 }
 
-export const SIGNING_KEY_ROLE_LABELS: Readonly<Record<SigningKeyDto['role'], string>> = {
+export const SIGNING_KEY_ROLE_LABELS: Readonly<Record<SigningKeyRole, string>> = {
   wallet: 'Wallet',
   owner: 'Owner',
   voting: 'Voting',
-  collateral: 'Collateral',
 }
 
 export const OUTPUT_SCRIPT_LABELS: Readonly<Record<DecodedOutputScriptKind, string>> = {

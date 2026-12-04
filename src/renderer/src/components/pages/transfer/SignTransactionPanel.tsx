@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { API } from '@renderer/api'
-import type { ListedUtxo, SigningKeyDto } from '@renderer/api/types'
+import type { ImportedMasternodeKeyDto, ListedUtxo } from '@renderer/api/types'
 import {
   Button,
   ChevronIcon,
@@ -34,11 +34,14 @@ import type {
   DecodedOutputScriptKind,
   SignTransactionPanelProps,
   SignedTransactionResult,
+  SigningKeyOption,
+  SigningKeyRole,
 } from '@renderer/types/SignTransaction'
 import { davToDash } from '@renderer/utils/balance'
 import { getErrorMessage } from '@renderer/utils/error'
 import { walletAddressLabels } from '@renderer/utils/ownRecipients'
 import {
+  buildSigningKeyOptions,
   collectSelectedInputAssignments,
   decodeRawTransaction,
   filterSigningKeys,
@@ -53,11 +56,10 @@ import {
   signingKeyId,
 } from '@renderer/utils/signTransaction'
 
-const ROLE_BADGE_VARIANTS: Record<SigningKeyDto['role'], CustomBadgeVariant> = {
+const ROLE_BADGE_VARIANTS: Record<SigningKeyRole, CustomBadgeVariant> = {
   wallet: 'default',
   owner: 'accent',
   voting: 'accent',
-  collateral: 'premium',
 }
 
 const OUTPUT_SCRIPT_BADGE_VARIANTS: Record<DecodedOutputScriptKind, CustomBadgeVariant> = {
@@ -72,7 +74,7 @@ function SigningKeyBadges({
   signingKey,
   addressLabel,
 }: {
-  signingKey: SigningKeyDto
+  signingKey: SigningKeyOption
   addressLabel?: string
 }): React.JSX.Element {
   return (
@@ -100,11 +102,11 @@ function SigningKeySelect({
   onChange,
 }: {
   inputIndex: number
-  value: SigningKeyDto | null
-  signingKeys: ReadonlyArray<SigningKeyDto>
+  value: SigningKeyOption | null
+  signingKeys: ReadonlyArray<SigningKeyOption>
   labelsByAddress: ReadonlyMap<string, string>
   disabled: boolean
-  onChange: (next: SigningKeyDto | null) => void
+  onChange: (next: SigningKeyOption | null) => void
 }): React.JSX.Element {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -258,12 +260,12 @@ export default function SignTransactionPanel({
   const txHexId = useId()
   const passwordId = useId()
   const [txHex, setTxHex] = useState('')
-  const [signingKeys, setSigningKeys] = useState<SigningKeyDto[]>([])
+  const [importedKeys, setImportedKeys] = useState<ImportedMasternodeKeyDto[]>([])
   const [utxos, setUtxos] = useState<ListedUtxo[]>([])
   const [keysLoading, setKeysLoading] = useState(false)
   const [keysError, setKeysError] = useState<string | null>(null)
   const [reloadNonce, setReloadNonce] = useState(0)
-  const [manualOverrides, setManualOverrides] = useState<Record<number, SigningKeyDto | null>>({})
+  const [manualOverrides, setManualOverrides] = useState<Record<number, SigningKeyOption | null>>({})
   const [password, setPassword] = useState('')
   const [passwordError, setPasswordError] = useState<string | null>(null)
   const [signError, setSignError] = useState<string | null>(null)
@@ -278,6 +280,10 @@ export default function SignTransactionPanel({
     () => walletAddressLabels(receiveRequests, receiving, change),
     [receiveRequests, receiving, change],
   )
+  const signingKeys = useMemo(
+    () => buildSigningKeyOptions(receiving, change, importedKeys),
+    [receiving, change, importedKeys],
+  )
 
   useEffect(() => () => clearTimeout(copiedTimerRef.current), [])
 
@@ -288,7 +294,7 @@ export default function SignTransactionPanel({
     setSignError(null)
     setSignedResult(null)
     if (!walletId) {
-      setSigningKeys([])
+      setImportedKeys([])
       setUtxos([])
       setKeysLoading(false)
       setKeysError(null)
@@ -300,16 +306,16 @@ export default function SignTransactionPanel({
     setKeysError(null)
 
     void Promise.allSettled([
-      API.getSigningKeys(walletId),
+      API.getImportedMasternodeKeys(walletId),
       API.getUtxos(walletId),
-    ]).then(([keysOutcome, utxosOutcome]) => {
+    ]).then(([importedOutcome, utxosOutcome]) => {
       if (cancelled) return
-      if (keysOutcome.status === 'fulfilled') {
-        setSigningKeys(keysOutcome.value)
+      if (importedOutcome.status === 'fulfilled') {
+        setImportedKeys(importedOutcome.value)
         setKeysError(null)
       } else {
-        setSigningKeys([])
-        setKeysError(`${SIGN_TRANSACTION_COPY.keysLoadErrorPrefix}: ${getErrorMessage(keysOutcome.reason)}`)
+        setImportedKeys([])
+        setKeysError(`${SIGN_TRANSACTION_COPY.keysLoadErrorPrefix}: ${getErrorMessage(importedOutcome.reason)}`)
       }
       if (utxosOutcome.status === 'fulfilled') {
         setUtxos(utxosOutcome.value)
@@ -416,8 +422,8 @@ export default function SignTransactionPanel({
         initialHex: decoded.hex,
         assignments: selectedAssignments,
         network,
-        signInput: (currentHex, inputIndex, key) =>
-          API.signTransactionInput(walletId, currentHex, inputIndex, key, password),
+        signTransaction: (currentHex, inputs) =>
+          API.signTransaction(walletId, currentHex, inputs, password),
       })
       setPassword('')
       setSignedResult(result)

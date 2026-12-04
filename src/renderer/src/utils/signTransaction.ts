@@ -1,6 +1,12 @@
 import { Script, Transaction, TransactionType, utils as sdkUtils } from 'dash-core-sdk'
 import { OPCODES } from 'dash-core-sdk/src/constants.js'
-import type { ListedUtxo, Network, SigningKeyDto } from '@renderer/api/types'
+import type {
+  ImportedMasternodeKeyDto,
+  ListedUtxo,
+  Network,
+  SignTransactionInputDto,
+  WalletAddressDto,
+} from '@renderer/api/types'
 import {
   MIN_RAW_TX_HEX_LENGTH,
   OUTPUT_SCRIPT_LABELS,
@@ -15,6 +21,7 @@ import type {
   DecodedTransactionResult,
   InputSigningAssignment,
   SignedTransactionResult,
+  SigningKeyOption,
 } from '@renderer/types/SignTransaction'
 
 const COMPRESSED_PUBKEY_LENGTH = 33
@@ -178,13 +185,43 @@ export function decodeRawTransaction(rawHex: string, network: Network | null): D
   }
 }
 
-export function signingKeyId(key: SigningKeyDto): string {
+export function buildSigningKeyOptions(
+  receiving: ReadonlyArray<Pick<WalletAddressDto, 'address' | 'derivationPath'>>,
+  change: ReadonlyArray<Pick<WalletAddressDto, 'address' | 'derivationPath'>>,
+  importedKeys: ReadonlyArray<ImportedMasternodeKeyDto>,
+): SigningKeyOption[] {
+  const byAddress = new Map<string, SigningKeyOption>()
+  for (const entry of [...receiving, ...change]) {
+    if (!byAddress.has(entry.address)) {
+      byAddress.set(entry.address, {
+        kind: 'derived',
+        address: entry.address,
+        path: entry.derivationPath,
+        role: 'wallet',
+      })
+    }
+  }
+  for (const key of importedKeys) {
+    if ((key.role !== 'owner' && key.role !== 'voting') || !key.hasPrivateKey) continue
+    if (!byAddress.has(key.publicKey)) {
+      byAddress.set(key.publicKey, {
+        kind: 'imported',
+        address: key.publicKey,
+        path: null,
+        role: key.role,
+      })
+    }
+  }
+  return [...byAddress.values()]
+}
+
+export function signingKeyId(key: SigningKeyOption): string {
   return `${key.kind}:${key.role}:${key.address}:${key.path ?? ''}`
 }
 
 export function isSameSigningKey(
-  a: SigningKeyDto | null | undefined,
-  b: SigningKeyDto | null | undefined,
+  a: SigningKeyOption | null | undefined,
+  b: SigningKeyOption | null | undefined,
 ): boolean {
   if (a == null && b == null) return true
   if (a == null || b == null) return false
@@ -202,16 +239,16 @@ export function matchUtxoForInput(
 export function buildInitialInputKeyAssignments(
   inputs: ReadonlyArray<DecodedTransactionInput>,
   utxos: ReadonlyArray<ListedUtxo>,
-  signingKeys: ReadonlyArray<SigningKeyDto>,
-): Record<number, SigningKeyDto | null> {
-  const keysByAddress = new Map<string, SigningKeyDto>()
+  signingKeys: ReadonlyArray<SigningKeyOption>,
+): Record<number, SigningKeyOption | null> {
+  const keysByAddress = new Map<string, SigningKeyOption>()
   for (const key of signingKeys) {
     if (!keysByAddress.has(key.address)) {
       keysByAddress.set(key.address, key)
     }
   }
 
-  const assignments: Record<number, SigningKeyDto | null> = {}
+  const assignments: Record<number, SigningKeyOption | null> = {}
   for (const input of inputs) {
     if (input.isSigned) {
       assignments[input.index] = null
@@ -228,11 +265,11 @@ export function buildInitialInputKeyAssignments(
 export function resolveEffectiveInputKeyAssignments(
   inputs: ReadonlyArray<DecodedTransactionInput>,
   utxos: ReadonlyArray<ListedUtxo>,
-  signingKeys: ReadonlyArray<SigningKeyDto>,
-  manualOverrides: Readonly<Record<number, SigningKeyDto | null>>,
-): Record<number, SigningKeyDto | null> {
+  signingKeys: ReadonlyArray<SigningKeyOption>,
+  manualOverrides: Readonly<Record<number, SigningKeyOption | null>>,
+): Record<number, SigningKeyOption | null> {
   const initial = buildInitialInputKeyAssignments(inputs, utxos, signingKeys)
-  const resolved: Record<number, SigningKeyDto | null> = {}
+  const resolved: Record<number, SigningKeyOption | null> = {}
   for (const input of inputs) {
     if (Object.prototype.hasOwnProperty.call(manualOverrides, input.index)) {
       resolved[input.index] = manualOverrides[input.index] ?? null
@@ -244,10 +281,10 @@ export function resolveEffectiveInputKeyAssignments(
 }
 
 export function filterSigningKeys(
-  keys: ReadonlyArray<SigningKeyDto>,
+  keys: ReadonlyArray<SigningKeyOption>,
   query: string,
   labelsByAddress?: ReadonlyMap<string, string>,
-): SigningKeyDto[] {
+): SigningKeyOption[] {
   const needle = query.trim().toLowerCase()
   if (needle === '') return [...keys]
 
@@ -267,7 +304,7 @@ export function filterSigningKeys(
 
 export function collectSelectedInputAssignments(
   inputs: ReadonlyArray<DecodedTransactionInput>,
-  assignments: Readonly<Record<number, SigningKeyDto | null>>,
+  assignments: Readonly<Record<number, SigningKeyOption | null>>,
 ): InputSigningAssignment[] {
   const selected: InputSigningAssignment[] = []
   for (const input of inputs) {
@@ -291,21 +328,22 @@ export async function signSelectedTransactionInputs(params: {
   initialHex: string
   assignments: ReadonlyArray<InputSigningAssignment>
   network: Network | null
-  signInput: (txHex: string, inputIndex: number, key: SigningKeyDto) => Promise<string>
+  signTransaction: (txHex: string, inputs: SignTransactionInputDto[]) => Promise<string>
 }): Promise<SignedTransactionResult> {
   const ordered = [...params.assignments].sort((a, b) => a.inputIndex - b.inputIndex)
   if (ordered.length === 0) {
     throw new Error(SIGN_TRANSACTION_COPY.noInputsSelectedError)
   }
 
-  let currentHex = normalizeTransactionHex(params.initialHex)
-  const signedInputIndices: number[] = []
-  for (const item of ordered) {
-    currentHex = await params.signInput(currentHex, item.inputIndex, item.key)
-    signedInputIndices.push(item.inputIndex)
-  }
+  const normalizedHex = normalizeTransactionHex(params.initialHex)
+  const inputsToSign: SignTransactionInputDto[] = ordered.map(item => ({
+    inputIndex: item.inputIndex,
+    address: item.key.address,
+  }))
+  const signedHex = await params.signTransaction(normalizedHex, inputsToSign)
+  const signedInputIndices = ordered.map(item => item.inputIndex)
 
-  const decoded = decodeRawTransaction(currentHex, params.network)
+  const decoded = decodeRawTransaction(signedHex, params.network)
   const totalInputs = decoded.transaction?.inputs.length ?? 0
   const signedCount = decoded.transaction != null
     ? countSignedInputs(decoded.transaction.inputs)
@@ -313,7 +351,7 @@ export async function signSelectedTransactionInputs(params: {
   const allInputsSigned = totalInputs > 0 && signedCount === totalInputs
 
   return {
-    signedHex: currentHex,
+    signedHex,
     signedInputIndices,
     signedCount,
     totalInputs,
