@@ -8,7 +8,7 @@ import {MasternodeKeyDAO} from '../../database/MasternodeKeyDAO'
 import {MasternodeIdentityDAO} from '../../database/MasternodeIdentityDAO'
 import {WalletProvider} from '../../providers/WalletProvider'
 import {WalletProviderFactory} from '../../providers/WalletProviderFactory'
-import {MASTERNODE_KEY_CHAINS, MASTERNODE_KEY_WINDOW, MASTERNODE_WALKED_CHAINS, HD_VERSIONS} from '../../constants/addresses'
+import {MASTERNODE_KEY_CHAINS, MASTERNODE_KEY_MAX_INDEX, MASTERNODE_KEY_WINDOW, MASTERNODE_WALKED_CHAINS, HD_VERSIONS} from '../../constants/addresses'
 import {DUST_THRESHOLD_DUFFS, MASTERNODE_TYPE_CODE, PROTX_VERSION, REVOCATION_REASON_CODE, SHARED_REGISTRATION_NO_PENALTY_WARNING} from '../../constants/chain'
 import {MIN_RELAY_FEE_DUFFS} from '../../constants/fee/core'
 import {Preferences} from '../../preferences'
@@ -33,15 +33,14 @@ import {
   ProviderTxContext,
   ProviderTxPlan,
   RevocationReason,
+  SharedRegistrationFundingInput,
   SharedRegistrationFundingPreview,
-  SharedRegistrationFundingResult,
-  SharedRegistrationFundingSource,
   SharedRegistrationPreview,
   SharedRegistrationConsentResult,
   SharedRegistrationBase,
   SharedRegistrationSignature,
 } from '../../types/Masternode'
-import {ProviderTxSigner, TransactionInputToSign, TransferInput, TransferInputSelection} from '../../types/CoreTransaction'
+import {ProviderTxSigner, TransferInput, TransferInputSelection} from '../../types/CoreTransaction'
 import {UTXO} from '../../types/UTXO'
 import {memoryWindowStore, runAddressWindow} from '../../utils/addressWindow'
 import {coreFeeDuffsFor} from '../../utils/coreFeeRate'
@@ -55,6 +54,7 @@ import {
   existingMasternodes,
   masternodeFilterValues,
   matchMasternodeKeys,
+  nodeKeyValues,
   operatedNode,
   ownedCollaterals,
   ownedMasternodes,
@@ -267,64 +267,13 @@ export class MasternodeService {
     }
   }
 
-  // Funding signatures sign the whole transaction, joinSigs included, so this
-  // must run on the combined transaction after shared_combine — never on the
-  // prepared one. Consent is unaffected by funding signatures.
-  async signSharedRegistrationFunding(walletId: string, txHex: string, password: string): Promise<SharedRegistrationFundingResult> {
-    const base = await this.sharedRegistrationBase(walletId, txHex)
-    const consents = (base.tx.extraPayload as ProRegTX).joinSigs ?? []
-    const unconsented = base.shares.findIndex((share, index) => {
-      const signature = consents[index]
-      if (signature == null || !/[1-9a-f]/i.test(signature)) return true
-      return sharedRegistrationConsentSigner(base.tx, Buffer.from(signature, 'hex').toString('base64'), base.network) !== share.ownerAddress
-    })
-    if (unconsented >= 0) {
-      throw new Error(`The registration has not collected share ${unconsented}'s consent yet`)
-    }
-    const sources = await this.sharedRegistrationFunding(walletId, base.tx, base.network)
-    if (sources.length === 0) {
-      throw new Error('This wallet has no funding input in this registration')
-    }
-
-    const signedInputs = await withUnlockedWallet(this.walletDAO, walletId, password, async ({seed}) => {
-      const inputs: TransactionInputToSign[] = []
-      for (const source of sources) {
-        if (source.kind === 'wallet') {
-          inputs.push({
-            index: source.index,
-            address: source.address,
-            script: source.script,
-            key: {kind: 'derivation', derivationPath: source.derivationPath},
-          })
-          continue
-        }
-        const secret = await this.masternodeKeyDAO.getImportedKeySecret(walletId, source.role, source.publicKey)
-        if (secret == null) throw new Error(`No stored ${source.role} key for funding input ${source.address}`)
-        inputs.push({
-          index: source.index,
-          address: source.address,
-          script: source.script,
-          key: {kind: 'privateKey', privateKey: PrivateKey.fromWIF(decryptImportedKey(secret, seed))},
-        })
-      }
-      return this.coreTransactionService.signTransactionInputs(base.tx, inputs, seed, base.network)
-    })
-
-    log.info(`wallet ${walletId}: shared registration signed ${signedInputs.length} funding input(s)`)
-    return {
-      preview: this.sharedRegistrationFundingPreview(base, sources),
-      signedHex: base.tx.hex(),
-      signedInputs,
-    }
-  }
-
   private async sharedRegistrationBase(walletId: string, txHex: string): Promise<SharedRegistrationBase> {
     const wallet = await requireWallet(this.walletDAO, walletId)
     const tx = Transaction.fromHex(txHex)
     const shares = sharedRegistrationShares(tx, wallet.network)
     sharedRegistrationCollateralDuffs(tx, shares)
     const [keys, imported, grouped] = await Promise.all([
-      this.masternodeKeyDAO.getKeys(walletId),
+      this.walletDAO.getMasternodeKeys(walletId),
       this.masternodeKeyDAO.getImportedKeys(walletId),
       this.addressDAO.getAddressesByWalletId(walletId),
     ])
@@ -341,7 +290,7 @@ export class MasternodeService {
     return {tx, network: wallet.network, shares, keys, imported, ownerIndexes, ownedPaths, importedOwners, signableShares}
   }
 
-  private async sharedRegistrationFunding(walletId: string, tx: Transaction, network: Network): Promise<SharedRegistrationFundingSource[]> {
+  private async sharedRegistrationFunding(walletId: string, tx: Transaction, network: Network): Promise<SharedRegistrationFundingInput[]> {
     const provider = this.providers.forWallet(walletId, network)
     await provider.ensureReady()
     const [utxos, grouped, imported] = await Promise.all([
@@ -351,49 +300,32 @@ export class MasternodeService {
     ])
     const paths = addressPaths(grouped)
     const byOutpoint = new Map(utxos.map(utxo => [`${utxo.txId}:${utxo.vOut}`, utxo]))
-    const importedFunding = new Map(imported
-      .filter((key): key is ImportedMasternodeKey & {role: 'owner' | 'voting'} =>
-        (key.role === 'owner' || key.role === 'voting') && key.hasPrivateKey)
-      .map(key => [key.publicKey, key]))
+    const importedAddresses = new Set(imported
+      .filter(key => (key.role === 'owner' || key.role === 'voting') && key.hasPrivateKey)
+      .map(key => key.publicKey))
 
-    const sources: SharedRegistrationFundingSource[] = []
+    const sources: SharedRegistrationFundingInput[] = []
     const unresolved: Array<{input: Transaction['inputs'][number]; index: number}> = []
     tx.inputs.forEach((input, index) => {
       const utxo = byOutpoint.get(`${input.txId}:${input.vOut}`)
       if (utxo != null) {
         if (utxo.isLocked) throw new Error(`The registration spends a coin this wallet has locked: ${utxo.address}`)
-        const derivationPath = paths.get(utxo.address)
-        if (derivationPath != null) {
-          sources.push({kind: 'wallet', index, address: utxo.address, amountDuffs: utxo.satoshis, script: utxo.script, derivationPath})
-          return
-        }
-        const importedKey = importedFunding.get(utxo.address)
-        if (importedKey != null) {
-          sources.push({kind: 'imported', index, address: utxo.address, amountDuffs: utxo.satoshis, script: utxo.script, role: importedKey.role, publicKey: importedKey.publicKey})
+        if (paths.has(utxo.address) || importedAddresses.has(utxo.address)) {
+          sources.push({index, address: utxo.address, amountDuffs: utxo.satoshis})
           return
         }
       }
       unresolved.push({input, index})
     })
 
-    if (importedFunding.size > 0 && unresolved.length > 0) {
+    if (importedAddresses.size > 0 && unresolved.length > 0) {
       const resolved = await Promise.all(unresolved.map(async ({input, index}) => {
         try {
           const {transaction} = await coreSDK(network).getTransaction(input.txId)
           const output = Transaction.fromBytes(transaction).outputs[input.vOut]
           if (output == null) return null
           const address = output.getAddress(sdkUtils.networkValueToEnumValue(network)) ?? ''
-          const importedKey = importedFunding.get(address)
-          if (importedKey == null) return null
-          return {
-            kind: 'imported' as const,
-            index,
-            address,
-            amountDuffs: output.satoshis,
-            script: output.script,
-            role: importedKey.role,
-            publicKey: importedKey.publicKey,
-          }
+          return importedAddresses.has(address) ? {index, address, amountDuffs: output.satoshis} : null
         } catch (err) {
           log.warn(`wallet ${walletId}: shared registration funding input ${input.txId}:${input.vOut} not resolved:`, err)
           return null
@@ -408,10 +340,24 @@ export class MasternodeService {
   private sharedRegistrationPreview(
     {tx, shares, signableShares, network}: Pick<SharedRegistrationBase, 'tx' | 'shares' | 'signableShares' | 'network'>,
   ): SharedRegistrationPreview {
-    const earlyPenalty = (tx.extraPayload as ProRegTX).earlyPenalty ?? 0n
+    const payload = tx.extraPayload as ProRegTX
+    const earlyPenalty = payload.earlyPenalty ?? 0n
     const collateralScript = Script.sharedCollateral().hex()
     return {
       consentHash: tx.consentHash(),
+      type: payload.type === MASTERNODE_TYPE_CODE.Evo ? 'Evo' : 'Regular',
+      collateral: {txid: payload.collateralOutpoint.txId, vout: payload.collateralOutpoint.vOut},
+      serviceAddress: payload.ipAddress == null ? null : `${payload.ipAddress}:${payload.port}`,
+      operatorPublicKey: requireBasicOperatorKey(payload.pubKeyOperator),
+      operatorReward: payload.operatorReward,
+      votingAddress: payload.getVotingAddress(network),
+      payouts: (payload.payouts ?? []).map(payout => ({
+        address: payout.getPayoutAddress(network) ?? null,
+        reward: payout.reward,
+      })),
+      platformNodeId: payload.platformNodeID ?? null,
+      platformP2PPort: payload.platformP2PPort ?? null,
+      platformHttpPort: payload.platformHTTPPort ?? null,
       shares,
       signableShares,
       outputs: tx.outputs.map(output => ({
@@ -426,11 +372,11 @@ export class MasternodeService {
 
   private sharedRegistrationFundingPreview(
     base: SharedRegistrationBase,
-    sources: SharedRegistrationFundingSource[],
+    sources: SharedRegistrationFundingInput[],
   ): SharedRegistrationFundingPreview {
     return {
       ...this.sharedRegistrationPreview(base),
-      fundingInputs: sources.map(({index, address, amountDuffs}) => ({index, address, amountDuffs})),
+      fundingInputs: sources,
       fundingTotalDuffs: sources.reduce((total, source) => total + source.amountDuffs, 0n),
       unresolvedInputs: base.tx.inputs.length - sources.length,
     }
@@ -701,12 +647,14 @@ export class MasternodeService {
 
     // One index for all three: a node not confirmed yet lists no owner key, so
     // the owner chain alone would hand out the index that node already took.
-    const index = unusedKeyIndex(owned, ...MASTERNODE_KEY_CHAINS)
+    const index = provided.operatorPublicKey == null
+      ? await this.freeOperatorKeyIndex(owned, keys, network, provider)
+      : unusedKeyIndex(owned, ...MASTERNODE_KEY_CHAINS)
     const derived = (chain: MasternodeKeyChain): string => masternodeKeyDeriver(keys, network, chain).derive(index).address
     const ownerAddress = provided.ownerAddress ?? derived('owner')
     const votingAddress = provided.votingAddress ?? derived('voting')
     const operatorPublicKey = provided.operatorPublicKey ?? derived('operator')
-    await this.requireFreeOperatorKey(operatorPublicKey, provider)
+    if (provided.operatorPublicKey != null) await this.requireFreeOperatorKey(operatorPublicKey, provider)
     requirePayout(registration.payoutAddress, ownerAddress, votingAddress)
     return {
       payload: this.coreTransactionService.proRegPayload(registration, {
@@ -830,7 +778,7 @@ export class MasternodeService {
   // against it; a wallet one is unused by construction.
   private async operatorKey(node: Masternode, choice: OperatorKeyChoice, {network, keys, owned, imported, provider}: ProviderTxContext): Promise<string> {
     const deriver = masternodeKeyDeriver(keys, network, 'operator')
-    if (choice.kind === 'wallet') return deriver.derive(unusedKeyIndex(owned, 'operator')).address
+    if (choice.kind === 'wallet') return deriver.derive(await this.freeOperatorKeyIndex(owned, keys, network, provider, ['operator'])).address
     if (choice.kind === 'keep') {
       if (node.operatorKeyIndex != null) return deriver.derive(node.operatorKeyIndex).address
       return imported.find(key => key.role === 'operator' && carriesKey(node, key))?.publicKey
@@ -839,6 +787,33 @@ export class MasternodeService {
     const publicKey = requireBasicOperatorKey(choice.publicKey)
     await this.requireFreeOperatorKey(publicKey, provider, node.proTxHash)
     return publicKey
+  }
+
+  // A registration takes one index across owner, voting and operator, so it must
+  // be free on every chain. Operator keys are unique network-wide, and the list
+  // can carry one the local discovery did not claim; the network decides.
+  private async freeOperatorKeyIndex(
+    owned: Masternode[],
+    keys: MasternodeKeys,
+    network: Network,
+    provider: WalletProvider,
+    chains: MasternodeKeyChain[] = MASTERNODE_KEY_CHAINS,
+  ): Promise<number> {
+    const used = new Set(owned.flatMap(node => chains.map(chain => node[`${chain}KeyIndex` as const])))
+    const deriver = masternodeKeyDeriver(keys, network, 'operator')
+    const candidates: Array<{index: number; values: string[]}> = []
+    for (let index = 0; index <= MASTERNODE_KEY_MAX_INDEX && candidates.length < MASTERNODE_KEY_WINDOW.gapLimit; index++) {
+      if (used.has(index)) continue
+      candidates.push({index, values: masternodeFilterValues('operator', deriver.derive(index).address)})
+    }
+    if (candidates.length === 0) throw new Error('No unused operator key in this wallet')
+
+    const listed = await provider.getMasternodes('operator', candidates.flatMap(({values}) => values))
+    if (listed == null) throw new Error('The masternode list has not arrived yet')
+    const taken = new Set(listed.flatMap(node => nodeKeyValues('operator', node)))
+    const free = candidates.find(({values}) => values.every(value => !taken.has(value)))
+    if (free == null) throw new Error('No unused operator key in this wallet')
+    return free.index
   }
 
   // Core refuses a second node on one operator key. `except` is the node being
@@ -856,7 +831,7 @@ export class MasternodeService {
     if (!this.listed.has(walletId)) await this.discover(walletId)
     const owned = this.listed.get(walletId)
     if (owned == null) throw new Error('The masternode list has not arrived yet')
-    const keys = await this.masternodeKeyDAO.getKeys(walletId)
+    const keys = await this.walletDAO.getMasternodeKeys(walletId)
     if (keys == null) throw new Error('Masternode keys are derived at the next password check')
 
     const provider = this.providers.forWallet(walletId, wallet.network)
@@ -949,7 +924,7 @@ export class MasternodeService {
   private async runDiscovery(walletId: string): Promise<void> {
     const wallet = await requireWallet(this.walletDAO, walletId)
     const [keys, imported] = await Promise.all([
-      this.masternodeKeyDAO.getKeys(walletId),
+      this.walletDAO.getMasternodeKeys(walletId),
       this.masternodeKeyDAO.getImportedKeys(walletId),
     ])
 

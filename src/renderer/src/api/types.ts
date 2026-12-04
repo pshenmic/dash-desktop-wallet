@@ -30,7 +30,6 @@ export type WalletAddressDto = {
   index: number
   isChange: number
   isUsed: boolean
-  isLocked: boolean
   balance: bigint
   txCount: number
   label: string | null
@@ -160,9 +159,11 @@ export interface CoreRecipient {
 
 // Mirrors SigningKey in src/main/src/types/SigningKey: an imported key has no
 // derivation path and is identified by its role and address.
-export type SigningKeyDto =
-  | { kind: 'derived'; address: string; path: string; role: 'wallet' | 'owner' | 'voting' | 'collateral' }
-  | { kind: 'imported'; address: string; path: null; role: 'owner' | 'voting' }
+// One input to sign; the address is optional when the spent output is stored.
+export interface SignTransactionInputDto {
+  inputIndex: number
+  address?: string
+}
 
 // An address narrows the automatic note selection; a picked note list is the
 // spend set itself, spent whole.
@@ -273,8 +274,23 @@ export interface SharedRegistrationOutputDto {
   collateral: boolean
 }
 
+export interface SharedRegistrationPayoutDto {
+  address: string | null
+  reward: number
+}
+
 export interface SharedRegistrationPreviewDto {
   consentHash: string
+  type: 'Regular' | 'Evo'
+  collateral: { txid: string; vout: number }
+  serviceAddress: string | null
+  operatorPublicKey: string
+  operatorReward: number
+  votingAddress: string
+  payouts: SharedRegistrationPayoutDto[]
+  platformNodeId: string | null
+  platformP2PPort: number | null
+  platformHttpPort: number | null
   shares: SharedRegistrationShareDto[]
   signableShares: number[]
   outputs: SharedRegistrationOutputDto[]
@@ -298,10 +314,9 @@ export interface SharedRegistrationConsentResultDto {
   signatures: SharedRegistrationSignatureDto[]
 }
 
-export interface SharedRegistrationFundingResultDto {
-  preview: SharedRegistrationFundingPreviewDto
-  signedHex: string
-  signedInputs: number[]
+export interface MasternodeShareDto {
+  ownerAddress: string
+  amountDuffs: bigint
 }
 
 // checkMasternodeKey — a node as the network's list carries it, before any of
@@ -753,6 +768,7 @@ export interface PaymentRequestDto {
   amountDuffs: bigint | null
   label: string | null
   message: string | null
+  lockIncoming: boolean
   createdAt: number
 }
 

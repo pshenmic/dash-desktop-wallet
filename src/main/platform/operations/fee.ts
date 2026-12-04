@@ -36,6 +36,7 @@ import {minimumFee} from './shielded/spend/fee'
 import {contractBoundsWASM, sdkContractBounds} from './identity/contractBounds'
 import {IdentityKeysUpdate} from '../../src/types/IdentityKeys'
 import {DASHPAY_CONTRACT_ID, IDENTITY_KEY_DEFINITIONS, MAX_BUNDLE_ACTIONS, MIN_BUNDLE_ACTIONS} from '../../src/constants/credits'
+import {dpnsNameHash, dpnsOwnerNameHash} from '../../src/utils/username'
 import {
   ASSET_LOCK_BASE_COST_CREDITS,
   CONTRACT_NONCE_BYTES,
@@ -122,23 +123,39 @@ function indexValueBytes(document: DocumentWASM, field: string): number {
 
 export async function usernameRegisterFee(ctx: OperationContext, label: string, identityId: string): Promise<Result> {
   const {sdk} = ctx
-  const contract = await sdk.dataContracts.getDataContractByIdentifier(DPNS_DATA_CONTRACT_ID)
-  const contested = sdk.names.testNameContested(`${label}.${DPNS_PARENT_DOMAIN}`)
-  const [contractNonce, [named]] = await Promise.all([
+  const version = await sdk.node.getProtocolVersion()
+  const [contract, contractNonce, [named]] = await Promise.all([
+    sdk.dataContracts.getDataContractByIdentifier(DPNS_DATA_CONTRACT_ID),
     sdk.identities.getIdentityContractNonce(identityId, DPNS_DATA_CONTRACT_ID),
     sdk.documents.query(DPNS_DATA_CONTRACT_ID, 'domain', [['records.identity', '==', identityId]], [['records.identity', 'asc']], 1),
   ])
+  const contested = sdk.names.testNameContested(`${label}.${DPNS_PARENT_DOMAIN}`)
+  // Protocol 15 replaced the salted preorder with one bound to the registering
+  // identity, and dropped preorderSalt from the domain.
+  const v3 = Number(version) >= PlatformVersionWASM.PLATFORM_V15
+  const normalizedLabel = sdk.names.normalizeLabel(label)
+  const normalizedName = `${normalizedLabel}.${DPNS_PARENT_DOMAIN}`
 
-  const preorder = sdk.documents.create(DPNS_DATA_CONTRACT_ID, 'preorder', {saltedDomainHash: new Uint8Array(32)}, identityId, 1n)
+  const preorder = sdk.documents.create(DPNS_DATA_CONTRACT_ID, 'preorder', v3
+    ? {
+      ownerNameHash: dpnsOwnerNameHash(new IdentifierWASM(identityId).bytes(), normalizedName),
+      nameHash: dpnsNameHash(normalizedName),
+    }
+    : {saltedDomainHash: new Uint8Array(32)}, identityId, 1n, undefined, version)
+  // A v3 preorder is serialised with them, though consensus stamps both itself.
+  if (v3) {
+    preorder.createdAt = Date.now()
+    preorder.createdAtBlockHeight = 0n
+  }
   const domain = sdk.documents.create(DPNS_DATA_CONTRACT_ID, 'domain', {
     label,
-    normalizedLabel: sdk.names.normalizeLabel(label),
+    normalizedLabel,
     parentDomainName: DPNS_PARENT_DOMAIN,
     normalizedParentDomainName: DPNS_PARENT_DOMAIN,
-    preorderSalt: new Uint8Array(32),
+    ...(v3 ? {} : {preorderSalt: new Uint8Array(32)}),
     records: {identity: new IdentifierWASM(identityId).bytes()},
     subdomainRules: {allowSubdomains: false},
-  }, identityId, 2n)
+  }, identityId, 2n, undefined, version)
   // DPNS requires them on a domain; their width never varies.
   domain.createdAt = domain.updatedAt = domain.transferredAt = Date.now()
 

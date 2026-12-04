@@ -1,6 +1,5 @@
 import {randomBytes} from 'crypto'
 import {PrivateKey, Transaction as SDKTransaction} from 'dash-core-sdk'
-import {hexToBytes} from '@noble/hashes/utils.js'
 import {KeyPairController} from 'dash-platform-sdk/src/keyPair/index.js'
 import {PlatformWorkerService} from '../platform/PlatformWorkerService'
 import {WalletDAO} from '../../database/WalletDAO'
@@ -44,6 +43,7 @@ import {
   DASHPAY_START_RETRY_MS,
   IDENTITY_LOOKAHEAD,
   IDENTITY_SCAN_LIMIT,
+  MASTERNODE_KEY_MAX_INDEX,
   MASTERNODE_KEY_WINDOW,
   PLATFORM_ACCOUNT,
 } from '../../constants/addresses'
@@ -53,7 +53,7 @@ import {coreAccountPath, coreAddressDeriver} from "../../utils/addressDiscovery"
 import {CoreSpendSource, ListedUtxo} from '../../types/CoinSelection'
 import {withCollateralFlag} from '../../utils/masternodes'
 import {CoreRecipient} from '../../types/CoreTransaction'
-import {SigningKey} from '../../types/SigningKey'
+import {SigningKey, SignTransactionInput} from '../../types/SigningKey'
 import {requireCoreRecipients, selectableTransferUtxos, selectTransferInputs} from '../../utils/transferInputs'
 import {Preferences} from '../../preferences'
 import {ConnectionStatus} from '../../types/ConnectionStatus'
@@ -153,7 +153,7 @@ export class WalletService {
     const coreAccountNode = await this.keyPair.derivePath(hdKey, coreAccountPath(coinType, accountId))
     await this.walletDAO.setCoreXpub(walletId, coreAccountNode.publicExtendedKey)
     await this.walletDAO.setDashPayXpub(walletId, (await this.keyPair.derivePath(hdKey, dashPayAccountPath(network))).publicExtendedKey)
-    await this.masternodeKeyDAO.saveKeys(walletId, providerKeys)
+    await this.walletDAO.saveMasternodeKeys(walletId, providerKeys)
 
     const coreXpub = coreAccountNode.publicExtendedKey
     const addresses: Address[] = []
@@ -162,7 +162,7 @@ export class WalletService {
       const deriver = coreAddressDeriver(coreXpub, network, isChange)
       for (let index = 0; index < CORE_ADDRESS_WINDOW.gapLimit; index++) {
         const {address, derivationPath} = deriver.derive(index)
-        addresses.push({walletId, accountId, address, derivationPath, index, isChange, isUsed: false, isLocked: false, label: null})
+        addresses.push({walletId, accountId, address, derivationPath, index, isChange, isUsed: false, label: null})
       }
     }
 
@@ -256,8 +256,22 @@ export class WalletService {
     return this.addressDAO.setAddressLabel(walletId, address, label)
   }
 
-  async setAddressLocked(walletId: string, address: string, locked: boolean): Promise<void> {
-    return this.addressDAO.setAddressLocked(walletId, address, locked)
+  // The retroactive half of a payment request's lockIncoming flag: every coin
+  // already sitting on the address is locked. The provider is the UTXO source
+  // in both connection modes; the local transaction store is not.
+  lockAddressUtxos = async (walletId: string, address: string): Promise<void> => {
+    const wallet = await requireWallet(this.walletDAO, walletId)
+    try {
+      const utxos = await this.providers.forWallet(walletId, wallet.network).getWalletUtxos()
+      for (const utxo of utxos) {
+        if (utxo.address !== address) continue
+        await this.transactionDAO.setUtxoLocked(walletId, utxo.txId, utxo.vOut, true)
+      }
+    } catch (err) {
+      // The request is local; a UTXO source outage must not block it. New coins
+      // still lock when the lock listener sees them.
+      log.warn(`${walletId}: could not lock coins already on ${address}:`, err)
+    }
   }
 
   async setWalletLabel(walletId: string, label: string | null): Promise<void> {
@@ -289,7 +303,6 @@ export class WalletService {
       index,
       isChange,
       isUsed: false,
-      isLocked: false,
       label: null
     }
     await this.addressDAO.insertAddresses([row])
@@ -489,12 +502,11 @@ export class WalletService {
     return this.send(walletId, password, async () => recipients, source, changeTo)
   }
 
-  async getSigningKeys(walletId: string): Promise<SigningKey[]> {
-    const wallet = await requireWallet(this.walletDAO, walletId)
+  private async signingKeys(wallet: Wallet): Promise<Map<string, SigningKey>> {
     const [grouped, keys, imported] = await Promise.all([
-      this.addressDAO.getAddressesByWalletId(walletId),
-      this.masternodeKeyDAO.getKeys(walletId),
-      this.masternodeKeyDAO.getImportedKeys(walletId),
+      this.addressDAO.getAddressesByWalletId(wallet.walletId),
+      this.walletDAO.getMasternodeKeys(wallet.walletId),
+      this.masternodeKeyDAO.getImportedKeys(wallet.walletId),
     ])
     const byAddress = new Map<string, SigningKey>()
     for (const address of [...grouped.receiving, ...grouped.change, ...(grouped.dashPay ?? [])]) {
@@ -515,37 +527,73 @@ export class WalletService {
         byAddress.set(key.publicKey, {kind: 'imported', address: key.publicKey, path: null, role: key.role})
       }
     }
-    return [...byAddress.values()]
+    return byAddress
   }
 
-  async signTransactionInput(
-    walletId: string,
-    txHex: string,
-    inputIndex: number,
-    key: SigningKey,
-    password: string,
-  ): Promise<string> {
+  // Signs only the listed inputs of an already-built transaction. The address
+  // is read from the spent output when omitted; a given one must match it.
+  async signTransaction(walletId: string, txHex: string, inputs: SignTransactionInput[], password: string): Promise<string> {
+    if (inputs.length === 0) throw new Error('No inputs selected to sign')
     return withUnlockedWallet(this.walletDAO, walletId, password, async ({wallet, seed}) => {
       const transaction = SDKTransaction.fromHex(txHex)
-      if (key.kind === 'imported') {
-        const privateKey = await this.importedPrivateKey(walletId, key, seed)
-        this.coreTransactionService.signTransactionInputWithKey(transaction, inputIndex, privateKey, wallet.network)
-      } else {
-        this.coreTransactionService.signTransactionInput(transaction, inputIndex, key.path, seed, wallet.network)
+      const signers = await this.signingKeys(wallet)
+      const seen = new Set<number>()
+
+      for (const {inputIndex, address} of inputs) {
+        if (!Number.isInteger(inputIndex) || inputIndex < 0 || inputIndex >= transaction.inputs.length) {
+          throw new Error(`Input ${inputIndex} is not in the transaction`)
+        }
+        if (seen.has(inputIndex)) throw new Error(`Input ${inputIndex} is listed twice`)
+        seen.add(inputIndex)
+
+        const input = transaction.inputs[inputIndex]
+        const spentAddress = await this.transactionDAO.getOutputAddress(walletId, input.txId, input.vOut)
+        if (address != null && spentAddress != null && address !== spentAddress) {
+          throw new Error(`Input ${inputIndex} spends ${spentAddress}, not ${address}`)
+        }
+        const signAddress = address ?? spentAddress
+        if (signAddress == null) {
+          throw new Error(`Input ${inputIndex} has no address to sign with; pass one explicitly`)
+        }
+
+        // Only a stored output can name a provider key deeper than the window
+        // signingKeys walks; a caller's unknown address is refused as is.
+        const key = signers.get(signAddress)
+          ?? (spentAddress == null ? null : await this.signingKeyForAddress(walletId, wallet, signAddress, signers))
+        if (key == null) throw new Error(`Address ${signAddress} is not a signing key of this wallet`)
+        if (key.kind === 'imported') {
+          const privateKey = await this.importedPrivateKey(walletId, key, seed)
+          this.coreTransactionService.signTransactionWithKey(transaction, inputIndex, privateKey, wallet.network)
+        } else {
+          this.coreTransactionService.signTransaction(transaction, inputIndex, key.path, seed, wallet.network)
+        }
       }
       return transaction.hex()
     })
   }
 
-  async signData(walletId: string, dataHex: string, key: SigningKey, password: string): Promise<string> {
-    return withUnlockedWallet(this.walletDAO, walletId, password, async ({wallet, seed}) => {
-      const data = hexToBytes(dataHex)
-      if (key.kind === 'imported') {
-        const privateKey = await this.importedPrivateKey(walletId, key, seed)
-        return this.coreTransactionService.signDataWithKey(data, privateKey)
+  // signingKeys walks only the first masternode window; a deeper provider
+  // key still signs, so the rest of the chain is searched before refusing.
+  private async signingKeyForAddress(
+    walletId: string,
+    wallet: Wallet,
+    address: string,
+    signers: Map<string, SigningKey>,
+  ): Promise<SigningKey> {
+    const keys = await this.walletDAO.getMasternodeKeys(walletId)
+    if (keys != null) {
+      for (const role of ['owner', 'voting', 'collateral'] as const) {
+        const deriver = masternodeKeyDeriver(keys, wallet.network, role)
+        for (let index = MASTERNODE_KEY_WINDOW.gapLimit; index <= MASTERNODE_KEY_MAX_INDEX; index++) {
+          const {address: candidate, derivationPath} = deriver.derive(index)
+          if (candidate !== address) continue
+          const key: SigningKey = {kind: 'derived', address, path: derivationPath, role}
+          signers.set(address, key)
+          return key
+        }
       }
-      return this.coreTransactionService.signData(data, key.path, seed, wallet.network)
-    })
+    }
+    throw new Error(`Address ${address} is not a signing key of this wallet`)
   }
 
   private async importedPrivateKey(walletId: string, key: Extract<SigningKey, {kind: 'imported'}>, seed: Uint8Array): Promise<PrivateKey> {

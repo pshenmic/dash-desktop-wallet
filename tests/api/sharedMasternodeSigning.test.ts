@@ -5,12 +5,15 @@ import {
   Input,
   OutPoint,
   Output,
+  PayoutShare,
   PrivateKey,
   Script,
   Transaction,
   TransactionType,
+  utils as sdkUtils,
 } from 'dash-core-sdk'
 import {ProRegTX} from 'dash-core-sdk/src/types/ExtraPayload/ProRegTX.js'
+import {hexToBytes} from '@noble/hashes/utils.js'
 import {HDKey} from '@scure/bip32'
 import {HD_VERSIONS} from '../../src/main/src/constants/addresses'
 import {SEQUENCE_FINAL} from '../../src/main/src/constants/chain'
@@ -33,7 +36,7 @@ import {harness, Harness, PASSWORD, VALID_SEEDPHRASE} from './harness'
 
 const FUNDING_TXID = 'aa'.repeat(32)
 
-function sharedRegistration(owner: PrivateKey, other: PrivateKey, consents?: string[]): Transaction {
+function sharedRegistration(owner: PrivateKey, other: PrivateKey): Transaction {
   const p2pkh = (hash: string): Script => Script.fromHex(`76a914${hash}88ac`)
   const shares = [
     new CollateralShare(60_000_000_000n, p2pkh('f5e39ebf4b0ede3685a8de904d71bea7c71a5f9d'), p2pkh('868a3bf8d8cf221118b526b9c6b114dc3b18e4d7'), owner.getPublicKey().getPublicKeyHash()),
@@ -43,16 +46,14 @@ function sharedRegistration(owner: PrivateKey, other: PrivateKey, consents?: str
     '00'.repeat(20), 'b1861e7cebdb77ae860788edf2d8b80fda62bcd4647a4cee6841b753b7c438b4c084554b2d71703891092b6d9e509f05',
     '40660b7a7c0ef6cd15a5cb8912cc86326661e19b', 500, new Script(), '00'.repeat(32),
     undefined, undefined, undefined, '',
-    {netInfo: new ExtNetInfo(), payouts: [], shares, joinSigs: consents ?? shares.map(() => '00'.repeat(65)), earlyPeriodBlocks: 17280, earlyPenalty: 500_000_000n})
+    {netInfo: new ExtNetInfo(), payouts: [new PayoutShare(p2pkh('11'.repeat(20)), 5000)], shares, joinSigs: shares.map(() => '00'.repeat(65)), earlyPeriodBlocks: 17280, earlyPenalty: 500_000_000n})
   const tx = new Transaction([new Input(FUNDING_TXID, 0, new Script(), SEQUENCE_FINAL)],
     [new Output(1_000_000_00000n, Script.sharedCollateral())], 0, 3,
     TransactionType.TRANSACTION_PROVIDER_REGISTER, payload)
   // A combined registration carries a consent signature per share; the consent
   // digest leaves joinSigs out, so it can be computed before they are filled in.
-  if (consents == null) {
-    payload.joinSigs = [owner, other].map(key =>
-      Buffer.from(signSharedRegistrationConsent(tx, key), 'base64').toString('hex'))
-  }
+  payload.joinSigs = [owner, other].map(key =>
+    Buffer.from(signSharedRegistrationConsent(tx, key), 'base64').toString('hex'))
   return tx
 }
 
@@ -106,6 +107,19 @@ describe('shared registration participant signing', () => {
     const tx = sharedRegistration(owner, other)
 
     expect(await masternodes.previewSharedRegistration(walletId, tx.hex())).toMatchObject({
+      type: 'Regular',
+      collateral: {txid: '00'.repeat(32), vout: 1},
+      serviceAddress: null,
+      operatorPublicKey: 'b1861e7cebdb77ae860788edf2d8b80fda62bcd4647a4cee6841b753b7c438b4c084554b2d71703891092b6d9e509f05',
+      operatorReward: 500,
+      votingAddress: sdkUtils.publicKeyHashToAddress(hexToBytes('40660b7a7c0ef6cd15a5cb8912cc86326661e19b'), sdkUtils.networkValueToEnumValue('mainnet')),
+      payouts: [{
+        address: sdkUtils.publicKeyHashToAddress(hexToBytes('11'.repeat(20)), sdkUtils.networkValueToEnumValue('mainnet')),
+        reward: 5000,
+      }],
+      platformNodeId: null,
+      platformP2PPort: null,
+      platformHttpPort: null,
       signableShares: [0],
       fundingInputs: [{index: 0, address, amountDuffs: 100_000_000_000n}],
       fundingTotalDuffs: 100_000_000_000n,
@@ -127,9 +141,8 @@ describe('shared registration participant signing', () => {
     expect(consent.signatures[0].shareIndex).toBe(0)
     expect(sharedRegistrationConsentSigner(tx, consent.signatures[0].signature, 'mainnet')).toBe(owner.getAddress())
 
-    const funded = await masternodes.signSharedRegistrationFunding(walletId, tx.hex(), PASSWORD)
-    const signedTx = Transaction.fromHex(funded.signedHex)
-    expect(funded.signedInputs).toEqual([0])
+    const signedHex = await wired.walletService.signTransaction(walletId, tx.hex(), [{inputIndex: 0, address}], PASSWORD)
+    const signedTx = Transaction.fromHex(signedHex)
     expect(signedTx.inputs[0].scriptSig.hex()).toBe(expectedScript)
     expect(sharedRegistrationConsentSigner(signedTx, consent.signatures[0].signature, 'mainnet')).toBe(owner.getAddress())
   })
@@ -146,16 +159,15 @@ describe('shared registration participant signing', () => {
     utxos = [{address: funder.getAddress(), satoshis: 100_000_000_000n, script, txId: FUNDING_TXID, vOut: 0, height: 1, timestamp: null, confirmations: 1, isLocked: false}]
     const tx = sharedRegistration(owner, other)
 
-    const funded = await masternodes.signSharedRegistrationFunding(walletId, tx.hex(), PASSWORD)
+    const signedHex = await wired.walletService.signTransaction(walletId, tx.hex(), [{inputIndex: 0, address: funder.getAddress()}], PASSWORD)
 
-    expect(funded.signedInputs).toEqual([0])
     const expected = Transaction.fromHex(tx.hex())
     expected.inputs[0].scriptSig = script
     expected.sign([funder])
-    expect(Transaction.fromHex(funded.signedHex).inputs[0].scriptSig.hex()).toBe(expected.inputs[0].scriptSig.hex())
+    expect(Transaction.fromHex(signedHex).inputs[0].scriptSig.hex()).toBe(expected.inputs[0].scriptSig.hex())
   })
 
-  it('refuses to sign a funding input this wallet has locked', async () => {
+  it('refuses to preview a registration that spends a locked coin', async () => {
     const owner = PrivateKey.fromBytes(new Uint8Array(32).fill(7), 'mainnet')
     const other = PrivateKey.fromBytes(new Uint8Array(32).fill(8), 'mainnet')
     const [{address}] = (await wired.addressDAO.getAddressesByWalletId(walletId)).receiving
@@ -164,16 +176,6 @@ describe('shared registration participant signing', () => {
     const tx = sharedRegistration(owner, other)
 
     await expect(masternodes.previewSharedRegistration(walletId, tx.hex())).rejects.toThrow('locked')
-    await expect(masternodes.signSharedRegistrationFunding(walletId, tx.hex(), PASSWORD)).rejects.toThrow('locked')
-  })
-
-  it('refuses to sign funding before every share owner consented', async () => {
-    const owner = PrivateKey.fromBytes(new Uint8Array(32).fill(7), 'mainnet')
-    const other = PrivateKey.fromBytes(new Uint8Array(32).fill(8), 'mainnet')
-    const tx = sharedRegistration(owner, other, ['00'.repeat(65), '00'.repeat(65)])
-
-    await expect(masternodes.signSharedRegistrationFunding(walletId, tx.hex(), PASSWORD))
-      .rejects.toThrow('has not collected share 0\'s consent yet')
   })
 
   it('consents with a share owner key discovery found past the first window', async () => {

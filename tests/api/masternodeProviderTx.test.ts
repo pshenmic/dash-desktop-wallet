@@ -114,7 +114,7 @@ describe('MasternodeService provider transactions', () => {
   beforeEach(async () => {
     wired = await harness()
     walletId = await wired.createWalletHandler.handle(null as never, VALID_SEEDPHRASE, 'testnet', PASSWORD)
-    keys = (await wired.masternodeKeyDAO.getKeys(walletId))!
+    keys = (await wired.walletDAO.getMasternodeKeys(walletId))!
     owned = (await wired.walletService.getAddressesByWalletId(walletId)).receiving.slice(0, 3).map(a => a.address)
     utxos = [utxo(owned[0], 1_000n * DASH, 'cc'.repeat(32)), utxo(owned[1], DASH, 'aa'.repeat(32))]
     list = []
@@ -170,6 +170,18 @@ describe('MasternodeService provider transactions', () => {
     expect(payload.getOwnerAddress('testnet')).toBe(key('owner', 1))
     expect(payload.pubKeyOperator).toBe(key('operator', 1))
     expect(payload.getVotingAddress('testnet')).toBe(key('voting', 1))
+  })
+
+  // Discovery runs once per service; a node that arrives in the list later must
+  // still keep its operator key out of the next registration.
+  it('skips an operator key the network carries after discovery ran', async () => {
+    await masternodes.previewRegistration(walletId, registration())
+    list = [node('33'.repeat(32), {operatorPublicKey: key('operator', 0)})]
+
+    const preview = await masternodes.previewRegistration(walletId, registration())
+
+    expect(preview.operatorPublicKey).toBe(key('operator', 1))
+    expect(preview.operatorKeyIndex).toBe(1)
   })
 
   it('registers with the owner, voting and operator keys the caller supplies', async () => {

@@ -1,6 +1,6 @@
 import { WalletTxDto } from '@renderer/types/WalletTransaction'
 import { TransferOperation } from '../enums/TransferOperation'
-import { AddressKeyInfoDto, UsernameDto, UsernameSearchResultDto, IdentityKeysUpdateDto, IdentityPrivateKeyDto, DashPayContactDto, DashPayPaymentDto, AssetLockFundingKind, AssetLockFundingState, ConnectionType, Contact, DapiUrlStatus, ExchangeRatesResult, IdentityCreateResult, LogFileContent, LogFileInfo, LogLevel, Network, PaymentRequestDto, PeerInfo, PeerMode, PlatformAddressDto, PlatformSendResult, PreferencesJSON, SendResult, ShieldResult, ShieldedNotesInfo, ShieldedPoolInfo, ShieldedSpendState, ShieldedStatus, ShieldedSyncState, FeeParams, OperationFee, PreviewParams, TransactionPreview, TxLockStatus, WalletHistory, CoreRecipient, CoreSpendSource, PlatformSpendSource, PlatformRecipient, ShieldedRecipient, ShieldedSpendSource, ListedUtxo, MasternodeDto, MasternodeCollateralDto, NetworkMasternodeDto, MasternodeIdentityInfoDto, ImportedMasternodeKeyDto, MasternodeKeyRole, MasternodeRegistrationDto, MasternodeRegistrationPreviewDto, MasternodeRegistrationResult, MasternodeRegistrarUpdateDto, MasternodeServiceUpdateDto, MasternodeUpdateResult, RevocationReason, SharedRegistrationConsentResultDto, SharedRegistrationFundingResultDto, SharedRegistrationFundingPreviewDto, ProposalDto, ProposalTally, ContestedResourceDto, ContestedResourceVoteRequest, ContestedResourceVoteChoice, VoteOutcome, VoteResult, SigningKeyDto} from './types'
+import { AddressKeyInfoDto, UsernameDto, UsernameSearchResultDto, IdentityKeysUpdateDto, IdentityPrivateKeyDto, DashPayContactDto, DashPayPaymentDto, AssetLockFundingKind, AssetLockFundingState, ConnectionType, Contact, DapiUrlStatus, ExchangeRatesResult, IdentityCreateResult, LogFileContent, LogFileInfo, LogLevel, Network, PaymentRequestDto, PeerInfo, PeerMode, PlatformAddressDto, PlatformSendResult, PreferencesJSON, SendResult, ShieldResult, ShieldedNotesInfo, ShieldedPoolInfo, ShieldedSpendState, ShieldedStatus, ShieldedSyncState, FeeParams, OperationFee, PreviewParams, TransactionPreview, TxLockStatus, WalletHistory, CoreRecipient, CoreSpendSource, PlatformSpendSource, PlatformRecipient, ShieldedRecipient, ShieldedSpendSource, ListedUtxo, MasternodeDto, MasternodeCollateralDto, NetworkMasternodeDto, MasternodeIdentityInfoDto, ImportedMasternodeKeyDto, MasternodeKeyRole, MasternodeRegistrationDto, MasternodeRegistrationPreviewDto, MasternodeRegistrationResult, MasternodeRegistrarUpdateDto, MasternodeServiceUpdateDto, MasternodeUpdateResult, RevocationReason, SharedRegistrationConsentResultDto, SharedRegistrationFundingPreviewDto, ProposalDto, ProposalTally, ContestedResourceDto, ContestedResourceVoteRequest, ContestedResourceVoteChoice, VoteOutcome, VoteResult, SignTransactionInputDto} from './types'
 
 export class API {
   private static get api() {
@@ -147,10 +147,6 @@ export class API {
     return this.api.setAddressLabel(walletId, address, label)
   }
 
-  static async setAddressLocked(walletId: string, address: string, locked: boolean): Promise<void> {
-    return this.api.setAddressLocked(walletId, address, locked)
-  }
-
   static async getTransactions(walletId: string): Promise<WalletHistory> {
     return this.api.getTransactions(walletId) as Promise<WalletHistory>
   }
@@ -226,10 +222,6 @@ export class API {
 
   static async signSharedMasternodeRegistrationConsent(walletId: string, txHex: string, password: string): Promise<SharedRegistrationConsentResultDto> {
     return this.api.signSharedMasternodeRegistrationConsent(walletId, txHex, password)
-  }
-
-  static async signSharedMasternodeRegistrationFunding(walletId: string, txHex: string, password: string): Promise<SharedRegistrationFundingResultDto> {
-    return this.api.signSharedMasternodeRegistrationFunding(walletId, txHex, password)
   }
 
   static async updateMasternodeRegistrar(walletId: string, proTxHash: string, update: MasternodeRegistrarUpdateDto, password: string): Promise<MasternodeUpdateResult> {
@@ -411,8 +403,9 @@ export class API {
     amountDuffs: bigint | null,
     label: string | null,
     message: string | null = null,
+    lockIncoming = false,
   ): Promise<void> {
-    return this.api.createPaymentRequest(walletId, address, amountDuffs, label, message)
+    return this.api.createPaymentRequest(walletId, address, amountDuffs, label, message, lockIncoming)
   }
 
   static async getPaymentRequests(walletId: string): Promise<PaymentRequestDto[]> {
@@ -427,16 +420,8 @@ export class API {
     return this.api.sendTransaction(walletId, recipients, password, source, changeTo) as Promise<SendResult>
   }
 
-  static async getSigningKeys(walletId: string): Promise<SigningKeyDto[]> {
-    return this.api.getSigningKeys(walletId) as Promise<SigningKeyDto[]>
-  }
-
-  static async signTransactionInput(walletId: string, txHex: string, inputIndex: number, key: SigningKeyDto, password: string): Promise<string> {
-    return this.api.signTransactionInput(walletId, txHex, inputIndex, key, password)
-  }
-
-  static async signData(walletId: string, dataHex: string, key: SigningKeyDto, password: string): Promise<string> {
-    return this.api.signData(walletId, dataHex, key, password)
+  static async signTransaction(walletId: string, txHex: string, inputs: SignTransactionInputDto[], password: string): Promise<string> {
+    return this.api.signTransaction(walletId, txHex, inputs, password)
   }
 
   static async getTxLockStatus(walletId: string, txid: string): Promise<TxLockStatus> {

@@ -31,11 +31,11 @@ export function requireCoreRecipients(recipients: CoreRecipient[]): bigint {
 // address and then to a receiving one, so it never leaves by accident.
 export function pickChangeAddress(grouped: GroupedAddresses, requested?: string): string {
   if (requested != null) return requested
-  const change = grouped.change.filter(a => !a.isLocked)
+  const change = grouped.change
   const unusedChange = change.find(a => !a.isUsed)
   if (unusedChange) return unusedChange.address
   if (change.length > 0) return change[change.length - 1].address
-  const receiving = grouped.receiving.find(a => !a.isLocked)
+  const receiving = grouped.receiving[0]
   if (receiving) return receiving.address
   throw new Error('Wallet has no change address')
 }
@@ -46,7 +46,7 @@ export function pickCreditChangeAddress(
   grouped: GroupedAddresses,
   changeAddress: string,
 ): {address: string; derivationPath: string} {
-  const change = grouped.change.filter(a => !a.isLocked)
+  const change = grouped.change
   const credit = change.find(a => !a.isUsed && a.address !== changeAddress)
     ?? change.find(a => !a.isUsed)
     ?? change[change.length - 1]

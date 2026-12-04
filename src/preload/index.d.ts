@@ -14,11 +14,8 @@ type CoreSpendSource =
 // transaction can pay many addresses, each its own amount.
 type CoreRecipient = { address: string; amountDuffs: bigint }
 
-// Mirrors SigningKey in src/main/src/types/SigningKey: an imported key has no
-// derivation path and is identified by its role and address.
-type SigningKey =
-  | { kind: 'derived'; address: string; path: string; role: 'wallet' | 'owner' | 'voting' | 'collateral' }
-  | { kind: 'imported'; address: string; path: null; role: 'owner' | 'voting' }
+// Mirrors SignTransactionInput in src/main/src/types/SigningKey.
+type SignTransactionInput = { inputIndex: number; address?: string }
 
 // Mirrors IdentityKeysUpdate in src/main/src/types/IdentityKeys.
 type IdentityKeysUpdate = { add: Array<{ purpose: string; securityLevel: string; contractBounds: { contractId: string; documentType: string | null } | null }>; disable: number[] }
@@ -121,8 +118,23 @@ interface SharedRegistrationOutputDTO {
   collateral: boolean
 }
 
+interface SharedRegistrationPayoutDTO {
+  address: string | null
+  reward: number
+}
+
 interface SharedRegistrationPreviewDTO {
   consentHash: string
+  type: 'Regular' | 'Evo'
+  collateral: { txid: string; vout: number }
+  serviceAddress: string | null
+  operatorPublicKey: string
+  operatorReward: number
+  votingAddress: string
+  payouts: SharedRegistrationPayoutDTO[]
+  platformNodeId: string | null
+  platformP2PPort: number | null
+  platformHttpPort: number | null
   shares: SharedRegistrationShareDTO[]
   signableShares: number[]
   outputs: SharedRegistrationOutputDTO[]
@@ -144,12 +156,6 @@ interface SharedRegistrationSignatureDTO {
 interface SharedRegistrationConsentResultDTO {
   preview: SharedRegistrationPreviewDTO
   signatures: SharedRegistrationSignatureDTO[]
-}
-
-interface SharedRegistrationFundingResultDTO {
-  preview: SharedRegistrationFundingPreviewDTO
-  signedHex: string
-  signedInputs: number[]
 }
 
 // Mirrors MasternodeIdentityInfo; empty until Platform indexes the registration.
@@ -231,6 +237,7 @@ interface PaymentRequestDTO {
   amountDuffs: bigint | null
   label: string | null
   message: string | null
+  lockIncoming: boolean
   createdAt: number
 }
 
@@ -469,7 +476,6 @@ declare global {
       previewMasternodeRegistration: (walletId: string, registration: MasternodeRegistrationDTO) => Promise<MasternodeRegistrationPreviewDTO>
       previewSharedMasternodeRegistration: (walletId: string, txHex: string) => Promise<SharedRegistrationFundingPreviewDTO>
       signSharedMasternodeRegistrationConsent: (walletId: string, txHex: string, password: string) => Promise<SharedRegistrationConsentResultDTO>
-      signSharedMasternodeRegistrationFunding: (walletId: string, txHex: string, password: string) => Promise<SharedRegistrationFundingResultDTO>
       updateMasternodeRegistrar: (walletId: string, proTxHash: string, update: MasternodeRegistrarUpdateDTO, password: string) => Promise<MasternodeUpdateResultDTO>
       updateMasternodeService: (walletId: string, proTxHash: string, update: MasternodeServiceUpdateDTO, password: string) => Promise<MasternodeUpdateResultDTO>
       revokeMasternode: (walletId: string, proTxHash: string, reason: RevocationReasonDTO, password: string) => Promise<MasternodeUpdateResultDTO>
@@ -497,12 +503,9 @@ declare global {
       selectWallet: (walletId: string) => Promise<void>
       getWalletBalance: (walletId: string) => Promise<unknown>
       setAddressLabel: (walletId: string, address: string, label: string) => Promise<void>
-      setAddressLocked: (walletId: string, address: string, locked: boolean) => Promise<void>
       setWalletLabel: (walletId: string, label: string | null) => Promise<void>
       sendTransaction: (walletId: string, recipients: CoreRecipient[], password: string, source?: CoreSpendSource, changeTo?: string) => Promise<unknown>
-      getSigningKeys: (walletId: string) => Promise<SigningKey[]>
-      signTransactionInput: (walletId: string, txHex: string, inputIndex: number, key: SigningKey, password: string) => Promise<string>
-      signData: (walletId: string, dataHex: string, key: SigningKey, password: string) => Promise<string>
+      signTransaction: (walletId: string, txHex: string, inputs: SignTransactionInput[], password: string) => Promise<string>
       getTxLockStatus: (walletId: string, txid: string) => Promise<unknown>
       estimateFee: (walletId: string, operation: string, params: unknown) => Promise<{ feeCredits: bigint | null; feeDuffs: bigint | null; maxDuffs: bigint | null; maxPerTx: bigint | null; noteLimit: number | null }>
       previewTransaction: (walletId: string, operation: string, params: unknown) => Promise<{ inputs: PreviewEntry[]; outputs: PreviewEntry[]; feeDuffs: bigint | null; feeCredits: bigint | null; unsignedHex: string | null }>
@@ -558,7 +561,7 @@ declare global {
       getContacts: (network?: Network) => Promise<unknown>
       addContact: (label: string, address: string, network: Network) => Promise<void>
       deleteContact: (id: number) => Promise<void>
-      createPaymentRequest: (walletId: string, address: string, amountDuffs: bigint | null, label: string | null, message: string | null) => Promise<void>
+      createPaymentRequest: (walletId: string, address: string, amountDuffs: bigint | null, label: string | null, message: string | null, lockIncoming?: boolean) => Promise<void>
       getPaymentRequests: (walletId: string) => Promise<PaymentRequestDTO[]>
       deletePaymentRequest: (walletId: string, id: number) => Promise<void>
       getShieldedStatus: () => Promise<{ prover: 'idle' | 'preparing' | 'ready' | 'error'; ready: boolean; error: string | null }>

@@ -5,5 +5,6 @@ export interface PaymentRequest {
   amountDuffs: bigint | null
   label: string | null
   message: string | null
+  lockIncoming: boolean
   createdAt: number
 }

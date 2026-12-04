@@ -39,7 +39,6 @@ import { SignAndBroadcastMasternodeRegistrationHandler } from './api/masternodes
 import { PreviewMasternodeRegistrationHandler } from './api/masternodes/previewMasternodeRegistration'
 import { PreviewSharedMasternodeRegistrationHandler } from './api/masternodes/previewSharedMasternodeRegistration'
 import { SignSharedMasternodeRegistrationConsentHandler } from './api/masternodes/signSharedMasternodeRegistrationConsent'
-import { SignSharedMasternodeRegistrationFundingHandler } from './api/masternodes/signSharedMasternodeRegistrationFunding'
 import { GetMasternodeIdentitiesHandler } from './api/masternodes/getMasternodeIdentities'
 import { UpdateMasternodeRegistrarHandler } from './api/masternodes/updateMasternodeRegistrar'
 import { UpdateMasternodeServiceHandler } from './api/masternodes/updateMasternodeService'
@@ -70,12 +69,9 @@ import {GetBalance} from "./api/wallet/getBalance";
 import {DeleteWalletHandler} from "./api/wallet/deleteWallet";
 import {GetWalletBalance} from "./api/wallet/getWalletBalance";
 import {SetAddressLabel} from "./api/wallet/setAddressLabel";
-import {SetAddressLockedHandler} from './api/wallet/setAddressLocked'
 import {SetWalletLabel} from "./api/wallet/setWalletLabel";
 import {SendTransactionHandler} from "./api/wallet/sendTransaction";
-import {SignTransactionInputHandler} from "./api/wallet/signTransactionInput";
-import {SignDataHandler} from "./api/wallet/signData";
-import {GetSigningKeysHandler} from "./api/wallet/getSigningKeys";
+import {SignTransactionHandler} from "./api/wallet/signTransaction";
 import {GetTxLockStatusHandler} from "./api/wallet/getTxLockStatus";
 import {EstimateFeeHandler} from "./api/wallet/estimateFee";
 import {PreviewTransactionHandler} from "./api/wallet/previewTransaction";
@@ -246,7 +242,6 @@ export class WalletBackend {
     registerHandler('signAndBroadcastMasternodeRegistration', new SignAndBroadcastMasternodeRegistrationHandler(this.masternodeService).handle)
     registerHandler('previewSharedMasternodeRegistration', new PreviewSharedMasternodeRegistrationHandler(this.masternodeService).handle)
     registerHandler('signSharedMasternodeRegistrationConsent', new SignSharedMasternodeRegistrationConsentHandler(this.masternodeService).handle)
-    registerHandler('signSharedMasternodeRegistrationFunding', new SignSharedMasternodeRegistrationFundingHandler(this.masternodeService).handle)
     registerHandler('getMasternodeIdentities', new GetMasternodeIdentitiesHandler(this.identityService).handle)
     registerHandler('updateMasternodeRegistrar', new UpdateMasternodeRegistrarHandler(this.masternodeService).handle)
     registerHandler('updateMasternodeService', new UpdateMasternodeServiceHandler(this.masternodeService).handle)
@@ -272,12 +267,9 @@ export class WalletBackend {
     registerHandler('getPlatformAddresses', new GetPlatformAddressesHandler(this.platformAddressService).handle)
     registerHandler('addPlatformAddress', new AddPlatformAddressHandler(this.platformAddressService).handle)
     registerHandler('setAddressLabel', new SetAddressLabel(this.walletService).handle)
-    registerHandler('setAddressLocked', new SetAddressLockedHandler(this.walletService).handle)
     registerHandler('setWalletLabel', new SetWalletLabel(this.walletService).handle)
     registerHandler('sendTransaction', new SendTransactionHandler(this.walletService).handle)
-    registerHandler('signTransactionInput', new SignTransactionInputHandler(this.walletService).handle)
-    registerHandler('signData', new SignDataHandler(this.walletService).handle)
-    registerHandler('getSigningKeys', new GetSigningKeysHandler(this.walletService).handle)
+    registerHandler('signTransaction', new SignTransactionHandler(this.walletService).handle)
     registerHandler('getTxLockStatus', new GetTxLockStatusHandler(this.coreLockService).handle)
     registerHandler('estimateFee', new EstimateFeeHandler(this.feeService).handle)
     registerHandler('previewTransaction', new PreviewTransactionHandler(this.feeService).handle)
@@ -381,10 +373,9 @@ export class WalletBackend {
     const paymentRequestDAO = new PaymentRequestDAO(knex)
 
     this.applicationService = new ApplicationService(preferences)
-    this.walletSyncService = new WalletSyncService(walletDAO, addressDAO, transactionDAO, preferences)
+    this.walletSyncService = new WalletSyncService(walletDAO, addressDAO, transactionDAO, preferences, paymentRequestDAO)
     this.ratesService = new RatesService()
     this.contactService = new ContactService(contactDAO)
-    this.paymentRequestService = new PaymentRequestService(paymentRequestDAO)
     this.logService = new LogService(dataPath(LogsFolderName))
     const shieldedAddressDAO = new ShieldedAddressDAO(knex)
     this.platformWorkerService = new PlatformWorkerService(preferences)
@@ -410,13 +401,14 @@ export class WalletBackend {
     this.contestedResourceService = new ContestedResourceService(walletDAO, this.masternodeService, this.platformWorkerService)
     this.walletSyncService.watchedProvidersOf = masternodeDAO.getFollowedProTxHashes
     const platformAddressDAO = new PlatformAddressDAO(knex)
-    this.walletCredentialsService = new WalletCredentialsService(walletDAO, addressDAO, masternodeKeyDAO, platformAddressDAO, calibratedIterations)
+    this.walletCredentialsService = new WalletCredentialsService(walletDAO, addressDAO, platformAddressDAO, calibratedIterations)
     this.identityService = new IdentityService(walletDAO, identityDAO, masternodeIdentityDAO, dashPayCache, this.platformWorkerService)
     const shieldedNoteDAO = new ShieldedNoteDAO(knex)
     const platformTransactionDAO = new PlatformTransactionDAO(knex)
     const shieldedPoolDAO = new ShieldedPoolDAO(knex)
     this.platformHistoryService = new PlatformHistoryService(walletDAO, identityDAO, platformAddressDAO, platformTransactionDAO, shieldedNoteDAO, shieldedPoolDAO)
     this.walletService = new WalletService(walletDAO, addressDAO, transactionDAO, paymentRequestDAO, identityDAO, platformTransactionDAO, shieldedAddressDAO, masternodeKeyDAO, masternodeDAO, this.identityService, this.platformHistoryService, this.walletSyncService, this.platformWorkerService, providers, this.coreDiscoveryService, coreTransactionService, preferences, calibratedIterations)
+    this.paymentRequestService = new PaymentRequestService(paymentRequestDAO, this.walletService.lockAddressUtxos)
     this.assetLockService = new AssetLockService(walletDAO, new AssetLockDAO(knex), this.coreLockService, this.platformWorkerService)
     this.shieldedService = new ShieldedService(walletDAO, identityDAO, shieldedNoteDAO, shieldedPoolDAO, shieldedAddressDAO, this.platformWorkerService, this.assetLockService, this.platformHistoryService, preferences)
     this.platformAddressService = new PlatformAddressService(walletDAO, platformAddressDAO, this.platformWorkerService)

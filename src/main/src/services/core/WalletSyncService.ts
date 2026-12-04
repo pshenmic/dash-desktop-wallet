@@ -15,6 +15,7 @@ import {CHILD_OUTPUT_TAIL_LIMIT} from '../../constants/app'
 import {PENDING_TX_TTL_MS, REBROADCAST_INTERVAL_MS} from '../../constants/chain'
 import {PERSIST_ATTEMPTS, PERSIST_RETRY_MS} from '../../constants/database'
 import {AddressDAO} from '../../database/AddressDAO'
+import {PaymentRequestDAO} from '../../database/PaymentRequestDAO'
 import {TransactionDAO} from '../../database/TransactionDAO'
 import {P2PCommand, P2PEvent} from '../../../p2p/types/messages'
 import {BroadcastPolicyOverrides, BroadcastResult} from '../../../p2p/types/broadcast'
@@ -44,6 +45,7 @@ export class WalletSyncService {
   private walletDAO: WalletDAO
   private addressDAO: AddressDAO
   private transactionDAO: TransactionDAO
+  private paymentRequestDAO?: PaymentRequestDAO
   // Read at send time, not construction: the pools pick up an edited seed list
   // on the next start rather than needing a relaunch.
   private preferences: Preferences
@@ -141,11 +143,18 @@ export class WalletSyncService {
   // in emit order.
   private persistQueue: Promise<void> = Promise.resolve()
 
-  constructor(walletDAO: WalletDAO, addressDAO: AddressDAO, transactionDAO: TransactionDAO, preferences: Preferences) {
+  constructor(
+    walletDAO: WalletDAO,
+    addressDAO: AddressDAO,
+    transactionDAO: TransactionDAO,
+    preferences: Preferences,
+    paymentRequestDAO?: PaymentRequestDAO,
+  ) {
     this.walletDAO = walletDAO
     this.addressDAO = addressDAO
     this.transactionDAO = transactionDAO
     this.preferences = preferences
+    this.paymentRequestDAO = paymentRequestDAO
   }
 
   private ensureChild(): UtilityProcess {
@@ -849,6 +858,7 @@ export class WalletSyncService {
       try {
         const advanceCursor = this.cursorGate.allowsBlockCursor(block.walletId, block.height)
         await this.transactionDAO.applyBlock(block, {advanceCursor})
+        await this.lockIncoming(block.walletId, block.txs)
         this.markWalletDataChanged(block.walletId)
         this.cursorGate.succeed(block.walletId, block.height)
         if (!this.cursorGate.hasFailures()) this.persistenceError = null
@@ -1043,11 +1053,26 @@ export class WalletSyncService {
   // balance moves immediately, then armed so its isdlock marks it final.
   private async recordIncomingTx(walletId: string, tx: AppliedTx): Promise<void> {
     await this.recordPendingTx(walletId, tx, false)
+    await this.lockIncoming(walletId, [tx])
     this.markWalletDataChanged(walletId)
     const received = tx.outputs.filter(o => o.isMine).reduce((sum, o) => sum + BigInt(o.satoshis), 0n)
     log.info(`incoming tx ${tx.txid} recorded unconfirmed (+${received} duffs)`)
     this.watchForInstantLock(tx.txid)
     this.notifyWalletActivity(walletId)
+  }
+
+  // A payment request can reserve its address for receiving only: every coin
+  // that arrives there is locked, and lifting it is per outpoint.
+  private async lockIncoming(walletId: string, txs: AppliedTx[]): Promise<void> {
+    if (this.paymentRequestDAO == null || txs.length === 0) return
+    const addresses = await this.paymentRequestDAO.getLockIncomingAddresses(walletId)
+    if (addresses.size === 0) return
+    for (const tx of txs) {
+      for (const output of tx.outputs) {
+        if (!output.isMine || output.address == null || !addresses.has(output.address)) continue
+        await this.transactionDAO.setUtxoLocked(walletId, tx.txid, output.vout, true)
+      }
+    }
   }
 
   resetSync = async (network: 'mainnet' | 'testnet'): Promise<void> => {

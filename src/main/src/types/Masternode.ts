@@ -1,4 +1,4 @@
-import type {Script, Transaction} from 'dash-core-sdk'
+import type {Transaction} from 'dash-core-sdk'
 import type {ProRegTX} from 'dash-core-sdk/src/types/ExtraPayload/ProRegTX.js'
 import type {WalletProvider} from '../providers/WalletProvider'
 import type {ProviderPayload, ProviderTxSigner} from './CoreTransaction'
@@ -7,7 +7,7 @@ import type {Network} from './Network'
 import type {PreviewEntry} from './TransactionPreview'
 import type {UTXO} from './UTXO'
 
-export type MasternodeKeyRole = 'collateral' | 'voting' | 'owner' | 'operator' | 'platformNode'
+export type MasternodeKeyRole = 'collateral' | 'voting' | 'owner' | 'operator'
 // The roles a masternode list can be searched by, each walked as a key chain.
 export type MasternodeKeyChain = 'owner' | 'voting' | 'operator'
 export type MasternodeKeyFilter = MasternodeKeyChain | 'collateral'
@@ -212,12 +212,6 @@ export interface SharedRegistrationFundingInput {
   amountDuffs: bigint
 }
 
-// How to obtain the key for one funding input: a wallet derivation path, or an
-// imported owner/voting key whose secret is stored.
-export type SharedRegistrationFundingSource =
-  | {kind: 'wallet'; index: number; address: string; amountDuffs: bigint; script: Script; derivationPath: string}
-  | {kind: 'imported'; index: number; address: string; amountDuffs: bigint; script: Script; role: 'owner' | 'voting'; publicKey: string}
-
 // One output of a prepared registration, so a participant sees where the coins
 // go: the collateral output has no address and is flagged.
 export interface SharedRegistrationOutput {
@@ -226,9 +220,24 @@ export interface SharedRegistrationOutput {
   collateral: boolean
 }
 
-// What any shared registration step shows before signing.
-export interface SharedRegistrationPreview {
+// One owner payout entry of a shared registration: where that part of the
+// reward goes, in basis points of the owner reward.
+export interface SharedRegistrationPayout {
+  address: string | null
+  reward: number
+}
+
+// What any shared registration step shows before signing. A shared
+// registration has no top-level owner key; its owners are the shares'.
+export interface SharedRegistrationPreview extends MasternodePlatformFields {
   consentHash: string
+  type: MasternodeType
+  collateral: {txid: string; vout: number}
+  serviceAddress: string | null
+  operatorPublicKey: string
+  operatorReward: number
+  votingAddress: string
+  payouts: SharedRegistrationPayout[]
   shares: SharedRegistrationShare[]
   signableShares: number[]
   outputs: SharedRegistrationOutput[]
@@ -253,12 +262,6 @@ export interface SharedRegistrationSignature {
 export interface SharedRegistrationConsentResult {
   preview: SharedRegistrationPreview
   signatures: SharedRegistrationSignature[]
-}
-
-export interface SharedRegistrationFundingResult {
-  preview: SharedRegistrationFundingPreview
-  signedHex: string
-  signedInputs: number[]
 }
 
 // A shared registration read back before either side signs: its shares, the keys
@@ -296,17 +299,11 @@ export interface OwnedCollateral {
 
 // What a wallet persists to derive its provider keys without the seed. The
 // operator node is BLS, which has no xpub encoding; its public key is the
-// standard compressed G1 point. Platform node keys are ed25519, indexed 0'…
+// standard compressed G1 point.
 export interface MasternodeKeys {
   collateralXpub: string
   votingXpub: string
   ownerXpub: string
   operatorPublicKey: Uint8Array
   operatorChainCode: Uint8Array
-  platformNodeKeys: Uint8Array[]
-}
-
-export interface ExtendedSecretKey {
-  privateKey: Uint8Array
-  chainCode: Uint8Array
 }

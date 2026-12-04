@@ -444,6 +444,16 @@ export class TransactionDAO {
     return utxos
   }
 
+  // The address an outpoint paid, when the wallet stored that output. Null when
+  // the transaction never touched this wallet, or its script has no address.
+  getOutputAddress = async (walletId: string, txid: string, vout: number): Promise<string | null> => {
+    const row = await this.knex('transaction_outputs')
+      .select('address')
+      .where({wallet_id: walletId, txid, vout})
+      .first()
+    return row?.address ?? null
+  }
+
   getBalanceForAddresses = async (walletId: string, addresses: string[]): Promise<bigint> => {
     let total = 0n
 

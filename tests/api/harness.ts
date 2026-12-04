@@ -45,6 +45,7 @@ export interface Harness {
   transactionDAO: TransactionDAO
   paymentRequestDAO: PaymentRequestDAO
   walletService: WalletService
+  walletSyncService: WalletSyncService
   providers: WalletProviderFactory
   coreDiscoveryService: CoreDiscoveryService
   prevOutService: CorePrevOutService
@@ -76,7 +77,7 @@ export async function harness(): Promise<Harness> {
   const preferences = Preferences.default()
   preferences.general.connectionType = 'p2p'
   const applicationService = new ApplicationService(preferences)
-  const walletSyncService = new WalletSyncService(walletDAO, addressDAO, transactionDAO, preferences)
+  const walletSyncService = new WalletSyncService(walletDAO, addressDAO, transactionDAO, preferences, paymentRequestDAO)
 
   const request = vi.fn().mockResolvedValue({identities: [], nextFreeIndex: 0})
   const platform = {request} as unknown as PlatformWorkerService
@@ -91,7 +92,7 @@ export async function harness(): Promise<Harness> {
 
   const masternodeKeyDAO = new MasternodeKeyDAO(knex)
   const masternodeIdentityDAO = new MasternodeIdentityDAO(knex)
-  const walletCredentialsService = new WalletCredentialsService(walletDAO, addressDAO, masternodeKeyDAO, new PlatformAddressDAO(knex), TEST_PBKDF2_ITERATIONS)
+  const walletCredentialsService = new WalletCredentialsService(walletDAO, addressDAO, new PlatformAddressDAO(knex), TEST_PBKDF2_ITERATIONS)
   const identityService = new IdentityService(walletDAO, identityDAO, masternodeIdentityDAO, dashPayCache, platform)
 
   // Stubbed rather than built: the real one reads the platform explorer, and
@@ -116,6 +117,7 @@ export async function harness(): Promise<Harness> {
     transactionDAO,
     paymentRequestDAO,
     walletService,
+    walletSyncService,
     providers,
     coreDiscoveryService,
     prevOutService,
