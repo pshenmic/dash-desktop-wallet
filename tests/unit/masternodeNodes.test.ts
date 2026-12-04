@@ -71,6 +71,7 @@ import {
   nodeCardTitle,
   nodeCollateralDisplay,
   nodeCustomLabel,
+  nodeDetailCollateralDisplay,
   nodeImportedKeys,
   nodeLastPaidAgo,
   nodeLastPaidDisplay,
@@ -1624,5 +1625,63 @@ describe('isBannedMasternode and resolveRegistrarUpdateDraft', () => {
   it('uses Participate instead of Register for the Shared tab header action label', () => {
     expect(MASTERNODES_HEADER_COPY.registerButton).toBe('Register')
     expect(MASTERNODES_HEADER_COPY.participateButton).toBe('Participate')
+  })
+})
+
+describe('nodeDetailCollateralDisplay', () => {
+  it('shows address and outpoint when collateralAddress is present', () => {
+    expect(nodeDetailCollateralDisplay({
+      collateralAddress: 'yCollatAddr123',
+      collateralTxid: 'aa'.repeat(32),
+      collateralVout: 0,
+      isShared: false,
+      shares: null,
+    })).toEqual({
+      kind: 'address',
+      primary: 'yCollatAddr123',
+      outpoint: `${'aa'.repeat(32)}:0`,
+    })
+  })
+
+  it('shows Shared collateral and outpoint when shared node has outpoint without single address', () => {
+    expect(nodeDetailCollateralDisplay({
+      collateralAddress: null,
+      collateralTxid: 'bb'.repeat(32),
+      collateralVout: 4,
+      isShared: true,
+      shares: [makeShare()],
+    })).toEqual({
+      kind: 'shared',
+      primary: NODE_DETAIL_COPY.sharedRegistration,
+      outpoint: `${'bb'.repeat(32)}:4`,
+    })
+  })
+
+  it('shows outpoint directly when solo P2P node has external outpoint without collateralAddress', () => {
+    expect(nodeDetailCollateralDisplay({
+      collateralAddress: null,
+      collateralTxid: 'cc'.repeat(32),
+      collateralVout: 1,
+      isShared: false,
+      shares: null,
+    })).toEqual({
+      kind: 'outpoint',
+      primary: `${'cc'.repeat(32)}:1`,
+      outpoint: null,
+    })
+  })
+
+  it('shows Pending index only when both collateralAddress and outpoint are missing', () => {
+    expect(nodeDetailCollateralDisplay({
+      collateralAddress: null,
+      collateralTxid: null,
+      collateralVout: null,
+      isShared: false,
+      shares: null,
+    })).toEqual({
+      kind: 'pending',
+      primary: NODE_DETAIL_COPY.pendingIndex,
+      outpoint: null,
+    })
   })
 })

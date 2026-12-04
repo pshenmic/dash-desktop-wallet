@@ -35,7 +35,7 @@ import {
 import { MasternodeViewMode, NodeSegment } from '@renderer/enums/Masternodes'
 import { StatusPillTone } from '@renderer/enums/StatusPillTone'
 import type { CustomBadgeProps } from '@renderer/types/CustomBadge'
-import type { MasternodeShareSummary, NodeAccessDisplay, NodeRoleOrigin, NodeRolePill } from '@renderer/types/MasternodeNodes'
+import type { MasternodeShareSummary, NodeAccessDisplay, NodeDetailCollateralDisplay, NodeRoleOrigin, NodeRolePill } from '@renderer/types/MasternodeNodes'
 import type { SegmentOption } from '@renderer/types/SegmentedControl'
 import { davToDash } from './balance'
 import { countLabel } from './countLabel'
@@ -52,7 +52,7 @@ function roleKeyIndex(node: MasternodeDto, role: MasternodeKeyRole): number | nu
   }
 }
 
-export function isSharedNode(node: MasternodeDto): boolean {
+export function isSharedNode(node: Pick<MasternodeDto, 'isShared' | 'shares'>): boolean {
   return node.isShared === true || (node.shares != null && node.shares.length > 0)
 }
 
@@ -405,6 +405,25 @@ export function nodeCardTitle(
 export function nodeCollateralDisplay(type: string): string {
   if (type === UNKNOWN_MASTERNODE_TYPE) return NODE_DETAIL_COPY.unavailable
   return type === EVO_MASTERNODE_TYPE ? NODE_CARD_COPY.evoCollateral : NODE_CARD_COPY.regularCollateral
+}
+
+/** Format collateral label/outpoint for NodeDetail without falling back to Pending index once outpoint is known. */
+export function nodeDetailCollateralDisplay(
+  node: Pick<MasternodeDto, 'collateralAddress' | 'collateralTxid' | 'collateralVout' | 'isShared' | 'shares'>,
+): NodeDetailCollateralDisplay {
+  const outpoint = node.collateralTxid != null && node.collateralVout != null
+    ? `${node.collateralTxid}:${node.collateralVout}`
+    : null
+  if (node.collateralAddress != null) {
+    return { kind: 'address', primary: node.collateralAddress, outpoint }
+  }
+  if (outpoint != null) {
+    if (isSharedNode(node)) {
+      return { kind: 'shared', primary: NODE_DETAIL_COPY.sharedRegistration, outpoint }
+    }
+    return { kind: 'outpoint', primary: outpoint, outpoint: null }
+  }
+  return { kind: 'pending', primary: NODE_DETAIL_COPY.pendingIndex, outpoint: null }
 }
 
 export function nodeVotingWeightDisplay(type: string): string {

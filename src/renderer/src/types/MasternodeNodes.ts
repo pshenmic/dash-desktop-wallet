@@ -192,3 +192,11 @@ export interface UpdateServiceFormInput {
   platformHttpPort: string
   network: Network | null
 }
+
+export type NodeDetailCollateralKind = 'address' | 'shared' | 'outpoint' | 'pending'
+
+export interface NodeDetailCollateralDisplay {
+  kind: NodeDetailCollateralKind
+  primary: string
+  outpoint: string | null
+}

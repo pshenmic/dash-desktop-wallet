@@ -56,6 +56,7 @@ import {
   masternodeStatus,
   masternodeType,
   nodeCardTitle,
+  nodeDetailCollateralDisplay,
   nodeImportedKeys,
   nodeLastPaidAgo,
   nodeVotingAccessLabel,
@@ -179,6 +180,7 @@ export default function NodeDetail({ walletId, proTxHash, onBack }: NodeDetailPr
     : node.lastPaidBlock <= 0
       ? NODE_DETAIL_COPY.neverPaid
       : formatBlockHeight(node.lastPaidBlock)
+  const collateralDisplay = nodeDetailCollateralDisplay(node)
 
   return (
     <>
@@ -323,13 +325,17 @@ export default function NodeDetail({ walletId, proTxHash, onBack }: NodeDetailPr
             <DetailToken
               icon={<BoxIcon size={14} color={'currentColor'} className={NODE_DETAIL_ICON_CLASS} />}
               label={NODE_DETAIL_COPY.collateral}
-              value={node.collateralAddress != null
-                ? <HighlightedIdentifier className={'min-w-0 font-medium!'}>{node.collateralAddress}</HighlightedIdentifier>
-                : <Text size={14} weight={'medium'} color={'brand'} opacity={50}>{NODE_DETAIL_COPY.pendingIndex}</Text>}
-              subValue={node.collateralTxid != null && node.collateralVout != null
+              value={collateralDisplay.kind === 'address'
+                ? <HighlightedIdentifier className={'min-w-0 font-medium!'}>{collateralDisplay.primary}</HighlightedIdentifier>
+                : collateralDisplay.kind === 'shared'
+                  ? <Text size={14} weight={'medium'} color={'brand'}>{collateralDisplay.primary}</Text>
+                  : collateralDisplay.kind === 'outpoint'
+                    ? <HighlightedIdentifier className={'min-w-0 font-mono! text-xs! break-all text-right font-medium!'}>{collateralDisplay.primary}</HighlightedIdentifier>
+                    : <Text size={14} weight={'medium'} color={'brand'} opacity={50}>{collateralDisplay.primary}</Text>}
+              subValue={collateralDisplay.outpoint != null
                 ? (
                   <HighlightedIdentifier className={'min-w-0 font-mono! text-xs! break-all'}>
-                    {`${node.collateralTxid}:${node.collateralVout}`}
+                    {collateralDisplay.outpoint}
                   </HighlightedIdentifier>
                 )
                 : undefined}
