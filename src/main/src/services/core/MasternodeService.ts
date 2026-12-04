@@ -173,6 +173,48 @@ export class MasternodeService {
     return addressPaths(await this.addressDAO.getAddressesByWalletId(walletId))
   }
 
+  // The private key behind one of this wallet's Core keys, by its public key. A
+  // masternode owner identity signs with its payout key, which is such a key.
+  async identityKeyFor(walletId: string, publicKey: Uint8Array, seed: Uint8Array): Promise<Uint8Array | null> {
+    const {network} = await requireWallet(this.walletDAO, walletId)
+    const address = sdkUtils.publicKeyHashToAddress(sdkUtils.SHA256RIPEMD160(publicKey), network)
+    const [grouped, imported] = await Promise.all([
+      this.addressDAO.getAddressesByWalletId(walletId),
+      this.masternodeKeyDAO.getImportedKeys(walletId),
+    ])
+
+    const path = addressPaths(grouped).get(address)
+    if (path != null) {
+      const derived = derivePath256(HDKey.fromMasterSeed(seed, HD_VERSIONS[network]), path).privateKey
+      if (derived == null) throw new Error(`Failed to derive the key for ${address}`)
+      return PrivateKey.fromBytes(derived, network, true).bytes()
+    }
+
+    const importedKey = imported.find(key =>
+      key.hasPrivateKey && (key.role === 'owner' || key.role === 'voting') && key.publicKey === address)
+    if (importedKey != null) {
+      const secret = await this.masternodeKeyDAO.getImportedKeySecret(walletId, importedKey.role, address)
+      if (secret == null) throw new Error(`Failed to decrypt the key for ${address}`)
+      return PrivateKey.fromWIF(decryptImportedKey(secret, seed)).bytes()
+    }
+
+    const used = (this.listed.get(walletId) ?? []).flatMap(node => [
+      ...(node.ownerKeyIndex == null ? [] : [node.ownerKeyIndex]),
+      ...(node.shares ?? []).flatMap(share => share.keyIndex == null ? [] : [share.keyIndex]),
+    ])
+    const account = HDKey.fromMasterSeed(seed, HD_VERSIONS[network]).derive(masternodeAccountPath(network, 'owner'))
+    // shortcut: only the owner-chain discovery gap is scanned; a payout key past
+    // it is treated as not ours, so widen this if payouts ever move further.
+    for (let index = 0; index <= ownerScanLimit(used); index++) {
+      const child = account.deriveChild(index)
+      if (child.privateKey == null) continue
+      const key = PrivateKey.fromBytes(child.privateKey, network, true)
+      if (key.getAddress() === address) return key.bytes()
+    }
+
+    return null
+  }
+
   // Kept even when no node carries it yet, so a later registration is found.
   // Answers the listed nodes that carry it, or null while no list has arrived to
   // search — p2p before its first proven list — which is not "none". The secret

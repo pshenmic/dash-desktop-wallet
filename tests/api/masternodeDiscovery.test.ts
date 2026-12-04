@@ -1,15 +1,19 @@
 import {beforeEach, describe, expect, it, vi} from 'vitest'
+import {HDKey} from '@scure/bip32'
 import {PrivateKey, Script} from 'dash-core-sdk'
+import {KeyPairController} from 'dash-platform-sdk/src/keyPair/index.js'
 import {MasternodeDAO} from '../../src/main/src/database/MasternodeDAO'
 import {MasternodeIdentityDAO} from '../../src/main/src/database/MasternodeIdentityDAO'
+import {HD_VERSIONS} from '../../src/main/src/constants/addresses'
 import {Preferences} from '../../src/main/src/preferences'
 import {WalletProviderFactory} from '../../src/main/src/providers/WalletProviderFactory'
 import {CoreTransactionService} from '../../src/main/src/services/core/CoreTransactionService'
 import {MasternodeService} from '../../src/main/src/services/core/MasternodeService'
 import {WalletSyncService} from '../../src/main/src/services/core/WalletSyncService'
 import {ListedMasternodes, Masternode, MasternodeKeyFilter, MasternodeKeys, NetworkMasternode} from '../../src/main/src/types/Masternode'
+import {derivePath256} from '../../src/main/src/utils/dashPayKeys'
 import {UTXO} from '../../src/main/src/types/UTXO'
-import {masternodeKeyDeriver} from '../../src/main/src/utils/masternodeKeys'
+import {masternodeAccountPath, masternodeKeyDeriver} from '../../src/main/src/utils/masternodeKeys'
 import {decryptImportedKey} from '../../src/main/src/utils/importedKeyEncryption'
 import {withUnlockedWallet} from '../../src/main/src/utils/walletSeed'
 import {masternodeIdentityIds} from '../../src/main/src/utils/masternodeIdentities'
@@ -461,5 +465,41 @@ describe('MasternodeService.discover', () => {
     release()
     await first
     expect(await masternodes.getUnmatchedImportedKeys(walletId)).toEqual([])
+  })
+
+  it('resolves the private key of a wallet address by its public key', async () => {
+    const seed = new KeyPairController().mnemonicToSeed(VALID_SEEDPHRASE)
+    const address = (await wired.addressDAO.getAddressesByWalletId(walletId)).receiving[0]
+    const child = derivePath256(HDKey.fromMasterSeed(seed, HD_VERSIONS.mainnet), address.derivationPath)
+    const expected = PrivateKey.fromBytes(child.privateKey!, 'mainnet', true)
+
+    await expect(masternodes.identityKeyFor(walletId, expected.getPublicKey().bytes(), seed))
+      .resolves.toEqual(expected.bytes())
+  })
+
+  it('resolves an owner-chain key that is not in the address book', async () => {
+    const seed = new KeyPairController().mnemonicToSeed(VALID_SEEDPHRASE)
+    const account = HDKey.fromMasterSeed(seed, HD_VERSIONS.mainnet).derive(masternodeAccountPath('mainnet', 'owner'))
+    const expected = PrivateKey.fromBytes(account.deriveChild(3).privateKey!, 'mainnet', true)
+
+    await expect(masternodes.identityKeyFor(walletId, expected.getPublicKey().bytes(), seed))
+      .resolves.toEqual(expected.bytes())
+  })
+
+  it('resolves an imported owner key by its public key', async () => {
+    const seed = new KeyPairController().mnemonicToSeed(VALID_SEEDPHRASE)
+    const imported = PrivateKey.fromBytes(new Uint8Array(32).fill(7), 'mainnet', true)
+    current = source([])
+    await masternodes.importKey(walletId, 'owner', imported.toWIF(), PASSWORD)
+
+    await expect(masternodes.identityKeyFor(walletId, imported.getPublicKey().bytes(), seed))
+      .resolves.toEqual(imported.bytes())
+  })
+
+  it('returns null for a key this wallet does not hold', async () => {
+    const seed = new KeyPairController().mnemonicToSeed(VALID_SEEDPHRASE)
+    const stranger = PrivateKey.fromBytes(new Uint8Array(32).fill(9), 'mainnet', true)
+
+    await expect(masternodes.identityKeyFor(walletId, stranger.getPublicKey().bytes(), seed)).resolves.toBeNull()
   })
 })
