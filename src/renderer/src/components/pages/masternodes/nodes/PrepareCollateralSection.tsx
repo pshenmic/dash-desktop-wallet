@@ -59,7 +59,7 @@ import {
   fallbackCollateralTargetAddress,
   isExactCollateralCoin,
   isSufficientPrepCoin,
-  lockCollateralOutpointAndAddress,
+  lockCollateralOutpoint,
   markOutpointLockedInUtxos,
   nextCollateralLabelOnAddressChange,
   pickFreshCollateralTargetAddress,
@@ -288,6 +288,8 @@ export default function PrepareCollateralSection({
           trimmedAddress,
           invoiceSync.createRequest.label,
           invoiceSync.createRequest.amountDuffs,
+          null,
+          true,
         )
       }
       const sent = await API.sendTransaction(
@@ -299,7 +301,7 @@ export default function PrepareCollateralSection({
       const refreshedUtxos = await API.getUtxos(walletId).catch(() => [])
       const createdOutpoint = resolveCreatedCollateralOutpoint(sent.txid, requiredDuffs, refreshedUtxos)
       const { txid, vout } = parseOutpoint(createdOutpoint) ?? { txid: sent.txid, vout: 0 }
-      await lockCollateralOutpointAndAddress(walletId, { txid, vout, address: trimmedAddress }).catch(() => {})
+      await lockCollateralOutpoint(walletId, { txid, vout }).catch(() => {})
       const lockedRefreshedUtxos = markOutpointLockedInUtxos(refreshedUtxos, txid, vout)
       invalidateAsyncCache('receiveAddress', walletId)
       void refreshAddresses(walletId)
@@ -426,10 +428,9 @@ export default function PrepareCollateralSection({
                         setSubmitError(null)
                         if (exact) {
                           onSelectExactOutpoint(key)
-                          void lockCollateralOutpointAndAddress(walletId, {
+                          void lockCollateralOutpoint(walletId, {
                             txid: coin.txid,
                             vout: coin.vout,
-                            address: coin.address,
                           }).then(() => onRetryUtxos()).catch(() => {})
                           return
                         }

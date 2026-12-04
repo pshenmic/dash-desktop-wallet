@@ -10,6 +10,7 @@ export interface ReceiveRequestDto {
   address: string
   label: string | null
   amountDuffs: bigint | null
+  lockIncoming: boolean
   createdAt: number
 }
 
@@ -36,9 +37,6 @@ export interface ReceiveRequestsTableProps {
   requests: ReceiveRequestDto[]
   loading?: boolean
   error?: string | null
-  lockedAddresses?: ReadonlySet<string>
-  lockingAddress?: string | null
-  onToggleAddressLock?: (address: string, nextLocked: boolean) => void
   onSelect: (request: ReceiveRequestDto) => void
   onDelete: (request: ReceiveRequestDto) => void
   onRetry?: () => void
@@ -46,9 +44,6 @@ export interface ReceiveRequestsTableProps {
 
 export interface ReceiveRequestModalProps {
   request: ReceiveRequestDto | null
-  lockedAddresses?: ReadonlySet<string>
-  lockingAddress?: string | null
-  onToggleAddressLock?: (address: string, nextLocked: boolean) => void
   onClose: () => void
 }
 

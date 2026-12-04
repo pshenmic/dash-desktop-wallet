@@ -8,19 +8,13 @@ import type { FeeSelectableUtxo } from '@renderer/types/MasternodeRegistrationWi
 
 const lockMocks = vi.hoisted(() => ({
   setUtxoLocked: vi.fn(),
-  setAddressLocked: vi.fn(),
-  refreshAddresses: vi.fn(),
   invalidateAsyncCache: vi.fn(),
 }))
 
 vi.mock('@renderer/api', () => ({
   API: {
     setUtxoLocked: lockMocks.setUtxoLocked,
-    setAddressLocked: lockMocks.setAddressLocked,
   },
-}))
-vi.mock('@renderer/hooks/useAdresses', () => ({
-  refreshAddresses: lockMocks.refreshAddresses,
 }))
 vi.mock('@renderer/hooks/useAsyncWithCache', () => ({
   invalidateAsyncCache: lockMocks.invalidateAsyncCache,
@@ -34,7 +28,7 @@ import {
   isExactCollateralCoin,
   isSufficientPrepCoin,
   isSuitableGreenUtxo,
-  lockCollateralOutpointAndAddress,
+  lockCollateralOutpoint,
   markOutpointLockedInUtxos,
   nextCollateralLabelOnAddressChange,
   pickFreshCollateralTargetAddress,
@@ -58,7 +52,6 @@ function addr(address: string, overrides: Partial<WalletAddressDto> = {}): Walle
     index: 0,
     isChange: 0,
     isUsed: false,
-    isLocked: false,
     balance: 0n,
     txCount: 0,
     label: null,
@@ -171,7 +164,6 @@ describe('masternodeCollateralPrep', () => {
     const claimed = new Set(['yClaimed1'])
     const labels = new Map<string, string>([['yLabeledMap1', 'From request']])
     const receiving = [
-      addr('yLocked1', { isLocked: true }),
       addr('yUsed1', { isUsed: true, txCount: 1 }),
       addr('yClaimed1', { index: 1 }),
       addr('yLabeledMap1', { index: 2 }),
@@ -191,7 +183,7 @@ describe('masternodeCollateralPrep', () => {
       ),
     ).toBeNull()
     expect(fallbackCollateralTargetAddress([
-      addr('yLocked1', { isLocked: true }),
+      addr('yUsedFallback', { isUsed: true, txCount: 1 }),
       addr('yClaimed1', { index: 1 }),
     ])).toBe('yClaimed1')
   })
@@ -357,19 +349,15 @@ describe('masternodeCollateralPrep', () => {
     ).toEqual([`${'2'.repeat(64)}:0`])
   })
 
-  it('locks collateral outpoint and address then invalidates receiveAddress cache and refreshes addresses', async () => {
+  it('locks collateral outpoint then invalidates receiveAddress cache', async () => {
     lockMocks.setUtxoLocked.mockReset().mockResolvedValue(undefined)
-    lockMocks.setAddressLocked.mockReset().mockResolvedValue(undefined)
-    lockMocks.refreshAddresses.mockReset().mockResolvedValue(undefined)
     lockMocks.invalidateAsyncCache.mockReset()
 
     const txid = 'a'.repeat(64)
-    await lockCollateralOutpointAndAddress('wallet-1', { txid, vout: 1, address: 'yCollateralAddr1' })
+    await lockCollateralOutpoint('wallet-1', { txid, vout: 1 })
 
     expect(lockMocks.setUtxoLocked).toHaveBeenCalledWith('wallet-1', txid, 1, true)
-    expect(lockMocks.setAddressLocked).toHaveBeenCalledWith('wallet-1', 'yCollateralAddr1', true)
     expect(lockMocks.invalidateAsyncCache).toHaveBeenCalledWith('receiveAddress', 'wallet-1')
-    expect(lockMocks.refreshAddresses).toHaveBeenCalledWith('wallet-1')
   })
 
   it('marks only the matching outpoint as locked in a UTXO list', () => {

@@ -166,7 +166,6 @@ function coreAddress(address: string, label: string | null = null, isChange = 0)
     index: 0,
     isChange,
     isUsed: false,
-    isLocked: false,
     balance: 0n,
     txCount: 0,
     label,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { WalletAddressDto } from '@renderer/api/types'
-import { lockedAddressSet, resolveActiveReceiveCoreAddress } from '@renderer/utils/addressLock'
+import { resolveActiveReceiveCoreAddress } from '@renderer/utils/addressLock'
 
 function coreAddress(address: string, overrides: Partial<WalletAddressDto> = {}): WalletAddressDto {
   return {
@@ -11,7 +11,6 @@ function coreAddress(address: string, overrides: Partial<WalletAddressDto> = {})
     index: 0,
     isChange: 0,
     isUsed: false,
-    isLocked: false,
     balance: 0n,
     txCount: 0,
     label: null,
@@ -21,19 +20,10 @@ function coreAddress(address: string, overrides: Partial<WalletAddressDto> = {})
 }
 
 describe('addressLock', () => {
-  it('tracks locked addresses in a Set', () => {
-    const locked = lockedAddressSet([
-      coreAddress('yA', { isLocked: true }),
-      coreAddress('yB', { isLocked: false }),
-      coreAddress('yC', { isLocked: true }),
-    ])
-    expect(locked).toEqual(new Set(['yA', 'yC']))
-  })
-
-  it('skips locked default, derived, and claimed addresses when choosing an active Receive address', () => {
-    const a1 = coreAddress('y1', { isLocked: true })
-    const a2 = coreAddress('y2', { isLocked: false })
-    const a3 = coreAddress('y3', { isLocked: false })
+  it('skips used, claimed, and derived addresses when choosing an active Receive address', () => {
+    const a1 = coreAddress('y1', { isUsed: true, txCount: 1 })
+    const a2 = coreAddress('y2')
+    const a3 = coreAddress('y3')
 
     expect(
       resolveActiveReceiveCoreAddress({
@@ -46,16 +36,16 @@ describe('addressLock', () => {
 
     expect(
       resolveActiveReceiveCoreAddress({
-        addresses: [a1],
-        claimed: new Set(),
-        defaultAddress: 'y1',
+        addresses: [coreAddress('y1', { isUsed: true, txCount: 1 })],
+        claimed: new Set(['yFallback']),
+        defaultAddress: 'yFallback',
         derivedAddress: null,
       }),
-    ).toBeNull()
+    ).toBe('yFallback')
 
     expect(
       resolveActiveReceiveCoreAddress({
-        addresses: [coreAddress('y1', { isLocked: true }), coreAddress('y2', { isUsed: true, txCount: 1 })],
+        addresses: [coreAddress('y2', { isUsed: true, txCount: 1 })],
         claimed: new Set(),
         defaultAddress: 'yFallback',
         derivedAddress: null,

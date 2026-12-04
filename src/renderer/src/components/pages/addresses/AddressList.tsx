@@ -11,8 +11,6 @@ import ShieldedAddressTab from './ShieldedAddressTab'
 import PlatformUnlockTab from './PlatformUnlockTab'
 import AddAddressSection from './AddAddressSection'
 import SyncGateNotice from '@renderer/components/ui/SyncGateNotice'
-import { toast } from '@renderer/components/ui/Toast'
-import { ADDRESS_LOCK_TOGGLE_FAILED } from '@renderer/constants/addressRow'
 import { refreshAddresses, useAdresses } from '@renderer/hooks/useAdresses'
 import { refreshPlatformAddresses, usePlatformAddresses } from '@renderer/hooks/usePlatformAddresses'
 import { useReceiveRequests } from '@renderer/hooks/useReceiveRequests'
@@ -25,7 +23,6 @@ import type { AddressTabContentProps } from '@renderer/types/Addresses'
 import type { AddressListProps } from '@renderer/types/ExportKey'
 import { API } from '@renderer/api'
 import { WalletAddressDto } from '@renderer/api/types'
-import { toggleWalletAddressLock } from '@renderer/utils/addressLock'
 import { matchesAddressQuery, resolveAddressLabel } from '@renderer/utils/addressLabels'
 
 function TabContent<T>({
@@ -112,21 +109,8 @@ export default function AddressList({ coreGated = false, onExportKey }: AddressL
     err: platformErr,
   } = usePlatformAddresses(walletId)
   const { labelsByAddress } = useReceiveRequests(walletId)
-  const [lockingAddress, setLockingAddress] = useState<string | null>(null)
   const retryAddresses = walletId === undefined ? undefined : () => refreshAddresses(walletId)
   const retryPlatformAddresses = walletId === undefined ? undefined : () => refreshPlatformAddresses(walletId)
-
-  const handleToggleLock = async (item: WalletAddressDto): Promise<void> => {
-    if (!walletId || lockingAddress != null) return
-    setLockingAddress(item.address)
-    try {
-      await toggleWalletAddressLock(walletId, item.address, !item.isLocked)
-    } catch {
-      toast.error(ADDRESS_LOCK_TOGGLE_FAILED)
-    } finally {
-      setLockingAddress(null)
-    }
-  }
 
   useEffect(() => {
     setQuery('')
@@ -166,8 +150,6 @@ export default function AddressList({ coreGated = false, onExportKey }: AddressL
         label={resolved.label}
         labelLocked={resolved.lockedByReceive}
         onSaveLabel={walletId && !resolved.lockedByReceive ? handleSaveLabel(item.address) : undefined}
-        lockBusy={lockingAddress === item.address}
-        onToggleLock={walletId == null ? undefined : () => { void handleToggleLock(item) }}
         onExportKey={onExportKey ? () => onExportKey({ address: item.address, path: item.derivationPath }) : undefined}
       />
     )

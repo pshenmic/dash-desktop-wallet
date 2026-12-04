@@ -24,7 +24,6 @@ export function useWalletAddressOptions(walletId: string | undefined): WalletAdd
   const defaultPayoutAddress = useMemo(
     () => pickFreshCollateralTargetAddress(receiving, claimedAddresses, labelsByAddress)
       ?? receiveCoreAddresses(receiving)[0]?.address
-      ?? receiving.find(address => !address.isLocked)?.address
       ?? receiving[0]?.address
       ?? null,
     [receiving, claimedAddresses, labelsByAddress],

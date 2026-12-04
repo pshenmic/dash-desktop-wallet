@@ -222,7 +222,6 @@ describe('proRegCustomFee', () => {
       index: 0,
       isChange: 0,
       isUsed: true,
-      isLocked: false,
       balance: 0n,
       txCount: 1,
       label: null,
@@ -232,7 +231,7 @@ describe('proRegCustomFee', () => {
 
     const receiving: WalletAddressDto[] = [
       makeWalletAddr(addrs.feeAddr, { balance: 10_000_000n }),
-      makeWalletAddr(addrs.otherAddr, { balance: 10_000_000n, isLocked: true }),
+      makeWalletAddr(addrs.otherAddr, { balance: 10_000_000n }),
       makeWalletAddr(addrs.owner, { isUsed: false, balance: 0n, txCount: 0 }),
     ]
     const change: WalletAddressDto[] = [
@@ -241,7 +240,7 @@ describe('proRegCustomFee', () => {
     const utxos = [
       makeUtxo({ txid: TXID_1, address: addrs.feeAddr, satoshis: 10_000_000n }),
       makeUtxo({ txid: TXID_2, address: addrs.voting, satoshis: 50_000_000n }),
-      makeUtxo({ txid: TXID_3, address: addrs.otherAddr, satoshis: 10_000_000n }),
+      makeUtxo({ txid: TXID_3, address: addrs.otherAddr, satoshis: 10_000_000n, isLocked: true }),
       makeUtxo({ txid: TXID_4, address: addrs.payout, satoshis: 20_000_000n, height: 0 }),
     ]
 

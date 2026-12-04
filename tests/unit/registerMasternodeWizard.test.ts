@@ -653,12 +653,11 @@ describe('Collateral locking hooks in PrepareCollateralSection and RegisterMaste
     vi.resetModules()
   })
 
-  it('locks exact collateral UTXO and address on CheckRow selection and on collateral transfer submit', async () => {
+  it('locks exact collateral UTXO on CheckRow selection and on collateral transfer submit', async () => {
     const harness = createHookHarness()
     setupMockedReact(harness)
 
     const setUtxoLocked = vi.fn().mockResolvedValue(undefined)
-    const setAddressLocked = vi.fn().mockResolvedValue(undefined)
     const verifyWalletPassword = vi.fn().mockResolvedValue(true)
     const estimateFee = vi.fn().mockResolvedValue({ feeDuffs: 500n })
     const sendTransaction = vi.fn().mockResolvedValue({ txid: 'e'.repeat(64) })
@@ -674,7 +673,6 @@ describe('Collateral locking hooks in PrepareCollateralSection and RegisterMaste
     vi.doMock('@renderer/api', () => ({
       API: {
         setUtxoLocked,
-        setAddressLocked,
         verifyWalletPassword,
         estimateFee,
         sendTransaction,
@@ -717,7 +715,6 @@ describe('Collateral locking hooks in PrepareCollateralSection and RegisterMaste
         index: 0,
         isChange: 0 as const,
         isUsed: false,
-        isLocked: false,
         balance: 0n,
         txCount: 0,
         label: null,
@@ -754,15 +751,11 @@ describe('Collateral locking hooks in PrepareCollateralSection and RegisterMaste
 
     expect(onSelectExactOutpoint).toHaveBeenCalledWith(`${exactCoin.txid}:0`)
     expect(setUtxoLocked).toHaveBeenCalledWith('wallet-1', exactCoin.txid, 0, true)
-    expect(setAddressLocked).toHaveBeenCalledWith('wallet-1', exactCoin.address, true)
     expect(invalidateAsyncCache).toHaveBeenCalledWith('receiveAddress', 'wallet-1')
-    expect(refreshAddresses).toHaveBeenCalledWith('wallet-1')
     expect(onRetryUtxos).toHaveBeenCalledTimes(1)
 
     setUtxoLocked.mockClear()
-    setAddressLocked.mockClear()
     invalidateAsyncCache.mockClear()
-    refreshAddresses.mockClear()
 
     for (const effect of harness.pendingEffects.splice(0)) effect()
     await flushPromises()
@@ -784,21 +777,19 @@ describe('Collateral locking hooks in PrepareCollateralSection and RegisterMaste
     await flushPromises()
 
     expect(setUtxoLocked).toHaveBeenCalledWith('wallet-1', createdTxid, 1, true)
-    expect(setAddressLocked).toHaveBeenCalledWith('wallet-1', targetAddr, true)
     expect(onPrepared).toHaveBeenCalledWith(`${createdTxid}:1`, [
       expect.objectContaining({ txid: createdTxid, vout: 1, isLocked: true }),
       expect.objectContaining({ txid: createdTxid, vout: 0, isLocked: false }),
     ])
   })
 
-  it('locks selected collateral UTXO and address when advancing past Step 1 and on broadcast in RegisterMasternodeWizard', async () => {
+  it('locks selected collateral UTXO when advancing past Step 1 and on broadcast in RegisterMasternodeWizard', async () => {
     const harness = createHookHarness()
     setupMockedReact(harness)
 
     const selectedCoin = makeCoin({ txid: 'c'.repeat(64), vout: 1, address: makeDashAddress(140, 30) })
     const preview = makePreview({ collateral: { txid: selectedCoin.txid, vout: selectedCoin.vout } })
     const setUtxoLocked = vi.fn().mockResolvedValue(undefined)
-    const setAddressLocked = vi.fn().mockResolvedValue(undefined)
     const retryUtxos = vi.fn()
     const refreshAddresses = vi.fn().mockResolvedValue(undefined)
     const invalidateAsyncCache = vi.fn()
@@ -826,7 +817,6 @@ describe('Collateral locking hooks in PrepareCollateralSection and RegisterMaste
     vi.doMock('@renderer/api', () => ({
       API: {
         setUtxoLocked,
-        setAddressLocked,
         verifyWalletPassword: vi.fn().mockResolvedValue(true),
         previewMasternodeRegistration: vi.fn().mockResolvedValue(preview),
         getPreferences: vi.fn().mockResolvedValue({ general: { coreFeeMultiplier: 1 } }),
@@ -899,11 +889,9 @@ describe('Collateral locking hooks in PrepareCollateralSection and RegisterMaste
     await flushPromises()
 
     expect(setUtxoLocked).toHaveBeenCalledWith('wallet-1', selectedCoin.txid, selectedCoin.vout, true)
-    expect(setAddressLocked).toHaveBeenCalledWith('wallet-1', selectedCoin.address, true)
     expect(retryUtxos).toHaveBeenCalledTimes(1)
 
     setUtxoLocked.mockClear()
-    setAddressLocked.mockClear()
 
     tree = renderWizard()
     wizardEl = collectElements(tree).find(el => el.type === 'mock-transfer-wizard')!
@@ -924,7 +912,6 @@ describe('Collateral locking hooks in PrepareCollateralSection and RegisterMaste
 
     expect(signAndBroadcastMasternodeRegistration).toHaveBeenCalled()
     expect(setUtxoLocked).toHaveBeenCalledWith('wallet-1', selectedCoin.txid, selectedCoin.vout, true)
-    expect(setAddressLocked).toHaveBeenCalledWith('wallet-1', selectedCoin.address, true)
     expect(refreshMasternodes).toHaveBeenCalledWith('wallet-1')
     expect(refreshBalance).toHaveBeenCalledWith('wallet-1')
   })
@@ -964,7 +951,6 @@ describe('Collateral locking hooks in PrepareCollateralSection and RegisterMaste
       vi.doMock('@renderer/api', () => ({
         API: {
           setUtxoLocked: vi.fn().mockResolvedValue(undefined),
-          setAddressLocked: vi.fn().mockResolvedValue(undefined),
           verifyWalletPassword: vi.fn().mockResolvedValue(true),
           previewMasternodeRegistration,
           getPreferences: vi.fn().mockResolvedValue({ general: { coreFeeMultiplier: 1 } }),

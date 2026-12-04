@@ -5,7 +5,6 @@ import {
   MASTERNODE_COLLATERAL_PREP_COPY,
 } from '@renderer/constants/masternodeCollateralPrep'
 import { EVO_MASTERNODE_TYPE, MASTERNODE_COLLATERAL_DUFFS } from '@renderer/constants/masternodes'
-import { refreshAddresses } from '@renderer/hooks/useAdresses'
 import { invalidateAsyncCache } from '@renderer/hooks/useAsyncWithCache'
 import type {
   CollateralInvoiceSyncPlan,
@@ -188,7 +187,6 @@ export function pickFreshCollateralTargetAddress(
 
 export function fallbackCollateralTargetAddress(receiving: ReadonlyArray<WalletAddressDto>): string {
   return receiveCoreAddresses([...receiving])[0]?.address
-    ?? receiving.find(addr => !addr.isLocked)?.address
     ?? receiving[0]?.address
     ?? ''
 }
@@ -241,16 +239,12 @@ export function planCollateralInvoiceSync(
   }
 }
 
-export async function lockCollateralOutpointAndAddress(
+export async function lockCollateralOutpoint(
   walletId: string,
-  params: { txid: string; vout: number; address: string },
+  params: { txid: string; vout: number },
 ): Promise<void> {
-  await Promise.all([
-    API.setUtxoLocked(walletId, params.txid, params.vout, true),
-    API.setAddressLocked(walletId, params.address, true),
-  ])
+  await API.setUtxoLocked(walletId, params.txid, params.vout, true)
   invalidateAsyncCache('receiveAddress', walletId)
-  await refreshAddresses(walletId)
 }
 
 export function markOutpointLockedInUtxos<T extends Pick<SelectableUtxo, 'txid' | 'vout' | 'isLocked'>>(

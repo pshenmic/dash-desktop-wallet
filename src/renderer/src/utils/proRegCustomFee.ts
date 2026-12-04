@@ -85,8 +85,6 @@ export function fundedFeeAddressOptions(
   const spendableByAddress = new Map<string, { duffs: bigint; count: number }>()
   for (const utxo of utxos) {
     if (!isEligibleFeeUtxo(utxo, collateral)) continue
-    const walletEntry = walletByAddress.get(utxo.address)
-    if (walletEntry?.isLocked) continue
     const current = spendableByAddress.get(utxo.address)
     if (current == null) {
       spendableByAddress.set(utxo.address, { duffs: utxo.satoshis, count: 1 })
