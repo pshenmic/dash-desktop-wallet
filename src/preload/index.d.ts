@@ -14,6 +14,9 @@ type CoreSpendSource =
 // transaction can pay many addresses, each its own amount.
 type CoreRecipient = { address: string; amountDuffs: bigint }
 
+// Mirrors SignTransactionInput in src/main/src/types/SigningKey.
+type SignTransactionInput = { inputIndex: number; address?: string }
+
 // Mirrors IdentityKeysUpdate in src/main/src/types/IdentityKeys.
 type IdentityKeysUpdate = { add: Array<{ purpose: string; securityLevel: string; contractBounds: { contractId: string; documentType: string | null } | null }>; disable: number[] }
 
@@ -78,6 +81,7 @@ interface MasternodeShareDTO {
 interface OwnedMasternodeShareDTO extends MasternodeShareDTO {
   keyIndex: number | null
   imported: boolean
+  canSign: boolean
 }
 
 interface MasternodeCollateralDTO {
@@ -90,6 +94,112 @@ interface MasternodeCollateralDTO {
 interface ImportedMasternodeKeyDTO {
   role: MasternodeKeyRole
   publicKey: string
+  hasPrivateKey: boolean
+}
+
+// Mirrors SharedRegistrationPreview and its rows in src/main/src/types/Masternode.
+interface SharedRegistrationShareDTO {
+  index: number
+  amountDuffs: bigint
+  ownerAddress: string
+  refundAddress: string | null
+  rewardAddress: string | null
+}
+
+interface SharedRegistrationFundingInputDTO {
+  index: number
+  address: string
+  amountDuffs: bigint
+}
+
+interface SharedRegistrationOutputDTO {
+  address: string | null
+  amountDuffs: bigint
+  collateral: boolean
+}
+
+interface SharedRegistrationPayoutDTO {
+  address: string | null
+  reward: number
+}
+
+interface SharedRegistrationPreviewDTO {
+  consentHash: string
+  type: 'Regular' | 'Evo'
+  collateral: { txid: string; vout: number }
+  serviceAddress: string | null
+  operatorPublicKey: string
+  operatorReward: number
+  votingAddress: string
+  payouts: SharedRegistrationPayoutDTO[]
+  platformNodeId: string | null
+  platformP2PPort: number | null
+  platformHttpPort: number | null
+  shares: SharedRegistrationShareDTO[]
+  signableShares: number[]
+  outputs: SharedRegistrationOutputDTO[]
+  collateralDuffs: bigint
+  warning: string | null
+}
+
+interface SharedRegistrationFundingPreviewDTO extends SharedRegistrationPreviewDTO {
+  fundingInputs: SharedRegistrationFundingInputDTO[]
+  fundingTotalDuffs: bigint
+  unresolvedInputs: number
+}
+
+interface SharedRegistrationSignatureDTO {
+  shareIndex: number
+  signature: string
+}
+
+interface SharedRegistrationConsentResultDTO {
+  preview: SharedRegistrationPreviewDTO
+  signatures: SharedRegistrationSignatureDTO[]
+}
+
+// Mirrors MasternodeIdentityInfo; empty until Platform indexes the registration.
+interface MasternodeIdentityInfoDTO {
+  proTxHash: string
+  role: 'owner' | 'voter'
+  identifier: string
+  usernames: string[]
+  keys: Array<{
+    keyId: number
+    purpose: string
+    securityLevel: string
+    keyType: string
+    data: string
+    readOnly: boolean
+    disabledAt: number | null
+    contractBounds: { contractId: string; documentType: string | null } | null
+  }>
+  balance: { amount: bigint; usdAmount: string }
+}
+
+// Mirrors NetworkMasternode in src/main/src/types/Masternode: the network's own
+// entry, with none of the wallet marks a MasternodeDTO adds.
+interface NetworkMasternodeDTO {
+  proTxHash: string
+  type: string
+  status: string
+  posePenaltyScore: number | null
+  collateralTxid: string | null
+  collateralVout: number | null
+  collateralAddress: string | null
+  serviceAddress: string | null
+  payeeAddress: string | null
+  ownerAddress: string | null
+  votingAddress: string
+  operatorPublicKey: string
+  platformNodeId: string | null
+  platformP2PPort: number | null
+  platformHttpPort: number | null
+  lastPaidBlock: number | null
+  lastPaidTime: number | null
+  registeredHeight: number | null
+  isShared: boolean | null
+  shares: MasternodeShareDTO[] | null
 }
 
 interface MasternodeDTO {
@@ -109,6 +219,7 @@ interface MasternodeDTO {
   votingKeyIndex: number | null
   operatorKeyIndex: number | null
   importedRoles: MasternodeKeyRole[]
+  importedSigningRoles: MasternodeKeyRole[]
   platformNodeId: string | null
   platformP2PPort: number | null
   platformHttpPort: number | null
@@ -126,7 +237,138 @@ interface PaymentRequestDTO {
   amountDuffs: bigint | null
   label: string | null
   message: string | null
+  lockIncoming: boolean
   createdAt: number
+}
+
+// Mirrors MasternodeRegistration and MasternodeRegistrationResult in
+// src/main/src/types/Masternode.
+interface MasternodeRegistrationDTO {
+  type: 'Regular' | 'Evo'
+  collateral: { txid: string; vout: number }
+  serviceAddress: string | null
+  payoutAddress: string
+  operatorReward: number
+  ownerAddress: string | null
+  votingAddress: string | null
+  operatorPublicKey: string | null
+  platformNodeId: string | null
+  platformP2PPort: number | null
+  platformHttpPort: number | null
+}
+
+interface MasternodeRegistrationResultDTO {
+  proTxHash: string
+  fee: bigint
+  peersAcked: number
+}
+
+// Mirrors MasternodeRegistrationPreview; a null key index is a caller-supplied key.
+interface MasternodeRegistrationPreviewDTO {
+  type: 'Regular' | 'Evo'
+  collateral: { txid: string; vout: number }
+  ownerAddress: string
+  votingAddress: string
+  operatorPublicKey: string
+  serviceAddress: string | null
+  payoutAddress: string
+  operatorReward: number
+  platformNodeId: string | null
+  platformP2PPort: number | null
+  platformHttpPort: number | null
+  ownerKeyIndex: number | null
+  votingKeyIndex: number | null
+  operatorKeyIndex: number | null
+  inputs: PreviewEntry[]
+  outputs: PreviewEntry[]
+  feeDuffs: bigint
+  unsignedHex: string
+}
+
+// Mirrors MasternodeRegistrarUpdate and MasternodeUpdateResult in
+// src/main/src/types/Masternode, which says what each choice does.
+interface MasternodeRegistrarUpdateDTO {
+  operator: { kind: 'keep' } | { kind: 'wallet' } | { kind: 'external'; publicKey: string }
+  voting: { kind: 'keep' } | { kind: 'wallet' } | { kind: 'external'; address: string }
+  payoutAddress: string | null
+}
+
+// Mirrors MasternodeServiceUpdate and RevocationReason in
+// src/main/src/types/Masternode. Both are signed by the operator key.
+interface MasternodeServiceUpdateDTO {
+  serviceAddress: string
+  operatorPayoutAddress: string | null
+  platformNodeId: string | null
+  platformP2PPort: number | null
+  platformHttpPort: number | null
+}
+
+type RevocationReasonDTO = 'notSpecified' | 'termination' | 'compromisedKeys' | 'changeOfKeys'
+
+interface MasternodeUpdateResultDTO {
+  txid: string
+  fee: bigint
+  peersAcked: number
+}
+
+// Mirrors Proposal, ProposalTally, VoteOutcome and VoteResult (with VoteRelay) in
+// src/main/src/types/Governance.
+interface ProposalDTO {
+  hash: string
+  name: string
+  url: string
+  paymentAddress: string
+  paymentDuffs: bigint
+  startEpoch: number
+  endEpoch: number
+  createdAt: number
+  collateralHash: string
+}
+
+interface ProposalTallyDTO {
+  yes: number
+  no: number
+  abstain: number
+}
+
+// Mirrors ContestedResource in src/main/src/types/Governance. Index values stay
+// base64 of their serialized form, which is what a vote transition carries.
+interface ContestedResourceDTO {
+  contractId: string
+  documentTypeName: string
+  indexName: string
+  indexValues: string[]
+  // Text-decoded index values, null where the value is not text.
+  indexValuesText: Array<string | null>
+  endsAt: number
+  vote: {
+    contenders: Array<{identifier: string; votes: number}>
+    lockVotes: number
+    abstainVotes: number
+    outcome: 'WonByIdentity' | 'Locked' | 'NoWinner' | null
+    winner: string | null
+  }
+}
+
+interface ContestedResourceVoteRequestDTO {
+  contractId: string
+  documentTypeName: string
+  indexName: string
+  indexValues: string[]
+}
+
+type ContestedResourceVoteChoiceDTO =
+  | {kind: 'towardsIdentity'; identifier: string}
+  | {kind: 'lock'}
+  | {kind: 'abstain'}
+
+type VoteOutcomeDTO = 'yes' | 'no' | 'abstain'
+
+interface VoteResultDTO {
+  proTxHash: string
+  peers: number
+  // How many of those peers served the vote back; 0 is a vote Core dropped.
+  accepted: number
 }
 
 // Hand-maintained alongside definitions.ts, and deliberately a second
@@ -223,10 +465,26 @@ declare global {
       getBalance: (address: string | string[], network: Network) => Promise<unknown>
       getIdentities: (walletId: string) => Promise<unknown>
       getMasternodes: (walletId: string) => Promise<MasternodeDTO[] | null>
+      getMasternodeIdentities: (walletId: string) => Promise<MasternodeIdentityInfoDTO[]>
       getMasternodeCollaterals: (walletId: string) => Promise<MasternodeCollateralDTO[]>
       getImportedMasternodeKeys: (walletId: string) => Promise<ImportedMasternodeKeyDTO[]>
-      importMasternodeKey: (walletId: string, role: MasternodeKeyRole, privateKey: string) => Promise<MasternodeDTO[] | null>
+      getUnmatchedImportedMasternodeKeys: (walletId: string) => Promise<ImportedMasternodeKeyDTO[] | null>
+      checkMasternodeKey: (walletId: string, role: MasternodeKeyRole, privateKey: string) => Promise<NetworkMasternodeDTO[] | null>
+      importMasternodeKey: (walletId: string, role: MasternodeKeyRole, privateKey: string, password?: string) => Promise<MasternodeDTO[] | null>
       removeMasternodeKey: (walletId: string, key: ImportedMasternodeKeyDTO) => Promise<void>
+      signAndBroadcastMasternodeRegistration: (walletId: string, unsignedHex: string, password: string) => Promise<MasternodeRegistrationResultDTO>
+      previewMasternodeRegistration: (walletId: string, registration: MasternodeRegistrationDTO) => Promise<MasternodeRegistrationPreviewDTO>
+      previewSharedMasternodeRegistration: (walletId: string, txHex: string) => Promise<SharedRegistrationFundingPreviewDTO>
+      signSharedMasternodeRegistrationConsent: (walletId: string, txHex: string, password: string) => Promise<SharedRegistrationConsentResultDTO>
+      updateMasternodeRegistrar: (walletId: string, proTxHash: string, update: MasternodeRegistrarUpdateDTO, password: string) => Promise<MasternodeUpdateResultDTO>
+      updateMasternodeService: (walletId: string, proTxHash: string, update: MasternodeServiceUpdateDTO, password: string) => Promise<MasternodeUpdateResultDTO>
+      revokeMasternode: (walletId: string, proTxHash: string, reason: RevocationReasonDTO, password: string) => Promise<MasternodeUpdateResultDTO>
+      getGovernanceProposals: (walletId: string) => Promise<ProposalDTO[] | null>
+      refreshGovernance: (walletId: string, proposalHash?: string) => Promise<void>
+      getProposalTally: (walletId: string, proposalHash: string) => Promise<ProposalTallyDTO | null>
+      getContestedResources: (walletId: string) => Promise<ContestedResourceDTO[]>
+      voteContestedResource: (walletId: string, proTxHash: string, resource: ContestedResourceVoteRequestDTO, choice: ContestedResourceVoteChoiceDTO, password: string) => Promise<{stHash: string}>
+      voteProposal: (walletId: string, proposalHash: string, outcome: VoteOutcomeDTO, proTxHashes: string[], password: string) => Promise<VoteResultDTO[]>
       getUsernames: (walletId: string) => Promise<unknown>
       refreshDashPay: (walletId: string) => Promise<void>
       registerUsername: (walletId: string, identifier: string, label: string, password: string) => Promise<unknown>
@@ -247,6 +505,7 @@ declare global {
       setAddressLabel: (walletId: string, address: string, label: string) => Promise<void>
       setWalletLabel: (walletId: string, label: string | null) => Promise<void>
       sendTransaction: (walletId: string, recipients: CoreRecipient[], password: string, source?: CoreSpendSource, changeTo?: string) => Promise<unknown>
+      signTransaction: (walletId: string, txHex: string, inputs: SignTransactionInput[], password: string) => Promise<string>
       getTxLockStatus: (walletId: string, txid: string) => Promise<unknown>
       estimateFee: (walletId: string, operation: string, params: unknown) => Promise<{ feeCredits: bigint | null; feeDuffs: bigint | null; maxDuffs: bigint | null; maxPerTx: bigint | null; noteLimit: number | null }>
       previewTransaction: (walletId: string, operation: string, params: unknown) => Promise<{ inputs: PreviewEntry[]; outputs: PreviewEntry[]; feeDuffs: bigint | null; feeCredits: bigint | null; unsignedHex: string | null }>
@@ -302,7 +561,7 @@ declare global {
       getContacts: (network?: Network) => Promise<unknown>
       addContact: (label: string, address: string, network: Network) => Promise<void>
       deleteContact: (id: number) => Promise<void>
-      createPaymentRequest: (walletId: string, address: string, amountDuffs: bigint | null, label: string | null, message: string | null) => Promise<void>
+      createPaymentRequest: (walletId: string, address: string, amountDuffs: bigint | null, label: string | null, message: string | null, lockIncoming?: boolean) => Promise<void>
       getPaymentRequests: (walletId: string) => Promise<PaymentRequestDTO[]>
       deletePaymentRequest: (walletId: string, id: number) => Promise<void>
       getShieldedStatus: () => Promise<{ prover: 'idle' | 'preparing' | 'ready' | 'error'; ready: boolean; error: string | null }>

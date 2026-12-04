@@ -2,6 +2,7 @@ import {NodeStatus} from 'dash-platform-sdk/types.js'
 import {UsernameCheck, UsernameSearchResult} from '../../src/types/Username'
 import {CoreSpendSource} from '../../src/types/CoinSelection'
 import {DashPayContactRequest} from '../../src/types/DashPay'
+import {ContestedResource, ContestedResourceVoteChoice, ContestedResourceVoteRequest} from '../../src/types/Governance'
 import {IdentityKey, IdentityKeyRequest, IdentityKeysUpdate, IdentityPrivateKey} from '../../src/types/IdentityKeys'
 import {LogLevel} from '../../src/types/Log'
 import {Network} from '../../src/types/Network'
@@ -221,11 +222,17 @@ export interface AssetLockFunded {
   creditDerivationPath: string
 }
 
+// The signing material for an identity transition: a seed identity at its
+// derivation index, or a private key resolved in main for a masternode identity.
+export type IdentityKeySource =
+  | {seed: Uint8Array; identityIndex: number}
+  | {privateKey: Uint8Array}
+
 // The operation catalogue. `laneFor` in ../constants.ts switches over the same
 // union, so a new kind that forgets its lane fails to compile.
 //
-// The seed crosses as raw bytes; the mnemonic and the password never do, and no
-// operation retains the seed past the request that carried it.
+// The seed and any resolved private key cross as raw bytes; the mnemonic and the
+// password never do, and no operation retains either past the request.
 export interface PlatformOperations {
   warmup: {
     payload: Record<string, never>
@@ -334,9 +341,8 @@ export interface PlatformOperations {
   }
   identityWithdrawal: {
     payload: {
-      seed: Uint8Array
+      source: IdentityKeySource
       identifier: string
-      identityIndex: number
       amountCredits: bigint
       coreAddress: string
       coreFeePerByte: number
@@ -378,6 +384,20 @@ export interface PlatformOperations {
   usernameContests: {
     payload: {identifiers: string[]}
     result: {contests: Array<{identifier: string; label: string}>}
+  }
+  // Every Platform vote poll still open now, with the tally a vote would face.
+  // Drive enumerates polls by end date rather than offering a list endpoint, so
+  // the worker walks the poll pages and reads each poll's state.
+  contestedResources: {
+    payload: Record<string, never>
+    result: {resources: ContestedResource[]}
+  }
+  // Signs and broadcasts one masternode's vote on a contested resource. The
+  // voting key crosses as raw bytes because it is either derived by main or
+  // decrypted from an imported key.
+  contestedResourceVote: {
+    payload: {votingKey: Uint8Array; proTxHash: string; choice: ContestedResourceVoteChoice} & ContestedResourceVoteRequest
+    result: {stHash: string}
   }
   // Names whose label starts with prefix, in label order, at most one proved page.
   usernameSearch: {

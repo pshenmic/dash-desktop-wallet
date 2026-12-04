@@ -10,15 +10,9 @@ export const SHIELDED_ACCOUNT = 0
 // DIP-3 provider keys live at m/9'/coinType'/3'/<role>'. DIP-9 reserves 0';
 // DashSync pays a collateral its ProRegTx creates there.
 export const MASTERNODE_FEATURE = 3
-export const MASTERNODE_KEY_ROLE: Record<MasternodeKeyRole, number> = {collateral: 0, voting: 1, owner: 2, operator: 3, platformNode: 4}
+export const MASTERNODE_KEY_ROLE: Record<MasternodeKeyRole, number> = {collateral: 0, voting: 1, owner: 2, operator: 3}
 export const MASTERNODE_KEY_CHAINS: MasternodeKeyChain[] = ['owner', 'voting', 'operator']
 export const MASTERNODE_WALKED_CHAINS: MasternodeKeyFilter[] = [...MASTERNODE_KEY_CHAINS, 'collateral']
-// HMAC keys of the dashbls BLS HD and SLIP-10 ed25519 masters.
-export const BLS_HD_SEED_KEY = 'BLS HD seed'
-export const ED25519_SEED_KEY = 'ed25519 seed'
-// SLIP-10 ed25519 is hardened-only, so these keys need the seed; this many are
-// stored when it is at hand.
-export const MASTERNODE_PLATFORM_KEY_BATCH = 10
 
 export const ADDRESS_PREFIX: Record<'mainnet' | 'testnet', {p2pkh: number; p2sh: number}> = {
   mainnet: {p2pkh: 76, p2sh: 16},
@@ -87,6 +81,10 @@ export const MASTERNODE_KEY_WINDOW: AddressWindowPolicy = {
   batch: 20,
   maxRounds: 50,
 }
+// The deepest index a walk can open: the first window plus one gap per widening
+// round. A consent scan must reach as far as discovery did, or it misses a share
+// owner key past the first window.
+export const MASTERNODE_KEY_MAX_INDEX = MASTERNODE_KEY_WINDOW.gapLimit * (MASTERNODE_KEY_WINDOW.maxRounds + 1) - 1
 
 // The p2p child tracks the gap of the two BIP-44 chains by index; a DashPay
 // address sits below both frontiers, so it never moves either.
