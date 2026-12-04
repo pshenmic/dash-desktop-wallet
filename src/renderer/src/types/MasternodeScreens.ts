@@ -1,5 +1,7 @@
+import type { ReactNode } from 'react'
 import type { Network } from '@renderer/api/types'
 import type { ContestSegment, ContestSort, ProposalSegment, ProposalSort } from '@renderer/enums/Masternodes'
+import type { CustomBadgeProps } from './CustomBadge'
 
 export interface MasternodesPageProps {
   walletId: string
@@ -16,6 +18,16 @@ export interface NodesTabProps extends MasternodesPageProps {
 export interface NodeDetailProps extends MasternodesPageProps {
   proTxHash: string
   onBack: () => void
+}
+
+export interface NodeIdentifierRow {
+  key: string
+  icon: ReactNode
+  label: string
+  badge?: Pick<CustomBadgeProps, 'variant' | 'text'>
+  value: string | null
+  fallback?: string
+  explorerUrl?: string
 }
 
 export interface ProposalsTabProps extends MasternodesPageProps {

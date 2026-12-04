@@ -146,6 +146,7 @@ export const NODE_DETAIL_COPY = {
   votingAddress: 'Voting address',
   operatorPublicKey: 'Operator public key',
   collateral: 'Collateral',
+  collateralAddress: 'Collateral address',
   collateralOutpoint: 'Collateral outpoint',
   platformNodeId: 'Platform Node ID',
   platformPorts: 'Platform ports',

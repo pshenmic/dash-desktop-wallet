@@ -1,5 +1,5 @@
-import { useMemo, useState, type ReactNode } from 'react'
-import { Button, DeleteIcon, HighlightedIdentifier, Text } from '@renderer/components/dash-ui-kit-extended'
+import { useMemo, useState } from 'react'
+import { Button, DeleteIcon, ExternalLinkIcon, HighlightedIdentifier, Text } from '@renderer/components/dash-ui-kit-extended'
 import {
   BoxIcon,
   CalendarIconHighlighted,
@@ -24,6 +24,7 @@ import NoResults from '@renderer/components/ui/NoResults'
 import PageHeader from '@renderer/components/ui/PageHeader'
 import RetryButton from '@renderer/components/ui/RetryButton'
 import StatusPill from '@renderer/components/ui/StatusPill'
+import { ADDRESS_ROW_EXPLORER_LABEL, ADDRESS_ROW_ICON_BUTTON_CLASS } from '@renderer/constants/addressRow'
 import { EVO_MASTERNODE_TYPE, REGISTERING_MASTERNODE_STATUS } from '@renderer/constants/masternodes'
 import {
   MASTERNODE_META_SEPARATOR,
@@ -35,6 +36,7 @@ import {
 import { PAGE_HEADERS } from '@renderer/constants/pageHeaders'
 import { ICON_CHIP, SURFACE_PANEL } from '@renderer/constants/surfaces'
 import { TRANSACTION_DETAIL_CARD_CLASS } from '@renderer/constants/transactionsPage'
+import { useAuth } from '@renderer/contexts/AuthContext'
 import { AlertTone } from '@renderer/enums/AlertTone'
 import { MasternodeDetailModal } from '@renderer/enums/Masternodes'
 import { NoResultsTone } from '@renderer/enums/NoResultsTone'
@@ -42,8 +44,8 @@ import { useWalletAddressSet } from '@renderer/hooks/useAdresses'
 import { refreshMasternodes, useImportedMasternodeKeys, useMasternodes } from '@renderer/hooks/useMasternodes'
 import { useNow } from '@renderer/hooks/useNow'
 import { useReceiveRequests } from '@renderer/hooks/useReceiveRequests'
-import type { CustomBadgeProps } from '@renderer/types/CustomBadge'
-import type { NodeDetailProps } from '@renderer/types/MasternodeScreens'
+import type { NodeDetailProps, NodeIdentifierRow } from '@renderer/types/MasternodeScreens'
+import { addressUrl, openExternal, transactionUrl } from '@renderer/utils/explorer'
 import {
   calculateShareSummary,
   canRevokeNode,
@@ -73,6 +75,7 @@ import UpdateRegistrarModal from './UpdateRegistrarModal'
 import UpdateServiceModal from './UpdateServiceModal'
 
 export default function NodeDetail({ walletId, proTxHash, onBack }: NodeDetailProps): React.JSX.Element {
+  const network = useAuth().status?.network
   const { nodes, discovered, loading, err } = useMasternodes(walletId)
   const { importedKeys } = useImportedMasternodeKeys(walletId)
   const walletAddresses = useWalletAddressSet(walletId)
@@ -121,34 +124,48 @@ export default function NodeDetail({ walletId, proTxHash, onBack }: NodeDetailPr
   const serviceDisabledReason = updateServiceDisabledReason(node)
   const canRevoke = canRevokeNode(node)
   const revokeDisabledReason = revokeNodeDisabledReason(node)
+  const collateralDisplay = nodeDetailCollateralDisplay(node)
+  const collateralAddress = collateralDisplay.kind === 'address' ? collateralDisplay.primary : null
+  const collateralOutpoint = collateralDisplay.kind === 'outpoint' ? collateralDisplay.primary : collateralDisplay.outpoint
 
-  const identifierRows: {
-    key: string
-    icon: ReactNode
-    label: string
-    badge?: Pick<CustomBadgeProps, 'variant' | 'text'>
-    value: string | null
-    fallback?: string
-  }[] = [
+  const identifierRows: NodeIdentifierRow[] = [
     {
       key: 'proTxHash',
       icon: <DocumentIcon size={14} color={'currentColor'} />,
       label: NODE_DETAIL_COPY.proTxHash,
       value: node.proTxHash,
+      explorerUrl: network ? transactionUrl(node.proTxHash, network) : undefined,
     },
     {
       key: 'payout',
       icon: <WalletIcon size={14} color={'currentColor'} />,
       label: NODE_DETAIL_COPY.payoutAddress,
       value: node.payeeAddress,
+      explorerUrl: network && node.payeeAddress ? addressUrl(node.payeeAddress, network) : undefined,
       fallback: shared ? NODE_DETAIL_COPY.sharedPayoutValue : NODE_DETAIL_COPY.pendingIndex,
     },
+    ...(collateralDisplay.kind !== 'outpoint' ? [{
+      key: 'collateralAddress',
+      icon: <BoxIcon size={14} color={'currentColor'} />,
+      label: collateralDisplay.kind === 'shared' ? NODE_DETAIL_COPY.collateral : NODE_DETAIL_COPY.collateralAddress,
+      value: collateralAddress,
+      explorerUrl: network && collateralAddress ? addressUrl(collateralAddress, network) : undefined,
+      fallback: collateralDisplay.primary,
+    }] : []),
+    ...(collateralOutpoint != null ? [{
+      key: 'collateralOutpoint',
+      icon: <DocumentIcon size={14} color={'currentColor'} />,
+      label: NODE_DETAIL_COPY.collateralOutpoint,
+      value: collateralOutpoint,
+      explorerUrl: network && node.collateralTxid ? transactionUrl(node.collateralTxid, network) : undefined,
+    }] : []),
     ...(!shared ? [{
       key: 'owner',
       icon: <ContactsIcon size={14} color={'currentColor'} />,
       label: NODE_DETAIL_COPY.ownerAddress,
       badge: pendingRegistration ? undefined : keyOriginBadge(node, 'owner', walletAddresses),
       value: node.ownerAddress,
+      explorerUrl: network && node.ownerAddress ? addressUrl(node.ownerAddress, network) : undefined,
       fallback: NODE_DETAIL_COPY.pendingIndex,
     }] : []),
     {
@@ -157,6 +174,7 @@ export default function NodeDetail({ walletId, proTxHash, onBack }: NodeDetailPr
       label: NODE_DETAIL_COPY.votingAddress,
       badge: pendingRegistration ? undefined : keyOriginBadge(node, 'voting', walletAddresses),
       value: node.votingAddress || null,
+      explorerUrl: network && node.votingAddress ? addressUrl(node.votingAddress, network) : undefined,
       fallback: NODE_DETAIL_COPY.pendingIndex,
     },
     {
@@ -180,7 +198,6 @@ export default function NodeDetail({ walletId, proTxHash, onBack }: NodeDetailPr
     : node.lastPaidBlock <= 0
       ? NODE_DETAIL_COPY.neverPaid
       : formatBlockHeight(node.lastPaidBlock)
-  const collateralDisplay = nodeDetailCollateralDisplay(node)
 
   return (
     <>
@@ -273,7 +290,7 @@ export default function NodeDetail({ walletId, proTxHash, onBack }: NodeDetailPr
         )}
         <div className={TRANSACTION_DETAIL_CARD_CLASS}>
           <div className={'flex flex-col gap-3'}>
-            {identifierRows.map(row => (
+            {identifierRows.map(({ explorerUrl, ...row }) => (
               <div key={row.key} className={NODE_DETAIL_ROW_CLASS}>
                 <span className={ICON_CHIP}>{row.icon}</span>
                 <Text size={14} weight={'medium'} color={'brand'} className={'shrink-0'}>{row.label}</Text>
@@ -282,6 +299,17 @@ export default function NodeDetail({ walletId, proTxHash, onBack }: NodeDetailPr
                   <>
                     <HighlightedIdentifier className={'min-w-0 font-medium!'}>{row.value}</HighlightedIdentifier>
                     <CopyButton text={row.value} className={'shrink-0'} />
+                    {explorerUrl && (
+                      <button
+                        type={'button'}
+                        onClick={() => openExternal(explorerUrl)}
+                        title={ADDRESS_ROW_EXPLORER_LABEL}
+                        aria-label={`${ADDRESS_ROW_EXPLORER_LABEL} (${row.label})`}
+                        className={ADDRESS_ROW_ICON_BUTTON_CLASS}
+                      >
+                        <ExternalLinkIcon size={10} color={'currentColor'} className={'dash-text-default opacity-50'} />
+                      </button>
+                    )}
                   </>
                 ) : (
                   <Text size={14} weight={'medium'} color={'brand'} opacity={50}>{row.fallback}</Text>
@@ -289,7 +317,7 @@ export default function NodeDetail({ walletId, proTxHash, onBack }: NodeDetailPr
               </div>
             ))}
           </div>
-          <div className={'grid grid-cols-1 lg:grid-cols-2 gap-3'}>
+          <div className={'grid grid-cols-1 gap-3 lg:grid-cols-2 lg:[&>:last-child]:col-span-2'}>
             <DetailToken
               icon={<ServerIcon size={14} color={'currentColor'} className={NODE_DETAIL_ICON_CLASS} />}
               label={NODE_DETAIL_COPY.type}
@@ -321,24 +349,6 @@ export default function NodeDetail({ walletId, proTxHash, onBack }: NodeDetailPr
               icon={<KeyIcon size={14} color={'currentColor'} className={NODE_DETAIL_ICON_CLASS} />}
               label={NODE_DETAIL_COPY.votingKey}
               value={<Text size={14} weight={'medium'} color={'brand'}>{pendingRegistration ? NODE_DETAIL_COPY.pendingIndex : nodeVotingAccessLabel(node, walletAddresses)}</Text>}
-            />
-            <DetailToken
-              icon={<BoxIcon size={14} color={'currentColor'} className={NODE_DETAIL_ICON_CLASS} />}
-              label={NODE_DETAIL_COPY.collateral}
-              value={collateralDisplay.kind === 'address'
-                ? <HighlightedIdentifier className={'min-w-0 font-medium!'}>{collateralDisplay.primary}</HighlightedIdentifier>
-                : collateralDisplay.kind === 'shared'
-                  ? <Text size={14} weight={'medium'} color={'brand'}>{collateralDisplay.primary}</Text>
-                  : collateralDisplay.kind === 'outpoint'
-                    ? <HighlightedIdentifier className={'min-w-0 font-mono! text-xs! break-all text-right font-medium!'}>{collateralDisplay.primary}</HighlightedIdentifier>
-                    : <Text size={14} weight={'medium'} color={'brand'} opacity={50}>{collateralDisplay.primary}</Text>}
-              subValue={collateralDisplay.outpoint != null
-                ? (
-                  <HighlightedIdentifier className={'min-w-0 font-mono! text-xs! break-all'}>
-                    {collateralDisplay.outpoint}
-                  </HighlightedIdentifier>
-                )
-                : undefined}
             />
             <DetailToken
               icon={<CalendarIconHighlighted size={14} color={'currentColor'} className={NODE_DETAIL_ICON_CLASS} />}
