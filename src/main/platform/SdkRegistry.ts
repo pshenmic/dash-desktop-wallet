@@ -104,7 +104,8 @@ export class SdkRegistry implements SdkSource {
     log.info(`${network}: probing ${dapiUrls.length} evonode(s)`)
     const started = Date.now()
     const pin = (reachable: string[]): void => {
-      log.info(`${network}: pinned to ${reachable.length} of ${dapiUrls.length} evonode(s) in ${Date.now() - started}ms: ${reachable.join(', ')}`)
+      log.info(`${network}: pinned to ${reachable.length} of ${dapiUrls.length} evonode(s) in ${Date.now() - started}ms`)
+      log.debug(reachable.join(', '))
       this.pinnedDapiUrls.set(network, reachable)
       this.sdks.delete(network)
       this.emit({type: 'pinnedDapiUrls', network, dapiUrls: reachable})

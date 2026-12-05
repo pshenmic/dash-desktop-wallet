@@ -222,11 +222,17 @@ export interface AssetLockFunded {
   creditDerivationPath: string
 }
 
+// The signing material for an identity transition: a seed identity at its
+// derivation index, or a private key resolved in main for a masternode identity.
+export type IdentityKeySource =
+  | {seed: Uint8Array; identityIndex: number}
+  | {privateKey: Uint8Array}
+
 // The operation catalogue. `laneFor` in ../constants.ts switches over the same
 // union, so a new kind that forgets its lane fails to compile.
 //
-// The seed crosses as raw bytes; the mnemonic and the password never do, and no
-// operation retains the seed past the request that carried it.
+// The seed and any resolved private key cross as raw bytes; the mnemonic and the
+// password never do, and no operation retains either past the request.
 export interface PlatformOperations {
   warmup: {
     payload: Record<string, never>
@@ -335,9 +341,8 @@ export interface PlatformOperations {
   }
   identityWithdrawal: {
     payload: {
-      seed: Uint8Array
+      source: IdentityKeySource
       identifier: string
-      identityIndex: number
       amountCredits: bigint
       coreAddress: string
       coreFeePerByte: number

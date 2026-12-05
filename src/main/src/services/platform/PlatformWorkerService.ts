@@ -179,6 +179,8 @@ export class PlatformWorkerService {
   }
 
   setEvonodeDapiUrls(network: Network, dapiUrls: string[]): void {
+    const previous = this.evonodeDapiUrls.get(network)
+    if (previous != null && previous.length === dapiUrls.length && previous.every((url, i) => url === dapiUrls[i])) return
     this.evonodeDapiUrls.set(network, dapiUrls)
     log.info(`${network}: pinning gRPC from the p2p masternode list (${dapiUrls.length} evonode(s))`)
     this.child?.postMessage({type: 'setEvonodeDapiUrls', network, dapiUrls})

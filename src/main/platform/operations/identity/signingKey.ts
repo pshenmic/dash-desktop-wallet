@@ -5,6 +5,7 @@ import {Network} from '../../../src/types/Network'
 import {matchIdentityKey} from '../../../src/utils/identityKeys'
 import {OperationError} from '../types'
 import {DerivedKeyHash} from '../../../src/types/IdentityKeys'
+import {IdentityKeySource} from '../../types/messages'
 
 
 // Needs both the derived private keys and the live key list from the chain, so
@@ -46,6 +47,36 @@ export async function signingKey(
   const privateKey = match != null ? derived.find(entry => entry.keyIndex === match.keyIndex)?.privateKey : undefined
   const publicKey = match != null ? identityKeys.find(key => key.keyId === match.keyId) : undefined
   if (privateKey == null || publicKey == null) {
+    throw new OperationError(`This identity has no ${purpose.toLowerCase()} key this wallet can sign with`, 'internal')
+  }
+
+  return {privateKey, publicKey}
+}
+
+// A masternode identity has no seed index: its key is resolved in main, so the
+// worker only matches it to the identity's on-chain key of the requested purpose.
+export async function signingKeyFor(
+  sdk: DashPlatformSDK,
+  network: Network,
+  identifier: string,
+  source: IdentityKeySource,
+  purpose = 'TRANSFER',
+  securityLevel?: string,
+  keyId?: number,
+): Promise<{privateKey: PrivateKeyWASM; publicKey: IdentityPublicKeyWASM}> {
+  if (!('privateKey' in source)) {
+    return signingKey(sdk, source.seed, network, identifier, source.identityIndex, purpose, securityLevel, keyId)
+  }
+
+  const identityKeys = (await sdk.identities.getIdentityPublicKeys(identifier))
+    .filter(key => key.disabledAt == null && (keyId == null || key.keyId === keyId))
+  const privateKey = PrivateKeyWASM.fromBytes(source.privateKey, network)
+  const hash = privateKey.getPublicKeyHash().toLowerCase()
+  const publicKey = identityKeys.find(key =>
+    key.purpose.toUpperCase() === purpose.toUpperCase()
+    && (securityLevel == null || key.securityLevel.toUpperCase() === securityLevel.toUpperCase())
+    && key.getPublicKeyHash().toLowerCase() === hash)
+  if (publicKey == null) {
     throw new OperationError(`This identity has no ${purpose.toLowerCase()} key this wallet can sign with`, 'internal')
   }
 

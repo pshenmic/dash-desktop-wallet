@@ -17,6 +17,7 @@ export class MasternodeList {
   private askedAt = 0
   private retry: ReturnType<typeof setTimeout> | null = null
   private proven: ProvenList | null = null
+  private lastListBlockHash: string | null = null
   // Block hash → when a list at it was first asked for.
   private asked = new Map<string, number>()
   private fullRetry: ReturnType<typeof setTimeout> | null = null
@@ -33,6 +34,7 @@ export class MasternodeList {
     this.verifiedAt = 0
     this.askedAt = 0
     this.latest = null
+    this.lastListBlockHash = null
     this.asked.clear()
     if (this.retry) clearTimeout(this.retry)
     this.retry = null
@@ -53,7 +55,7 @@ export class MasternodeList {
   // An ask still unanswered answers this too.
   refresh(): void {
     const inFlight = this.askedAt > this.verifiedAt && Date.now() - this.askedAt < MNLIST_REPLY_TIMEOUT_MS
-    if (this.latest == null || inFlight) return
+    if (this.latest == null || this.latest.blockHash === this.lastListBlockHash || inFlight) return
     this.verifiedAt = 0
     this.ask(this.latest.peer, this.latest.blockHash)
   }
@@ -108,6 +110,7 @@ export class MasternodeList {
       this.askedAt = 0
       return
     }
+    this.lastListBlockHash = diff.blockHash
     this.verifiedAt = Date.now()
     log.info(`masternode list at ${diff.blockHash} from ${peer.host}:${peer.port}: ${dapiUrls.length} evonode DAPI url(s)`)
     this.opts.events.evonodeDapiUrls(pool.network, dapiUrls)

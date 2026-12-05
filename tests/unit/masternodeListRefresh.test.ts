@@ -63,6 +63,13 @@ describe('the lock pool masternode list', () => {
     expect(listed).toHaveBeenLastCalledWith('testnet', ['aa', 'cc'], expect.any(Number), false)
   })
 
+  it('does not re-ask for a block whose list it already holds', async () => {
+    list.onBlockAnnounced(first, 'b1')
+    await answer(first, 'b1', ['aa'])
+    list.refresh()
+    expect(first.sendMessage).toHaveBeenCalledTimes(1)
+  })
+
   it('asks for nothing before any block is announced', () => {
     list.refresh()
     expect(first.sendMessage).not.toHaveBeenCalled()
