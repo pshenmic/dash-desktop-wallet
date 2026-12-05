@@ -88,6 +88,15 @@ import { AUTOMATIC_COIN_CONTROL, COIN_CONTROL_INVALID_MESSAGE } from "@renderer/
 import { DASH_UNIT } from "@renderer/constants/balance";
 import { PAGE_HEADERS } from "@renderer/constants/pageHeaders";
 import { SEND_MODE_LABEL, SEND_MODE_OPTIONS } from "@renderer/constants/sendMode";
+import {
+  TRANSFER_MODE_PARAM,
+  TRANSFER_PAGE_MODE_LABEL,
+  TRANSFER_PAGE_MODE_OPTIONS,
+} from "@renderer/constants/signTransaction";
+import type { TransferPageMode } from "@renderer/types/SignTransaction";
+import { withParams } from "@renderer/utils/searchParams";
+import { isEmphasizedCopy } from "@renderer/utils/pageHeader";
+import SignTransactionPanel from "./SignTransactionPanel";
 import { CHIP_VALUE, SURFACE_SECTION } from "@renderer/constants/surfaces";
 import { coreSendChangeTo } from "@renderer/utils/changeAddress";
 import { INVALID_WALLET_PASSWORD_MESSAGE, sendPageData, WITHDRAWAL_SUCCESS_NOTE } from "@renderer/constants";
@@ -130,7 +139,15 @@ function WalletTransferHub(): React.JSX.Element {
   const walletId = status?.selectedWalletId ?? null
   const network = status?.network ?? null
 
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const pageMode: TransferPageMode = searchParams.get(TRANSFER_MODE_PARAM) === 'sign' ? 'sign' : 'send'
+  const changePageMode = (nextMode: TransferPageMode): void => {
+    if (nextMode === pageMode) return
+    setSearchParams(
+      prev => withParams(prev, { [TRANSFER_MODE_PARAM]: nextMode === 'sign' ? 'sign' : null }),
+      { replace: true },
+    )
+  }
   const [draft, setDraftState] = useState<SendDraft>(() =>
     getOrCreateSendDraft(walletId, searchParams.get('from'), searchParams.get('to')))
   const draftRef = useRef(draft)
@@ -1121,6 +1138,65 @@ function WalletTransferHub(): React.JSX.Element {
 
   const recipientsViewOpen = recipientsOpen && usesRecipientEditor && !coinControlOpen && !previewOpen
 
+  const activeHeader = pageMode === 'sign' ? PAGE_HEADERS.sign : PAGE_HEADERS.send
+  const transferHeader = (
+    <header className="mb-7 flex items-start justify-between gap-6 pt-2">
+      <div className="flex min-w-0 flex-col gap-3">
+        <div className="flex items-center gap-6" role="group" aria-label={TRANSFER_PAGE_MODE_LABEL}>
+          <h1 className="sr-only">{activeHeader.title}</h1>
+          {TRANSFER_PAGE_MODE_OPTIONS.map((option) => {
+            const active = option.value === pageMode
+            return (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={active}
+                onClick={() => changePageMode(option.value)}
+                className={`relative pb-1.5 text-[2rem] leading-[125%] font-medium tracking-[-0.03em] transition-colors cursor-pointer ${
+                  active
+                    ? "text-dash-primary-dark-blue dark:text-white after:content-[''] after:absolute after:inset-x-0 after:bottom-0 after:h-[2px] after:rounded-full after:bg-dash-brand dark:after:bg-dash-mint"
+                    : 'text-dash-primary-dark-blue/35 dark:text-white/35 hover:text-dash-primary-dark-blue/65 dark:hover:text-white/65'
+                }`}
+              >
+                {option.label}
+              </button>
+            )
+          })}
+        </div>
+        <Text as="p" reset size={12} weight="medium" color="brand" opacity={50} className="max-w-152.5 leading-[120%]">
+          {isEmphasizedCopy(activeHeader.subtitle)
+            ? <>{activeHeader.subtitle.lead}<strong>{activeHeader.subtitle.emphasis}</strong>{activeHeader.subtitle.tail}</>
+            : activeHeader.subtitle}
+        </Text>
+      </div>
+      {pageMode === 'send' && (
+        <div className="flex shrink-0 flex-col items-end gap-2">
+          <div className="flex h-10 items-center gap-3">
+            <SegmentedControl
+              appearance={SegmentedControlAppearance.Pill}
+              ariaLabel={SEND_MODE_LABEL}
+              options={SEND_MODE_OPTIONS}
+              value={advanced ? SendMode.Advanced : SendMode.Simple}
+              onChange={mode => changeSendMode(mode === SendMode.Advanced)}
+            />
+          </div>
+          {shieldedInvolved && <ProverPill status={prover} />}
+        </div>
+      )}
+    </header>
+  )
+
+  if (pageMode === 'sign') {
+    return (
+      <div className="relative flex flex-col h-[calc(100dvh-8rem)] pb-4">
+        <div className="flex flex-1 min-h-0 flex-col overflow-y-auto px-12 pb-8 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {transferHeader}
+          <SignTransactionPanel walletId={walletId} network={network} />
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className={"relative flex flex-col h-[calc(100dvh-8rem)] pb-4"} inert={confirmOpen || verifying || notesUnlockOpen || resumeOpen || dismissConfirmOpen}>
       {previewOpen && review && <SendTransactionPreview
@@ -1163,18 +1239,7 @@ function WalletTransferHub(): React.JSX.Element {
         </section>
       )}
       <div className={previewOpen || coinControlOpen || recipientsViewOpen ? 'hidden' : `flex flex-1 min-h-0 flex-col overflow-y-auto px-12 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${advanced ? '' : 'pb-8'}`}>
-        <PageHeader
-          title={PAGE_HEADERS.send.title}
-          subtitle={PAGE_HEADERS.send.subtitle}
-          actions={<SegmentedControl
-            appearance={SegmentedControlAppearance.Pill}
-            ariaLabel={SEND_MODE_LABEL}
-            options={SEND_MODE_OPTIONS}
-            value={advanced ? SendMode.Advanced : SendMode.Simple}
-            onChange={mode => changeSendMode(mode === SendMode.Advanced)}
-          />}
-          actionsFooter={shieldedInvolved && <ProverPill status={prover} />}
-        />
+        {transferHeader}
 
         {resumableFunding && (
           <div className={`${SURFACE_SECTION} mb-7 flex items-center justify-between gap-4`}>

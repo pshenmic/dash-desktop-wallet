@@ -18,9 +18,8 @@ export const WALLET_SCOPED_TABLES = [
   'platform_addresses',
   'platform_transaction_parts',
   'platform_transactions',
-  'masternode_keys',
-  'masternode_platform_keys',
   'masternodes',
+  'masternode_identities',
   'masternode_imported_keys',
 ] as const
 

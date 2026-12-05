@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react'
 import { API } from '@renderer/api'
+import { InfoTooltip, Text } from '@renderer/components/dash-ui-kit-extended'
+import Checkbox from '@renderer/components/ui/Checkbox'
 import NoResults from '@renderer/components/ui/NoResults'
 import { toast } from '@renderer/components/ui/Toast'
 import { RECEIVE_EMPTY_TEXTS } from '@renderer/constants/receiveCard'
-import { RECEIVE_HISTORY_COPY } from '@renderer/constants/receivePage'
+import { RECEIVE_FORM_COPY, RECEIVE_HISTORY_COPY } from '@renderer/constants/receivePage'
 import { refreshAddresses } from '@renderer/hooks/useAdresses'
 import { invalidateAsyncCache } from '@renderer/hooks/useAsyncWithCache'
 import {
@@ -13,10 +15,10 @@ import {
   useReceiveRequests,
 } from '@renderer/hooks/useReceiveRequests'
 import type { ReceiveAddressCardProps, ReceiveRequestDto } from '@renderer/types/ReceiveRequest'
+import { resolveActiveReceiveCoreAddress } from '@renderer/utils/addressLock'
 import {
   claimedReceiveAddresses,
   nextReceiveCoreAddress,
-  receiveCoreAddresses,
 } from '@renderer/utils/receiveDefaults'
 import { receiveAmountDuffs } from '@renderer/utils/receiveInvoice'
 import ReceiveRequestForm from './ReceiveRequestForm'
@@ -33,19 +35,15 @@ export default function ReceiveAddressCard({
   const [busy, setBusy] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
   const [derivedAddress, setDerivedAddress] = useState<string | null>(null)
+  const [lockIncoming, setLockIncoming] = useState(false)
   const [selectedRequest, setSelectedRequest] = useState<ReceiveRequestDto | null>(null)
 
   const { requests, loading, err } = useReceiveRequests(walletId, 'core')
   const claimed = useMemo(() => claimedReceiveAddresses(requests), [requests])
-  const current = useMemo(
-    () => nextReceiveCoreAddress(addresses, claimed, defaultAddress),
-    [addresses, claimed, defaultAddress],
+  const currentAddress = useMemo(
+    () => resolveActiveReceiveCoreAddress({ addresses, claimed, defaultAddress, derivedAddress }),
+    [addresses, claimed, defaultAddress, derivedAddress],
   )
-  const currentAddress = current?.address
-    ?? (derivedAddress && !claimed.has(derivedAddress) ? derivedAddress : null)
-    ?? (defaultAddress && !claimed.has(defaultAddress) ? defaultAddress : null)
-    ?? receiveCoreAddresses(addresses)[0]?.address
-    ?? defaultAddress
 
   if (!currentAddress) {
     return <NoResults noResults={RECEIVE_EMPTY_TEXTS.noCoreAddresses} />
@@ -54,6 +52,7 @@ export default function ReceiveAddressCard({
   const handleClear = (): void => {
     setLabel('')
     setAmount('')
+    setLockIncoming(false)
     setFormError(null)
   }
 
@@ -67,6 +66,8 @@ export default function ReceiveAddressCard({
         currentAddress,
         label,
         receiveAmountDuffs(amount),
+        null,
+        lockIncoming,
       )
       const nextClaimed = new Set(claimed)
       nextClaimed.add(currentAddress)
@@ -79,6 +80,7 @@ export default function ReceiveAddressCard({
       await refreshAddresses(walletId)
       setLabel('')
       setAmount('')
+      setLockIncoming(false)
       toast.success(RECEIVE_HISTORY_COPY.requestCreated)
     } catch (error) {
       const message = error instanceof Error ? error.message : RECEIVE_HISTORY_COPY.requestFailed
@@ -112,6 +114,31 @@ export default function ReceiveAddressCard({
         busy={busy}
         error={formError}
         submitDisabled={!walletId}
+        hasExtraValues={lockIncoming}
+        extraFields={walletId != null ? (
+          <div className={'flex items-center gap-1.5'}>
+            <Checkbox
+              appearance={'subtle'}
+              checked={lockIncoming}
+              disabled={busy}
+              onChange={(checked) => {
+                setFormError(null)
+                setLockIncoming(checked)
+              }}
+              label={(
+                <Text size={12} weight={'medium'} color={'brand'}>
+                  {RECEIVE_FORM_COPY.lockIncomingLabel}
+                </Text>
+              )}
+            />
+            <InfoTooltip
+              content={RECEIVE_FORM_COPY.lockIncomingTooltip}
+              ariaLabel={RECEIVE_FORM_COPY.lockIncomingTooltipAria}
+              side={'right'}
+              className={'size-4! [&_svg]:size-3.5'}
+            />
+          </div>
+        ) : undefined}
         onLabelChange={(val) => {
           setFormError(null)
           setLabel(val)

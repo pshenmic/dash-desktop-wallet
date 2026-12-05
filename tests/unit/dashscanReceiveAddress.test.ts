@@ -11,7 +11,12 @@ const receiving = [
 ]
 
 const provider = (): DashscanWalletProvider => {
-  const addressDAO = {getAddressesByWalletId: async () => ({receiving, change: []})} as unknown as AddressDAO
+  const addressDAO = {
+    getAddressesByWalletId: async () => ({
+      receiving,
+      change: [],
+    }),
+  } as unknown as AddressDAO
   return new DashscanWalletProvider('testnet', 'w1', addressDAO, {} as unknown as WalletDAO, {} as unknown as TransactionDAO)
 }
 

@@ -7,6 +7,7 @@ import { useFiat } from '@renderer/hooks/useFiat'
 import Checkbox from '@renderer/components/ui/Checkbox'
 import CheckRow from '@renderer/components/ui/CheckRow'
 import CopyButton from '@renderer/components/ui/CopyButton'
+import CopyOnContextMenu from '@renderer/components/ui/CopyOnContextMenu'
 import DropdownField from '@renderer/components/ui/DropdownField'
 import QrButton from '@renderer/components/ui/QrButton'
 import FadingScrollArea from '@renderer/components/ui/FadingScrollArea'
@@ -17,6 +18,7 @@ import CoinControlAmountInput from './CoinControlAmountInput'
 import CoinControlAutomaticIllustration from './CoinControlAutomaticIllustration'
 import type { PlatformAddressDto, SelectableUtxo } from '@renderer/api/types'
 import { ADDRESS_ROW_IDENTIFIER_CLASS } from '@renderer/constants/addressRow'
+import { CLIPBOARD_COPY } from '@renderer/constants/clipboard'
 import { COIN_CONTROL_DEFAULT_SORT, COIN_CONTROL_LABELS, FIXED_IDENTITY_SOURCE_COPY, FIXED_SOURCE_COPY } from '@renderer/constants/coinControl'
 import { CORE_DUST_FILTER_DUFFS } from '@renderer/constants/core'
 import { TOOLBAR_DROPDOWN_CLASS } from '@renderer/constants/listToolbar'
@@ -555,7 +557,17 @@ function InputDetails({label, amount, address, outpoint, fiat, actions, lockActi
           {actions && <span className={`pointer-events-auto shrink-0 flex items-center gap-[.3125rem] ${dim}`}>{actions}</span>}
           {lockAction}
         </div>
-        {outpoint && <Text reset size={10} weight={'medium'} color={'brand'} opacity={dimmed ? 20 : 50} className={'min-w-0 break-all font-mono'}>{outpoint}</Text>}
+        {outpoint && (
+          <CopyOnContextMenu
+            text={outpoint}
+            title={CLIPBOARD_COPY.rightClickCopyUtxo}
+            className={'pointer-events-auto w-fit max-w-full cursor-context-menu'}
+          >
+            <Text reset size={10} weight={'medium'} color={'brand'} opacity={dimmed ? 20 : 50} className={'min-w-0 break-all font-mono'}>
+              {outpoint}
+            </Text>
+          </CopyOnContextMenu>
+        )}
       </div>
       <div className={`pointer-events-auto flex flex-wrap items-center justify-end gap-2 ${dim}`}>
         <Text reset size={14} weight={'bold'} color={'brand'} className={'whitespace-nowrap text-right tabular-nums'}>{amount}</Text>

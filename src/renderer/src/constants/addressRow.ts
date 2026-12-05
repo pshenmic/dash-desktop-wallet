@@ -9,6 +9,8 @@ export const ADDRESS_ROW_EXPLORER_LABEL = 'Open in explorer'
 
 export const ADDRESS_ROW_EXPORT_KEY_LABEL = 'Export private key'
 
+export const ADDRESS_ROW_LOCKED_BADGE = 'Locked'
+
 export const ADDRESS_ROW_ADD_LABEL = 'Add label'
 
 export const ADDRESS_ROW_EDIT_LABEL = 'Edit label'

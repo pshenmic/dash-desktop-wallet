@@ -1,9 +1,11 @@
 import {WalletDAO} from '../../database/WalletDAO'
+import {IdentityDAO} from '../../database/IdentityDAO'
+import {MasternodeIdentityDAO} from '../../database/MasternodeIdentityDAO'
+import {MasternodeService} from '../core/MasternodeService'
 import {AssetLockService} from './AssetLockService'
 import {PlatformWorkerService} from './PlatformWorkerService'
 import {ShieldedService} from './ShieldedService'
 import {PlatformAddressService} from './PlatformAddressService'
-import {IdentityDAO} from '../../database/IdentityDAO'
 import {AssetLockFundingState} from '../../types/AssetLockFunding'
 import {CoreSpendSource} from '../../types/CoinSelection'
 import {PlatformSpendSource} from '../../types/PlatformTransfer'
@@ -23,7 +25,8 @@ import {coreFeePerByte} from '../../utils/coreFeeRate'
 import {Preferences} from '../../preferences'
 import {AcquiredAssetLock, AssetLockFundingRow} from '../../types/AssetLock'
 import {FeeService} from '../wallet/FeeService'
-import {Recipient} from '../../../platform/types/messages'
+import {IdentityKeySource, Recipient} from '../../../platform/types/messages'
+import {hexToBytes} from '@noble/hashes/utils.js'
 
 
 // Every way credits move on L2: between platform addresses, to and from
@@ -38,6 +41,8 @@ import {Recipient} from '../../../platform/types/messages'
 export class PlatformTransferService {
   private walletDAO: WalletDAO
   private identityDAO: IdentityDAO
+  private masternodes: MasternodeService
+  private masternodeIdentities: MasternodeIdentityDAO
   private assetLock: AssetLockService
   private platform: PlatformWorkerService
   private shielded: ShieldedService
@@ -48,6 +53,8 @@ export class PlatformTransferService {
   constructor(
     walletDAO: WalletDAO,
     identityDAO: IdentityDAO,
+    masternodes: MasternodeService,
+    masternodeIdentities: MasternodeIdentityDAO,
     assetLock: AssetLockService,
     platform: PlatformWorkerService,
     shielded: ShieldedService,
@@ -57,6 +64,8 @@ export class PlatformTransferService {
   ) {
     this.walletDAO = walletDAO
     this.identityDAO = identityDAO
+    this.masternodes = masternodes
+    this.masternodeIdentities = masternodeIdentities
     this.assetLock = assetLock
     this.platform = platform
     this.shielded = shielded
@@ -307,7 +316,7 @@ export class PlatformTransferService {
 
     const {wallet, seed} = await this.unlock(walletId, password)
     const network = wallet.network
-    const identity = await this.requireIdentity(walletId, identityIdentifier)
+    const source = await this.identityKeySource(walletId, identityIdentifier, seed, network)
 
     const feeCredits = await this.fee.requireFee(walletId, 'identityWithdrawal', {
       amountCredits, recipient: toCoreAddress, identityId: identityIdentifier,
@@ -315,12 +324,13 @@ export class PlatformTransferService {
     await this.requireIdentityBalance(network, identityIdentifier, amountCredits + feeCredits, 'withdrawal')
 
     const {stHash} = await this.platform.request('identityWithdrawal', network, {
-      seed,
+      source,
       identifier: identityIdentifier,
-      identityIndex: identity.identityIndex,
       amountCredits,
       coreAddress: toCoreAddress,
       coreFeePerByte: coreFeePerByte(this.preferences.general.coreFeeMultiplier),
+    }).finally(() => {
+      if ('privateKey' in source) source.privateKey.fill(0)
     })
 
     return {
@@ -453,6 +463,33 @@ export class PlatformTransferService {
     await this.assetLock.done(state, row, stHash)
   }
 
+
+  // A normal identity signs from the seed; a masternode owner identity signs
+  // with the Core key Platform set as its transfer key, which is its payout key.
+  private async identityKeySource(
+    walletId: string,
+    identifier: string,
+    seed: Uint8Array,
+    network: Network,
+  ): Promise<IdentityKeySource> {
+    const identity = await this.identityDAO.getByIdentifier(walletId, identifier)
+    if (identity != null) return {seed, identityIndex: identity.identityIndex}
+
+    const node = (await this.masternodeIdentities.getByWalletId(walletId))
+      .find(entry => entry.identifier === identifier)
+    if (node == null) throw new Error('Identity not found in this wallet')
+    if (node.role !== 'owner') throw new Error('Only a masternode owner identity can spend credits')
+
+    const {infos} = await this.platform.request('identityInfos', network, {identifiers: [identifier], skipDPNS: true})
+    const transfer = infos[0]?.keys.find(key => key.purpose === 'TRANSFER' && key.disabledAt == null)
+    if (transfer == null) {
+      throw new Error('This masternode identity has no active transfer key: its payout is split or not a single P2PKH address')
+    }
+
+    const privateKey = await this.masternodes.identityKeyFor(walletId, hexToBytes(transfer.data), seed)
+    if (privateKey == null) throw new Error('This wallet does not hold the key that controls this masternode identity')
+    return {privateKey}
+  }
 
   private async requireIdentity(walletId: string, identifier: string): Promise<Identity> {
     const identities = await this.identityDAO.getIdentitiesByWalletId(walletId)

@@ -17,7 +17,12 @@ function provider(used: string[]): {
   const getTransactionsByAddress = vi.fn(async () => [])
 
   const transactionDAO = {getUsedAddresses, getTransactionsByAddress} as unknown as TransactionDAO
-  const addressDAO = {getAddressesByWalletId: async () => ({receiving, change: []})} as unknown as AddressDAO
+  const addressDAO = {
+    getAddressesByWalletId: async () => ({
+      receiving,
+      change: [],
+    }),
+  } as unknown as AddressDAO
 
   return {
     provider: new P2PWalletProvider(transactionDAO, 'w1', {} as WalletSyncService, addressDAO, {} as CorePrevOutService, 'testnet'),

@@ -14,7 +14,11 @@ import QrButton from '@renderer/components/ui/QrButton'
 import RetryButton from '@renderer/components/ui/RetryButton'
 import ListSkeleton from '@renderer/components/ui/Skeleton'
 import { toast } from '@renderer/components/ui/Toast'
-import { ADDRESS_ROW_FIAT_CLASS, ADDRESS_ROW_IDENTIFIER_CLASS } from '@renderer/constants/addressRow'
+import {
+  ADDRESS_ROW_FIAT_CLASS,
+  ADDRESS_ROW_IDENTIFIER_CLASS,
+  ADDRESS_ROW_LOCKED_BADGE,
+} from '@renderer/constants/addressRow'
 import { DASH_UNIT } from '@renderer/constants/balance'
 import { RECEIVE_HISTORY_COPY, RECEIVE_MODAL_COPY } from '@renderer/constants/receivePage'
 import { SURFACE_ROW } from '@renderer/constants/surfaces'
@@ -84,6 +88,7 @@ export default function ReceiveRequestsTable({
           {requests.map((request) => {
             const amountDash = receiveRequestAmountDash(request.amountDuffs)
             const paymentUri = corePaymentUri(request.address, amountDash, request.label)
+            const locksIncoming = request.kind === 'core' && request.lockIncoming
             const formattedDate = new Date(request.createdAt).toLocaleString(undefined, {
               year: 'numeric',
               month: '2-digit',
@@ -120,10 +125,13 @@ export default function ReceiveRequestsTable({
                   </Text>
                 )}
 
-                <div className={"flex min-w-0 items-center"}>
+                <div className={"flex min-w-0 items-center gap-1.5"}>
                   <HighlightedIdentifier className={ADDRESS_ROW_IDENTIFIER_CLASS}>
                     {request.address}
                   </HighlightedIdentifier>
+                  {locksIncoming && (
+                    <CustomBadge text={ADDRESS_ROW_LOCKED_BADGE} variant={"warning"} size={"xs"} className={"shrink-0"} />
+                  )}
                 </div>
 
                 {amountDash !== null && request.amountDuffs !== null ? (

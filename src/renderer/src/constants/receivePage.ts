@@ -55,6 +55,9 @@ export const RECEIVE_FORM_COPY = {
   generateButton: 'Save address',
   generatingButton: 'Saving…',
   clearButton: 'Clear',
+  lockIncomingLabel: 'Lock incoming funds',
+  lockIncomingTooltip: 'Coins received on this payment request are locked automatically and cannot be spent until unlocked in Coin Control.',
+  lockIncomingTooltipAria: 'About locking incoming funds',
   clickToCopyTooltip: 'Click to copy',
   copiedTooltip: 'Copied!',
 } as const

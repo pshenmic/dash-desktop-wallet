@@ -16,10 +16,11 @@ export async function addReceiveRequest(
   label: string | null,
   amountDuffs: bigint | null,
   message: string | null = null,
+  lockIncoming = false,
 ): Promise<void> {
   const trimmedLabel = label?.trim() ?? ''
   const normalizedLabel = trimmedLabel !== '' ? trimmedLabel.slice(0, RECEIVE_LABEL_MAX_LENGTH) : null
-  await API.createPaymentRequest(walletId, address, amountDuffs, normalizedLabel, message)
+  await API.createPaymentRequest(walletId, address, amountDuffs, normalizedLabel, message, lockIncoming)
   await refreshReceiveRequests(walletId)
 }
 

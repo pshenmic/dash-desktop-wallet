@@ -2,7 +2,11 @@ import { FIELD_CONTROL_HEIGHT } from './surfaces'
 
 export const CLIPBOARD_COPY = {
   copied: 'Copied to clipboard',
+  copiedTooltip: 'Copied!',
+  rightClickCopyUtxo: 'Right-click to copy UTXO',
 } as const
+
+export const COPY_TOOLTIP_DURATION_MS = 1200
 
 export const COPY_BUTTON_SIZES = {
   compact: { button: 'size-5 rounded-[.3125rem] dash-block-5', icon: 10, opacity: 'opacity-50' },
