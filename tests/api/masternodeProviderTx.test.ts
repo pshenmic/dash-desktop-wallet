@@ -58,8 +58,9 @@ function node(proTxHash: string, fields: Partial<NetworkMasternode>): NetworkMas
   }
 }
 
+const NODE_ID = '5b6ddd9532c5863b8bb113ef92d77f77b66f859b'
 const EVO_FIELDS: Partial<MasternodeRegistration> & {platformNodeId: string} =
-  {type: 'Evo', platformNodeId: '5b6ddd9532c5863b8bb113ef92d77f77b66f859b', platformP2PPort: 36656, platformHttpPort: 1443}
+  {type: 'Evo', platformNodeId: NODE_ID, platformP2PPort: 36656, platformHttpPort: 1443}
 
 function payloadSigner(payload: ProRegTX | ProUpRegTx): string {
   const signature = hexToBytes(payload.payloadSig)
@@ -208,10 +209,10 @@ describe('MasternodeService provider transactions', () => {
 
   it('carries the platform node id and ports an Evo is given', async () => {
     utxos[0] = utxo(owned[0], 4_000n * DASH, 'cc'.repeat(32))
-    const {payload} = await register({type: 'Evo', platformNodeId: EVO_FIELDS.platformNodeId.toUpperCase(), platformP2PPort: 36656, platformHttpPort: 1443})
+    const {payload} = await register({...EVO_FIELDS, platformNodeId: NODE_ID.toUpperCase()})
 
     expect(payload.type).toBe(1)
-    expect(payload.platformNodeID).toBe(EVO_FIELDS.platformNodeId)
+    expect(payload.platformNodeID).toBe(NODE_ID)
     expect([payload.platformP2PPort, payload.platformHTTPPort]).toEqual([36656, 1443])
   })
 
@@ -345,10 +346,10 @@ describe('MasternodeService provider transactions', () => {
     it('reports the fields the payload carries, not the request spelling', async () => {
       utxos[0] = utxo(owned[0], 4_000n * DASH, 'cc'.repeat(32))
       const preview = await masternodes.previewRegistration(walletId, registration({
-        ...EVO_FIELDS, platformNodeId: EVO_FIELDS.platformNodeId.toUpperCase(),
+        ...EVO_FIELDS, platformNodeId: NODE_ID.toUpperCase(),
       }))
 
-      expect(preview.platformNodeId).toBe(EVO_FIELDS.platformNodeId)
+      expect(preview.platformNodeId).toBe(NODE_ID)
     })
 
     // The sign step refuses an unconfirmed input, so selecting one would return
@@ -525,7 +526,7 @@ describe('MasternodeService provider transactions', () => {
       utxos[0] = utxo(owned[0], 4_000n * DASH, 'cc'.repeat(32))
       list = [operated({type: 'Evo'})]
       await masternodes.updateService(walletId, PRO_TX_HASH, {
-        ...SERVICE, platformNodeId: EVO_FIELDS.platformNodeId, platformP2PPort: 36656, platformHttpPort: 1443,
+        ...SERVICE, platformNodeId: NODE_ID, platformP2PPort: 36656, platformHttpPort: 1443,
       }, PASSWORD)
       const payload = lastBroadcast().extraPayload as ProUpServTx
 
@@ -536,11 +537,11 @@ describe('MasternodeService provider transactions', () => {
       utxos[0] = utxo(owned[0], 4_000n * DASH, 'cc'.repeat(32))
       list = [operated({type: 'Evo'})]
       await masternodes.updateService(walletId, PRO_TX_HASH, {
-        ...SERVICE, platformNodeId: EVO_FIELDS.platformNodeId, platformP2PPort: 36656, platformHttpPort: 1443,
+        ...SERVICE, platformNodeId: NODE_ID, platformP2PPort: 36656, platformHttpPort: 1443,
       }, PASSWORD)
       const payload = lastBroadcast().extraPayload as ProUpServTx
 
-      expect([payload.version, payload.type, payload.platformNodeID]).toEqual([3, 1, EVO_FIELDS.platformNodeId])
+      expect([payload.version, payload.type, payload.platformNodeID]).toEqual([3, 1, NODE_ID])
       expect(payload.netInfo!.getPrimary(1)).toBe('45.33.12.9:36656')
       expect(payload.netInfo!.getPrimary(2)).toBe('45.33.12.9:1443')
       expect(signedByOperator(payload)).toBe(true)

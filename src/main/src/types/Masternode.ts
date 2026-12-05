@@ -288,6 +288,7 @@ export interface MasternodeCollateral {
   type: string | null
   isShared: boolean | null
   shares: OwnedMasternodeShare[] | null
+  platformNodeId: string | null
 }
 
 export interface OwnedCollateral {

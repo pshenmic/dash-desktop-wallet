@@ -16,6 +16,18 @@ before the table existed. Nothing writes it, and it can be dropped once every
 wallet has grown rows. `wallet.shielded_address_count` is fully dead — nothing
 reads or writes it — and can be dropped whenever.
 
+## Platform (Evo) node IDs are DIP-28 P2P key hashes
+
+DIP-28 defines `platformNodeID` as `SHA256(pubkey)[0:20]` of the node's Ed25519
+P2P key, from DIP-9 provider subpath `m/9'/coinType'/3'/4'/0'`. The key belongs to
+the node (dashmate/Tenderdash), not the wallet: the wallet accepts the 20-byte ID
+and stores it with the node's registration facts in `masternodes.platform_node_id`,
+next to `type` and `shares`, so a stored row still shows it while the network list
+is unreachable.
+
+The ID is in Tenderdash display order, **not** HASH160; ProRegTx serializes it
+reversed as Core's `uint160` (the SDK does the reversal).
+
 ## Address windows (`utils/addressWindow.ts`)
 
 All four key classes run the same gap walk. `runAddressWindow` knows nothing
