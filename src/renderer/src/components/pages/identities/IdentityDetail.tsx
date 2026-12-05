@@ -44,8 +44,8 @@ import { identityName } from '@renderer/utils/identifierFormat'
 import { activeKeysCount, identityAddKeysHref, identityVotingNames } from '@renderer/utils/identities'
 import { identityKeysCountLabel } from '@renderer/utils/identityKeySetup'
 import {
+  canWithdrawMasternodeIdentity,
   groupMasternodeIdentities,
-  hasActiveTransferKey,
   masternodeIdentitiesTabHref,
   masternodeWithdrawDisabledReason,
 } from '@renderer/utils/masternodeIdentityView'
@@ -114,7 +114,7 @@ export default function IdentityDetail({ walletId, identifier }: IdentityDetailP
   const votingNames = isMasternodeIdentity ? [] : identityVotingNames(identity, usernames)
   const extraNames = isMasternodeIdentity ? 0 : Math.max(0, identity.usernames.length - 1)
   const balance = identity.balance.amount
-  const canShowWithdraw = isMasternodeIdentity && hasActiveTransferKey(identity)
+  const canShowWithdraw = isMasternodeIdentity && masternodeView != null && canWithdrawMasternodeIdentity(masternodeView)
   const withdrawDisabledReason = canShowWithdraw ? masternodeWithdrawDisabledReason(identity) : null
 
   return (

@@ -81,6 +81,10 @@ export function hasActiveTransferKey(identity: Pick<IdentityApiDto, 'keys'>): bo
   return identity.keys.some(key => key.purpose === IdentityKeyPurpose.Transfer && isIdentityKeyActive(key))
 }
 
+export function canWithdrawMasternodeIdentity(view: MasternodeIdentityView): boolean {
+  return view.bindings.some(binding => binding.role === 'owner') && hasActiveTransferKey(view.identity)
+}
+
 export function masternodeWithdrawDisabledReason(
   identity: Pick<IdentityApiDto, 'balance'>,
   minCredits: bigint = MASTERNODE_MIN_WITHDRAWAL_CREDITS,

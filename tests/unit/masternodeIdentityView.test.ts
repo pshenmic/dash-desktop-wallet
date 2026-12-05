@@ -3,6 +3,7 @@ import type { IdentityKeyDto, MasternodeIdentityInfoDto } from '@renderer/api/ty
 import { MASTERNODE_WITHDRAWAL_COPY } from '@renderer/constants/identities'
 import { IdentityKeyPurpose, IdentityKeySecurityLevel } from '@renderer/enums/IdentityKeys'
 import {
+  canWithdrawMasternodeIdentity,
   groupMasternodeIdentities,
   hasActiveTransferKey,
   MASTERNODE_MIN_WITHDRAWAL_CREDITS,
@@ -86,6 +87,33 @@ describe('masternodeIdentityView', () => {
       'Balance is below the minimum withdrawal (0.000001 Dash)',
     )
     expect(masternodeWithdrawDisabledReason({ balance: { amount: MASTERNODE_MIN_WITHDRAWAL_CREDITS, usdAmount: '0' } })).toBeNull()
+  })
+
+  it('allows masternode withdrawal only when bound as owner with an active Transfer key', () => {
+    const activeTransfer = makeKey({ disabledAt: null })
+    const disabledTransfer = makeKey({ disabledAt: 1700000000 })
+    const authOnly = makeKey({ purpose: IdentityKeyPurpose.Authentication })
+
+    const [ownerWithTransfer] = groupMasternodeIdentities([
+      makeEntry({ role: 'owner', keys: [activeTransfer] }),
+    ])
+    expect(canWithdrawMasternodeIdentity(ownerWithTransfer)).toBe(true)
+
+    const [voterOnlyWithTransfer] = groupMasternodeIdentities([
+      makeEntry({ role: 'voter', keys: [activeTransfer] }),
+    ])
+    expect(canWithdrawMasternodeIdentity(voterOnlyWithTransfer)).toBe(false)
+
+    const [ownerWithoutActiveTransfer] = groupMasternodeIdentities([
+      makeEntry({ role: 'owner', keys: [disabledTransfer, authOnly] }),
+    ])
+    expect(canWithdrawMasternodeIdentity(ownerWithoutActiveTransfer)).toBe(false)
+
+    const [combinedOwnerAndVoter] = groupMasternodeIdentities([
+      makeEntry({ proTxHash: '11'.repeat(32), role: 'voter', keys: [activeTransfer] }),
+      makeEntry({ proTxHash: '22'.repeat(32), role: 'owner', keys: [activeTransfer] }),
+    ])
+    expect(canWithdrawMasternodeIdentity(combinedOwnerAndVoter)).toBe(true)
   })
 
   it('validates withdrawal address, amount decimals, minimum, fee headroom, and max withdrawable amount', () => {
