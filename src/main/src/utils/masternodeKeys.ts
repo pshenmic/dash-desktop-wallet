@@ -18,12 +18,12 @@ import {Network} from '../types/Network'
 const G1 = bls12_381.G1.Point
 const keyPair = new KeyPairController()
 
-function accountLevels(network: Network, role: MasternodeKeyRole): number[] {
+export function masternodeAccountLevels(network: Network, role: MasternodeKeyRole): number[] {
   return [9, COIN_TYPE[network], MASTERNODE_FEATURE, MASTERNODE_KEY_ROLE[role]]
 }
 
 export function masternodeAccountPath(network: Network, role: MasternodeKeyRole): string {
-  return `m/${accountLevels(network, role).map(level => `${level}'`).join('/')}`
+  return `m/${masternodeAccountLevels(network, role).map(level => `${level}'`).join('/')}`
 }
 
 // Unlike the SDK's toBasicPublicKey, an external key is taken as basic even when

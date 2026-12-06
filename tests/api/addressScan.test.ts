@@ -30,6 +30,7 @@ const providerStub = (scan: AddressUsage[] | null): WalletProvider => ({
   getConnectionStatus: async () => 'online',
   nextUnusedAddress: async () => '',
   getMasternodes: async () => null,
+  getRegisteredPlatformNodeIds: async () => null,
   watchMasternodes: async () => [],
   getProposals: async () => null,
   getProposalTally: async () => null,

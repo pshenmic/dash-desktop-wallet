@@ -19,6 +19,6 @@ describe('imported key encryption', () => {
 
     expect(() => decryptImportedKey(blob, OTHER_SEED)).toThrow()
     expect(() => decryptImportedKey(tampered, SEED)).toThrow()
-    expect(() => decryptImportedKey('00', SEED)).toThrow('Not an encrypted imported key')
+    expect(() => decryptImportedKey('00', SEED)).toThrow('Not an encrypted secret')
   })
 })

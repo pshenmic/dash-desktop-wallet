@@ -12,3 +12,7 @@ export const EVONODE_STATUS_TIMEOUT_MS = 5_000
 // A PoSe score moves with block activity, not seconds; re-asking over DAPI on
 // every discovery tick would put an HTTPS request on each evonode every two minutes.
 export const EVONODE_STATUS_REFRESH_MS = 10 * 60_000
+
+// A registration preview may run several times in a row. The wallet history a
+// platform node id check walks is reused for this long before asking again.
+export const PLATFORM_NODE_HISTORY_TTL_MS = 30_000

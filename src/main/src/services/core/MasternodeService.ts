@@ -45,6 +45,7 @@ import {UTXO} from '../../types/UTXO'
 import {memoryWindowStore, runAddressWindow} from '../../utils/addressWindow'
 import {coreFeeDuffsFor} from '../../utils/coreFeeRate'
 import {derivePath256} from '../../utils/dashPayKeys'
+import {platformNodeId} from '../../utils/platformNodeKeys'
 import {masternodeKeyDeriver, masternodePublicKey, masternodeAccountPath, ownerScanLimit, requireBasicOperatorKey} from '../../utils/masternodeKeys'
 import {masternodeIdentityRows} from '../../utils/masternodeIdentities'
 import {
@@ -88,7 +89,7 @@ import {
   sharedRegistrationShares,
   signSharedRegistrationConsent,
 } from '../../utils/sharedMasternodeSigning'
-import {EVONODE_STATUS_REFRESH_MS, EVONODE_STATUS_TIMEOUT_MS} from '../../constants/dapi'
+import {EVONODE_STATUS_REFRESH_MS, EVONODE_STATUS_TIMEOUT_MS, PLATFORM_NODE_HISTORY_TTL_MS} from '../../constants/dapi'
 import {Network} from '../../types/Network'
 import {coreSDK} from '../../utils/coreSDK'
 import {Logger} from '../../utils/logger'
@@ -112,6 +113,9 @@ export class MasternodeService {
   // Registrations still in the mempool: their identity rows must survive passes
   // that do not carry the node yet.
   private pendingIdentities = new Map<string, Set<string>>()
+  // A preview may run several times in a row; the wallet history a platform
+  // node id check walks is cached for a short while.
+  private platformNodeIdsCache = new Map<string, {ids: Set<string>; at: number}>()
   // One run per wallet: a tick, a new list and a key change can all ask at once.
   private discoveryInflight = new Map<string, Promise<void>>()
   // Wallet ids are random, never reused, so a deleted one can stay here. A run
@@ -461,7 +465,7 @@ export class MasternodeService {
   // reproduces the submitted bytes, so no output or input can hide behind a signature.
   async signAndBroadcastRegistration(walletId: string, unsignedHex: string, password: string): Promise<MasternodeRegistrationResult> {
     const context = await this.providerTxContext(walletId)
-    const plan = await this.registrationTxParams(unsignedHex, context)
+    const plan = await this.registrationTxParams(unsignedHex, context, walletId)
     log.info(`register ${plan.payload.type === MASTERNODE_TYPE_CODE.Evo ? 'Evo' : 'Regular'} on ` +
       `${plan.payload.collateralOutpoint.txId}:${plan.payload.collateralOutpoint.vOut}: broadcasting`)
     const {tx, inputTotal} = await withUnlockedWallet(this.walletDAO, walletId, password, async ({seed}) => {
@@ -478,6 +482,8 @@ export class MasternodeService {
       return {tx, inputTotal: plan.inputTotal}
     })
     const {txid, fee, peersAcked} = await this.broadcastProviderTx(tx, inputTotal)
+    await this.markPlatformNodeKeyUsed(walletId, plan.payload.platformNodeID ?? null)
+      .catch(err => log.warn(`wallet ${walletId}: platform node key not marked used:`, err))
     if (plan.payload.type === MASTERNODE_TYPE_CODE.Evo) {
       const pending = this.pendingIdentities.get(walletId) ?? new Set<string>()
       pending.add(txid)
@@ -497,7 +503,7 @@ export class MasternodeService {
     this.coreTransactionService.classifyAddress(registration.payoutAddress, wallet.network)
     const provided = this.providedKeys(registration, wallet.network)
     const context = await this.providerTxContext(walletId)
-    const plan = await this.registrationPlan(registration, provided, context)
+    const plan = await this.registrationPlan(registration, provided, context, walletId)
     const selection = this.selectProviderInputs(plan, context)
     // A registration pays change only, so nothing is subtracted before it.
     const {change, feeDuffs} = coreChangeAndFee(selection, 0n)
@@ -538,6 +544,7 @@ export class MasternodeService {
   private async registrationTxParams(
     unsignedHex: string,
     {network, grouped, utxos, collaterals, provider}: ProviderTxContext,
+    walletId: string,
   ): Promise<{
     payload: ProRegTX
     signer: ProviderTxSigner
@@ -562,6 +569,7 @@ export class MasternodeService {
     const collateralPath = paths.get(coin.address)
     if (collateralPath == null) throw new Error(`No derivation path for address ${coin.address}`)
     await this.requireFreeOperatorKey(registration.operatorPublicKey, provider)
+    if (registration.platformNodeId != null) await this.requireFreePlatformNodeId(walletId, registration.platformNodeId, provider, true)
 
     const {inputs, inputTotal} = this.requireRegistrationInputs(transaction, utxos, coin, collaterals, paths)
     const {changeAddress, changeDuffs} = this.requireRegistrationChange(transaction, paths, network, coin.address)
@@ -682,8 +690,15 @@ export class MasternodeService {
     registration: MasternodeRegistration,
     provided: Pick<MasternodeRegistration, 'ownerAddress' | 'votingAddress' | 'operatorPublicKey'>,
     {network, keys, owned, provider, grouped, utxos, collaterals}: ProviderTxContext,
+    walletId: string,
   ): Promise<MasternodeRegistrationPlan> {
     const coin = requireCollateral(utxos, collaterals, registration)
+    const resolved: MasternodeRegistration = {
+      ...registration,
+      platformNodeId: registration.type === 'Evo'
+        ? registration.platformNodeId ?? await this.registrationPlatformNodeId(walletId, registration, provider)
+        : null,
+    }
     const collateralPath = addressPaths(grouped).get(coin.address)
     if (collateralPath == null) throw new Error(`No derivation path for address ${coin.address}`)
 
@@ -697,9 +712,12 @@ export class MasternodeService {
     const votingAddress = provided.votingAddress ?? derived('voting')
     const operatorPublicKey = provided.operatorPublicKey ?? derived('operator')
     if (provided.operatorPublicKey != null) await this.requireFreeOperatorKey(operatorPublicKey, provider)
+    if (resolved.type === 'Evo' && resolved.platformNodeId == null) {
+      throw new Error('An Evo masternode needs its platform node id')
+    }
     requirePayout(registration.payoutAddress, ownerAddress, votingAddress)
     return {
-      payload: this.coreTransactionService.proRegPayload(registration, {
+      payload: this.coreTransactionService.proRegPayload(resolved, {
         ownerKeyId: bytesToHex(sdkUtils.addressToPublicKeyHash(ownerAddress)),
         votingKeyId: bytesToHex(sdkUtils.addressToPublicKeyHash(votingAddress)),
         operatorPublicKey,
@@ -866,6 +884,78 @@ export class MasternodeService {
     if (listed.some(entry => entry.proTxHash !== except)) throw new Error('Another masternode already uses this operator key')
   }
 
+  // An Evo's platform node id may be left to the wallet. The network's current
+  // list and the wallet's own registration history decide which derived key is
+  // free; the local `used` flag only stops this wallet from issuing one twice.
+  private async registrationPlatformNodeId(
+    walletId: string,
+    registration: MasternodeRegistration,
+    provider: WalletProvider,
+  ): Promise<string | null> {
+    if (registration.type !== 'Evo') return null
+    if (registration.platformNodeId != null) {
+      await this.requireFreePlatformNodeId(walletId, registration.platformNodeId, provider)
+      return registration.platformNodeId
+    }
+
+    const candidates = (await this.masternodeKeyDAO.getPlatformNodeKeys(walletId)).filter(({used}) => !used)
+    if (candidates.length === 0) {
+      throw new Error('No unused platform node key in this wallet: re-enter the wallet password to derive more')
+    }
+
+    const used = await this.usedPlatformNodeIds(walletId, provider)
+    if (used == null) throw new Error('The masternode list has not arrived yet')
+    const taken = candidates.filter(({publicKey}) => used.has(bytesToHex(platformNodeId(publicKey))))
+    await this.masternodeKeyDAO.markPlatformNodeKeysUsed(walletId, taken.map(({keyIndex}) => keyIndex))
+    const free = candidates.find(({publicKey}) => !used.has(bytesToHex(platformNodeId(publicKey))))
+    if (free == null) {
+      throw new Error('No unused platform node key in this wallet: re-enter the wallet password to derive more')
+    }
+    return bytesToHex(platformNodeId(free.publicKey))
+  }
+
+  private async requireFreePlatformNodeId(
+    walletId: string,
+    nodeId: string,
+    provider: WalletProvider,
+    fresh = false,
+  ): Promise<void> {
+    const normalized = nodeId.toLowerCase()
+    const keys = await this.masternodeKeyDAO.getPlatformNodeKeys(walletId)
+    if (keys.some(({used, publicKey}) => used && bytesToHex(platformNodeId(publicKey)) === normalized)) {
+      throw new Error('Another masternode already uses this platform node id')
+    }
+    const used = await this.usedPlatformNodeIds(walletId, provider, fresh)
+    if (used == null) throw new Error('The masternode list has not arrived yet')
+    if (used.has(normalized)) {
+      throw new Error('Another masternode already uses this platform node id')
+    }
+  }
+
+  // Dashscan walks the whole wallet history for this answer, and a preview is
+  // often requested several times in a row. The sign step asks for a fresh one.
+  private async usedPlatformNodeIds(
+    walletId: string,
+    provider: WalletProvider,
+    fresh = false,
+  ): Promise<Set<string> | null> {
+    const cached = this.platformNodeIdsCache.get(walletId)
+    if (!fresh && cached != null && Date.now() - cached.at < PLATFORM_NODE_HISTORY_TTL_MS) return cached.ids
+    const ids = await provider.getRegisteredPlatformNodeIds()
+    if (ids == null) return null
+    this.platformNodeIdsCache.set(walletId, {ids, at: Date.now()})
+    return ids
+  }
+
+  private async markPlatformNodeKeyUsed(walletId: string, nodeId: string | null): Promise<void> {
+    if (nodeId == null) return
+    const normalized = nodeId.toLowerCase()
+    const keys = await this.masternodeKeyDAO.getPlatformNodeKeys(walletId)
+    const key = keys.find(({publicKey}) => bytesToHex(platformNodeId(publicKey)) === normalized)
+    if (key != null) await this.masternodeKeyDAO.markPlatformNodeKeysUsed(walletId, [key.keyIndex])
+    this.platformNodeIdsCache.get(walletId)?.ids.add(normalized)
+  }
+
   // Everything a provider transaction is planned from. No seed: the provider keys
   // are the stored xpubs, so a preview resolves them too.
   private async providerTxContext(walletId: string): Promise<ProviderTxContext> {
@@ -958,6 +1048,7 @@ export class MasternodeService {
     this.deletedWallets.add(walletId)
     this.listed.delete(walletId)
     this.pendingIdentities.delete(walletId)
+    this.platformNodeIdsCache.delete(walletId)
     this.discoveryInflight.delete(walletId)
   }
 

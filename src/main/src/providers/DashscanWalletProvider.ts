@@ -95,6 +95,42 @@ export class DashscanWalletProvider implements WalletProvider {
   // Pending transactions ride along on the first page only, so the walk has to
   // start without a cursor to see them.
   async getWalletTransactions(): Promise<Transaction[]> {
+    const collected = await this.walletTransactionRows()
+    const [owned, firstSeen] = await Promise.all([
+      this.allWalletAddresses(),
+      this.transactionDAO.getFirstSeenTimes(this.walletId),
+    ])
+    return dedupeTransactions(dashscanToWalletTransactions(collected, this.walletId, owned, firstSeen))
+  }
+
+  async getRegisteredPlatformNodeIds(): Promise<Set<string>> {
+    const [collected, {resultSet}] = await Promise.all([
+      this.xpubTransactionRows(),
+      requestJson<DashscanPage<DashscanMasternode>>(this.request, '/masternodes?type=EVO'),
+    ])
+    const ids = new Set<string>()
+    for (const row of resultSet) if (row.platformNodeId != null) ids.add(row.platformNodeId.toLowerCase())
+    for (const tx of collected) {
+      const nodeId = tx.extraPayload?.platformNodeID
+      if (nodeId != null) ids.add(nodeId.toLowerCase())
+    }
+    return ids
+  }
+
+  private xpubRows: Promise<DashscanTransaction[]> | null = null
+  private walletRows: Promise<DashscanTransaction[]> | null = null
+
+  private xpubTransactionRows(): Promise<DashscanTransaction[]> {
+    return this.xpubRows ??= this.fetchXpubTransactionRows()
+  }
+
+  private walletTransactionRows(): Promise<DashscanTransaction[]> {
+    return this.walletRows ??= this.fetchWalletTransactionRows()
+  }
+
+  // A ProRegTx's payout and change touch the core xpub, so the platform check
+  // does not need a request per DashPay address.
+  private async fetchXpubTransactionRows(): Promise<DashscanTransaction[]> {
     const xpub = await this.requireXpub()
     const collected: DashscanTransaction[] = []
     let cursor: string | null = null
@@ -112,6 +148,11 @@ export class DashscanWalletProvider implements WalletProvider {
       if (pagination.nextCursor == null || pagination.nextCursor === cursor) break
       cursor = pagination.nextCursor
     }
+    return collected
+  }
+
+  private async fetchWalletTransactionRows(): Promise<DashscanTransaction[]> {
+    const collected = [...await this.xpubTransactionRows()]
     const used = (await this.addressInfo(await this.dashPayAddresses())).filter(info => info.txCount > 0)
     for (const {address} of used) {
       for (let page = 1; page <= XPUB_MAX_PAGES; page++) {
@@ -121,12 +162,7 @@ export class DashscanWalletProvider implements WalletProvider {
         if (resultSet.length < XPUB_PAGE_LIMIT) break
       }
     }
-
-    const [owned, firstSeen] = await Promise.all([
-      this.allWalletAddresses(),
-      this.transactionDAO.getFirstSeenTimes(this.walletId),
-    ])
-    return dedupeTransactions(dashscanToWalletTransactions(collected, this.walletId, owned, firstSeen))
+    return collected
   }
 
   // No wallet-wide endpoint carries per-address balance or tx count.

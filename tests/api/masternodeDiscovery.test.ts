@@ -43,6 +43,9 @@ function source(list: NetworkMasternode[] | null | Error, utxos: UTXO[] = [], fo
       if (list instanceof Error) throw list
       return list?.filter(entry => nodeKeyValues(filter, entry).some(key => values.includes(key))) ?? null
     },
+    getRegisteredPlatformNodeIds: async () => list == null || list instanceof Error ? null : new Set(
+      list.flatMap(entry => entry.platformNodeId == null ? [] : [entry.platformNodeId]),
+    ),
     watchMasternodes: async (owned: Masternode[], fresh: Masternode[]) => {
       watched.push([owned.map(({proTxHash}) => proTxHash), fresh.map(({proTxHash}) => proTxHash)])
       return follows ? fresh.map(({proTxHash}) => proTxHash) : []
