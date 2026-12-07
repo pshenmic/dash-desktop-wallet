@@ -18,6 +18,7 @@ import { IdentityAvatarSize } from '@renderer/enums/IdentityAvatarSize'
 import { ContestStatus } from '@renderer/enums/Masternodes'
 import { StatusPillTone } from '@renderer/enums/StatusPillTone'
 import type { ContestTableRowProps } from '@renderer/types/NameContests'
+import { contestKey } from '@renderer/utils/contestedResources'
 import { countLabel } from '@renderer/utils/countLabel'
 import { fullDpnsName } from '@renderer/utils/dpnsLabel'
 import { contestLeader, contestStatus, formatShare, isEndingSoon } from '@renderer/utils/nameContests'
@@ -33,7 +34,7 @@ export default function ContestTableRow({ contest, now, network, onOpen }: Conte
   const showCountdown = status === ContestStatus.Open && !waitingForOutcome && endsAt != null
 
   return (
-    <button type={'button'} onClick={() => onOpen(contest.normalizedLabel)} className={`${SECTION_TABLE_ROW} ${CONTEST_TABLE_GRID}`}>
+    <button type={'button'} onClick={() => onOpen(contestKey(contest))} className={`${SECTION_TABLE_ROW} ${CONTEST_TABLE_GRID}`}>
       <div className={'flex min-w-0 items-center gap-2'}>
         <Text size={14} weight={'medium'} color={'brand'} className={'min-w-0 truncate'}>{fullDpnsName(contest.label)}</Text>
         {contest.walletIdentifiers.length > 0 && (

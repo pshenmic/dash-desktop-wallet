@@ -57,6 +57,8 @@ import {
 } from '@renderer/constants/masternodeRegistration'
 import {
   EVO_MASTERNODE_TYPE,
+  MAINNET_PLATFORM_HTTP_PORT,
+  MAINNET_PLATFORM_P2P_PORT,
   UNASSIGNED_SERVICE_ADDRESS,
 } from '@renderer/constants/masternodes'
 import { CHIP_ACTION, SURFACE_ROW, SURFACE_SECTION } from '@renderer/constants/surfaces'
@@ -79,13 +81,14 @@ import { transactionUrl } from '@renderer/utils/explorer'
 import {
   isCollateralConfirmationError,
   isConfirmingUtxo,
+  isPlatformPortInvalid,
   isValidBlsPublicKey,
   isValidPlatformNodeId,
-  isValidPortText,
+  isValidServiceIp,
+  isValidServicePort,
   parseOperatorRewardBps,
   parseOutpoint,
   splitIpPortInput,
-  validateServiceEndpoint,
 } from '@renderer/utils/masternodeActions'
 import MasternodeFieldInput from './MasternodeFieldInput'
 
@@ -719,7 +722,7 @@ export function RegisterStepNetwork({
                 }}
                 ariaLabel={REGISTER_WIZARD_COPY.serviceIpLabel}
                 placeholder={REGISTER_WIZARD_COPY.serviceIpPlaceholder}
-                invalid={draft.serviceIp.trim() !== '' && validateServiceEndpoint(`${draft.serviceIp.trim()}:${draft.servicePort.trim() || '1'}`, network).error != null && isValidPortText(draft.servicePort)}
+                invalid={draft.serviceIp.trim() !== '' && !isValidServiceIp(draft.serviceIp)}
               />
             </div>
             <div className={'flex flex-col gap-1.5'}>
@@ -729,7 +732,7 @@ export function RegisterStepNetwork({
                 onChange={servicePort => updateDraft({ servicePort })}
                 ariaLabel={REGISTER_WIZARD_COPY.servicePortLabel}
                 tabular
-                invalid={draft.servicePort.trim() !== '' && !isValidPortText(draft.servicePort)}
+                invalid={draft.servicePort.trim() !== '' && !isValidServicePort(draft.servicePort, network)}
               />
             </div>
           </div>
@@ -775,7 +778,13 @@ export function RegisterStepNetwork({
                 onChange={platformP2PPort => updateDraft({ platformP2PPort })}
                 ariaLabel={REGISTER_MASTERNODE_COPY.platformP2PPortLabel}
                 tabular
-                invalid={draft.platformP2PPort.trim() !== '' && !isValidPortText(draft.platformP2PPort)}
+                invalid={isPlatformPortInvalid(
+                  draft.platformP2PPort,
+                  MAINNET_PLATFORM_P2P_PORT,
+                  draft.platformHttpPort,
+                  draft.serviceMode === 'now' ? draft.servicePort : null,
+                  network,
+                )}
               />
             </div>
             <div className={'flex flex-col gap-1.5'}>
@@ -792,7 +801,13 @@ export function RegisterStepNetwork({
                 onChange={platformHttpPort => updateDraft({ platformHttpPort })}
                 ariaLabel={REGISTER_MASTERNODE_COPY.platformHttpPortLabel}
                 tabular
-                invalid={draft.platformHttpPort.trim() !== '' && !isValidPortText(draft.platformHttpPort)}
+                invalid={isPlatformPortInvalid(
+                  draft.platformHttpPort,
+                  MAINNET_PLATFORM_HTTP_PORT,
+                  draft.platformP2PPort,
+                  draft.serviceMode === 'now' ? draft.servicePort : null,
+                  network,
+                )}
               />
             </div>
           </div>
@@ -863,23 +878,24 @@ export function RegisterStepReview({
           tooltip={REGISTER_WIZARD_TOOLTIPS.reviewStep}
         />
         <div className={'flex items-center justify-between gap-4'}>
-          <Text size={12} weight={'medium'} color={'brand'} opacity={60}>{REGISTER_MASTERNODE_COPY.typeLabel}</Text>
+          <Text size={12} weight={'medium'} color={'brand'} opacity={60} className={'shrink-0'}>{REGISTER_MASTERNODE_COPY.typeLabel}</Text>
           <Text size={12} weight={'extrabold'} color={'brand'}>{draft.type === 'Evo' ? REGISTER_WIZARD_COPY.evoTitle : REGISTER_WIZARD_COPY.regularTitle}</Text>
         </div>
         <div className={'flex items-center justify-between gap-4'}>
-          <Text size={12} weight={'medium'} color={'brand'} opacity={60}>{REGISTER_MASTERNODE_COPY.collateralLabel}</Text>
+          <Text size={12} weight={'medium'} color={'brand'} opacity={60} className={'shrink-0'}>{REGISTER_MASTERNODE_COPY.collateralLabel}</Text>
           <div className={'flex min-w-0 items-center gap-2'}>
             {awaitingCollateralConfirmation && (
               <CustomBadge variant={'warning'} size={'xs'} text={REGISTER_MASTERNODE_COPY.confirmingBadge} className={'shrink-0'} />
             )}
-            <HighlightedIdentifier className={'min-w-0 text-xs! break-all'}>{collateralDisplay}</HighlightedIdentifier>
+            <HighlightedIdentifier className={'min-w-0 text-xs! break-all text-right'}>{collateralDisplay}</HighlightedIdentifier>
+            {collateralDisplay !== '—' && <CopyButton text={collateralDisplay} className={'shrink-0'} />}
           </div>
         </div>
         <div className={'flex items-center justify-between gap-4'}>
-          <Text size={12} weight={'medium'} color={'brand'} opacity={60}>{REGISTER_WIZARD_COPY.collateralAddressLabel}</Text>
+          <Text size={12} weight={'medium'} color={'brand'} opacity={60} className={'shrink-0'}>{REGISTER_WIZARD_COPY.collateralAddressLabel}</Text>
           {collateralAddress != null ? (
             <div className={'flex min-w-0 items-center gap-2'}>
-              <HighlightedIdentifier className={'min-w-0 text-xs! font-mono! break-all'}>{collateralAddress}</HighlightedIdentifier>
+              <HighlightedIdentifier className={'min-w-0 text-xs! font-mono! break-all text-right'}>{collateralAddress}</HighlightedIdentifier>
               <CopyButton text={collateralAddress} className={'shrink-0'} />
             </div>
           ) : (
@@ -975,9 +991,17 @@ export function RegisterStepReview({
           <Text size={12} weight={'medium'} color={'brand'} className={'tabular-nums'}>{`${(rewardBps / 100).toFixed(2)}%`}</Text>
         </div>
         {rewardBps > 0 && draft.operatorPayoutAddress.trim() !== '' && (
-          <div className={'flex items-center justify-between gap-4'}>
-            <Text size={12} weight={'medium'} color={'brand'} opacity={60}>{MASTERNODE_OPERATOR_PAYOUT_RECIPIENT_COPY.label}</Text>
-            <HighlightedIdentifier className={'min-w-0 text-xs!'}>{draft.operatorPayoutAddress.trim()}</HighlightedIdentifier>
+          <div className={'flex flex-col gap-1'}>
+            <div className={'flex items-center justify-between gap-4'}>
+              <Text size={12} weight={'medium'} color={'brand'} opacity={60} className={'shrink-0'}>{MASTERNODE_OPERATOR_PAYOUT_RECIPIENT_COPY.label}</Text>
+              <div className={'flex min-w-0 items-center gap-2'}>
+                <HighlightedIdentifier className={'min-w-0 text-xs! break-all text-right'}>{draft.operatorPayoutAddress.trim()}</HighlightedIdentifier>
+                <CopyButton text={draft.operatorPayoutAddress.trim()} className={'shrink-0'} />
+              </div>
+            </div>
+            <Text size={10} weight={'medium'} color={'brand'} opacity={50} className={'text-right'}>
+              {REGISTER_WIZARD_COPY.operatorPayoutHint}
+            </Text>
           </div>
         )}
       </div>
@@ -988,17 +1012,22 @@ export function RegisterStepReview({
           title={REGISTER_WIZARD_COPY.summaryNetworkSection}
         />
         <div className={'flex items-center justify-between gap-4'}>
-          <Text size={12} weight={'medium'} color={'brand'} opacity={60}>{REGISTER_MASTERNODE_COPY.serviceLabel}</Text>
+          <Text size={12} weight={'medium'} color={'brand'} opacity={60} className={'shrink-0'}>{REGISTER_MASTERNODE_COPY.serviceLabel}</Text>
           <Text size={12} weight={'medium'} color={'brand'} className={'tabular-nums'}>{serviceDisplay}</Text>
         </div>
         {draft.type === EVO_MASTERNODE_TYPE && (
           <>
             <div className={'flex items-center justify-between gap-4'}>
-              <Text size={12} weight={'medium'} color={'brand'} opacity={60}>{REGISTER_MASTERNODE_COPY.platformNodeIdLabel}</Text>
-              <HighlightedIdentifier className={'min-w-0 text-xs!'}>{draft.platformNodeId.trim().toLowerCase()}</HighlightedIdentifier>
+              <Text size={12} weight={'medium'} color={'brand'} opacity={60} className={'shrink-0'}>{REGISTER_MASTERNODE_COPY.platformNodeIdLabel}</Text>
+              <div className={'flex min-w-0 items-center gap-2'}>
+                <HighlightedIdentifier className={'min-w-0 text-xs! break-all text-right'}>{draft.platformNodeId.trim().toLowerCase()}</HighlightedIdentifier>
+                {draft.platformNodeId.trim() !== '' && (
+                  <CopyButton text={draft.platformNodeId.trim().toLowerCase()} className={'shrink-0'} />
+                )}
+              </div>
             </div>
             <div className={'flex items-center justify-between gap-4'}>
-              <Text size={12} weight={'medium'} color={'brand'} opacity={60}>{REGISTER_MASTERNODE_COPY.platformP2PPortLabel}</Text>
+              <Text size={12} weight={'medium'} color={'brand'} opacity={60} className={'shrink-0'}>{REGISTER_MASTERNODE_COPY.platformP2PPortLabel}</Text>
               <Text size={12} weight={'medium'} color={'brand'} className={'tabular-nums'}>{`${draft.platformP2PPort.trim()} / ${draft.platformHttpPort.trim()}`}</Text>
             </div>
           </>

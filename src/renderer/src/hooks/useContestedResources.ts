@@ -36,7 +36,7 @@ export function useContestedResources(walletId: string) {
   return {
     contests,
     loading: network.loading || usernamesLoading,
-    err: contests.length === 0 ? (network.err ?? usernamesErr) : null,
+    err: network.err ?? usernamesErr,
     retry: () => {
       void refreshContestedResources(walletId)
       void refreshDashPay(walletId).catch(() => {})

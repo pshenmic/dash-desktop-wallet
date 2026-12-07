@@ -4,6 +4,7 @@ import {
   createInitialRegisterDraft,
   getOrCreateRegisterWizardState,
   hasCustomRegisterWizardDraft,
+  reconcileRegisterDraftNetworkPorts,
   resetRegisterWizardDraft,
   saveRegisterWizardState,
   setRegisterWizardActive,
@@ -69,5 +70,24 @@ describe('masternodeRegistrationDraft', () => {
 
     clearRegisterWizardDraft('wallet-a')
     expect(getOrCreateRegisterWizardState('wallet-a', 'testnet').active).toBe(false)
+  })
+
+  it('reconciles default ports when network resolves from null to testnet without marking draft customized', () => {
+    const beforeNetwork = getOrCreateRegisterWizardState('wallet-a', null)
+    expect(beforeNetwork.draft.servicePort).toBe('9999')
+    expect(beforeNetwork.draft.platformP2PPort).toBe('26656')
+    expect(beforeNetwork.draft.platformHttpPort).toBe('443')
+
+    const afterTestnet = getOrCreateRegisterWizardState('wallet-a', 'testnet')
+    expect(afterTestnet.draft.servicePort).toBe('19999')
+    expect(afterTestnet.draft.platformP2PPort).toBe('36656')
+    expect(afterTestnet.draft.platformHttpPort).toBe('1443')
+    expect(hasCustomRegisterWizardDraft(afterTestnet, 'testnet')).toBe(false)
+
+    const customPortDraft = { ...createInitialRegisterDraft(null), servicePort: '20001' }
+    const reconciled = reconcileRegisterDraftNetworkPorts(customPortDraft, 'testnet')
+    expect(reconciled.servicePort).toBe('20001')
+    expect(reconciled.platformP2PPort).toBe('36656')
+    expect(reconciled.platformHttpPort).toBe('1443')
   })
 })

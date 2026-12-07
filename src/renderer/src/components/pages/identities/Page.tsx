@@ -20,7 +20,7 @@ import {
   MASTERNODE_IDENTITIES_COPY,
 } from "@renderer/constants/identities";
 import { SEARCH_CLEAR_LABEL, TOOLBAR_SEARCH_CLASS } from "@renderer/constants/listToolbar";
-import { Button } from "@renderer/components/dash-ui-kit-extended";
+import { Button, HighlightedIdentifier } from "@renderer/components/dash-ui-kit-extended";
 import { useNavigate, useOutletContext, useSearchParams } from "react-router-dom";
 import type { IdentitiesSearchState } from "@renderer/types/Identities";
 import { useDashPayUsernames } from "@renderer/hooks/useDashPayUsernames";
@@ -28,7 +28,6 @@ import { usePeriodicDashPayRefresh } from "@renderer/hooks/useDashPayRefresh";
 import { identityHref, identityVotingNames } from "@renderer/utils/identities";
 import { matchesIdentityQuery } from "@renderer/utils/dpnsLabel";
 import { groupMasternodeIdentities, masternodeIdentityHref, matchesMasternodeIdentityQuery } from "@renderer/utils/masternodeIdentityView";
-import { shortProTxHash } from "@renderer/utils/masternodeNodes";
 
 export default function Identities(): React.JSX.Element {
   const navigate = useNavigate()
@@ -175,13 +174,17 @@ export default function Identities(): React.JSX.Element {
                     votingNames={[]}
                     readOnly
                     badges={view.bindings.map(binding => (
-                      <CustomBadge
-                        key={`${binding.proTxHash}:${binding.role}`}
-                        variant={binding.role === 'owner' ? 'accent' : 'muted'}
-                        size={'xs'}
-                        text={`${MASTERNODE_IDENTITIES_COPY.roleLabels[binding.role]} · ${shortProTxHash(binding.proTxHash)}`}
-                        className={'shrink-0'}
-                      />
+                      <div key={`${binding.proTxHash}:${binding.role}`} className={'flex min-w-0 flex-wrap items-center gap-1.5'}>
+                        <CustomBadge
+                          variant={binding.role === 'owner' ? 'accent' : 'muted'}
+                          size={'xs'}
+                          text={MASTERNODE_IDENTITIES_COPY.roleLabels[binding.role]}
+                          className={'shrink-0'}
+                        />
+                        <HighlightedIdentifier className={'min-w-0 font-mono text-xs! break-all'}>
+                          {binding.proTxHash}
+                        </HighlightedIdentifier>
+                      </div>
                     ))}
                     onOpen={identifier => navigate(masternodeIdentityHref(identifier))}
                   />

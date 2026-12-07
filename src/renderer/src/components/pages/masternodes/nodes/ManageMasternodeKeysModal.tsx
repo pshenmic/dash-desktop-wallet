@@ -99,6 +99,14 @@ export default function ManageMasternodeKeysModal({
   const submitRequestIdRef = useRef(0)
   const verifyEpochRef = useRef(0)
   const inFlightIdsRef = useRef<Set<string>>(new Set())
+  const pendingSharesRef = useRef(pendingShares)
+  pendingSharesRef.current = pendingShares
+  const pendingSharesKey = useMemo(
+    () => (pendingShares ?? []).map(share => `${share.index}:${share.ownerAddress}`).join(','),
+    [pendingShares],
+  )
+  const pendingSharesKeyRef = useRef(pendingSharesKey)
+  pendingSharesKeyRef.current = pendingSharesKey
 
   useEffect(() => {
     submitRequestIdRef.current += 1
@@ -137,6 +145,7 @@ export default function ManageMasternodeKeysModal({
   ): Promise<void> => {
     const { detection } = item
     if (detection.kind !== 'bls' && (detection.kind !== 'wif' || detection.networkMismatch)) return
+    const capturedSharesKey = pendingSharesKeyRef.current
     inFlightIdsRef.current.add(item.id)
     try {
       let nextStatus: KeyVerificationStatus
@@ -153,10 +162,11 @@ export default function ManageMasternodeKeysModal({
           address: detection.address,
           ownerNodes,
           votingNodes,
-          pendingShares,
+          pendingShares: pendingSharesRef.current,
         })
       }
       if (epoch !== verifyEpochRef.current) return
+      if (detection.kind === 'wif' && capturedSharesKey !== pendingSharesKeyRef.current) return
       setVerifications(prev => ({ ...prev, [item.id]: nextStatus }))
     } catch (err) {
       if (epoch !== verifyEpochRef.current) return
@@ -171,12 +181,29 @@ export default function ManageMasternodeKeysModal({
 
   useEffect(() => {
     if (!open) return
+    setVerifications((prev) => {
+      let changed = false
+      const next: Record<string, KeyVerificationStatus> = {}
+      for (const [id, status] of Object.entries(prev)) {
+        if (id.startsWith('wif:') && (status.status === 'unmatched' || status.status === 'pending-share')) {
+          inFlightIdsRef.current.delete(id)
+          changed = true
+          continue
+        }
+        next[id] = status
+      }
+      return changed ? next : prev
+    })
+  }, [open, pendingSharesKey])
+
+  useEffect(() => {
+    if (!open) return
     const epoch = verifyEpochRef.current
     for (const item of validItems) {
       if (verifications[item.id] != null || inFlightIdsRef.current.has(item.id)) continue
       void verifyKeyItem(item, walletId, epoch)
     }
-  }, [open, walletId, validItems, verifications])
+  }, [open, walletId, validItems, verifications, pendingSharesKey])
 
   const syncingItems = useMemo(
     () => validItems.filter(item => verifications[item.id]?.status === 'syncing'),
@@ -294,6 +321,7 @@ export default function ManageMasternodeKeysModal({
     setPasswordInvalid(false)
     setImportError(null)
     setImportNotice(null)
+    let importedAny = false
     try {
       const valid = await API.verifyWalletPassword(walletId, password)
       if (!valid) {
@@ -307,6 +335,7 @@ export default function ManageMasternodeKeysModal({
       if (importableEntries.length === 1) {
         const entry = importableEntries[0]
         const matched = await API.importMasternodeKey(walletId, entry.role, entry.normalizedKey, password)
+        importedAny = true
         recordPreRegistrationIfUnmatched(entry, matched)
         await Promise.all([
           refreshImportedMasternodeKeys(walletId),
@@ -333,6 +362,7 @@ export default function ManageMasternodeKeysModal({
 
       for (const entry of importableEntries) {
         const matched = await API.importMasternodeKey(walletId, entry.role, entry.normalizedKey, password)
+        importedAny = true
         recordPreRegistrationIfUnmatched(entry, matched)
         if (matched == null) anyNullMatch = true
         else {
@@ -365,6 +395,13 @@ export default function ManageMasternodeKeysModal({
         setPassword('')
       }
     } catch (err) {
+      if (importedAny) {
+        await Promise.all([
+          refreshImportedMasternodeKeys(walletId),
+          refreshUnmatchedImportedMasternodeKeys(walletId),
+          refreshMasternodes(walletId),
+        ]).catch(() => {})
+      }
       if (requestId === submitRequestIdRef.current) setImportError(getErrorMessage(err))
     } finally {
       if (requestId === submitRequestIdRef.current) setSubmitting(false)
@@ -499,7 +536,7 @@ export default function ManageMasternodeKeysModal({
                     return (
                       <div key={item.id} className={KEY_CARD_MATCHED_CLASS}>
                         <div className={'flex items-center gap-2'}>
-                          <CheckIcon size={13} color={'currentColor'} className={'shrink-0 text-dash-green [&_circle]:hidden'} />
+                          <CheckIcon size={13} color={'currentColor'} className={'shrink-0 text-emerald-700 dark:text-dash-green [&_circle]:hidden'} />
                           <HighlightedIdentifier className={'min-w-0 flex-1 font-mono! text-xs! break-all'}>
                             {item.rawToken}
                           </HighlightedIdentifier>
@@ -601,7 +638,7 @@ export default function ManageMasternodeKeysModal({
                   return (
                     <div key={item.id} className={KEY_CARD_MATCHED_CLASS}>
                       <div className={'flex items-center gap-2'}>
-                        <CheckIcon size={13} color={'currentColor'} className={'shrink-0 text-dash-green [&_circle]:hidden'} />
+                        <CheckIcon size={13} color={'currentColor'} className={'shrink-0 text-emerald-700 dark:text-dash-green [&_circle]:hidden'} />
                         <HighlightedIdentifier className={'min-w-0 flex-1 font-mono! text-xs! break-all'}>
                           {item.rawToken}
                         </HighlightedIdentifier>
@@ -700,10 +737,13 @@ export default function ManageMasternodeKeysModal({
                   setImportNotice(null)
                 }
               }}
-              onBlur={() => {
-                if (draftInput.trim() !== '') {
-                  commitDraftTokens(draftInput)
+              onBlur={(event) => {
+                if (draftInput.trim() === '') return
+                const nextTarget = event?.relatedTarget
+                if (typeof Element !== 'undefined' && nextTarget instanceof Element && nextTarget.closest('button, [role="button"]') != null) {
+                  return
                 }
+                commitDraftTokens(draftInput)
               }}
               placeholder={detectedItems.length === 0 ? MANAGE_KEYS_COPY.privateKeyPlaceholder : KEY_IMPORT_COPY.addAnotherKeyPlaceholder}
               autoComplete={'off'}

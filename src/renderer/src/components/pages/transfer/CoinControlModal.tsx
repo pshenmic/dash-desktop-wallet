@@ -14,6 +14,7 @@ import FadingScrollArea from '@renderer/components/ui/FadingScrollArea'
 import CreditsAmount from '@renderer/components/ui/CreditsAmount'
 import PageHeader from '@renderer/components/ui/PageHeader'
 import Spinner from '@renderer/components/ui/Spinner'
+import { toast } from '@renderer/components/ui/Toast'
 import CoinControlAmountInput from './CoinControlAmountInput'
 import CoinControlAutomaticIllustration from './CoinControlAutomaticIllustration'
 import type { PlatformAddressDto, SelectableUtxo } from '@renderer/api/types'
@@ -57,6 +58,7 @@ import {
 } from '@renderer/utils/coinControlView'
 import { creditsToDuffs, davToDash, duffsToCredits } from '@renderer/utils/balance'
 import { formatTimestamp } from '@renderer/utils/date'
+import { getErrorMessage } from '@renderer/utils/error'
 import { enumParam } from '@renderer/utils/searchParams'
 
 export default function CoinControlModal({
@@ -92,6 +94,7 @@ export default function CoinControlModal({
   const [sort, setSort] = useState(COIN_CONTROL_DEFAULT_SORT)
   const [qrAddress, setQrAddress] = useState<string | null>(null)
   const [touchedKeys, setTouchedKeys] = useState<string[]>([])
+  const [lockingKeys, setLockingKeys] = useState<string[]>([])
 
   useEffect(() => {
     if (!isOpen) return
@@ -100,6 +103,7 @@ export default function CoinControlModal({
     setSort(COIN_CONTROL_DEFAULT_SORT)
     setQrAddress(null)
     setTouchedKeys([])
+    setLockingKeys([])
   }, [isOpen, selection])
 
   useEffect(() => {
@@ -243,13 +247,22 @@ export default function CoinControlModal({
     }
   }
 
-  const handleToggleUtxoLock = (utxo: SelectableUtxo): void => {
+  const handleToggleUtxoLock = async (utxo: SelectableUtxo): Promise<void> => {
     const key = outpointKey(utxo)
+    if (lockingKeys.includes(key)) return
     keepVisible(key)
-    if (!utxo.isLocked && selectedOutpoints.includes(key)) {
-      setDraft({kind: 'coreOutpoints', outpoints: selectedOutpoints.filter(value => value !== key)})
+    const nextLockingKeys = [...lockingKeys, key]
+    setLockingKeys(nextLockingKeys)
+    try {
+      await onToggleUtxoLock?.(utxo)
+      if (!utxo.isLocked && selectedOutpoints.includes(key)) {
+        setDraft({kind: 'coreOutpoints', outpoints: selectedOutpoints.filter(value => value !== key)})
+      }
+    } catch (error) {
+      toast.error(getErrorMessage(error))
+    } finally {
+      setLockingKeys(nextLockingKeys.filter(item => item !== key))
     }
-    void onToggleUtxoLock?.(utxo)
   }
 
   const togglePlatformInput = (entry: PlatformAddressDto, checked: boolean): void => {
@@ -412,7 +425,8 @@ export default function CoinControlModal({
                             <Tooltip label={lockLabel}>
                               <button
                                 type={'button'}
-                                onClick={() => handleToggleUtxoLock(utxo)}
+                                disabled={lockingKeys.includes(key)}
+                                onClick={() => { void handleToggleUtxoLock(utxo) }}
                                 aria-label={`${lockLabel} ${key}`}
                                 aria-pressed={utxo.isLocked}
                                 className={`pointer-events-auto shrink-0 size-5 rounded-[.3125rem] flex items-center justify-center ${utxo.isLocked ? 'dash-block-accent-25 dash-text-primary' : 'dash-block-5 dash-text-default'} hover:opacity-80 transition-opacity duration-200 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-dash-brand dark:focus-visible:ring-dash-mint`}

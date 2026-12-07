@@ -35,7 +35,10 @@ import {
   buildServiceUpdate,
   eligibleCollateralUtxos,
   isConfirmingUtxo,
+  isPlatformPortInvalid,
   isRoutableIpv4,
+  isValidServiceIp,
+  isValidServicePort,
   parseOperatorRewardBps,
   resolveCollateralSource,
   resolveRegistrarUpdateDraft,
@@ -90,7 +93,6 @@ import {
   shareRatio,
   sharedMasternodes,
   sharedOwnershipBadgeText,
-  shortProTxHash,
   soloMasternodes,
   unmatchedImportedKeysTitle,
   updateRegistrarDisabledReason,
@@ -179,8 +181,6 @@ describe('Masternode display', () => {
     expect(masternodeType('Evo')).toEqual({ variant: 'accent', text: 'Evonode' })
     expect(masternodeChainBadge('Regular').text).toBe('core')
     expect(masternodeChainBadge('Evo').text).toBe('evo')
-    expect(shortProTxHash('0123456789abcdef0123456789abcdef')).toBe('0123456789…abcdef')
-    expect(shortProTxHash('short')).toBe('short')
     expect(formatBlockHeight(123456)).toBe('#123,456')
   })
 })
@@ -795,6 +795,29 @@ describe('Masternode action guards', () => {
     })
     expect(canUpdateNodeService(soloImportedOperatorSignable)).toBe(true)
     expect(canRevokeNode(soloImportedOperatorSignable)).toBe(true)
+
+    const soloImportedOwnerSignable = makeNode({
+      isShared: false,
+      ownerKeyIndex: null,
+      operatorKeyIndex: null,
+      importedRoles: ['owner'],
+      importedSigningRoles: ['owner'],
+    })
+    expect(canUpdateNodeRegistrar(soloImportedOwnerSignable)).toBe(true)
+    expect(updateRegistrarDisabledReason(soloImportedOwnerSignable)).toBeUndefined()
+
+    const registeringNode = makeNode({
+      isShared: false,
+      status: REGISTERING_MASTERNODE_STATUS,
+      ownerKeyIndex: 0,
+      ownerAddress: 'XownerReg',
+      importedRoles: ['owner'],
+      importedSigningRoles: ['owner'],
+    })
+    expect(canUpdateNodeRegistrar(registeringNode, new Set(['XownerReg']))).toBe(false)
+    expect(updateRegistrarDisabledReason(registeringNode, new Set(['XownerReg']))).toBe(
+      NODE_DETAIL_COPY.pendingRegistrationSecondary,
+    )
   })
 })
 
@@ -831,6 +854,18 @@ describe('Masternode action builders', () => {
     expect(validateServiceEndpoint('45.67.89.10:9999', 'testnet').error).toContain('9999')
     expect(validateServiceEndpoint('127.0.0.1:9999', 'mainnet').error).toContain('routable')
     expect(validateServiceEndpoint('203.0.113.10:9999', 'mainnet').error).toContain('routable')
+    expect(isValidServiceIp('45.67.89.10')).toBe(true)
+    expect(isValidServiceIp('127.0.0.1')).toBe(false)
+    expect(isValidServiceIp('not-an-ip')).toBe(false)
+    expect(isValidServicePort('9999', 'mainnet')).toBe(true)
+    expect(isValidServicePort('19999', 'mainnet')).toBe(false)
+    expect(isValidServicePort('9999', 'testnet')).toBe(false)
+    expect(isValidServicePort('19999', 'testnet')).toBe(true)
+    expect(isPlatformPortInvalid('26656', 26656, '443', '9999', 'mainnet')).toBe(false)
+    expect(isPlatformPortInvalid('36656', 26656, '443', '9999', 'mainnet')).toBe(true)
+    expect(isPlatformPortInvalid('1443', 36656, '1443', '19999', 'testnet')).toBe(true)
+    expect(isPlatformPortInvalid('19999', 36656, '1443', '19999', 'testnet')).toBe(true)
+    expect(isPlatformPortInvalid('36656', 36656, '1443', '19999', 'testnet')).toBe(false)
   })
 
   it('builds Regular and Evo masternode registrations and registrar/service updates', () => {
@@ -883,6 +918,18 @@ describe('Masternode action builders', () => {
     })
     expect(updSrv.error).toBeNull()
     expect(updSrv.dto?.platformP2PPort).toBe(26656)
+
+    const invalidOpPayout = buildServiceUpdate({
+      type: 'Regular',
+      serviceAddress: '45.67.89.10:19999',
+      operatorPayoutAddress: 'not-a-valid-dash-address',
+      platformNodeId: '',
+      platformP2PPort: '',
+      platformHttpPort: '',
+      network: 'testnet',
+    })
+    expect(invalidOpPayout.dto).toBeNull()
+    expect(invalidOpPayout.error).toContain('operator payout address')
   })
 
   it('validates multi-step registration wizard fields, DIP-3 key collisions, and pending list status', () => {

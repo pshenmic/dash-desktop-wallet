@@ -146,7 +146,7 @@ export default function NodeCard({ node, labelsByAddress, walletAddresses, now, 
               </div>
               {node.platformP2PPort != null && node.platformHttpPort != null && (
                 <Text reset size={10} weight={'medium'} color={'brand'} opacity={50} className={'tabular-nums text-right'}>
-                  {`${NODE_DETAIL_COPY.platformPorts} /${node.platformP2PPort}/${node.platformHttpPort}`}
+                  {`${NODE_DETAIL_COPY.platformPorts} ${node.platformP2PPort} / ${node.platformHttpPort}`}
                 </Text>
               )}
             </div>

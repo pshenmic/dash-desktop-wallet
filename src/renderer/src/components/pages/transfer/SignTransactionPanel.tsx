@@ -8,6 +8,8 @@ import {
   SuccessIcon,
   Text,
 } from '@renderer/components/dash-ui-kit-extended'
+import { ExclamationIcon } from '@renderer/components/dash-ui-kit-extended/icons'
+import Alert from '@renderer/components/ui/Alert'
 import CopyButton from '@renderer/components/ui/CopyButton'
 import CopyableError from '@renderer/components/ui/CopyableError'
 import CustomBadge from '@renderer/components/ui/CustomBadge'
@@ -26,6 +28,7 @@ import {
   SURFACE_PANEL,
   SURFACE_ROW,
 } from '@renderer/constants/surfaces'
+import { AlertTone } from '@renderer/enums/AlertTone'
 import { useAdresses } from '@renderer/hooks/useAdresses'
 import { useClickOutside } from '@renderer/hooks/useClickOutside'
 import { useReceiveRequests } from '@renderer/hooks/useReceiveRequests'
@@ -264,6 +267,7 @@ export default function SignTransactionPanel({
   const [utxos, setUtxos] = useState<ListedUtxo[]>([])
   const [keysLoading, setKeysLoading] = useState(false)
   const [keysError, setKeysError] = useState<string | null>(null)
+  const [utxosError, setUtxosError] = useState<string | null>(null)
   const [reloadNonce, setReloadNonce] = useState(0)
   const [manualOverrides, setManualOverrides] = useState<Record<number, SigningKeyOption | null>>({})
   const [password, setPassword] = useState('')
@@ -298,12 +302,14 @@ export default function SignTransactionPanel({
       setUtxos([])
       setKeysLoading(false)
       setKeysError(null)
+      setUtxosError(null)
       return
     }
 
     let cancelled = false
     setKeysLoading(true)
     setKeysError(null)
+    setUtxosError(null)
 
     void Promise.allSettled([
       API.getImportedMasternodeKeys(walletId),
@@ -319,8 +325,10 @@ export default function SignTransactionPanel({
       }
       if (utxosOutcome.status === 'fulfilled') {
         setUtxos(utxosOutcome.value)
+        setUtxosError(null)
       } else {
         setUtxos([])
+        setUtxosError(`Could not load wallet UTXOs: ${getErrorMessage(utxosOutcome.reason)}`)
       }
     }).finally(() => {
       if (!cancelled) setKeysLoading(false)
@@ -443,7 +451,13 @@ export default function SignTransactionPanel({
       <div className={`mx-auto flex w-full max-w-170 flex-col gap-4 ${SURFACE_PANEL}`}>
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
-            <SuccessIcon size={36} className="shrink-0" />
+            {signedResult.allInputsSigned ? (
+              <SuccessIcon size={36} className="shrink-0" />
+            ) : (
+              <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-dash-orange/10 text-dash-orange">
+                <ExclamationIcon size={18} color="currentColor" />
+              </div>
+            )}
             <div className="flex flex-col gap-0.5">
               <Text size={16} weight="extrabold" color="brand">
                 {signedResult.allInputsSigned
@@ -637,6 +651,23 @@ export default function SignTransactionPanel({
                 {SIGN_TRANSACTION_COPY.retryButton}
               </button>
             </div>
+          )}
+
+          {utxosError != null && (
+            <Alert
+              tone={AlertTone.Warning}
+              icon={<ExclamationIcon size={16} color="currentColor" />}
+              title={utxosError}
+              actions={(
+                <button
+                  type="button"
+                  onClick={() => setReloadNonce(n => n + 1)}
+                  className={CHIP_ACTION}
+                >
+                  {SIGN_TRANSACTION_COPY.retryButton}
+                </button>
+              )}
+            />
           )}
 
           {decoded.inputs.length === 0 ? (

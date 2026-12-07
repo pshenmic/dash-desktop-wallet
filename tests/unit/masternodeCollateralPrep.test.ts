@@ -41,6 +41,7 @@ import {
   spendablePrepUtxos,
   summarizeCollateralPrepSelection,
   unifiedCollateralStepCoins,
+  unlockCollateralOutpoint,
 } from '@renderer/utils/masternodeCollateralPrep'
 
 function addr(address: string, overrides: Partial<WalletAddressDto> = {}): WalletAddressDto {
@@ -349,7 +350,7 @@ describe('masternodeCollateralPrep', () => {
     ).toEqual([`${'2'.repeat(64)}:0`])
   })
 
-  it('locks collateral outpoint then invalidates receiveAddress cache', async () => {
+  it('locks and unlocks collateral outpoint then invalidates receiveAddress cache', async () => {
     lockMocks.setUtxoLocked.mockReset().mockResolvedValue(undefined)
     lockMocks.invalidateAsyncCache.mockReset()
 
@@ -358,6 +359,10 @@ describe('masternodeCollateralPrep', () => {
 
     expect(lockMocks.setUtxoLocked).toHaveBeenCalledWith('wallet-1', txid, 1, true)
     expect(lockMocks.invalidateAsyncCache).toHaveBeenCalledWith('receiveAddress', 'wallet-1')
+
+    await unlockCollateralOutpoint('wallet-1', { txid, vout: 1 })
+    expect(lockMocks.setUtxoLocked).toHaveBeenCalledWith('wallet-1', txid, 1, false)
+    expect(lockMocks.invalidateAsyncCache).toHaveBeenCalledTimes(2)
   })
 
   it('marks only the matching outpoint as locked in a UTXO list', () => {

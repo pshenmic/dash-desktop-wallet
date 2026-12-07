@@ -1,7 +1,9 @@
 import { Fragment, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button, CircleProcessIcon, HighlightedIdentifier, KeyIcon, LockIcon, Text } from '@renderer/components/dash-ui-kit-extended'
+import { ExclamationIcon } from '@renderer/components/dash-ui-kit-extended/icons'
 import DashboardHeading from '@renderer/components/pages/dashboard/DashboardHeading'
+import Alert from '@renderer/components/ui/Alert'
 import CustomBadge from '@renderer/components/ui/CustomBadge'
 import IdentityAvatar from '@renderer/components/ui/IdentityAvatar'
 import NoResults from '@renderer/components/ui/NoResults'
@@ -15,12 +17,14 @@ import { DASHPAY_PARAMS, DASHPAY_ROUTES } from '@renderer/constants/dashPay'
 import { CONTEST_DETAIL_COPY, CONTEST_LIST_SEPARATOR, CONTEST_ROW_COPY, CONTEST_STATUS_PILLS, CONTEST_VOTE_FORMS, CONTENDER_SEARCH_MIN } from '@renderer/constants/nameContests'
 import { PAGE_HEADERS } from '@renderer/constants/pageHeaders'
 import { CHIP_ACTION, ICON_CHIP, SURFACE_PANEL } from '@renderer/constants/surfaces'
+import { AlertTone } from '@renderer/enums/AlertTone'
 import { DashPayTab } from '@renderer/enums/DashPay'
 import { IdentityAvatarSize } from '@renderer/enums/IdentityAvatarSize'
 import { ContestStatus } from '@renderer/enums/Masternodes'
 import { NoResultsTone } from '@renderer/enums/NoResultsTone'
 import { useContestedResources } from '@renderer/hooks/useContestedResources'
 import type { ContestDetailProps } from '@renderer/types/MasternodeScreens'
+import { contestKey } from '@renderer/utils/contestedResources'
 import { countLabel } from '@renderer/utils/countLabel'
 import { formatTimestamp } from '@renderer/utils/date'
 import { fullDpnsName } from '@renderer/utils/dpnsLabel'
@@ -34,7 +38,8 @@ export default function ContestDetail({ walletId, now, normalizedLabel, onBack }
   const { contests, loading, err, retry } = useContestedResources(walletId)
   const [query, setQuery] = useState('')
   const [voteOpen, setVoteOpen] = useState(false)
-  const contest = contests.find(candidate => candidate.normalizedLabel === normalizedLabel)
+  const contest = contests.find(candidate => contestKey(candidate) === normalizedLabel)
+    ?? contests.find(candidate => candidate.normalizedLabel === normalizedLabel)
 
   if (contest == null) {
     return (
@@ -96,6 +101,14 @@ export default function ContestDetail({ walletId, now, normalizedLabel, onBack }
         )}
       />
       <section className={`flex min-w-0 flex-col gap-3 ${SURFACE_PANEL}`}>
+        {err != null && (
+          <Alert
+            tone={AlertTone.Warning}
+            icon={<ExclamationIcon size={16} color={'currentColor'} />}
+            title={err}
+            actions={<RetryButton onRetry={retry} />}
+          />
+        )}
         {contest.voteWinner != null && (
           <div className={'flex flex-wrap items-center gap-3 px-1'}>
             <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{CONTEST_DETAIL_COPY.winner}</Text>

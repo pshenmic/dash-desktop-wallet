@@ -71,6 +71,7 @@ import {
   spendablePrepUtxos,
   summarizeCollateralPrepSelection,
   unifiedCollateralStepCoins,
+  unlockCollateralOutpoint,
 } from '@renderer/utils/masternodeCollateralPrep'
 import MasternodeFieldInput from './MasternodeFieldInput'
 
@@ -279,9 +280,15 @@ export default function PrepareCollateralSection({
         setSubmitting(false)
         return
       }
+      const sent = await API.sendTransaction(
+        walletId,
+        [{ address: trimmedAddress, amountDuffs: requiredDuffs }],
+        password,
+        { kind: 'outpoints', outpoints: selectedOutpoints },
+      )
       const invoiceSync = planCollateralInvoiceSync(trimmedAddress, trimmedLabel, requiredDuffs, requests)
       if (invoiceSync.deleteRequestId != null) {
-        await deleteReceiveRequest(walletId, invoiceSync.deleteRequestId)
+        await deleteReceiveRequest(walletId, invoiceSync.deleteRequestId).catch(() => {})
       }
       if (invoiceSync.createRequest != null) {
         await addReceiveRequest(
@@ -291,14 +298,8 @@ export default function PrepareCollateralSection({
           invoiceSync.createRequest.amountDuffs,
           null,
           true,
-        )
+        ).catch(() => {})
       }
-      const sent = await API.sendTransaction(
-        walletId,
-        [{ address: trimmedAddress, amountDuffs: requiredDuffs }],
-        password,
-        { kind: 'outpoints', outpoints: selectedOutpoints },
-      )
       const refreshedUtxos = await API.getUtxos(walletId).catch(() => [])
       const createdOutpoint = resolveCreatedCollateralOutpoint(sent.txid, requiredDuffs, refreshedUtxos)
       const { txid, vout } = parseOutpoint(createdOutpoint) ?? { txid: sent.txid, vout: 0 }
@@ -428,6 +429,16 @@ export default function PrepareCollateralSection({
                       onChange={nextChecked => {
                         setSubmitError(null)
                         if (exact) {
+                          if (!nextChecked) {
+                            onStartCombineMode()
+                            if (coin.isLocked) {
+                              void unlockCollateralOutpoint(walletId, {
+                                txid: coin.txid,
+                                vout: coin.vout,
+                              }).then(() => onRetryUtxos()).catch(() => {})
+                            }
+                            return
+                          }
                           onSelectExactOutpoint(key)
                           void lockCollateralOutpoint(walletId, {
                             txid: coin.txid,
@@ -451,7 +462,7 @@ export default function PrepareCollateralSection({
                           </HighlightedIdentifier>
                           {addrBadge && <CustomBadge variant={'accent'} size={'xs'} text={addrBadge} className={'shrink-0'} />}
                           {isSuccessTone && (
-                            <span className={'inline-flex shrink-0 items-center rounded-full bg-dash-green-15 px-2 py-0.5 text-[10px] font-semibold text-dash-green'}>
+                            <span className={'inline-flex shrink-0 items-center rounded-full bg-dash-green-15 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-dash-green'}>
                               {exact ? MASTERNODE_COLLATERAL_PREP_COPY.exactCollateralBadge : MASTERNODE_COLLATERAL_PREP_COPY.sufficientCoinBadge}
                             </span>
                           )}
@@ -472,7 +483,7 @@ export default function PrepareCollateralSection({
                           size={14}
                           weight={'bold'}
                           color={'brand'}
-                          className={`whitespace-nowrap text-right tabular-nums ${isSuccessTone ? 'text-dash-green!' : ''}`}
+                          className={`whitespace-nowrap text-right tabular-nums ${isSuccessTone ? 'text-emerald-700! dark:text-dash-green!' : ''}`}
                         >
                           {`${davToDash(coin.satoshis)} ${DASH_UNIT}`}
                         </Text>

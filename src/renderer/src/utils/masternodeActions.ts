@@ -108,6 +108,37 @@ export function isRoutableIpv4(ip: string): boolean {
     Math.floor(value / 2 ** (32 - bits)) === Math.floor(ipv4ToNumber(network) / 2 ** (32 - bits)))
 }
 
+export function isValidServiceIp(value: string): boolean {
+  const trimmed = value.trim()
+  return /^\d{1,3}(?:\.\d{1,3}){3}$/.test(trimmed) && isRoutableIpv4(trimmed)
+}
+
+export function isValidServicePort(value: string, network: Network | null): boolean {
+  if (!isValidPortText(value)) return false
+  const port = Number(value.trim())
+  if (network === 'mainnet' && port !== MAINNET_CORE_PORT) return false
+  if (network === 'testnet' && port === MAINNET_CORE_PORT) return false
+  return true
+}
+
+export function isPlatformPortInvalid(
+  value: string,
+  expectedMainnetPort: number,
+  otherPlatformPort: string,
+  corePortText: string | null,
+  network: Network | null,
+): boolean {
+  const trimmed = value.trim()
+  if (trimmed === '') return false
+  if (!isValidPortText(trimmed)) return true
+  const port = Number(trimmed)
+  if (network === 'mainnet' && port !== expectedMainnetPort) return true
+  if (port === MAINNET_CORE_PORT) return true
+  if (isValidPortText(otherPlatformPort) && port === Number(otherPlatformPort.trim())) return true
+  if (corePortText != null && isValidPortText(corePortText) && port === Number(corePortText.trim())) return true
+  return false
+}
+
 export function splitIpPortInput(raw: string): { ip: string; port: string | null } {
   const match = IPV4_PORT_PATTERN.exec(raw.trim())
   if (match == null) return { ip: raw, port: null }
@@ -386,6 +417,9 @@ export function buildServiceUpdate(form: UpdateServiceFormInput): {
   if (endpoint.error != null) return { dto: null, error: endpoint.error }
 
   const operatorPayout = form.operatorPayoutAddress.trim()
+  if (operatorPayout !== '' && !isValidDashAddress(operatorPayout, form.network ?? undefined)) {
+    return { dto: null, error: 'Enter a valid Dash operator payout address or leave it empty' }
+  }
   if (form.type !== EVO_MASTERNODE_TYPE) {
     return {
       dto: {

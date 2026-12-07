@@ -6,6 +6,7 @@ import SignedActionModal from '@renderer/components/modal/SignedActionModal'
 import RecipientInput from '@renderer/components/pages/transfer/RecipientInput'
 import Alert from '@renderer/components/ui/Alert'
 import Checkbox from '@renderer/components/ui/Checkbox'
+import CustomBadge from '@renderer/components/ui/CustomBadge'
 import { DASH_UNIT } from '@renderer/constants/balance'
 import {
   MASTERNODE_PAYOUT_RECIPIENT_COPY,
@@ -13,7 +14,9 @@ import {
   MASTERNODE_YOUR_ADDRESSES_HEADING,
 } from '@renderer/constants/masternodeAddresses'
 import {
+  PAYOUT_CHOICE_OPTIONS,
   REGISTER_MASTERNODE_COPY,
+  REGISTRAR_KEY_CHOICE_OPTIONS,
   UPDATE_REGISTRAR_COPY,
 } from '@renderer/constants/masternodeNodes'
 import { SURFACE_SECTION } from '@renderer/constants/surfaces'
@@ -51,6 +54,7 @@ export default function UpdateRegistrarModal({
   const currentVotingIsWalletKey = node.votingKeyIndex != null
 
   const [payoutAddress, setPayoutAddress] = useState(node.payeeAddress ?? '')
+  const [payoutTouched, setPayoutTouched] = useState(false)
   const [customOperatorKey, setCustomOperatorKey] = useState(!currentOperatorIsWalletKey)
   const [operatorPublicKey, setOperatorPublicKey] = useState(currentOperatorIsWalletKey ? '' : node.operatorPublicKey)
   const [customVotingAddress, setCustomVotingAddress] = useState(!currentVotingIsWalletKey)
@@ -62,6 +66,7 @@ export default function UpdateRegistrarModal({
     setSeenResetKey(resetKey)
     if (resetKey != null) {
       setPayoutAddress(node.payeeAddress ?? '')
+      setPayoutTouched(false)
       setCustomOperatorKey(!currentOperatorIsWalletKey)
       setOperatorPublicKey(currentOperatorIsWalletKey ? '' : node.operatorPublicKey)
       setCustomVotingAddress(!currentVotingIsWalletKey)
@@ -69,7 +74,7 @@ export default function UpdateRegistrarModal({
     }
   }
 
-  const { dto, error, payoutChoice, operatorChoice } = useMemo(
+  const { dto, error, payoutChoice, operatorChoice, votingChoice } = useMemo(
     () => resolveRegistrarUpdateDraft({
       payoutAddress,
       currentPayeeAddress: node.payeeAddress,
@@ -125,16 +130,30 @@ export default function UpdateRegistrarModal({
     || (trimmedVoting !== node.votingAddress.trim() && trimmedPayout !== '' && trimmedVoting === trimmedPayout)
   )
   const banned = isBannedMasternode(node)
+  const hideUntouchedNullPayeeError = !payoutTouched && node.payeeAddress == null && trimmedPayout === '' && !payoutInvalid
+  const payoutChoiceLabel = PAYOUT_CHOICE_OPTIONS.find(option => option.value === payoutChoice)?.label ?? ''
+  const operatorChoiceLabel = REGISTRAR_KEY_CHOICE_OPTIONS.find(option => option.value === operatorChoice)?.label ?? ''
+  const votingChoiceLabel = REGISTRAR_KEY_CHOICE_OPTIONS.find(option => option.value === votingChoice)?.label ?? ''
 
   const editContent = (
     <div className={'mt-4 flex flex-col gap-3'}>
       <div className={'flex flex-col gap-1.5'}>
-        <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{UPDATE_REGISTRAR_COPY.payoutSection}</Text>
+        <div className={'flex items-center gap-2'}>
+          <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{UPDATE_REGISTRAR_COPY.payoutSection}</Text>
+          <CustomBadge
+            variant={payoutChoice === PayoutChoiceKind.Keep ? 'muted' : 'accent'}
+            size={'xs'}
+            text={payoutChoiceLabel}
+          />
+        </div>
         <RecipientInput
           compact
           value={payoutAddress}
           valueBadge={badgeFor(payoutAddress)}
-          onChange={setPayoutAddress}
+          onChange={(value) => {
+            setPayoutTouched(true)
+            setPayoutAddress(value)
+          }}
           data={MASTERNODE_PAYOUT_RECIPIENT_COPY}
           ariaLabel={UPDATE_REGISTRAR_COPY.payoutSection}
           validate={addr => isValidDashAddress(addr, network ?? undefined)}
@@ -149,7 +168,14 @@ export default function UpdateRegistrarModal({
 
       <div className={'flex flex-col gap-1.5'}>
         <div className={'flex items-center justify-between gap-2'}>
-          <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{UPDATE_REGISTRAR_COPY.operatorSection}</Text>
+          <div className={'flex items-center gap-2'}>
+            <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{UPDATE_REGISTRAR_COPY.operatorSection}</Text>
+            <CustomBadge
+              variant={operatorChoice === RegistrarKeyChoiceKind.Keep ? 'muted' : 'accent'}
+              size={'xs'}
+              text={operatorChoiceLabel}
+            />
+          </div>
           <Checkbox
             appearance={'subtle'}
             className={'flex-row-reverse!'}
@@ -178,7 +204,14 @@ export default function UpdateRegistrarModal({
 
       <div className={'flex flex-col gap-1.5'}>
         <div className={'flex items-center justify-between gap-2'}>
-          <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{UPDATE_REGISTRAR_COPY.votingSection}</Text>
+          <div className={'flex items-center gap-2'}>
+            <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{UPDATE_REGISTRAR_COPY.votingSection}</Text>
+            <CustomBadge
+              variant={votingChoice === RegistrarKeyChoiceKind.Keep ? 'muted' : 'accent'}
+              size={'xs'}
+              text={votingChoiceLabel}
+            />
+          </div>
           <Checkbox
             appearance={'subtle'}
             className={'flex-row-reverse!'}
@@ -213,7 +246,7 @@ export default function UpdateRegistrarModal({
         )}
       </div>
 
-      {error != null && (
+      {error != null && !hideUntouchedNullPayeeError && (
         <Text size={12} weight={'medium'} color={'red'} className={'px-1'}>{error}</Text>
       )}
     </div>
@@ -234,17 +267,17 @@ export default function UpdateRegistrarModal({
         dto && (
           <div className={`flex flex-col gap-2.5 ${SURFACE_SECTION}`}>
             <div className={'flex items-center justify-between gap-4'}>
-              <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{REGISTER_MASTERNODE_COPY.proTxHashLabel}</Text>
+              <Text size={12} weight={'medium'} color={'brand'} opacity={50} className={'shrink-0'}>{REGISTER_MASTERNODE_COPY.proTxHashLabel}</Text>
               <HighlightedIdentifier className={'min-w-0 text-xs! break-all text-right'}>{node.proTxHash}</HighlightedIdentifier>
             </div>
             <div className={'flex items-center justify-between gap-4'}>
-              <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{UPDATE_REGISTRAR_COPY.payoutSection}</Text>
+              <Text size={12} weight={'medium'} color={'brand'} opacity={50} className={'shrink-0'}>{UPDATE_REGISTRAR_COPY.payoutSection}</Text>
               <HighlightedIdentifier className={'min-w-0 text-xs! break-all text-right'}>{dto.payoutAddress ?? node.payeeAddress ?? ''}</HighlightedIdentifier>
             </div>
             <div className={'flex items-center justify-between gap-4'}>
-              <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{UPDATE_REGISTRAR_COPY.operatorSection}</Text>
+              <Text size={12} weight={'medium'} color={'brand'} opacity={50} className={'shrink-0'}>{UPDATE_REGISTRAR_COPY.operatorSection}</Text>
               {dto.operator.kind === 'wallet' ? (
-                <Text size={12} weight={'extrabold'} color={'brand'}>
+                <Text size={12} weight={'extrabold'} color={'brand'} className={'text-right'}>
                   {UPDATE_REGISTRAR_COPY.walletOperatorKeyAutoDerived}
                 </Text>
               ) : (
@@ -254,9 +287,9 @@ export default function UpdateRegistrarModal({
               )}
             </div>
             <div className={'flex items-center justify-between gap-4'}>
-              <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{UPDATE_REGISTRAR_COPY.votingSection}</Text>
+              <Text size={12} weight={'medium'} color={'brand'} opacity={50} className={'shrink-0'}>{UPDATE_REGISTRAR_COPY.votingSection}</Text>
               {dto.voting.kind === 'wallet' ? (
-                <Text size={12} weight={'extrabold'} color={'brand'}>
+                <Text size={12} weight={'extrabold'} color={'brand'} className={'text-right'}>
                   {UPDATE_REGISTRAR_COPY.walletVotingKeyAutoDerived}
                 </Text>
               ) : (

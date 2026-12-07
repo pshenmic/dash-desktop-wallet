@@ -26,7 +26,12 @@ import type { UpdateServiceModalProps } from '@renderer/types/MasternodeNodes'
 import { isValidDashAddress } from '@renderer/utils/address'
 import { davToDash } from '@renderer/utils/balance'
 import { transactionUrl } from '@renderer/utils/explorer'
-import { buildServiceUpdate, isValidPlatformNodeId, isValidPortText, validateServiceEndpoint } from '@renderer/utils/masternodeActions'
+import {
+  buildServiceUpdate,
+  isPlatformPortInvalid,
+  isValidPlatformNodeId,
+  validateServiceEndpoint,
+} from '@renderer/utils/masternodeActions'
 import MasternodeFieldInput from './MasternodeFieldInput'
 
 export default function UpdateServiceModal({
@@ -55,6 +60,7 @@ export default function UpdateServiceModal({
   const [platformHttpPort, setPlatformHttpPort] = useState(
     String(node.platformHttpPort ?? (network === 'testnet' ? TESTNET_DEFAULT_PLATFORM_HTTP_PORT : MAINNET_PLATFORM_HTTP_PORT)),
   )
+  const [touched, setTouched] = useState(false)
 
   const { dto, error } = useMemo(
     () => buildServiceUpdate({
@@ -82,7 +88,7 @@ export default function UpdateServiceModal({
         <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{UPDATE_SERVICE_COPY.serviceLabel}</Text>
         <MasternodeFieldInput
           value={serviceAddress}
-          onChange={setServiceAddress}
+          onChange={value => { setTouched(true); setServiceAddress(value) }}
           ariaLabel={UPDATE_SERVICE_COPY.serviceLabel}
           placeholder={UPDATE_SERVICE_COPY.servicePlaceholder}
           invalid={serviceAddress.trim() !== '' && validateServiceEndpoint(serviceAddress, network).error != null}
@@ -95,7 +101,7 @@ export default function UpdateServiceModal({
           compact
           value={operatorPayoutAddress}
           valueBadge={badgeFor(operatorPayoutAddress)}
-          onChange={setOperatorPayoutAddress}
+          onChange={value => { setTouched(true); setOperatorPayoutAddress(value) }}
           data={MASTERNODE_OPERATOR_PAYOUT_RECIPIENT_COPY}
           ariaLabel={UPDATE_SERVICE_COPY.operatorPayoutLabel}
           validate={addr => isValidDashAddress(addr, network ?? undefined)}
@@ -113,7 +119,7 @@ export default function UpdateServiceModal({
             <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{REGISTER_MASTERNODE_COPY.platformNodeIdLabel}</Text>
             <MasternodeFieldInput
               value={platformNodeId}
-              onChange={setPlatformNodeId}
+              onChange={value => { setTouched(true); setPlatformNodeId(value) }}
               ariaLabel={REGISTER_MASTERNODE_COPY.platformNodeIdLabel}
               placeholder={REGISTER_MASTERNODE_COPY.platformNodeIdPlaceholder}
               invalid={platformNodeId.trim() !== '' && !isValidPlatformNodeId(platformNodeId)}
@@ -124,27 +130,39 @@ export default function UpdateServiceModal({
               <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{REGISTER_MASTERNODE_COPY.platformP2PPortLabel}</Text>
               <MasternodeFieldInput
                 value={platformP2PPort}
-                onChange={setPlatformP2PPort}
+                onChange={value => { setTouched(true); setPlatformP2PPort(value) }}
                 ariaLabel={REGISTER_MASTERNODE_COPY.platformP2PPortLabel}
                 tabular
-                invalid={platformP2PPort.trim() !== '' && !isValidPortText(platformP2PPort)}
+                invalid={isPlatformPortInvalid(
+                  platformP2PPort,
+                  MAINNET_PLATFORM_P2P_PORT,
+                  platformHttpPort,
+                  serviceAddress.includes(':') ? serviceAddress.split(':')[1] : null,
+                  network,
+                )}
               />
             </div>
             <div className={'flex flex-col gap-1.5'}>
               <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{REGISTER_MASTERNODE_COPY.platformHttpPortLabel}</Text>
               <MasternodeFieldInput
                 value={platformHttpPort}
-                onChange={setPlatformHttpPort}
+                onChange={value => { setTouched(true); setPlatformHttpPort(value) }}
                 ariaLabel={REGISTER_MASTERNODE_COPY.platformHttpPortLabel}
                 tabular
-                invalid={platformHttpPort.trim() !== '' && !isValidPortText(platformHttpPort)}
+                invalid={isPlatformPortInvalid(
+                  platformHttpPort,
+                  MAINNET_PLATFORM_HTTP_PORT,
+                  platformP2PPort,
+                  serviceAddress.includes(':') ? serviceAddress.split(':')[1] : null,
+                  network,
+                )}
               />
             </div>
           </div>
         </div>
       )}
 
-      {error != null && serviceAddress.trim() !== '' && (
+      {error != null && (touched || serviceAddress.trim() !== '' || operatorPayoutAddress.trim() !== '') && (
         <Text size={12} weight={'medium'} color={'red'} className={'px-1'}>{error}</Text>
       )}
     </div>
@@ -165,28 +183,28 @@ export default function UpdateServiceModal({
         dto && (
           <div className={`flex flex-col gap-2.5 ${SURFACE_SECTION}`}>
             <div className={'flex items-center justify-between gap-4'}>
-              <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{REGISTER_MASTERNODE_COPY.proTxHashLabel}</Text>
-              <HighlightedIdentifier className={'min-w-0 text-xs!'}>{node.proTxHash}</HighlightedIdentifier>
+              <Text size={12} weight={'medium'} color={'brand'} opacity={50} className={'shrink-0'}>{REGISTER_MASTERNODE_COPY.proTxHashLabel}</Text>
+              <HighlightedIdentifier className={'min-w-0 text-xs! break-all text-right'}>{node.proTxHash}</HighlightedIdentifier>
             </div>
             <div className={'flex items-center justify-between gap-4'}>
-              <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{UPDATE_SERVICE_COPY.serviceLabel}</Text>
-              <Text size={12} weight={'extrabold'} color={'brand'} className={'tabular-nums'}>{dto.serviceAddress}</Text>
+              <Text size={12} weight={'medium'} color={'brand'} opacity={50} className={'shrink-0'}>{UPDATE_SERVICE_COPY.serviceLabel}</Text>
+              <Text size={12} weight={'extrabold'} color={'brand'} className={'tabular-nums text-right'}>{dto.serviceAddress}</Text>
             </div>
             {dto.operatorPayoutAddress != null && (
               <div className={'flex items-center justify-between gap-4'}>
-                <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{UPDATE_SERVICE_COPY.operatorPayoutLabel}</Text>
-                <HighlightedIdentifier className={'min-w-0 text-xs!'}>{dto.operatorPayoutAddress}</HighlightedIdentifier>
+                <Text size={12} weight={'medium'} color={'brand'} opacity={50} className={'shrink-0'}>{UPDATE_SERVICE_COPY.operatorPayoutLabel}</Text>
+                <HighlightedIdentifier className={'min-w-0 text-xs! break-all text-right'}>{dto.operatorPayoutAddress}</HighlightedIdentifier>
               </div>
             )}
             {node.type === 'Evo' && (
               <>
                 <div className={'flex items-center justify-between gap-4'}>
-                  <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{REGISTER_MASTERNODE_COPY.platformNodeIdLabel}</Text>
-                  <HighlightedIdentifier className={'min-w-0 text-xs!'}>{dto.platformNodeId ?? ''}</HighlightedIdentifier>
+                  <Text size={12} weight={'medium'} color={'brand'} opacity={50} className={'shrink-0'}>{REGISTER_MASTERNODE_COPY.platformNodeIdLabel}</Text>
+                  <HighlightedIdentifier className={'min-w-0 text-xs! break-all text-right'}>{dto.platformNodeId ?? ''}</HighlightedIdentifier>
                 </div>
                 <div className={'flex items-center justify-between gap-4'}>
-                  <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{REGISTER_MASTERNODE_COPY.platformP2PPortLabel}</Text>
-                  <Text size={12} weight={'medium'} color={'brand'} className={'tabular-nums'}>{`${dto.platformP2PPort} / ${dto.platformHttpPort}`}</Text>
+                  <Text size={12} weight={'medium'} color={'brand'} opacity={50} className={'shrink-0'}>{REGISTER_MASTERNODE_COPY.platformP2PPortLabel}</Text>
+                  <Text size={12} weight={'medium'} color={'brand'} className={'tabular-nums text-right'}>{`${dto.platformP2PPort} / ${dto.platformHttpPort}`}</Text>
                 </div>
               </>
             )}

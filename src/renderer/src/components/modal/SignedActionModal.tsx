@@ -213,8 +213,8 @@ export default function SignedActionModal<R>({
         {(details.length > 0 || view.hash) && (
           <div className={`mt-5 flex flex-col gap-[.75rem] ${SURFACE_SECTION}`}>
             {details.map(detail => (
-              <div key={detail.label} className={"flex justify-between items-center gap-4"}>
-                <Text size={12} weight={"medium"} color={"brand"} opacity={50} className={"shrink-0"}>{detail.label}</Text>
+              <div key={detail.label} className={"flex justify-between items-start gap-4"}>
+                <Text size={12} weight={"medium"} color={"brand"} opacity={50} className={"min-w-0 wrap-anywhere"}>{detail.label}</Text>
                 <Text size={12} weight={"medium"} color={"brand"} className={"min-w-0 break-all text-right"}>{detail.value}</Text>
               </div>
             ))}

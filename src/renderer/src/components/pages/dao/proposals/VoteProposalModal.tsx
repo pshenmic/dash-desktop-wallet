@@ -23,6 +23,7 @@ import {
 import { NODE_DETAIL_COPY } from '@renderer/constants/masternodeNodes'
 import { CONTEST_VOTE_FORMS } from '@renderer/constants/nameContests'
 import { CHIP_ACTION, SURFACE_ROW, SURFACE_SECTION } from '@renderer/constants/surfaces'
+import { SignedActionDoneTone } from '@renderer/enums/SignedActionDoneTone'
 import { useWalletAddressSet } from '@renderer/hooks/useAdresses'
 import { refreshProposalTally, useProposalTally } from '@renderer/hooks/useGovernanceProposals'
 import { useMasternodes } from '@renderer/hooks/useMasternodes'
@@ -247,11 +248,22 @@ export default function VoteProposalModal({
       renderDone={results => {
         const allOk = results.every(r => r.accepted > 0)
         return {
+          tone: allOk ? SignedActionDoneTone.Success : SignedActionDoneTone.Partial,
           headline: allOk ? VOTE_PROPOSAL_COPY.doneHeadline : VOTE_PROPOSAL_COPY.partialHeadline,
-          details: results.map(r => ({
-            label: r.proTxHash,
-            value: `${r.accepted}/${r.peers} ${VOTE_PROPOSAL_COPY.peersKeptSuffix}`,
-          })),
+          body: (
+            <div className={`mt-5 flex max-h-60 flex-col gap-2 overflow-y-auto scrollbar-custom ${SURFACE_SECTION}`}>
+              {results.map(r => (
+                <div key={r.proTxHash} className={`flex flex-col gap-1 ${SURFACE_ROW}`}>
+                  <HighlightedIdentifier className={'min-w-0 font-mono text-xs! break-all'}>
+                    {r.proTxHash}
+                  </HighlightedIdentifier>
+                  <Text size={12} weight={'medium'} color={'brand'} opacity={70} className={'tabular-nums'}>
+                    {`${r.accepted}/${r.peers} ${VOTE_PROPOSAL_COPY.peersKeptSuffix}`}
+                  </Text>
+                </div>
+              ))}
+            </div>
+          ),
         }
       }}
     />

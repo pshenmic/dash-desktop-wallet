@@ -4,6 +4,7 @@ import { UsernameStatus, UsernameVoteOutcome } from '@renderer/enums/DashPay'
 import {
   classifyPlatformVotingMasternodes,
   contestDisplayNameFromResource,
+  contestKey,
   contestVoteChoiceLabel,
   mergeContestedResources,
 } from '@renderer/utils/contestedResources'
@@ -152,6 +153,23 @@ describe('contestedResources view helpers', () => {
     const netOnly = merged.find(item => item.normalizedLabel === 'testname')!
     expect(netOnly.walletIdentifiers).toEqual(['id-wallet-2'])
     expect(netOnly.voteRequest?.indexValues).toEqual(['EgRkYXNo', 'EgR0ZXN0'])
+  })
+
+  it('keeps contests with the same normalizedLabel under different parent domains separate', () => {
+    const dashContest = makeResource({
+      indexValues: ['EgRkYXNo', 'EgNmb28='],
+      indexValuesText: ['dash', 'foo'],
+    })
+    const otherParentContest = makeResource({
+      indexValues: ['EgVvdGhlcg==', 'EgNmb28='],
+      indexValuesText: ['other', 'foo'],
+    })
+
+    const merged = mergeContestedResources([dashContest, otherParentContest], [], new Set())
+
+    expect(merged).toHaveLength(2)
+    expect(merged.map(contestKey)).toEqual(['foo', 'foo.other'])
+    expect(merged.map(item => item.label)).toEqual(['foo', 'foo.other'])
   })
 
   it('classifies masternodes for Platform voting without requiring collateral outpoints', () => {

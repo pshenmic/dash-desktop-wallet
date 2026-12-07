@@ -13,11 +13,13 @@ import {
   BoxIcon,
   CalendarIconHighlighted,
   DocumentIcon,
+  ExclamationIcon,
   WalletIcon,
 } from '@renderer/components/dash-ui-kit-extended/icons'
 import DashboardHeading from '@renderer/components/pages/dashboard/DashboardHeading'
 import ContenderOption from '@renderer/components/pages/dao/contested-resources/ContenderOption'
 import DetailToken from '@renderer/components/pages/transactions/TransactionDetailToken'
+import Alert from '@renderer/components/ui/Alert'
 import CopyButton from '@renderer/components/ui/CopyButton'
 import NoResults from '@renderer/components/ui/NoResults'
 import PageHeader from '@renderer/components/ui/PageHeader'
@@ -34,6 +36,7 @@ import { CONTEST_VOTE_FORMS } from '@renderer/constants/nameContests'
 import { PAGE_HEADERS } from '@renderer/constants/pageHeaders'
 import { ICON_CHIP, SURFACE_PANEL } from '@renderer/constants/surfaces'
 import { TRANSACTION_DETAIL_CARD_CLASS } from '@renderer/constants/transactionsPage'
+import { AlertTone } from '@renderer/enums/AlertTone'
 import { ProposalStatus } from '@renderer/enums/Masternodes'
 import { NoResultsTone } from '@renderer/enums/NoResultsTone'
 import {
@@ -64,7 +67,7 @@ export default function ProposalDetail({
   onBack,
 }: ProposalDetailProps): React.JSX.Element {
   const { proposals, loading, err, retry } = useGovernanceProposals(walletId)
-  const { tally, loading: tallyLoading } = useProposalTally(walletId, proposalHash)
+  const { tally, loading: tallyLoading, err: tallyErr, retry: retryTally } = useProposalTally(walletId, proposalHash)
   const [voteOpen, setVoteOpen] = useState(false)
   const proposal = proposals.find(candidate => candidate.hash === proposalHash)
 
@@ -136,6 +139,7 @@ export default function ProposalDetail({
               type={'button'}
               size={'compact'}
               colorScheme={'primary'}
+              disabled={status !== ProposalStatus.Active}
               onClick={() => setVoteOpen(true)}
               className={'inline-flex items-center gap-1.5 rounded-[.75rem]'}
             >
@@ -149,35 +153,55 @@ export default function ProposalDetail({
       <section className={`flex min-w-0 flex-col gap-3 ${SURFACE_PANEL}`}>
         <div className={'flex items-center justify-between gap-3 px-1'}>
           <DashboardHeading>{PROPOSAL_DETAIL_COPY.tallyHeading}</DashboardHeading>
-          <div className={'flex items-center gap-3'}>
-            <Text size={12} weight={'bold'} color={'brand'} className={'tabular-nums'}>
-              {`${PROPOSAL_DETAIL_COPY.netScore}: ${netVotes >= 0 ? `+${netVotes}` : netVotes}`}
-            </Text>
-            <Text size={12} weight={'medium'} color={'brand'} opacity={50} className={'tabular-nums'}>
-              {tallyLoading && tally == null ? PROPOSAL_DETAIL_COPY.tallyLoading : countLabel(totalVotes, CONTEST_VOTE_FORMS)}
-            </Text>
-          </div>
+          {(tally != null || tallyErr == null) && (
+            <div className={'flex items-center gap-3'}>
+              <Text size={12} weight={'bold'} color={'brand'} className={'tabular-nums'}>
+                {`${PROPOSAL_DETAIL_COPY.netScore}: ${netVotes >= 0 ? `+${netVotes}` : netVotes}`}
+              </Text>
+              <Text size={12} weight={'medium'} color={'brand'} opacity={50} className={'tabular-nums'}>
+                {tallyLoading && tally == null ? PROPOSAL_DETAIL_COPY.tallyLoading : countLabel(totalVotes, CONTEST_VOTE_FORMS)}
+              </Text>
+            </div>
+          )}
         </div>
-        <div className={'flex flex-col gap-1.5'}>
-          <ContenderOption
-            icon={<span className={ICON_CHIP}><CheckIcon size={14} color={'currentColor'} /></span>}
-            title={PROPOSAL_DETAIL_COPY.yes}
-            votes={yesVotes}
-            share={voteShare(yesVotes, totalVotes)}
+        {tallyErr != null && tally == null ? (
+          <NoResults
+            tone={NoResultsTone.Error}
+            noResults={tallyErr}
+            action={<RetryButton onRetry={retryTally} />}
           />
-          <ContenderOption
-            icon={<span className={ICON_CHIP}><CrossIcon size={14} color={'currentColor'} /></span>}
-            title={PROPOSAL_DETAIL_COPY.no}
-            votes={noVotes}
-            share={voteShare(noVotes, totalVotes)}
-          />
-          <ContenderOption
-            icon={<span className={ICON_CHIP}><CircleProcessIcon size={14} color={'currentColor'} /></span>}
-            title={PROPOSAL_DETAIL_COPY.abstain}
-            votes={abstainVotes}
-            share={voteShare(abstainVotes, totalVotes)}
-          />
-        </div>
+        ) : (
+          <>
+            {tallyErr != null && (
+              <Alert
+                tone={AlertTone.Warning}
+                icon={<ExclamationIcon size={16} color={'currentColor'} />}
+                title={tallyErr}
+                actions={<RetryButton onRetry={retryTally} />}
+              />
+            )}
+            <div className={'flex flex-col gap-1.5'}>
+              <ContenderOption
+                icon={<span className={ICON_CHIP}><CheckIcon size={14} color={'currentColor'} /></span>}
+                title={PROPOSAL_DETAIL_COPY.yes}
+                votes={yesVotes}
+                share={voteShare(yesVotes, totalVotes)}
+              />
+              <ContenderOption
+                icon={<span className={ICON_CHIP}><CrossIcon size={14} color={'currentColor'} /></span>}
+                title={PROPOSAL_DETAIL_COPY.no}
+                votes={noVotes}
+                share={voteShare(noVotes, totalVotes)}
+              />
+              <ContenderOption
+                icon={<span className={ICON_CHIP}><CircleProcessIcon size={14} color={'currentColor'} /></span>}
+                title={PROPOSAL_DETAIL_COPY.abstain}
+                votes={abstainVotes}
+                share={voteShare(abstainVotes, totalVotes)}
+              />
+            </div>
+          </>
+        )}
       </section>
 
       <div className={TRANSACTION_DETAIL_CARD_CLASS}>

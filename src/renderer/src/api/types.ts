@@ -314,11 +314,6 @@ export interface SharedRegistrationConsentResultDto {
   signatures: SharedRegistrationSignatureDto[]
 }
 
-export interface MasternodeShareDto {
-  ownerAddress: string
-  amountDuffs: bigint
-}
-
 // checkMasternodeKey — a node as the network's list carries it, before any of
 // its keys are stored; null while the source has no list. Times are unix
 // seconds, 0 = never. A null field is one the connection mode cannot give.

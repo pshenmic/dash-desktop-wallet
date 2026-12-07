@@ -75,12 +75,12 @@ export default function RevokeMasternodeModal({
       summary={
         <div className={`flex flex-col gap-2.5 ${SURFACE_SECTION}`}>
           <div className={'flex items-center justify-between gap-4'}>
-            <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{REGISTER_MASTERNODE_COPY.proTxHashLabel}</Text>
-            <HighlightedIdentifier className={'min-w-0 text-xs!'}>{node.proTxHash}</HighlightedIdentifier>
+            <Text size={12} weight={'medium'} color={'brand'} opacity={50} className={'shrink-0'}>{REGISTER_MASTERNODE_COPY.proTxHashLabel}</Text>
+            <HighlightedIdentifier className={'min-w-0 text-xs! break-all text-right'}>{node.proTxHash}</HighlightedIdentifier>
           </div>
           <div className={'flex items-center justify-between gap-4'}>
-            <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{REVOKE_MASTERNODE_COPY.reasonLabel}</Text>
-            <Text size={12} weight={'extrabold'} color={'brand'}>{selectedReasonLabel}</Text>
+            <Text size={12} weight={'medium'} color={'brand'} opacity={50} className={'shrink-0'}>{REVOKE_MASTERNODE_COPY.reasonLabel}</Text>
+            <Text size={12} weight={'extrabold'} color={'brand'} className={'text-right'}>{selectedReasonLabel}</Text>
           </div>
         </div>
       }

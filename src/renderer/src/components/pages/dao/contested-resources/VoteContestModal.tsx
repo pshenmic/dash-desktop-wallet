@@ -280,10 +280,31 @@ export default function VoteContestModal({
         return {
           tone: allOk ? SignedActionDoneTone.Success : SignedActionDoneTone.Partial,
           headline: allOk ? VOTE_CONTEST_COPY.doneHeadline : VOTE_CONTEST_COPY.partialHeadline,
-          details: results.map(item => ({
-            label: item.proTxHash,
-            value: item.stHash != null ? `${VOTE_CONTEST_COPY.stHashAccepted} · ${item.stHash}` : (item.error ?? 'Failed'),
-          })),
+          body: (
+            <div className={`mt-5 flex max-h-60 flex-col gap-2 overflow-y-auto scrollbar-custom ${SURFACE_SECTION}`}>
+              {results.map(item => (
+                <div key={item.proTxHash} className={`flex flex-col gap-1.5 ${SURFACE_ROW}`}>
+                  <HighlightedIdentifier className={'min-w-0 font-mono text-xs! break-all'}>
+                    {item.proTxHash}
+                  </HighlightedIdentifier>
+                  {item.stHash != null ? (
+                    <div className={'flex flex-col gap-0.5'}>
+                      <Text size={10} weight={'medium'} color={'brand'} opacity={50}>
+                        {VOTE_CONTEST_COPY.stHashAccepted}
+                      </Text>
+                      <HighlightedIdentifier className={'min-w-0 font-mono text-xs! break-all'}>
+                        {item.stHash}
+                      </HighlightedIdentifier>
+                    </div>
+                  ) : (
+                    <Text size={12} weight={'medium'} color={'red'} className={'wrap-anywhere'}>
+                      {item.error ?? 'Failed'}
+                    </Text>
+                  )}
+                </div>
+              ))}
+            </div>
+          ),
         }
       }}
     />

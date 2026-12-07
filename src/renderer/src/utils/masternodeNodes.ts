@@ -299,10 +299,6 @@ export function masternodeChainBadge(type: string) {
   return MASTERNODE_CHAIN_BADGES[type] ?? { text: type.toLowerCase(), label: type, className: '' }
 }
 
-export function shortProTxHash(proTxHash: string): string {
-  return proTxHash.length > 20 ? `${proTxHash.slice(0, 10)}…${proTxHash.slice(-6)}` : proTxHash
-}
-
 export function formatBlockHeight(height: number): string {
   return `${NODE_DETAIL_COPY.heightPrefix}${height.toLocaleString('en-US')}`
 }
@@ -320,13 +316,17 @@ export function importedKeyStatusMessage(matched: MasternodeDto[] | null, connec
 }
 
 export function canUpdateNodeRegistrar(node: MasternodeDto, walletAddresses?: ReadonlySet<string>): boolean {
-  if (isSharedNode(node)) return false
-  return node.ownerKeyIndex != null || (node.ownerAddress != null && (walletAddresses?.has(node.ownerAddress) ?? false))
+  if (isSharedNode(node) || node.status === REGISTERING_MASTERNODE_STATUS) return false
+  return node.ownerKeyIndex != null
+    || node.importedSigningRoles.includes('owner')
+    || (node.ownerAddress != null && (walletAddresses?.has(node.ownerAddress) ?? false))
 }
 
 export function updateRegistrarDisabledReason(node: MasternodeDto, walletAddresses?: ReadonlySet<string>): string | undefined {
   if (canUpdateNodeRegistrar(node, walletAddresses)) return undefined
-  return isSharedNode(node) ? NODE_DETAIL_COPY.sharedUpdateRegistrarUnsupported : NODE_DETAIL_COPY.ownerKeyRequired
+  if (isSharedNode(node)) return NODE_DETAIL_COPY.sharedUpdateRegistrarUnsupported
+  if (node.status === REGISTERING_MASTERNODE_STATUS) return NODE_DETAIL_COPY.pendingRegistrationSecondary
+  return NODE_DETAIL_COPY.ownerKeyRequired
 }
 
 export function canUpdateNodeService(node: MasternodeDto): boolean {

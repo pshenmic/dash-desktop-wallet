@@ -75,6 +75,11 @@ export default function ParticipateSharedWizard({
   const [keysOpen, setKeysOpen] = useState(false)
   const [copiedAll, setCopiedAll] = useState(false)
   const requestIdRef = useRef(0)
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => () => {
+    if (copyTimerRef.current != null) clearTimeout(copyTimerRef.current)
+  }, [])
 
   const normalizedHex = useMemo(() => normalizeSharedTxHex(txHex), [txHex])
   const plausibleHex = useMemo(() => isPlausibleTxHex(normalizedHex), [normalizedHex])
@@ -170,8 +175,15 @@ export default function ParticipateSharedWizard({
   const handleCopyAllConsent = (): void => {
     if (consentResult == null) return
     void navigator.clipboard.writeText(formatConsentSignaturesForCopy(consentResult.signatures))
-    setCopiedAll(true)
-    setTimeout(() => setCopiedAll(false), 1500)
+      .then(() => {
+        setCopiedAll(true)
+        if (copyTimerRef.current != null) clearTimeout(copyTimerRef.current)
+        copyTimerRef.current = setTimeout(() => {
+          copyTimerRef.current = null
+          setCopiedAll(false)
+        }, 1500)
+      })
+      .catch(() => {})
   }
 
   const proceedToFunding = (): void => {

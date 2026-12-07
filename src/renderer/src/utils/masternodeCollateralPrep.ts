@@ -239,12 +239,27 @@ export function planCollateralInvoiceSync(
   }
 }
 
-export async function lockCollateralOutpoint(
+export async function setCollateralOutpointLocked(
+  walletId: string,
+  params: { txid: string; vout: number },
+  locked: boolean,
+): Promise<void> {
+  await API.setUtxoLocked(walletId, params.txid, params.vout, locked)
+  invalidateAsyncCache('receiveAddress', walletId)
+}
+
+export function lockCollateralOutpoint(
   walletId: string,
   params: { txid: string; vout: number },
 ): Promise<void> {
-  await API.setUtxoLocked(walletId, params.txid, params.vout, true)
-  invalidateAsyncCache('receiveAddress', walletId)
+  return setCollateralOutpointLocked(walletId, params, true)
+}
+
+export function unlockCollateralOutpoint(
+  walletId: string,
+  params: { txid: string; vout: number },
+): Promise<void> {
+  return setCollateralOutpointLocked(walletId, params, false)
 }
 
 export function markOutpointLockedInUtxos<T extends Pick<SelectableUtxo, 'txid' | 'vout' | 'isLocked'>>(

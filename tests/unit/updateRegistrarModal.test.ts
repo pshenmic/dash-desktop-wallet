@@ -322,4 +322,32 @@ describe('UpdateRegistrarModal layout and PoSe-ban warning', () => {
     const editAfterOpChange = elements(tree).find(el => el.props['data-testid'] === 'modal-edit')!
     expect(text(editAfterOpChange)).not.toContain(UPDATE_REGISTRAR_COPY.operatorBanWarningTitle)
   })
+
+  it('hides missing-payout error on open when payeeAddress is null until edited, and shows Keep vs Wallet vs External labels', () => {
+    harness.states = []
+    const nullPayeeWalletNode = makeNode({
+      payeeAddress: null,
+      operatorKeyIndex: 0,
+      votingKeyIndex: 0,
+      importedRoles: [],
+      importedSigningRoles: [],
+    })
+    let tree = renderModal(nullPayeeWalletNode)
+    const editInitial = elements(tree).find(el => el.props['data-testid'] === 'modal-edit')!
+    expect(editInitial.props).toBeDefined()
+    expect(text(editInitial)).not.toContain('Enter a payout address')
+    expect(text(editInitial)).toContain('Keep current')
+    expect(text(editInitial)).toContain('New address')
+
+    const payoutInput = elements(editInitial).find(el => el.props['aria-label'] === UPDATE_REGISTRAR_COPY.payoutSection)!
+    ;(payoutInput.props.onChange as (e: { target: { value: string } }) => void)({ target: { value: 'X' } })
+    tree = renderModal(nullPayeeWalletNode)
+    const editAfterTyping = elements(tree).find(el => el.props['data-testid'] === 'modal-edit')!
+    const payoutInputAfter = elements(editAfterTyping).find(el => el.props['aria-label'] === UPDATE_REGISTRAR_COPY.payoutSection)!
+    ;(payoutInputAfter.props.onChange as (e: { target: { value: string } }) => void)({ target: { value: '' } })
+
+    tree = renderModal(nullPayeeWalletNode)
+    const editAfterClearing = elements(tree).find(el => el.props['data-testid'] === 'modal-edit')!
+    expect(text(editAfterClearing)).toContain('Enter a payout address')
+  })
 })

@@ -3,6 +3,7 @@ import * as React from 'react'
 import { isValidElement, type ReactElement, type ReactNode } from 'react'
 import type { MasternodeDto, ProposalDto, ProposalTally, VoteResult } from '../../src/renderer/src/api/types'
 import { VOTE_OUTCOME_STYLES, VOTE_PROPOSAL_COPY } from '../../src/renderer/src/constants/governanceProposals'
+import { SignedActionDoneTone } from '../../src/renderer/src/enums/SignedActionDoneTone'
 import type { SignedActionDoneView } from '../../src/renderer/src/types/SignedActionModal'
 
 const harness = vi.hoisted(() => ({
@@ -192,15 +193,21 @@ describe('VoteProposalModal', () => {
     expect(textValues(radios[2])).toEqual(['Abstain', 'Record participation without changing net score'])
   })
 
-  it('renders full non-truncated proTxHash in renderDone', () => {
+  it('renders full non-truncated proTxHash in renderDone body with Success or Partial tone', () => {
     const fullHash = 'fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210'
     const tree = renderModal()
     const renderDone = tree.props.renderDone as (results: VoteResult[]) => SignedActionDoneView
     const done = renderDone([{ proTxHash: fullHash, peers: 8, accepted: 7 }])
 
+    expect(done.tone).toBe(SignedActionDoneTone.Success)
     expect(done.headline).toBe(VOTE_PROPOSAL_COPY.doneHeadline)
-    expect(done.details).toEqual([
-      { label: fullHash, value: `7/8 ${VOTE_PROPOSAL_COPY.peersKeptSuffix}` },
-    ])
+    expect(done.details).toBeUndefined()
+    expect(textValues(done.body)).toContain(fullHash)
+    expect(textValues(done.body)).toContain(`7/8 ${VOTE_PROPOSAL_COPY.peersKeptSuffix}`)
+
+    const partial = renderDone([{ proTxHash: fullHash, peers: 8, accepted: 0 }])
+    expect(partial.tone).toBe(SignedActionDoneTone.Partial)
+    expect(partial.headline).toBe(VOTE_PROPOSAL_COPY.partialHeadline)
+    expect(textValues(partial.body)).toContain(`0/8 ${VOTE_PROPOSAL_COPY.peersKeptSuffix}`)
   })
 })

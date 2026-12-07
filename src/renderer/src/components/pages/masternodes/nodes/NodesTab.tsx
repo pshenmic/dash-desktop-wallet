@@ -15,13 +15,14 @@ import { SECTION_TABLE_HEADER, SECTION_TABLE_WRAPPER } from '@renderer/constants
 import { MasternodeViewMode } from '@renderer/enums/Masternodes'
 import { NoResultsTone } from '@renderer/enums/NoResultsTone'
 import { useWalletAddressSet } from '@renderer/hooks/useAdresses'
+import { useConnectionModeContext } from '@renderer/contexts/ConnectionModeContext'
 import { refreshMasternodes, useMasternodes } from '@renderer/hooks/useMasternodes'
 import { useMasternodeViewMode } from '@renderer/hooks/useMasternodeViewMode'
 import { useNow } from '@renderer/hooks/useNow'
 import { useReceiveRequests } from '@renderer/hooks/useReceiveRequests'
 import { useScrollEndSentinel } from '@renderer/hooks/useScrollEndSentinel'
 import { windowList } from '@renderer/utils/listWindow'
-import { filterNodes, soloMasternodes } from '@renderer/utils/masternodeNodes'
+import { emptyNodesDescription, filterNodes, soloMasternodes } from '@renderer/utils/masternodeNodes'
 import type { NodesTabProps } from '@renderer/types/MasternodeScreens'
 import MasternodeViewSwitch from './MasternodeViewSwitch'
 import NodeCard from './NodeCard'
@@ -35,6 +36,7 @@ export default function NodesTab({
   onShowMore,
   onOpenNode,
 }: NodesTabProps): React.JSX.Element {
+  const { desired } = useConnectionModeContext()
   const { nodes, discovered, loading, err } = useMasternodes(walletId)
   const [viewMode, setViewMode] = useMasternodeViewMode()
   const now = useNow()
@@ -62,7 +64,7 @@ export default function NodesTab({
       />
     )
   } else if (!hasNodes) {
-    body = <NoResults title={NODES_TAB_COPY.emptyTitle} />
+    body = <NoResults title={NODES_TAB_COPY.emptyTitle} description={emptyNodesDescription(desired, discovered)} />
   } else {
     body = (
       <div className={'flex flex-col gap-4'}>

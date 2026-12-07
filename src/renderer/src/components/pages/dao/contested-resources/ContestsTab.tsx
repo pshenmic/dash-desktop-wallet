@@ -1,5 +1,7 @@
 import { useDeferredValue, useMemo } from 'react'
 import { Button, Text } from '@renderer/components/dash-ui-kit-extended'
+import { ExclamationIcon } from '@renderer/components/dash-ui-kit-extended/icons'
+import Alert from '@renderer/components/ui/Alert'
 import DropdownField from '@renderer/components/ui/DropdownField'
 import NoResults from '@renderer/components/ui/NoResults'
 import RetryButton from '@renderer/components/ui/RetryButton'
@@ -19,12 +21,14 @@ import {
   ENDED_CONTEST_SORT_OPTIONS,
 } from '@renderer/constants/nameContests'
 import { SECTION_TABLE_HEADER, SECTION_TABLE_WRAPPER } from '@renderer/constants/sectionTable'
+import { AlertTone } from '@renderer/enums/AlertTone'
 import { ContestSegment, ContestSort } from '@renderer/enums/Masternodes'
 import { NoResultsTone } from '@renderer/enums/NoResultsTone'
 import { SegmentedControlAppearance } from '@renderer/enums/SegmentedControlAppearance'
 import { useContestedResources } from '@renderer/hooks/useContestedResources'
 import { useScrollEndSentinel } from '@renderer/hooks/useScrollEndSentinel'
 import type { ContestsTabProps } from '@renderer/types/MasternodeScreens'
+import { contestKey } from '@renderer/utils/contestedResources'
 import { windowList } from '@renderer/utils/listWindow'
 import { filterContests, sortContests } from '@renderer/utils/nameContests'
 import { enumParam } from '@renderer/utils/searchParams'
@@ -72,6 +76,14 @@ export default function ContestsTab({
   return (
     <div className={'flex flex-col gap-4 pt-2'}>
       <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{CONTESTS_TAB_COPY.description}</Text>
+      {err != null && (
+        <Alert
+          tone={AlertTone.Warning}
+          icon={<ExclamationIcon size={16} color={'currentColor'} />}
+          title={err}
+          actions={<RetryButton onRetry={retry} />}
+        />
+      )}
       <div className={'flex flex-wrap items-center gap-3'}>
         <SearchField
           value={query}
@@ -115,7 +127,7 @@ export default function ContestsTab({
                 ))}
               </div>
               {view.items.map(contest => (
-                <ContestTableRow key={contest.normalizedLabel} contest={contest} now={now} network={network} onOpen={onOpenContest} />
+                <ContestTableRow key={contestKey(contest)} contest={contest} now={now} network={network} onOpen={onOpenContest} />
               ))}
             </div>
           </div>

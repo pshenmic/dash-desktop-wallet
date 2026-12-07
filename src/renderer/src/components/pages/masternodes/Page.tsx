@@ -59,9 +59,21 @@ export default function MasternodesPage({ walletId }: MasternodesPageProps): Rea
   const saveListScroll = useDetailScrollRestore(detail ?? (registering ? 'register' : participating ? 'participate' : null))
 
   useEffect(() => {
+    setNodeQuery('')
+    setNodeVisibleCount(MASTERNODES_PAGE_SIZE)
+    setSharedQuery('')
+    setSharedVisibleCount(MASTERNODES_PAGE_SIZE)
+    setKeysOpen(false)
+    setUnmatchedOpen(false)
     prefetchAddresses(walletId).catch(() => {})
     prefetchReceiveRequests(walletId).catch(() => {})
   }, [walletId])
+
+  useEffect(() => {
+    if (unmatchedOpen && unmatchedKeys.length === 0) {
+      setUnmatchedOpen(false)
+    }
+  }, [unmatchedOpen, unmatchedKeys.length])
 
   const selectTab = (next: MasternodesTab): void => {
     setNodeVisibleCount(MASTERNODES_PAGE_SIZE)

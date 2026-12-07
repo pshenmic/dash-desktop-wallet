@@ -71,6 +71,7 @@ export default function RemoveImportedKeysModal({
     setRemoving(true)
     setError(null)
     let succeeded = false
+    let nodeStillExists = true
     try {
       for (const key of selectedKeys) {
         await API.removeMasternodeKey(walletId, key)
@@ -84,12 +85,17 @@ export default function RemoveImportedKeysModal({
         refreshUnmatchedImportedMasternodeKeys(walletId),
         refreshMasternodes(walletId),
       ]).catch(() => {})
+      if (succeeded) {
+        const latest = await API.getMasternodes(walletId).catch(() => null)
+        if (latest != null && !latest.some(entry => entry.proTxHash === node.proTxHash)) {
+          nodeStillExists = false
+        }
+      }
       setRemoving(false)
     }
     if (succeeded) {
-      const latest = await API.getMasternodes(walletId).catch(() => null)
       onClose()
-      if (latest != null && !latest.some(entry => entry.proTxHash === node.proTxHash)) {
+      if (!nodeStillExists) {
         onNodeRemoved()
       }
     }

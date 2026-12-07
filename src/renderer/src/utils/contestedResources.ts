@@ -10,6 +10,7 @@ import { VOTE_PROPOSAL_COPY } from '@renderer/constants/governanceProposals'
 import { POSE_BANNED_MASTERNODE_STATUS, REGISTERING_MASTERNODE_STATUS } from '@renderer/constants/masternodes'
 import { UsernameStatus, UsernameVoteOutcome } from '@renderer/enums/DashPay'
 import type { MergedNameContest, PlatformVotingEligibility } from '@renderer/types/Dao'
+import type { NameContest } from '@renderer/types/NameContests'
 import { hasSignableVotingKey } from '@renderer/utils/masternodeNodes'
 import { walletNameContests } from './nameContests'
 
@@ -20,6 +21,11 @@ function mapResourceOutcome(outcome: ContestedResourceDto['vote']['outcome']): U
     case 'NoWinner': return UsernameVoteOutcome.NoWinner
     default: return null
   }
+}
+
+export function contestKey(contest: Pick<NameContest, 'label' | 'normalizedLabel'>): string {
+  const dot = contest.label.indexOf('.')
+  return dot === -1 ? contest.normalizedLabel : `${contest.normalizedLabel}${contest.label.slice(dot)}`
 }
 
 export function contestDisplayNameFromResource(
@@ -54,7 +60,7 @@ export function mergeContestedResources(
       ...contest.walletIdentifiers,
       ...contest.contenders.map(c => c.identifier).filter(id => walletIdentityIds.has(id)),
     ])]
-    byKey.set(contest.normalizedLabel, {
+    byKey.set(contestKey(contest), {
       ...contest,
       walletIdentifiers,
       voteRequest: null,
@@ -64,12 +70,13 @@ export function mergeContestedResources(
   for (const resource of networkResources) {
     const display = contestDisplayNameFromResource(resource)
     if (display == null) continue
-    const existing = byKey.get(display.normalizedLabel)
+    const key = contestKey(display)
+    const existing = byKey.get(key)
     const walletIdentifiers = [...new Set([
       ...(existing?.walletIdentifiers ?? []),
       ...resource.vote.contenders.map(c => c.identifier).filter(id => walletIdentityIds.has(id)),
     ])]
-    byKey.set(display.normalizedLabel, {
+    byKey.set(key, {
       identifier: existing?.identifier ?? resource.vote.contenders[0]?.identifier ?? '',
       label: existing?.label ?? display.label,
       normalizedLabel: display.normalizedLabel,

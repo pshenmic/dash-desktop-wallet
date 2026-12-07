@@ -62,7 +62,7 @@ export default function SharedTab({
       />
     )
   } else if (!hasNodes) {
-    body = <NoResults title={SHARED_TAB_COPY.emptyTitle} />
+    body = <NoResults title={SHARED_TAB_COPY.emptyTitle} description={SHARED_TAB_COPY.emptyDescription} />
   } else {
     body = (
       <div className={'flex flex-col gap-4'}>

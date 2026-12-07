@@ -45,10 +45,6 @@ export default function ReceiveAddressCard({
     [addresses, claimed, defaultAddress, derivedAddress],
   )
 
-  if (!currentAddress) {
-    return <NoResults noResults={RECEIVE_EMPTY_TEXTS.noCoreAddresses} />
-  }
-
   const handleClear = (): void => {
     setLabel('')
     setAmount('')
@@ -57,7 +53,7 @@ export default function ReceiveAddressCard({
   }
 
   const handleSave = async (): Promise<void> => {
-    if (!walletId || busy) return
+    if (!walletId || !currentAddress || busy) return
     setBusy(true)
     setFormError(null)
     try {
@@ -106,50 +102,54 @@ export default function ReceiveAddressCard({
 
   return (
     <div className={"flex min-w-0 flex-col gap-6 w-full"}>
-      <ReceiveRequestForm
-        address={currentAddress}
-        kind={"core"}
-        label={label}
-        amount={amount}
-        busy={busy}
-        error={formError}
-        submitDisabled={!walletId}
-        hasExtraValues={lockIncoming}
-        extraFields={walletId != null ? (
-          <div className={'flex items-center gap-1.5'}>
-            <Checkbox
-              appearance={'subtle'}
-              checked={lockIncoming}
-              disabled={busy}
-              onChange={(checked) => {
-                setFormError(null)
-                setLockIncoming(checked)
-              }}
-              label={(
-                <Text size={12} weight={'medium'} color={'brand'}>
-                  {RECEIVE_FORM_COPY.lockIncomingLabel}
-                </Text>
-              )}
-            />
-            <InfoTooltip
-              content={RECEIVE_FORM_COPY.lockIncomingTooltip}
-              ariaLabel={RECEIVE_FORM_COPY.lockIncomingTooltipAria}
-              side={'right'}
-              className={'size-4! [&_svg]:size-3.5'}
-            />
-          </div>
-        ) : undefined}
-        onLabelChange={(val) => {
-          setFormError(null)
-          setLabel(val)
-        }}
-        onAmountChange={(val) => {
-          setFormError(null)
-          setAmount(val)
-        }}
-        onClear={handleClear}
-        onSubmit={handleSave}
-      />
+      {currentAddress ? (
+        <ReceiveRequestForm
+          address={currentAddress}
+          kind={"core"}
+          label={label}
+          amount={amount}
+          busy={busy}
+          error={formError}
+          submitDisabled={!walletId}
+          hasExtraValues={lockIncoming}
+          extraFields={walletId != null ? (
+            <div className={'flex items-center gap-1.5'}>
+              <Checkbox
+                appearance={'subtle'}
+                checked={lockIncoming}
+                disabled={busy}
+                onChange={(checked) => {
+                  setFormError(null)
+                  setLockIncoming(checked)
+                }}
+                label={(
+                  <Text size={12} weight={'medium'} color={'brand'}>
+                    {RECEIVE_FORM_COPY.lockIncomingLabel}
+                  </Text>
+                )}
+              />
+              <InfoTooltip
+                content={RECEIVE_FORM_COPY.lockIncomingTooltip}
+                ariaLabel={RECEIVE_FORM_COPY.lockIncomingTooltipAria}
+                side={'right'}
+                className={'size-4! [&_svg]:size-3.5'}
+              />
+            </div>
+          ) : undefined}
+          onLabelChange={(val) => {
+            setFormError(null)
+            setLabel(val)
+          }}
+          onAmountChange={(val) => {
+            setFormError(null)
+            setAmount(val)
+          }}
+          onClear={handleClear}
+          onSubmit={handleSave}
+        />
+      ) : (
+        <NoResults noResults={RECEIVE_EMPTY_TEXTS.noCoreAddresses} />
+      )}
 
       <ReceiveRequestsTable
         requests={requests}
