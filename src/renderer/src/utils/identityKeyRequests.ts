@@ -269,6 +269,14 @@ export function identityKeyLabel(key: Pick<IdentityKeyDto, 'keyId' | 'purpose' |
   return `${KEY_COUNT_COPY.idPrefix}${key.keyId} ${label}`
 }
 
+export function identityKeyMetaLabel(key: Pick<IdentityKeyDto, 'contractBounds' | 'totalBudget' | 'expiresAt'>): string | null {
+  const parts: string[] = []
+  const bounds = keyBoundsLabel(key.contractBounds)
+  if (bounds != null) parts.push(bounds.text)
+  parts.push(...keyLimitsSummaryParts(key))
+  return parts.length === 0 ? null : parts.join(IDENTITY_KEY_LABEL_SEPARATOR)
+}
+
 export function keyRequestLabel(request: IdentityKeyRequestDto): string {
   const parts = [keyLabel(request.purpose, IDENTITY_KEY_PURPOSE_LABELS), keyLabel(request.securityLevel, IDENTITY_KEY_LEVEL_LABELS)]
   if (request.contractBounds != null) {

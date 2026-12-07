@@ -2,9 +2,10 @@ import { describe, expect, it, vi } from 'vitest'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { ThemeProvider } from 'dash-ui-kit/react'
-import type { IdentityKeyDto } from '@renderer/api/types'
+import type { IdentityKeyDto, IdentityPrivateKeyDto } from '@renderer/api/types'
 import IdentityKeysSection from '@renderer/components/pages/identities/keys/IdentityKeysSection'
 import KeyTableRow from '@renderer/components/pages/identities/keys/KeyTableRow'
+import PrivateKeysModal from '@renderer/components/pages/identities/keys/PrivateKeysModal'
 import {
   IDENTITY_KEYS_COPY,
   IDENTITY_KEY_UPDATE_COPY,
@@ -18,7 +19,7 @@ import { IdentityKeyAction } from '@renderer/enums/IdentityKeys'
 import { StatusPillTone } from '@renderer/enums/StatusPillTone'
 import type { IdentityApiDto } from '@renderer/hooks/useIdentities'
 import { formatTimestamp } from '@renderer/utils/date'
-import { keyBoundsLabel } from '@renderer/utils/identityKeyRequests'
+import { identityKeyMetaLabel, keyBoundsLabel } from '@renderer/utils/identityKeyRequests'
 
 const NOW = 1_750_000_000_000
 const FUTURE_EXPIRES_AT = NOW + 3_600_000
@@ -27,6 +28,30 @@ const DISABLED_AT = NOW - 120_000
 const CUSTOM_CONTRACT_ID = 'GWRSAVFMjXx8HpQFaNJMqBV7MBgMK4br5UESsB4S31Ec'
 const WALLET_ID = 'wallet-1'
 
+const stateHarness = vi.hoisted(() => ({
+  revealedPrivateKeys: null as IdentityPrivateKeyDto[] | null,
+  nullStateCount: 0,
+}))
+
+vi.mock('react', async importOriginal => {
+  const actual = await importOriginal<typeof import('react')>()
+  return {
+    ...actual,
+    useState: <T,>(initial: T | (() => T)) => {
+      if (stateHarness.revealedPrivateKeys != null && initial === null) {
+        stateHarness.nullStateCount += 1
+        if (stateHarness.nullStateCount === 2) {
+          return actual.useState(stateHarness.revealedPrivateKeys as unknown as T)
+        }
+      }
+      return actual.useState(initial)
+    },
+  }
+})
+
+vi.mock('@renderer/components/ui/Modal', () => ({
+  default: ({ open, children }: { open: boolean; children: React.ReactNode }) => (open ? <div role={'dialog'}>{children}</div> : null),
+}))
 vi.mock('@renderer/hooks/useFiat', () => ({ useFiat: () => ({ rateReady: false, format: () => '' }) }))
 vi.mock('@renderer/hooks/useNow', () => ({ useNow: () => NOW }))
 vi.mock('@renderer/contexts/AuthContext', () => ({ useAuth: () => ({ status: { network: 'testnet' } }) }))
@@ -61,6 +86,7 @@ function makeIdentity(keys: IdentityKeyDto[]): IdentityApiDto {
 }
 
 function render(element: React.JSX.Element, theme: 'light' | 'dark' = 'light'): string {
+  stateHarness.nullStateCount = 0
   return renderToStaticMarkup(<ThemeProvider initialTheme={theme}>{element}</ThemeProvider>).replace(/<!-- -->/g, '')
 }
 
@@ -120,6 +146,8 @@ describe('KeyTableRow', () => {
         expect(markup).toContain(`>${IDENTITY_KEYS_COPY.expired}<`)
         expect(markup).toContain('text-dash-red')
         expect(markup).toContain(untilText)
+        expect(markup).toContain('text-[.6875rem]! leading-tight tabular-nums')
+        expect(markup).not.toContain('text-[.6875rem]! truncate')
         expect(markup).toContain(`>${IDENTITY_KEY_UPDATE_COPY[IdentityKeyAction.Disable].action}<`)
         expect(rowClasses(markup)).not.toContain('opacity-50')
       }
@@ -139,12 +167,15 @@ describe('KeyTableRow', () => {
     }
   })
 
-  it('renders full custom contractBounds with break-all and no truncation, and DashPay badge for DashPay bounds', () => {
+  it('renders full custom contractBounds with break-all and font-mono without truncation, and DashPay badge for DashPay bounds', () => {
     const boundKey = makeKey({ contractBounds: { contractId: CUSTOM_CONTRACT_ID, documentType: 'note' } })
-    const markup = render(<KeyTableRow identityKey={boundKey} now={NOW} onAction={() => {}} />)
-    expect(markup).toContain(`${CUSTOM_CONTRACT_ID} · note`)
-    expect(markup).toContain('font-mono break-all')
-    expect(markup).not.toContain(`${CUSTOM_CONTRACT_ID.slice(0, 8)}…`)
+    for (const theme of ['light', 'dark'] as const) {
+      const markup = render(<KeyTableRow identityKey={boundKey} now={NOW} onAction={() => {}} />, theme)
+      expect(markup).toContain(`${CUSTOM_CONTRACT_ID} · note`)
+      expect(markup).toContain('break-all')
+      expect(markup).toContain('font-mono')
+      expect(markup).not.toContain(`${CUSTOM_CONTRACT_ID.slice(0, 8)}…`)
+    }
 
     const dashPayMarkup = render(<KeyTableRow identityKey={makeKey({ contractBounds: DASHPAY_KEY_BOUNDS })} now={NOW} onAction={() => {}} />)
     expect(dashPayMarkup).toContain(`>${keyBoundsLabel(DASHPAY_KEY_BOUNDS)!.text}<`)
@@ -174,5 +205,38 @@ describe('IdentityKeysSection', () => {
     const markup = render(<IdentityKeysSection walletId={WALLET_ID} identity={makeIdentity([])} />)
     expect(markup).toContain(IDENTITY_KEYS_COPY.empty)
     expect(markup).not.toContain(KEYS_TABLE_MIN_WIDTH_CLASS)
+  })
+})
+
+describe('PrivateKeysModal', () => {
+  it('renders Expired status pill and identityKeyMetaLabel in light and dark themes', () => {
+    const expiredCustomKey = makeKey({
+      keyId: 1,
+      contractBounds: { contractId: CUSTOM_CONTRACT_ID, documentType: 'note' },
+      totalBudget: 25_000_000_000n,
+      expiresAt: PAST_EXPIRES_AT,
+    })
+    const disabledKey = makeKey({ keyId: 2, disabledAt: DISABLED_AT, expiresAt: PAST_EXPIRES_AT })
+    const identity = makeIdentity([expiredCustomKey, disabledKey])
+    const expectedMeta = identityKeyMetaLabel(expiredCustomKey)!
+
+    stateHarness.revealedPrivateKeys = [
+      { keyId: 1, wif: 'wif-1', hex: 'hex-1' },
+      { keyId: 2, wif: 'wif-2', hex: 'hex-2' },
+    ]
+    try {
+      for (const theme of ['light', 'dark'] as const) {
+        const markup = render(<PrivateKeysModal open onClose={() => {}} walletId={WALLET_ID} identity={identity} />, theme)
+        expect(markup).toContain(expectedMeta)
+        expect(markup).toContain('break-all')
+        expect(markup).toContain('font-mono opacity-60')
+        expect(markup).toContain(STATUS_PILL_TONES[StatusPillTone.Warning])
+        expect(markup).toContain(`>${IDENTITY_KEYS_COPY.expired}<`)
+        expect(markup).toContain(STATUS_PILL_TONES[StatusPillTone.Inactive])
+        expect(markup).toContain(`>${IDENTITY_KEYS_COPY.disabled}<`)
+      }
+    } finally {
+      stateHarness.revealedPrivateKeys = null
+    }
   })
 })

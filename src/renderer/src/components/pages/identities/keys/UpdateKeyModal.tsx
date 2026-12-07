@@ -10,6 +10,7 @@ import { AlertTone } from '@renderer/enums/AlertTone'
 import { TransferOperation } from '@renderer/enums/TransferOperation'
 import { TxEndpointKind } from '@renderer/enums/TxEndpointKind'
 import { refreshIdentities } from '@renderer/hooks/useIdentities'
+import { useNow } from '@renderer/hooks/useNow'
 import { useOperationFee } from '@renderer/hooks/useOperationFee'
 import type { KeyUpdateResult, UpdateKeyModalProps } from '@renderer/types/IdentityKeys'
 import { feeShortfall } from '@renderer/utils/dashPayShortfall'
@@ -21,6 +22,7 @@ import { identityKeyLabel, keyRequestLabel } from '@renderer/utils/identityKeyRe
 export default function UpdateKeyModal({ walletId, identity, pending, onClose }: UpdateKeyModalProps): React.JSX.Element | null {
   const { status } = useAuth()
   const network = status?.network ?? null
+  const now = useNow()
   const update = pending == null ? null : identityKeyUpdate(pending.identityKey.keyId, pending.action)
   const fee = useOperationFee(walletId, update == null ? null : TransferOperation.IdentityUpdateKeys, {
     amountCredits: 0n,
@@ -37,7 +39,7 @@ export default function UpdateKeyModal({ walletId, identity, pending, onClose }:
   const balance = identity.balance.amount
   const feeCredits = fee.loading || fee.err != null ? null : fee.feeCredits
   const shortfall = feeShortfall(fee.err != null, balance, feeCredits)
-  const impact = disableKeyDashPayImpact(identity.keys, pending.identityKey)
+  const impact = disableKeyDashPayImpact(identity.keys, pending.identityKey, now)
   const changes = [
     { value: `${IDENTITY_KEY_UPDATE_LABELS.disable} ${identityKeyLabel(pending.identityKey)}`, kind: TxEndpointKind.Label },
     ...update.add.map(request => ({ value: `${IDENTITY_KEY_UPDATE_LABELS.add} ${keyRequestLabel(request)}`, kind: TxEndpointKind.Label })),

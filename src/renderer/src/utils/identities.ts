@@ -25,8 +25,8 @@ export function isIdentityKeyUsable(key: Pick<IdentityKeyDto, 'disabledAt' | 'ex
   return isIdentityKeyActive(key) && !isIdentityKeyExpired(key, now)
 }
 
-export function activeKeysCount(keys: IdentityKeyDto[]): number {
-  return keys.filter(isIdentityKeyActive).length
+export function activeKeysCount(keys: IdentityKeyDto[], now: number = Date.now()): number {
+  return keys.filter(key => isIdentityKeyUsable(key, now)).length
 }
 
 export function identityVotingNames(identity: Pick<IdentityApiDto, 'identifier' | 'usernames'>, usernames: UsernameDto[]): string[] {

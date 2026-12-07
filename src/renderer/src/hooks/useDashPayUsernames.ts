@@ -7,8 +7,10 @@ import type { IdentitySwitcherStatus } from '@renderer/types/DashPayOverview'
 import { dashPayReadiness } from '@renderer/utils/dashPayReadiness'
 import { invalidateAsyncCache, prefetchAsyncCache, useAsyncWithCache } from './useAsyncWithCache'
 import type { IdentityApiDto } from './useIdentities'
+import { useNow } from './useNow'
 
 export function useDashPayUsernames(walletId: string | undefined) {
+  const now = useNow()
   const { data, loading, err } = useAsyncWithCache<UsernameDto[]>(
     DASHPAY_CACHE_NAMESPACES.usernames,
     walletId,
@@ -22,7 +24,7 @@ export function useDashPayUsernames(walletId: string | undefined) {
   const usernamesKnown = walletId !== undefined && !loading && err == null
 
   const identityStatus = (identity: IdentityApiDto): IdentitySwitcherStatus | null => {
-    const { readiness } = dashPayReadiness(identity)
+    const { readiness } = dashPayReadiness(identity, now)
     if (readiness !== DashPayReadiness.NoUsername) return readiness
     if (votingIds.has(identity.identifier)) return UsernameStatus.Voting
     return usernamesKnown ? readiness : null

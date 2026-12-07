@@ -36,9 +36,16 @@ describe('identity routes', () => {
 })
 
 describe('activeKeysCount', () => {
-  it('skips disabled keys', () => {
-    expect(activeKeysCount([key(0), key(1, true), key(2)])).toBe(2)
-    expect(activeKeysCount([])).toBe(0)
+  it('skips disabled and expired keys while including unexpired and unlimited keys', () => {
+    expect(activeKeysCount([key(0), key(1, true), key(2)], NOW)).toBe(2)
+    expect(activeKeysCount([
+      key(0, false, NOW + 1),
+      key(1, false, NOW),
+      key(2, false, NOW - 1),
+      key(3, true, NOW + 10_000),
+      key(4, false, null),
+    ], NOW)).toBe(2)
+    expect(activeKeysCount([], NOW)).toBe(0)
   })
 })
 

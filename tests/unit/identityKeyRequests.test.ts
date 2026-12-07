@@ -3,6 +3,7 @@ import {
   buildKeyRequests,
   convertBudgetDraftUnit,
   formatLocalDateTimeInput,
+  identityKeyMetaLabel,
   isValidContractId,
   isValidDocumentType,
   keyBoundsLabel,
@@ -171,6 +172,28 @@ describe('key labels', () => {
     expect(keyBoundsLabel({ contractId: CUSTOM_CONTRACT_ID, documentType: null }))
       .toEqual({ text: CUSTOM_CONTRACT_ID, isDashPay: false })
     expect(keyBoundsLabel(null)).toBeNull()
+  })
+
+  it('builds identityKeyMetaLabel from bounds and limits or returns null when unbound and unlimited', () => {
+    const expiresAt = new Date(2026, 10, 25, 10, 30, 0, 0).getTime()
+    expect(identityKeyMetaLabel({ contractBounds: null, totalBudget: null, expiresAt: null })).toBeNull()
+    expect(identityKeyMetaLabel({ contractBounds: DASHPAY_KEY_BOUNDS, totalBudget: null, expiresAt: null }))
+      .toBe('DashPay · contactRequest')
+    expect(identityKeyMetaLabel({
+      contractBounds: { contractId: CUSTOM_CONTRACT_ID, documentType: 'domain' },
+      totalBudget: null,
+      expiresAt: null,
+    })).toBe(`${CUSTOM_CONTRACT_ID} · domain`)
+    expect(identityKeyMetaLabel({
+      contractBounds: null,
+      totalBudget: 10_000_000_000n,
+      expiresAt,
+    })).toBe(`Max 0.1 Dash · Until ${formatTimestamp(new Date(expiresAt))}`)
+    expect(identityKeyMetaLabel({
+      contractBounds: { contractId: CUSTOM_CONTRACT_ID, documentType: 'domain' },
+      totalBudget: 10_000_000_000n,
+      expiresAt,
+    })).toBe(`${CUSTOM_CONTRACT_ID} · domain · Max 0.1 Dash · Until ${formatTimestamp(new Date(expiresAt))}`)
   })
 })
 

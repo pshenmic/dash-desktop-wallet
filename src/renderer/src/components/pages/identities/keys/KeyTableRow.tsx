@@ -1,4 +1,4 @@
-import { Text } from '@renderer/components/dash-ui-kit-extended'
+import { HighlightedIdentifier, Text } from '@renderer/components/dash-ui-kit-extended'
 import CreditsAmount from '@renderer/components/ui/CreditsAmount'
 import CustomBadge from '@renderer/components/ui/CustomBadge'
 import StatusPill from '@renderer/components/ui/StatusPill'
@@ -28,7 +28,7 @@ export default function KeyTableRow({ identityKey, now, onAction }: KeyTableRowP
   if (bounds?.isDashPay) {
     boundsCell = <CustomBadge variant={'accent'} text={bounds.text} className={'max-w-full'} />
   } else if (bounds != null) {
-    boundsCell = <Text size={12} weight={'medium'} color={'brand'} className={'min-w-0 font-mono break-all'}>{bounds.text}</Text>
+    boundsCell = <HighlightedIdentifier className={'min-w-0 text-xs! font-medium! font-mono text-dash-primary-dark-blue! dark:text-white!'}>{bounds.text}</HighlightedIdentifier>
   }
 
   let limitsCell = <Text size={14} weight={'medium'} color={'brand'} opacity={50}>{IDENTITY_KEYS_COPY.unbound}</Text>
@@ -51,7 +51,7 @@ export default function KeyTableRow({ identityKey, now, onAction }: KeyTableRowP
             weight={'medium'}
             color={expired ? 'red' : 'brand'}
             opacity={expired ? 100 : 60}
-            className={'text-[.6875rem]! truncate tabular-nums'}
+            className={'text-[.6875rem]! leading-tight tabular-nums'}
           >
             {`${KEY_LIMITS_COPY.untilPrefix} ${formatTimestamp(new Date(identityKey.expiresAt))}`}
           </Text>

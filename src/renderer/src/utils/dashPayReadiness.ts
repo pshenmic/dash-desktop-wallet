@@ -6,7 +6,7 @@ import type { IdentityApiDto } from '@renderer/hooks/useIdentities'
 import type { DashPayReadinessInfo, SetupStepModel } from '@renderer/types/DashPay'
 import { isIdentityKeyUsable } from './identities'
 
-function boundsSatisfy(actual: IdentityKeyBoundsDto | null, required: IdentityKeyBoundsDto | null): boolean {
+export function boundsSatisfy(actual: IdentityKeyBoundsDto | null, required: IdentityKeyBoundsDto | null): boolean {
   if (actual == null) return true
   if (required == null) return false
   return actual.contractId === required.contractId
