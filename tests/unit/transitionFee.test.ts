@@ -10,6 +10,7 @@ import {buildAssetLockOutputs} from '../../src/main/src/utils/assetLockTx'
 import {DASHPAY_CONTRACT_ID, DASHPAY_KEY_BOUNDS, IDENTITY_KEY_DEFINITIONS} from '../../src/main/src/constants/credits'
 import {IdentityKeyRequest} from '../../src/main/src/types/IdentityKeys'
 import {FEE_QUOTE_PUBLIC_KEY} from '../../src/main/platform/constants'
+import {STORED_BYTE_CREDITS} from '../../src/main/src/constants/fee/platform'
 import {DASHPAY_CONTRACT_BASE64} from '../fixtures/dashpayContract'
 import {DPNS_CONTRACT_BASE64} from '../fixtures/dpnsContract'
 import {DPNS_V3_CONTRACT_BASE64} from '../fixtures/dpnsContractV3'
@@ -331,6 +332,22 @@ describe('transitionFee', () => {
       expect(error).toBeLessThan(0.07)
     }
     identityKeys.bound = []
+  })
+
+  // A key carrying a limit is a V1 key: one version byte and the limits it
+  // stores. A 10,000,000,000-credit budget or an expiry each add 11 bytes, both
+  // add 20, and the quote has to charge them like any other stored byte.
+  it('charges a key for the limits that make it a V1 key', async () => {
+    const quote = (limits: Pick<IdentityKeyRequest, 'totalBudget' | 'expiresAt'>): Promise<bigint> =>
+      feeOf('identityUpdateKeys', {keys: [{...KEY, ...limits}]})
+    const plain = await quote({})
+    const budget = await quote({totalBudget: 10_000_000_000n})
+    const expiry = await quote({expiresAt: 1_800_000_000_000})
+    const both = await quote({totalBudget: 10_000_000_000n, expiresAt: 1_800_000_000_000})
+    const margin = (bytes: bigint): bigint => bytes * STORED_BYTE_CREDITS * 105n / 100n
+    expect(budget - plain).toBe(margin(11n))
+    expect(expiry - plain).toBe(margin(11n))
+    expect(both - plain).toBe(margin(20n))
   })
 
   // A MASTER key replaced on testnet, one key added and one disabled: 18,057,020 credits.
