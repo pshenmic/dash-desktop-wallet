@@ -11,6 +11,8 @@ import {DASHPAY_CONTRACT_ID, DASHPAY_KEY_BOUNDS, IDENTITY_KEY_DEFINITIONS} from 
 import {IdentityKeyRequest} from '../../src/main/src/types/IdentityKeys'
 import {FEE_QUOTE_PUBLIC_KEY} from '../../src/main/platform/constants'
 import {DASHPAY_CONTRACT_BASE64} from '../fixtures/dashpayContract'
+import {DPNS_CONTRACT_BASE64} from '../fixtures/dpnsContract'
+import {DPNS_V3_CONTRACT_BASE64} from '../fixtures/dpnsContractV3'
 import {DEDUCT_FROM_FIRST} from '../../src/main/platform/operations/address/signInputs'
 import {FeeQuoteParams, TransitionFeeOperation} from '../../src/main/platform/types/messages'
 import {OperationContext} from '../../src/main/platform/operations/types'
@@ -83,7 +85,8 @@ function assetLockTransaction(inputCount: number): SDKTransaction {
 // The protocol version is the one network read a quote makes; stood in so the
 // suite stays offline.
 const sdk = new DashPlatformSDK({network: 'testnet'})
-Object.assign(sdk.node, {getProtocolVersion: async () => 13})
+const protocol = {version: 13}
+Object.assign(sdk.node, {getProtocolVersion: async () => protocol.version})
 // A registration's two state reads: has the identity written to DPNS, and does
 // it already own a name.
 const dpnsState = {contractNonce: 1n, named: true}
@@ -94,10 +97,16 @@ const identityKeys: {bound: string[]} = {bound: []}
 Object.assign(sdk.identities, {
   getIdentityPublicKeys: async () => identityKeys.bound.map(contractId => ({contractBounds: {identifier: {base58: () => contractId}}})),
 })
-// DPNS ships inside the SDK; DashPay is read from the network, so it is stood in.
+// Both system contracts are stood in, since the SDK reads them from the network.
+const dpnsV2 = DataContractWASM.fromBase64(DPNS_CONTRACT_BASE64, true, 9)
+const dpnsV3 = DataContractWASM.fromBase64(DPNS_V3_CONTRACT_BASE64, true, 15)
 const dashpay = DataContractWASM.fromBase64(DASHPAY_CONTRACT_BASE64, true, 9)
-const fetchContract = sdk.dataContracts.getDataContractByIdentifier.bind(sdk.dataContracts)
-Object.assign(sdk.dataContracts, {getDataContractByIdentifier: async (id: string) => id === DASHPAY_CONTRACT_ID ? dashpay : fetchContract(id)})
+Object.assign(sdk.dataContracts, {
+  getDataContractByIdentifier: async (id: string) => {
+    if (id === DASHPAY_CONTRACT_ID) return dashpay
+    return protocol.version >= 15 ? dpnsV3 : dpnsV2
+  },
+})
 
 const ctx = {
   sdk,
@@ -275,6 +284,20 @@ describe('transitionFee', () => {
       expect(Math.abs(error), label).toBeLessThan(0.01)
     }
     Object.assign(dpnsState, {contractNonce: 1n, named: true})
+  })
+
+  // Protocol 15 hashes the name and its owner and adds index entries, so the
+  // preorder is dearer than the salted one while the vote fund stays apart.
+  it('prices a protocol 15 registration above the salted preorder', async () => {
+    const salted = await feeOf('usernameRegister', {recipient: 'owl352-e2e-3302'})
+    protocol.version = 15
+    try {
+      expect(await feeOf('usernameRegister', {recipient: 'owl352-e2e-3302'})).toBeGreaterThan(salted)
+      const contested = await transitionFee({operation: 'usernameRegister', params: params({recipient: 'owl-check-kfjp'})}, ctx)
+      expect(contested.fixedCredits).toBe(10_000_000_000n)
+    } finally {
+      protocol.version = 13
+    }
   })
 
   // What testnet charged at protocol 14 for each identity's first contact request.
