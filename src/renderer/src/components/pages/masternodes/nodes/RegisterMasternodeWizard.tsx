@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { API } from '@renderer/api'
 import type {
-  MasternodeRegistrationDto,
   MasternodeRegistrationPreviewDto,
   MasternodeRegistrationResult,
   SelectableUtxo,
@@ -32,6 +31,7 @@ import {
   eligibleCollateralUtxos,
   isCollateralConfirmationError,
   isConfirmingUtxo,
+  keyPreviewRequestKey,
   resolveCollateralSource,
   validateRegistrationWizard,
 } from '@renderer/utils/masternodeActions'
@@ -95,6 +95,7 @@ export default function RegisterMasternodeWizard({
   const [completedCollateralAddress, setCompletedCollateralAddress] = useState<string | null>(null)
   const [preview, setPreview] = useState<MasternodeRegistrationPreviewDto | null>(null)
   const [previewLoading, setPreviewLoading] = useState(false)
+  const [previewRefreshing, setPreviewRefreshing] = useState(false)
   const [previewError, setPreviewError] = useState<string | null>(null)
   const [keyPreview, setKeyPreview] = useState<MasternodeRegistrationPreviewDto | null>(null)
   const [keyPreviewLoading, setKeyPreviewLoading] = useState(false)
@@ -106,10 +107,22 @@ export default function RegisterMasternodeWizard({
   const prevNetworkRef = useRef(network)
   const portsEditedRef = useRef(false)
   const autoLockedOutpointRef = useRef<{ txid: string; vout: number } | null>(null)
+  const keyPreviewScopeRef = useRef<string | null>(null)
+  const keyPreviewDataRef = useRef<MasternodeRegistrationPreviewDto | null>(null)
+  keyPreviewDataRef.current = keyPreview
+  const previewLoadedKeyRef = useRef<string | null>(null)
+  const previewDataRef = useRef<MasternodeRegistrationPreviewDto | null>(null)
+  previewDataRef.current = preview
+  const previewErrorRef = useRef<string | null>(null)
+  previewErrorRef.current = previewError
+  const manualRetryRef = useRef(false)
 
   useEffect(() => {
-    setPrepUtxoSnapshot(null)
-  }, [utxos])
+    if (prepUtxoSnapshot == null) return
+    if (preparedOutpoint == null || utxos.some(u => `${u.txid}:${u.vout}` === preparedOutpoint)) {
+      setPrepUtxoSnapshot(null)
+    }
+  }, [utxos, prepUtxoSnapshot, preparedOutpoint])
 
   const effectiveUtxos = prepUtxoSnapshot ?? utxos
 
@@ -186,8 +199,10 @@ export default function RegisterMasternodeWizard({
     }),
     [draft, validation.selectedCoin, defaultPayoutAddress, network, fallbackPayoutAddresses],
   )
+  const keyPreviewDtoRef = useRef(keyPreviewDto)
+  keyPreviewDtoRef.current = keyPreviewDto
   const keyPreviewKey = useMemo(
-    () => (keyPreviewDto == null ? null : JSON.stringify(keyPreviewDto)),
+    () => keyPreviewRequestKey(keyPreviewDto),
     [keyPreviewDto],
   )
   const fundedFeeOptions = useMemo(
@@ -212,41 +227,73 @@ export default function RegisterMasternodeWizard({
   const collateralConfirming = validation.selectedCoin != null && isConfirmingUtxo(validation.selectedCoin)
   const collateralErrorWaiting = isCollateralConfirmationError(previewError)
   const awaitingCollateralConfirmation = collateralConfirming || collateralErrorWaiting
-  const canBroadcast = registrationDto != null
+  const showAuthorize = registrationDto != null
     && effectivePreview != null
     && customFeeError == null
     && !previewLoading
     && previewError == null
     && !awaitingCollateralConfirmation
+  const canBroadcast = showAuthorize && !previewRefreshing
 
   useEffect(() => {
     if (step !== 4 || registrationDto == null || result != null) {
       setPreview(null)
       setPreviewLoading(false)
+      setPreviewRefreshing(false)
       setPreviewError(null)
+      previewLoadedKeyRef.current = null
+      manualRetryRef.current = false
       return
     }
     let cancelled = false
-    setPreviewLoading(true)
-    setPreviewError(null)
+    const isManualRetry = manualRetryRef.current
+    manualRetryRef.current = false
+    const sameDto = previewLoadedKeyRef.current === registrationDtoKey
+    const isBackgroundRefresh = !isManualRetry && (
+      (sameDto && previewDataRef.current != null)
+      || isCollateralConfirmationError(previewErrorRef.current)
+    )
+
+    if (isBackgroundRefresh) {
+      setPreviewRefreshing(true)
+      setPreviewLoading(false)
+    } else {
+      if (!sameDto) {
+        setPreview(null)
+        previewLoadedKeyRef.current = null
+      }
+      setPreviewLoading(true)
+      setPreviewRefreshing(false)
+      setPreviewError(null)
+    }
+
     void Promise.all([
       API.previewMasternodeRegistration(walletId, registrationDto),
       API.getPreferences().then(prefs => prefs.general.coreFeeMultiplier).catch(() => 1),
     ])
       .then(([res, multiplier]) => {
         if (!cancelled) {
+          previewLoadedKeyRef.current = registrationDtoKey
           setCoreFeeMultiplier(multiplier)
           setPreview(res)
+          setPreviewError(null)
         }
       })
       .catch(err => {
         if (!cancelled) {
-          setPreview(null)
-          setPreviewError(getErrorMessage(err))
+          const message = getErrorMessage(err)
+          if (!isCollateralConfirmationError(message) || !sameDto) {
+            setPreview(null)
+            previewLoadedKeyRef.current = null
+          }
+          setPreviewError(message)
         }
       })
       .finally(() => {
-        if (!cancelled) setPreviewLoading(false)
+        if (!cancelled) {
+          setPreviewLoading(false)
+          setPreviewRefreshing(false)
+        }
       })
     return () => {
       cancelled = true
@@ -262,31 +309,42 @@ export default function RegisterMasternodeWizard({
     return () => clearInterval(timer)
   }, [result, step, collateralConfirming, collateralErrorWaiting])
 
+  const keyPreviewActive = step >= 1 && step < 4
+  const keyPreviewReset = step < 1
+
   useEffect(() => {
-    if (result != null || keyPreviewKey == null) {
+    if (result != null || keyPreviewKey == null || keyPreviewReset) {
       setKeyPreview(null)
       setKeyPreviewLoading(false)
       setKeyPreviewError(null)
+      keyPreviewScopeRef.current = null
       return
     }
-    if (step < 1 || step >= 4) {
+    if (!keyPreviewActive) {
       setKeyPreviewLoading(false)
-      if (step < 1) {
-        setKeyPreview(null)
-        setKeyPreviewError(null)
-      }
       return
     }
+    const dto = keyPreviewDtoRef.current
+    if (dto == null) return
     let cancelled = false
-    const dto = JSON.parse(keyPreviewKey) as MasternodeRegistrationDto
-    setKeyPreviewLoading(true)
-    setKeyPreviewError(null)
+    const scope = `${walletId}:${keyPreviewKey}`
+    const hasMatchingPreview = keyPreviewScopeRef.current === scope && keyPreviewDataRef.current != null
+
+    if (!hasMatchingPreview) {
+      setKeyPreviewLoading(true)
+      setKeyPreviewError(null)
+    }
+
     void API.previewMasternodeRegistration(walletId, dto)
       .then(res => {
-        if (!cancelled) setKeyPreview(res)
+        if (!cancelled) {
+          keyPreviewScopeRef.current = scope
+          setKeyPreview(res)
+          setKeyPreviewError(null)
+        }
       })
       .catch(err => {
-        if (!cancelled) {
+        if (!cancelled && !hasMatchingPreview) {
           setKeyPreview(null)
           setKeyPreviewError(getErrorMessage(err))
         }
@@ -297,7 +355,7 @@ export default function RegisterMasternodeWizard({
     return () => {
       cancelled = true
     }
-  }, [walletId, step, result, keyPreviewKey, collateralConfirming])
+  }, [walletId, keyPreviewActive, keyPreviewReset, result, keyPreviewKey, collateralConfirming])
 
   const releaseAutoLockedOutpoint = (): void => {
     const locked = autoLockedOutpointRef.current
@@ -511,10 +569,12 @@ export default function RegisterMasternodeWizard({
           preview={effectivePreview}
           keyPreview={keyPreview}
           previewLoading={previewLoading}
+          previewRefreshing={previewRefreshing}
           previewError={previewError}
           customFeeError={customFeeError}
           fundedFeeOptions={fundedFeeOptions}
           onRetryPreview={() => {
+            manualRetryRef.current = true
             retryUtxos()
             setPreviewNonce(n => n + 1)
           }}

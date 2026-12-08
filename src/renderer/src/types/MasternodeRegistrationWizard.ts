@@ -133,6 +133,7 @@ export interface RegisterStepReviewProps extends RegisterStepSharedProps {
   preview: MasternodeRegistrationPreviewDto | null
   keyPreview: MasternodeRegistrationPreviewDto | null
   previewLoading: boolean
+  previewRefreshing?: boolean
   previewError: string | null
   customFeeError: string | null
   fundedFeeOptions: DropdownFieldOption[]

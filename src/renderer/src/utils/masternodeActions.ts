@@ -676,3 +676,12 @@ export function buildKeyPreviewRegistrationDto({
     platformHttpPort,
   }
 }
+
+export function keyPreviewRequestKey(dto: MasternodeRegistrationDto | null): string | null {
+  if (dto == null) return null
+  return JSON.stringify({
+    type: dto.type,
+    collateral: dto.collateral,
+    operatorPublicKey: dto.operatorPublicKey,
+  })
+}

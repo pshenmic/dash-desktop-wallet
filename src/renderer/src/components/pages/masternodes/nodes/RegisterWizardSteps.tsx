@@ -136,14 +136,7 @@ function WalletKeyPreviewRow({
   return (
     <>
       <div className={'flex items-center justify-between gap-2 rounded-[.875rem] dash-block px-3.5 py-2.5'}>
-        {keyPreviewLoading ? (
-          <div className={'flex items-center gap-2'} role={'status'}>
-            <Spinner size={14} className={'dash-text-primary shrink-0'} />
-            <Text size={12} weight={'medium'} color={'brand'} opacity={70}>
-              {REGISTER_WIZARD_COPY.keyPreviewLoadingLabel}
-            </Text>
-          </div>
-        ) : value != null ? (
+        {value != null ? (
           <>
             <HighlightedIdentifier className={'min-w-0 flex-1 text-xs! font-mono! break-all'}>
               {value}
@@ -163,6 +156,13 @@ function WalletKeyPreviewRow({
             <PendingIcon size={14} className={'shrink-0'} />
             <Text size={12} weight={'medium'} color={'brand'} opacity={70}>
               {REGISTER_WIZARD_COPY.keyPreviewConfirmingLabel}
+            </Text>
+          </div>
+        ) : keyPreviewLoading ? (
+          <div className={'flex items-center gap-2'} role={'status'}>
+            <Spinner size={14} className={'dash-text-primary shrink-0'} />
+            <Text size={12} weight={'medium'} color={'brand'} opacity={70}>
+              {REGISTER_WIZARD_COPY.keyPreviewLoadingLabel}
             </Text>
           </div>
         ) : (
@@ -840,6 +840,7 @@ export function RegisterStepReview({
   preview,
   keyPreview,
   previewLoading,
+  previewRefreshing = false,
   previewError,
   customFeeError,
   onRetryPreview,
@@ -865,9 +866,19 @@ export function RegisterStepReview({
     : dto.serviceAddress
   const rewardBps = dto?.operatorReward ?? (parseOperatorRewardBps(draft.operatorRewardPercent) ?? 0)
   const changeTotal = preview?.outputs.reduce((sum, entry) => sum + entry.amount, 0n) ?? 0n
-  const resolvedKeysPreview = preview ?? keyPreview
+  const ownerPreview = preview ?? (draft.ownerMode === 'wallet' ? keyPreview : null)
+  const votingPreview = preview ?? (draft.votingMode === 'wallet' ? keyPreview : null)
+  const operatorPreview = preview ?? (draft.operatorMode === 'wallet' ? keyPreview : null)
   const awaitingCollateralConfirmation = (validation.selectedCoin != null && isConfirmingUtxo(validation.selectedCoin))
     || isCollateralConfirmationError(previewError)
+  const showAuthorizeCard = canBroadcast || (
+    previewRefreshing
+    && preview != null
+    && customFeeError == null
+    && !previewLoading
+    && previewError == null
+    && !awaitingCollateralConfirmation
+  )
 
   return (
     <div className={'flex flex-col gap-3'}>
@@ -920,20 +931,21 @@ export function RegisterStepReview({
         <div className={'flex items-center justify-between gap-4'}>
           <Text size={12} weight={'medium'} color={'brand'} opacity={60}>{REGISTER_WIZARD_COPY.ownerKeyLabel}</Text>
           <div className={'flex min-w-0 items-center gap-2'}>
-            {resolvedKeysPreview != null ? (
+            {ownerPreview != null ? (
               <>
                 <CustomBadge
-                  variant={resolvedKeysPreview.ownerKeyIndex != null ? 'accent' : 'muted'}
-                  text={resolvedKeysPreview.ownerKeyIndex != null ? `${REGISTER_WIZARD_COPY.walletKeyIndexPrefix}${resolvedKeysPreview.ownerKeyIndex}` : REGISTER_WIZARD_COPY.customKeyBadge}
+                  variant={ownerPreview.ownerKeyIndex != null ? 'accent' : 'muted'}
+                  text={ownerPreview.ownerKeyIndex != null ? `${REGISTER_WIZARD_COPY.walletKeyIndexPrefix}${ownerPreview.ownerKeyIndex}` : REGISTER_WIZARD_COPY.customKeyBadge}
                   className={'shrink-0'}
                 />
-                <HighlightedIdentifier className={'min-w-0 text-xs!'}>{resolvedKeysPreview.ownerAddress}</HighlightedIdentifier>
-                <CopyButton text={resolvedKeysPreview.ownerAddress} className={'shrink-0'} />
+                <HighlightedIdentifier className={'min-w-0 text-xs!'}>{ownerPreview.ownerAddress}</HighlightedIdentifier>
+                <CopyButton text={ownerPreview.ownerAddress} className={'shrink-0'} />
               </>
             ) : draft.ownerMode === 'wallet' ? (
               <Text size={12} weight={'medium'} color={'brand'}>{REGISTER_WIZARD_COPY.walletDerivedValue}</Text>
             ) : (
               <>
+                <CustomBadge variant={'muted'} text={REGISTER_WIZARD_COPY.customKeyBadge} className={'shrink-0'} />
                 <HighlightedIdentifier className={'min-w-0 text-xs!'}>{draft.ownerAddress.trim()}</HighlightedIdentifier>
                 {draft.ownerAddress.trim() !== '' && <CopyButton text={draft.ownerAddress.trim()} className={'shrink-0'} />}
               </>
@@ -943,20 +955,21 @@ export function RegisterStepReview({
         <div className={'flex items-center justify-between gap-4'}>
           <Text size={12} weight={'medium'} color={'brand'} opacity={60}>{REGISTER_WIZARD_COPY.votingKeyLabel}</Text>
           <div className={'flex min-w-0 items-center gap-2'}>
-            {resolvedKeysPreview != null ? (
+            {votingPreview != null ? (
               <>
                 <CustomBadge
-                  variant={resolvedKeysPreview.votingKeyIndex != null ? 'accent' : 'muted'}
-                  text={resolvedKeysPreview.votingKeyIndex != null ? `${REGISTER_WIZARD_COPY.walletKeyIndexPrefix}${resolvedKeysPreview.votingKeyIndex}` : REGISTER_WIZARD_COPY.customKeyBadge}
+                  variant={votingPreview.votingKeyIndex != null ? 'accent' : 'muted'}
+                  text={votingPreview.votingKeyIndex != null ? `${REGISTER_WIZARD_COPY.walletKeyIndexPrefix}${votingPreview.votingKeyIndex}` : REGISTER_WIZARD_COPY.customKeyBadge}
                   className={'shrink-0'}
                 />
-                <HighlightedIdentifier className={'min-w-0 text-xs!'}>{resolvedKeysPreview.votingAddress}</HighlightedIdentifier>
-                <CopyButton text={resolvedKeysPreview.votingAddress} className={'shrink-0'} />
+                <HighlightedIdentifier className={'min-w-0 text-xs!'}>{votingPreview.votingAddress}</HighlightedIdentifier>
+                <CopyButton text={votingPreview.votingAddress} className={'shrink-0'} />
               </>
             ) : draft.votingMode === 'wallet' ? (
               <Text size={12} weight={'medium'} color={'brand'}>{REGISTER_WIZARD_COPY.walletDerivedValue}</Text>
             ) : (
               <>
+                <CustomBadge variant={'muted'} text={REGISTER_WIZARD_COPY.customKeyBadge} className={'shrink-0'} />
                 <HighlightedIdentifier className={'min-w-0 text-xs!'}>{draft.votingAddress.trim()}</HighlightedIdentifier>
                 {draft.votingAddress.trim() !== '' && <CopyButton text={draft.votingAddress.trim()} className={'shrink-0'} />}
               </>
@@ -966,20 +979,21 @@ export function RegisterStepReview({
         <div className={'flex items-center justify-between gap-4'}>
           <Text size={12} weight={'medium'} color={'brand'} opacity={60}>{REGISTER_WIZARD_COPY.operatorKeyLabel}</Text>
           <div className={'flex min-w-0 items-center gap-2'}>
-            {resolvedKeysPreview != null ? (
+            {operatorPreview != null ? (
               <>
                 <CustomBadge
-                  variant={resolvedKeysPreview.operatorKeyIndex != null ? 'accent' : 'muted'}
-                  text={resolvedKeysPreview.operatorKeyIndex != null ? `${REGISTER_WIZARD_COPY.walletKeyIndexPrefix}${resolvedKeysPreview.operatorKeyIndex}` : REGISTER_WIZARD_COPY.customKeyBadge}
+                  variant={operatorPreview.operatorKeyIndex != null ? 'accent' : 'muted'}
+                  text={operatorPreview.operatorKeyIndex != null ? `${REGISTER_WIZARD_COPY.walletKeyIndexPrefix}${operatorPreview.operatorKeyIndex}` : REGISTER_WIZARD_COPY.customKeyBadge}
                   className={'shrink-0'}
                 />
-                <HighlightedIdentifier className={'min-w-0 text-xs!'}>{resolvedKeysPreview.operatorPublicKey}</HighlightedIdentifier>
-                <CopyButton text={resolvedKeysPreview.operatorPublicKey} className={'shrink-0'} />
+                <HighlightedIdentifier className={'min-w-0 text-xs!'}>{operatorPreview.operatorPublicKey}</HighlightedIdentifier>
+                <CopyButton text={operatorPreview.operatorPublicKey} className={'shrink-0'} />
               </>
             ) : draft.operatorMode === 'wallet' ? (
               <Text size={12} weight={'medium'} color={'brand'}>{REGISTER_WIZARD_COPY.walletDerivedValue}</Text>
             ) : (
               <>
+                <CustomBadge variant={'muted'} text={REGISTER_WIZARD_COPY.customKeyBadge} className={'shrink-0'} />
                 <HighlightedIdentifier className={'min-w-0 text-xs!'}>{draft.operatorPublicKey.trim().toLowerCase()}</HighlightedIdentifier>
                 {draft.operatorPublicKey.trim() !== '' && <CopyButton text={draft.operatorPublicKey.trim().toLowerCase()} className={'shrink-0'} />}
               </>
@@ -1036,11 +1050,16 @@ export function RegisterStepReview({
 
       <div className={`flex flex-col gap-3 ${SURFACE_SECTION}`}>
         <div className={'flex flex-wrap items-center justify-between gap-2'}>
-          <WizardSectionTitle
-            icon={<TransactionsIcon size={12} color={'currentColor'} />}
-            title={REGISTER_WIZARD_COPY.previewTransactionSection}
-            tooltip={REGISTER_WIZARD_TOOLTIPS.feePreview}
-          />
+          <div className={'flex items-center gap-2'}>
+            <WizardSectionTitle
+              icon={<TransactionsIcon size={12} color={'currentColor'} />}
+              title={REGISTER_WIZARD_COPY.previewTransactionSection}
+              tooltip={REGISTER_WIZARD_TOOLTIPS.feePreview}
+            />
+            {previewRefreshing && preview != null && (
+              <Spinner size={12} className={'dash-text-primary opacity-60'} />
+            )}
+          </div>
           <div className={'flex items-center gap-1.5'}>
             <Checkbox
               appearance={'subtle'}
@@ -1089,7 +1108,7 @@ export function RegisterStepReview({
           </div>
         )}
 
-        {previewLoading && (
+        {previewLoading && preview == null && !awaitingCollateralConfirmation && (
           <div className={'flex items-center gap-2.5 pt-1'} role={'status'}>
             <Spinner size={16} className={'dash-text-primary'} />
             <Text size={12} weight={'medium'} color={'brand'} opacity={70}>{REGISTER_WIZARD_COPY.previewLoadingLabel}</Text>
@@ -1165,7 +1184,7 @@ export function RegisterStepReview({
         </details>
       )}
 
-      {canBroadcast && (
+      {showAuthorizeCard && (
         <div className={`flex flex-col gap-3 ${SURFACE_SECTION}`}>
           <div className={'flex items-center gap-2'}>
             <span aria-hidden={'true'} className={WIZARD_SECTION_ICON_CHIP}>
