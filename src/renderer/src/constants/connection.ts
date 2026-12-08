@@ -261,3 +261,5 @@ export const SYNC_PROGRESS_COMPLETE_HOLD_MS = 500
 export const SYNC_PROGRESS_FADE_MS = 300
 
 export const SYNC_PROGRESS_BACKGROUND_MAX_NEW_BLOCKS = 1
+
+export const WALLET_CONNECTION_SETTINGS_CHANGED_EVENT = 'wallet:connection-settings-changed'

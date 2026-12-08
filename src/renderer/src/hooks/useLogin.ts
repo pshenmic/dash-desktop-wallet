@@ -2,6 +2,7 @@ import { useState, useCallback, useEffect } from 'react'
 import { API } from '@renderer/api'
 import { WalletDto } from '@renderer/api/types'
 import { toast } from '@renderer/components/ui/Toast'
+import { useAuth } from '@renderer/contexts/AuthContext'
 import { getErrorMessage } from '@renderer/utils/error'
 
 export interface UseLoginReturn {
@@ -16,6 +17,7 @@ export interface UseLoginReturn {
 }
 
 export function useLogin(): UseLoginReturn {
+  const { status, refreshStatus } = useAuth()
   const [wallets, setWallets] = useState<WalletDto[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [selectedWalletId, setSelectedWalletId] = useState<string | null>(null)
@@ -23,10 +25,11 @@ export function useLogin(): UseLoginReturn {
   const [hasError, setHasError] = useState(false)
 
   useEffect(() => {
-    if (!selectedWalletId) return
+    if (!selectedWalletId || status?.selectedWalletId === selectedWalletId) return
     API.selectWallet(selectedWalletId)
+      .then(() => refreshStatus())
       .catch((error) => toast.error(`**Could not select wallet** Try again. ${getErrorMessage(error)}`))
-  }, [selectedWalletId])
+  }, [selectedWalletId, status?.selectedWalletId, refreshStatus])
 
   useEffect(() => {
     setIsLoading(true)

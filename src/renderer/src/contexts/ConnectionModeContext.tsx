@@ -7,7 +7,6 @@ const ConnectionModeContext = createContext<UseConnectionMode | null>(null)
 export function ConnectionModeProvider({ children }: { children: React.ReactNode }): React.JSX.Element {
   const value = useConnectionMode()
   usePrefetchWalletData(value.ready)
-  if (!value.ready) return <></>
   return <ConnectionModeContext.Provider value={value}>{children}</ConnectionModeContext.Provider>
 }
 

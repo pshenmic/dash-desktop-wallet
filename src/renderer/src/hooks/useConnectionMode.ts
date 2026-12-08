@@ -17,7 +17,21 @@ import {
   isWalletSyncEnabled,
   readDesiredConnectionMode,
   setDesiredConnectionMode,
+  subscribeConnectionSettings,
 } from '@renderer/utils/connectionSettings'
+
+function reportConnectionError(
+  isAuthenticated: boolean,
+  toastTitle: string,
+  description: string,
+  error: unknown,
+): void {
+  if (isAuthenticated) {
+    toast.error(`**${toastTitle}** ${description} ${getErrorMessage(error)}`)
+  } else {
+    console.warn(`${toastTitle}: ${description}`, error)
+  }
+}
 
 export interface UseConnectionMode {
   desired: ConnectionType
@@ -29,13 +43,19 @@ export interface UseConnectionMode {
 }
 
 export function useConnectionMode(): UseConnectionMode {
-  const { status } = useAuth()
+  const { status, isAuthenticated } = useAuth()
   const phase = status?.walletSync.phase
   const walletId = status?.selectedWalletId ?? null
   const activeSyncWalletId = status?.walletSync.walletId ?? null
   const [desired, setDesiredState] = useState<ConnectionType>(readDesiredConnectionMode)
+  const [syncEnabled, setSyncEnabledState] = useState<boolean>(isWalletSyncEnabled)
   const [ready, setReady] = useState(false)
   const completedSyncRef = useRef<CompletedSyncSnapshot | null>(null)
+
+  useEffect(() => subscribeConnectionSettings(() => {
+    setDesiredState(readDesiredConnectionMode())
+    setSyncEnabledState(isWalletSyncEnabled())
+  }), [])
 
   useEffect(() => {
     if (activeSyncWalletId === null) {
@@ -69,16 +89,16 @@ export function useConnectionMode(): UseConnectionMode {
             await API.setConnectionType(desired)
             invalidateAllAsyncCaches()
           } catch (error) {
-            toast.error(`**Connection mode failed** Could not apply the selected mode. ${getErrorMessage(error)}`)
+            reportConnectionError(isAuthenticated, 'Connection mode failed', 'Could not apply the selected mode.', error)
             setDesiredConnectionMode(applied)
             if (!cancelled) setDesiredState(applied)
           }
         }
         if (!cancelled) setReady(true)
       })
-      .catch((error) => toast.error(`**Connection mode failed** Could not load connection settings. ${getErrorMessage(error)}`))
+      .catch((error) => reportConnectionError(isAuthenticated, 'Connection mode failed', 'Could not load connection settings.', error))
     return () => { cancelled = true }
-  }, [desired])
+  }, [desired, isAuthenticated])
 
   const autoStartedFor = useRef<string | null>(null)
   useEffect(() => {
@@ -90,11 +110,14 @@ export function useConnectionMode(): UseConnectionMode {
     // logic below decides whether to auto-start the newly-selected wallet.
     if (activeSyncWalletId && activeSyncWalletId !== walletId && !isWalletSyncInactive(phaseRef.current)) {
       autoStartedFor.current = null
-      API.stopWalletSync().catch((error) => toast.error(`**Sync failed** Could not stop synchronization. ${getErrorMessage(error)}`))
+      API.stopWalletSync().catch((error) => reportConnectionError(isAuthenticated, 'Sync failed', 'Could not stop synchronization.', error))
       return
     }
 
-    if (!isWalletSyncEnabled()) return
+    if (!syncEnabled) {
+      autoStartedFor.current = null
+      return
+    }
 
     if (autoStartedFor.current === walletId) return
     if (!isWalletSyncInactive(phaseRef.current)) {
@@ -102,8 +125,8 @@ export function useConnectionMode(): UseConnectionMode {
       return
     }
     autoStartedFor.current = walletId
-    API.startWalletSync(walletId).catch((error) => toast.error(`**Sync failed** Could not start synchronization. ${getErrorMessage(error)}`))
-  }, [walletId, phase, activeSyncWalletId])
+    API.startWalletSync(walletId).catch((error) => reportConnectionError(isAuthenticated, 'Sync failed', 'Could not start synchronization.', error))
+  }, [walletId, phase, activeSyncWalletId, syncEnabled, isAuthenticated])
 
   const pendingMode = useRef<ConnectionType | null>(null)
   const setDesired = useCallback((next: ConnectionType) => {
@@ -115,9 +138,9 @@ export function useConnectionMode(): UseConnectionMode {
         setDesiredConnectionMode(next)
         setDesiredState(next)
       })
-      .catch((error) => toast.error(`**Connection mode failed** Could not switch connection mode. ${getErrorMessage(error)}`))
+      .catch((error) => reportConnectionError(isAuthenticated, 'Connection mode failed', 'Could not switch connection mode.', error))
       .finally(() => { pendingMode.current = null })
-  }, [desired])
+  }, [desired, isAuthenticated])
 
   const syncIncomplete = isWalletSyncIncomplete(desired, phase)
   const showSyncUI = shouldShowWalletSyncUI(phase)

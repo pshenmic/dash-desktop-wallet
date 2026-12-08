@@ -12,6 +12,7 @@ import type {
   WalletCreationPath,
   WordCount,
 } from '@renderer/types/auth'
+import { useAuth } from '@renderer/contexts/AuthContext'
 import { saveWalletConnectionSettings } from '@renderer/utils/connectionSettings'
 import {getErrorMessage} from '@renderer/utils/error'
 
@@ -42,6 +43,7 @@ function normalizeWord(w: string): string {
 }
 
 export function useCreateWallet(passphrasePreview = false): UseCreateWalletState {
+  const { refreshStatus } = useAuth()
   const [step, setStep] = useState<CreateWalletStep>('welcome')
   const [password, setPasswordState] = useState('')
   const [passphrase, setPassphrase] = useState('')
@@ -183,9 +185,10 @@ export function useCreateWallet(passphrasePreview = false): UseCreateWalletState
 
     const syncEnabled = connectionMode === 'p2p' || backgroundSyncEnabled
     saveWalletConnectionSettings(connectionMode, syncEnabled)
+    await API.selectWallet(walletId).then(() => refreshStatus()).catch(() => {})
     setCreatedWalletId(walletId)
     setStep('success')
-  }, [backgroundSyncEnabled, connectionMode, couldNotCreateWallet, importedSeedPhrase, isPreviewFlow, network, password, path, seedPhrase])
+  }, [backgroundSyncEnabled, connectionMode, couldNotCreateWallet, importedSeedPhrase, isPreviewFlow, network, password, path, refreshStatus, seedPhrase])
 
   const submitImportSeedPhrase = useCallback((phrase: string[]) => {
     const isValid =

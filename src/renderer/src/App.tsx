@@ -22,15 +22,19 @@ import LogsPage from "./pages/Logs"
 import ConnectionSettingsPage from "./pages/ConnectionSettings"
 import { useAuth } from "./contexts/AuthContext"
 import { useDebugMode } from "./hooks/useDebugMode"
-import { ConnectionModeProvider } from "./contexts/ConnectionModeContext"
+import { ConnectionModeProvider, useConnectionModeContext } from "./contexts/ConnectionModeContext"
+import { useWarmupGate } from "./hooks/useWarmupGate"
+import P2pWarmupScreen from "./components/pages/warmup/P2pWarmupScreen"
 import { LOCK_FADE_MS } from "./constants"
 import { DASHPAY_ROUTES } from "./constants/dashPay"
 import { IDENTITIES_ROUTES } from "./constants/identities"
 
-function App(): React.JSX.Element {
+function AppContent(): React.JSX.Element {
   const { isAuthenticated, isLockingOut } = useAuth()
+  const connectionMode = useConnectionModeContext()
   const location = useLocation()
   const debugMode = useDebugMode()
+  const warmup = useWarmupGate(location.pathname)
 
   if (location.pathname === '/create-wallet') {
     return (
@@ -50,40 +54,64 @@ function App(): React.JSX.Element {
     )
   }
 
-  return (
-    <ConnectionModeProvider>
+  if (!connectionMode.ready) return <></>
+
+  if (warmup.phase === 'active' && location.pathname === '/connection-settings') {
+    return (
       <div
-        className={`flex transition-opacity ease-out ${isLockingOut ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}
+        className={`h-screen overflow-auto pt-12 transition-opacity ease-out ${isLockingOut ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}
         style={{ transitionDuration: `${LOCK_FADE_MS}ms` }}
       >
-        <Sidebar />
-        <Layout>
-          <Routes>
-            <Route path={"/"} element={<DashboardPage />} />
-            <Route path={"/transactions"} element={<TransactionsPage />} />
-            <Route path={"/send"} element={<SendPage />} />
-            <Route path={"/receive"} element={<ReceivePage />} />
-            <Route path={"/shielded"} element={debugMode ? <ShieldedPage /> : <Navigate to={"/"} replace />} />
-            <Route path={"/shield"} element={<Navigate to={"/send?from=platformAddress&to=shielded"} replace />} />
-            <Route path={"/send-private"} element={<Navigate to={"/send?from=shielded&to=shielded"} replace />} />
-            <Route path={"/unshield"} element={<Navigate to={"/send?from=shielded&to=platformAddress"} replace />} />
-            <Route path={"/withdraw-l1"} element={<Navigate to={"/send?from=shielded&to=coreAddress"} replace />} />
-            <Route path={"/addresses"} element={<AddressesPage />} />
-            <Route path={IDENTITIES_ROUTES.root} element={<IdentitiesLayout />}>
-              <Route index element={<IdentitiesPage />} />
-              <Route path={IDENTITIES_ROUTES.register} element={<IdentityRegistrationPage />} />
-              <Route path={IDENTITIES_ROUTES.identity} element={<IdentityDetailPage />} />
-              <Route path={IDENTITIES_ROUTES.addKeys} element={<IdentityAddKeysPage />} />
-            </Route>
-            <Route path={DASHPAY_ROUTES.root} element={<DashPayPage />} />
-            <Route path={DASHPAY_ROUTES.registerUsername} element={<DashPayRegisterUsernamePage />} />
-            <Route path={DASHPAY_ROUTES.addContact} element={<DashPayAddContactPage />} />
-            <Route path={"/settings"} element={<SettingsPage />} />
-            <Route path={"/settings/logs"} element={<LogsPage />} />
-            <Route path={"/connection-settings"} element={<ConnectionSettingsPage />} />
-          </Routes>
-        </Layout>
+        <ConnectionSettingsPage />
       </div>
+    )
+  }
+
+  return (
+    <>
+      {warmup.shouldMountShellUnderneath && (
+        <div
+          className={`flex transition-opacity ease-out ${isLockingOut ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}
+          style={{ transitionDuration: `${LOCK_FADE_MS}ms` }}
+        >
+          <Sidebar />
+          <Layout>
+            <Routes>
+              <Route path={"/"} element={<DashboardPage />} />
+              <Route path={"/transactions"} element={<TransactionsPage />} />
+              <Route path={"/send"} element={<SendPage />} />
+              <Route path={"/receive"} element={<ReceivePage />} />
+              <Route path={"/shielded"} element={debugMode ? <ShieldedPage /> : <Navigate to={"/"} replace />} />
+              <Route path={"/shield"} element={<Navigate to={"/send?from=platformAddress&to=shielded"} replace />} />
+              <Route path={"/send-private"} element={<Navigate to={"/send?from=shielded&to=shielded"} replace />} />
+              <Route path={"/unshield"} element={<Navigate to={"/send?from=shielded&to=platformAddress"} replace />} />
+              <Route path={"/withdraw-l1"} element={<Navigate to={"/send?from=shielded&to=coreAddress"} replace />} />
+              <Route path={"/addresses"} element={<AddressesPage />} />
+              <Route path={IDENTITIES_ROUTES.root} element={<IdentitiesLayout />}>
+                <Route index element={<IdentitiesPage />} />
+                <Route path={IDENTITIES_ROUTES.register} element={<IdentityRegistrationPage />} />
+                <Route path={IDENTITIES_ROUTES.identity} element={<IdentityDetailPage />} />
+                <Route path={IDENTITIES_ROUTES.addKeys} element={<IdentityAddKeysPage />} />
+              </Route>
+              <Route path={DASHPAY_ROUTES.root} element={<DashPayPage />} />
+              <Route path={DASHPAY_ROUTES.registerUsername} element={<DashPayRegisterUsernamePage />} />
+              <Route path={DASHPAY_ROUTES.addContact} element={<DashPayAddContactPage />} />
+              <Route path={"/settings"} element={<SettingsPage />} />
+              <Route path={"/settings/logs"} element={<LogsPage />} />
+              <Route path={"/connection-settings"} element={<ConnectionSettingsPage />} />
+            </Routes>
+          </Layout>
+        </div>
+      )}
+      {warmup.showOverlay && <P2pWarmupScreen gatePhase={warmup.phase} />}
+    </>
+  )
+}
+
+function App(): React.JSX.Element {
+  return (
+    <ConnectionModeProvider>
+      <AppContent />
     </ConnectionModeProvider>
   )
 }
