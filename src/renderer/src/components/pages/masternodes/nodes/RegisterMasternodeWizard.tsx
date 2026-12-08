@@ -249,16 +249,30 @@ export default function RegisterMasternodeWizard({
   }, [draft.feeSourceMode, draft.feeSourceAddress, preview, registrationDto, effectiveUtxos, coreFeeMultiplier, network])
   const effectivePreview = draft.feeSourceMode === 'address' ? customFeeResult.preview : preview
   const customFeeError = draft.feeSourceMode === 'address' ? customFeeResult.error : null
+  const selectedCoinRef = useRef(validation.selectedCoin)
+  selectedCoinRef.current = validation.selectedCoin
+  const collateralConfirmed = validation.selectedCoin != null && !isConfirmingUtxo(validation.selectedCoin)
   const collateralConfirming = validation.selectedCoin != null && isConfirmingUtxo(validation.selectedCoin)
-  const collateralErrorWaiting = isCollateralConfirmationError(previewError)
-  const awaitingCollateralConfirmation = collateralConfirming || collateralErrorWaiting
-  const showAuthorize = registrationDto != null
+  const manualCollateralUnverified = validation.selectedCoin == null && registrationDto != null && preview != null
+  const collateralErrorWaiting = isCollateralConfirmationError(previewError) || isCollateralConfirmationError(broadcastError)
+  const awaitingCollateralConfirmation = collateralConfirming || collateralErrorWaiting || manualCollateralUnverified
+  const showAuthorize = collateralConfirmed
+    && registrationDto != null
     && effectivePreview != null
     && customFeeError == null
     && !previewLoading
     && previewError == null
     && !awaitingCollateralConfirmation
   const canBroadcast = showAuthorize && !previewRefreshing
+  const prevCollateralConfirmedRef = useRef(collateralConfirmed)
+
+  useEffect(() => {
+    const wasConfirmed = prevCollateralConfirmedRef.current
+    prevCollateralConfirmedRef.current = collateralConfirmed
+    if (!wasConfirmed && collateralConfirmed) {
+      setBroadcastError(null)
+    }
+  }, [collateralConfirmed])
 
   useEffect(() => {
     if (step !== 4 || registrationDto == null || result != null) {
@@ -302,6 +316,8 @@ export default function RegisterMasternodeWizard({
           setCoreFeeMultiplier(multiplier)
           setPreview(res)
           setPreviewError(null)
+          setBroadcastError(null)
+          if (selectedCoinRef.current == null) retryUtxosRef.current()
         }
       })
       .catch(err => {
@@ -326,13 +342,13 @@ export default function RegisterMasternodeWizard({
   }, [walletId, step, registrationDtoKey, result, previewNonce, collateralConfirming])
 
   useEffect(() => {
-    if (result != null || step < 1 || (!collateralConfirming && !collateralErrorWaiting)) return
+    if (result != null || step < 1 || (!collateralConfirming && !collateralErrorWaiting && !manualCollateralUnverified)) return
     const timer = setInterval(() => {
       retryUtxosRef.current()
       if (collateralErrorWaiting && step === 4) setPreviewNonce(n => n + 1)
     }, COLLATERAL_CONFIRMATION_POLL_MS)
     return () => clearInterval(timer)
-  }, [result, step, collateralConfirming, collateralErrorWaiting])
+  }, [result, step, collateralConfirming, collateralErrorWaiting, manualCollateralUnverified])
 
   const keyPreviewActive = step >= 1 && step < 4
   const keyPreviewReset = step < 1
@@ -447,7 +463,7 @@ export default function RegisterMasternodeWizard({
   }
 
   const handleBroadcast = async (): Promise<void> => {
-    if (submitting || !canBroadcast || registrationDto == null || effectivePreview == null || password.length === 0) return
+    if (submitting || !collateralConfirmed || !canBroadcast || registrationDto == null || effectivePreview == null || password.length === 0) return
     setSubmitting(true)
     setPasswordInvalid(false)
     setBroadcastError(null)

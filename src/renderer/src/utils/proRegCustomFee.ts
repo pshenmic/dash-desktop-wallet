@@ -18,12 +18,13 @@ import type { CustomFeeProRegPreviewResult, FeeSelectableUtxo } from '@renderer/
 import { isValidDashChangeAddress } from './address'
 import { davToDash } from './balance'
 import { countLabel } from './countLabel'
+import { isConfirmingUtxo } from './masternodeActions'
 
 const DUMMY_SIG_SCRIPT_ZEROS = 288
 const DUMMY_TXID_HEX = '0'.repeat(64)
 
 function isEligibleFeeUtxo(utxo: FeeSelectableUtxo, collateral: { txid: string; vout: number } | null): boolean {
-  if (utxo.height <= 0 || utxo.isLocked || utxo.collateral === true) return false
+  if (isConfirmingUtxo(utxo) || utxo.isLocked || utxo.collateral === true) return false
   if (collateral != null && utxo.txid === collateral.txid && utxo.vout === collateral.vout) return false
   return true
 }

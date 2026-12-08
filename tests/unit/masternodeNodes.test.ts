@@ -835,6 +835,10 @@ describe('Masternode action builders', () => {
     expect(regular.map(coin => coin.vout)).toEqual([0, 2])
     expect(isConfirmingUtxo(regular[0]!)).toBe(false)
     expect(isConfirmingUtxo(regular[1]!)).toBe(true)
+    expect(isConfirmingUtxo({ height: 150, confirmations: 0 })).toBe(true)
+    expect(isConfirmingUtxo({ height: 0, confirmations: 1 })).toBe(true)
+    expect(isConfirmingUtxo({ height: 150, confirmations: 1 })).toBe(false)
+    expect(isConfirmingUtxo({ height: 150 })).toBe(false)
     expect(eligibleCollateralUtxos(coins, 'Evo').map(coin => coin.vout)).toEqual([3])
   })
 
@@ -1128,6 +1132,17 @@ describe('Masternode action builders', () => {
     expect(manualMissing.step1Error).toBeNull()
     expect(manualMissing.manualOutpointMissingFromWallet).toBe(true)
     expect(manualMissing.dto?.collateral).toEqual({ txid: 'b'.repeat(64), vout: 1 })
+
+    const manualUpperMatch = validateRegistrationWizard(
+      { ...baseDraft, collateralSource: 'manual', manualTxid: txid.toUpperCase(), manualVout: '0' },
+      [collateralCoin],
+      [collateralCoin],
+      'testnet',
+    )
+    expect(manualUpperMatch.step1Error).toBeNull()
+    expect(manualUpperMatch.manualOutpointMissingFromWallet).toBe(false)
+    expect(manualUpperMatch.selectedCoin).toEqual(collateralCoin)
+    expect(manualUpperMatch.dto?.collateral).toEqual({ txid, vout: 0 })
 
     const pendingNode = makeNode({
       proTxHash: '00'.repeat(32),

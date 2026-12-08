@@ -13,6 +13,7 @@ import type {
 } from '@renderer/types/MasternodeCollateralPrep'
 import type { FeeSelectableUtxo, MasternodeType } from '@renderer/types/MasternodeRegistrationWizard'
 import type { ReceiveRequestDto } from '@renderer/types/ReceiveRequest'
+import { isConfirmingUtxo } from '@renderer/utils/masternodeActions'
 import { receiveCoreAddresses } from '@renderer/utils/receiveDefaults'
 
 export function requiredCollateralDuffs(type: MasternodeType): bigint {
@@ -49,8 +50,8 @@ export function unifiedCollateralStepCoins(
 ): FeeSelectableUtxo[] {
   const exact = utxos.filter(coin => isExactCollateralCoin(coin, requiredDuffs))
   const exactSorted = [
-    ...exact.filter(coin => coin.height > 0),
-    ...exact.filter(coin => coin.height <= 0),
+    ...exact.filter(coin => !isConfirmingUtxo(coin)),
+    ...exact.filter(coin => isConfirmingUtxo(coin)),
   ]
   const exactKeys = new Set(exactSorted.map(prepOutpointKey))
   const remaining = spendablePrepUtxos(utxos).filter(coin => !exactKeys.has(prepOutpointKey(coin)))
@@ -61,7 +62,7 @@ export function spendablePrepUtxos(utxos: FeeSelectableUtxo[]): FeeSelectableUtx
   return utxos
     .filter(utxo => !utxo.isLocked && utxo.collateral !== true)
     .sort((a, b) => {
-      const confDiff = (b.height > 0 ? 1 : 0) - (a.height > 0 ? 1 : 0)
+      const confDiff = (!isConfirmingUtxo(b) ? 1 : 0) - (!isConfirmingUtxo(a) ? 1 : 0)
       if (confDiff !== 0) return confDiff
       return a.satoshis < b.satoshis ? 1 : a.satoshis > b.satoshis ? -1 : 0
     })

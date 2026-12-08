@@ -901,15 +901,20 @@ export function RegisterStepReview({
   const votingPreview = preview ?? (draft.votingMode === 'wallet' ? keyPreview : null)
   const operatorPreview = preview ?? (draft.operatorMode === 'wallet' ? keyPreview : null)
   const platformNodeIdDisplay = (preview?.platformNodeId ?? (draft.platformNodeId.trim() || keyPreview?.platformNodeId || '')).toLowerCase()
+  const collateralConfirmed = validation.selectedCoin != null && !isConfirmingUtxo(validation.selectedCoin)
   const awaitingCollateralConfirmation = (validation.selectedCoin != null && isConfirmingUtxo(validation.selectedCoin))
     || isCollateralConfirmationError(previewError)
-  const showAuthorizeCard = canBroadcast || (
-    previewRefreshing
-    && preview != null
-    && customFeeError == null
-    && !previewLoading
-    && previewError == null
-    && !awaitingCollateralConfirmation
+    || isCollateralConfirmationError(broadcastError)
+    || (validation.selectedCoin == null && preview != null)
+  const showAuthorizeCard = collateralConfirmed && (
+    canBroadcast || (
+      previewRefreshing
+      && preview != null
+      && customFeeError == null
+      && !previewLoading
+      && previewError == null
+      && !awaitingCollateralConfirmation
+    )
   )
 
   return (

@@ -59,8 +59,10 @@ function isCollateralFlagged(utxo: SelectableUtxo): boolean {
   return 'collateral' in utxo && (utxo as ListedUtxo).collateral
 }
 
-export function isConfirmingUtxo(utxo: Pick<SelectableUtxo, 'height'>): boolean {
-  return utxo.height <= 0
+export function isConfirmingUtxo(
+  utxo: Pick<SelectableUtxo, 'height'> & Partial<Pick<SelectableUtxo, 'confirmations'>>,
+): boolean {
+  return utxo.height <= 0 || (utxo.confirmations != null && utxo.confirmations <= 0)
 }
 
 export function isCollateralConfirmationError(message: string | null | undefined): boolean {
@@ -82,7 +84,7 @@ export function parseOutpoint(outpoint: string): { txid: string; vout: number } 
   const [txid, voutText] = parts
   const vout = Number(voutText)
   if (!/^[0-9a-fA-F]{64}$/.test(txid) || !Number.isInteger(vout) || vout < 0) return null
-  return { txid, vout }
+  return { txid: txid.toLowerCase(), vout }
 }
 
 export function parseOperatorRewardBps(input: string): number | null {
@@ -495,7 +497,7 @@ export function validateRegistrationWizard(
       step1Error = 'Enter a 64-character collateral txid and non-negative output index'
     } else {
       collateralOutpoint = `${parsed.txid}:${parsed.vout}`
-      selectedCoin = walletUtxos.find(coin => coin.txid === parsed.txid && coin.vout === parsed.vout) ?? null
+      selectedCoin = walletUtxos.find(coin => coin.txid.toLowerCase() === parsed.txid && coin.vout === parsed.vout) ?? null
       manualOutpointMissingFromWallet = selectedCoin == null
     }
   }
