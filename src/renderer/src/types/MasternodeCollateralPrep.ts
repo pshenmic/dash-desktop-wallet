@@ -34,6 +34,10 @@ export interface PrepareCollateralSectionProps {
   onRetryAddresses: () => void
   activeExactOutpoint: string | null
   preparedOutpoint: string | null
+  coinMode?: CollateralPrepCoinMode
+  onCoinModeChange?: (mode: CollateralPrepCoinMode) => void
+  manualKeys?: string[] | null
+  onManualKeysChange?: (updater: string[] | null | ((prev: string[] | null) => string[] | null)) => void
   utxosLoading: boolean
   utxosError: string | null
   onRetryUtxos: () => void

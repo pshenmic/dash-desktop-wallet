@@ -90,6 +90,10 @@ export default function PrepareCollateralSection({
   onRetryAddresses,
   activeExactOutpoint,
   preparedOutpoint,
+  coinMode: controlledCoinMode,
+  onCoinModeChange,
+  manualKeys: controlledManualKeys,
+  onManualKeysChange,
   utxosLoading,
   utxosError,
   onRetryUtxos,
@@ -116,8 +120,12 @@ export default function PrepareCollateralSection({
 
   const [targetAddress, setTargetAddress] = useState('')
   const [label, setLabel] = useState(() => defaultCollateralLabel(type))
-  const [coinMode, setCoinMode] = useState<CollateralPrepCoinMode>('auto')
-  const [manualKeys, setManualKeys] = useState<string[]>([])
+  const [internalCoinMode, setInternalCoinMode] = useState<CollateralPrepCoinMode>('auto')
+  const [internalManualKeys, setInternalManualKeys] = useState<string[] | null>(null)
+  const effectiveCoinMode = controlledCoinMode ?? internalCoinMode
+  const effectiveManualKeys = controlledManualKeys !== undefined ? controlledManualKeys : internalManualKeys
+  const setCoinMode = onCoinModeChange ?? setInternalCoinMode
+  const setManualKeys = onManualKeysChange ?? setInternalManualKeys
   const [creatingAddress, setCreatingAddress] = useState(false)
   const [deriveAddressError, setDeriveAddressError] = useState<string | null>(null)
   const [feeDuffs, setFeeDuffs] = useState<bigint | null>(null)
@@ -184,8 +192,8 @@ export default function PrepareCollateralSection({
   ])
 
   const selectedKeys = useMemo(
-    () => resolveCollateralPrepSelectedKeys(coinMode, coins, requiredDuffs, manualKeys),
-    [coinMode, coins, requiredDuffs, manualKeys],
+    () => resolveCollateralPrepSelectedKeys(effectiveCoinMode, coins, requiredDuffs, effectiveManualKeys ?? []),
+    [effectiveCoinMode, coins, requiredDuffs, effectiveManualKeys],
   )
   const selectedKeySet = useMemo(() => new Set(selectedKeys), [selectedKeys])
   const selectedOutpoints = useMemo<Outpoint[]>(
@@ -239,22 +247,23 @@ export default function PrepareCollateralSection({
     [coins, selectedKeySet, requiredDuffs, feeDuffs],
   )
   const displayedSelection = displayedCollateralCoinsSelection(activeExactCoin, activeExactOutpoint, summary)
-  const showUtxoList = coinMode === 'manual' || activeExactOutpoint != null
+  const showUtxoList = effectiveCoinMode === 'manual' || activeExactOutpoint != null
 
   const handleCoinModeChange = (nextMode: CollateralPrepCoinMode): void => {
     setSubmitError(null)
-    if (nextMode === 'manual' && coinMode === 'auto') {
+    if (nextMode === 'manual' && effectiveManualKeys == null) {
       setManualKeys(autoSelectCollateralPrepUtxos(coins, requiredDuffs))
     }
     setCoinMode(nextMode)
   }
 
   const toggleManualCoin = (key: string, checked: boolean): void => {
-    if (coinMode !== 'manual') return
+    if (effectiveCoinMode !== 'manual') return
     setSubmitError(null)
     setManualKeys(prev => {
-      if (checked) return prev.includes(key) ? prev : [...prev, key]
-      return prev.filter(item => item !== key)
+      const current = prev ?? []
+      if (checked) return current.includes(key) ? current : [...current, key]
+      return current.filter(item => item !== key)
     })
   }
 
@@ -318,6 +327,8 @@ export default function PrepareCollateralSection({
       setDeriveAddressError(null)
       autoDerivedRef.current = false
       setLabel(defaultCollateralLabel(type))
+      setManualKeys(null)
+      setCoinMode('auto')
       onPrepared(createdOutpoint, lockedRefreshedUtxos)
     } catch (err) {
       setSubmitError(getErrorMessage(err))
@@ -347,7 +358,7 @@ export default function PrepareCollateralSection({
           </div>
           {activeExactOutpoint == null && (
             <div className={'flex flex-wrap items-center gap-2'}>
-              {coinMode === 'manual' && coins.length > 0 && (
+              {effectiveCoinMode === 'manual' && coins.length > 0 && (
                 <div className={'flex items-center gap-1.5'}>
                   <button
                     type={'button'}
@@ -371,7 +382,7 @@ export default function PrepareCollateralSection({
                 appearance={SegmentedControlAppearance.Pill}
                 ariaLabel={MASTERNODE_COLLATERAL_PREP_COPY.coinModeAriaLabel}
                 options={COLLATERAL_PREP_COIN_MODE_OPTIONS}
-                value={coinMode}
+                value={effectiveCoinMode}
                 onChange={handleCoinModeChange}
               />
             </div>

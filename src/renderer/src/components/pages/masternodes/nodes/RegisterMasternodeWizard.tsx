@@ -20,6 +20,7 @@ import { refreshMasternodes } from '@renderer/hooks/useMasternodes'
 import { useWalletAddressOptions } from '@renderer/hooks/useWalletAddressOptions'
 import { refreshBalance } from '@renderer/hooks/useWalletBalance'
 import { useWalletUtxos } from '@renderer/hooks/useWalletUtxos'
+import type { CollateralPrepCoinMode } from '@renderer/types/MasternodeCollateralPrep'
 import type {
   PersistedRegisterWizardState,
   RegisterWizardDraft,
@@ -105,6 +106,8 @@ export default function RegisterMasternodeWizard({
   const [preparedOutpoint, setPreparedOutpoint] = useState<string | null>(null)
   const [prepUtxoSnapshot, setPrepUtxoSnapshot] = useState<SelectableUtxo[] | null>(null)
   const [preparedCoin, setPreparedCoin] = useState<SelectableUtxo | null>(null)
+  const [prepCoinMode, setPrepCoinMode] = useState<CollateralPrepCoinMode>('auto')
+  const [prepManualKeys, setPrepManualKeys] = useState<string[] | null>(null)
   const prevNetworkRef = useRef(network)
   const portsEditedRef = useRef(false)
   const autoLockedOutpointRef = useRef<{ txid: string; vout: number } | null>(null)
@@ -423,6 +426,8 @@ export default function RegisterMasternodeWizard({
     setPreparedOutpoint(null)
     setPrepUtxoSnapshot(null)
     setPreparedCoin(null)
+    setPrepCoinMode('auto')
+    setPrepManualKeys(null)
     setCompletedCollateralAddress(null)
     const fresh = resetRegisterWizardDraft(walletId, network, true)
     wizardStateRef.current = fresh
@@ -525,6 +530,10 @@ export default function RegisterMasternodeWizard({
               onRetryAddresses={retryAddresses}
               activeExactOutpoint={activeExactOutpoint}
               preparedOutpoint={preparedOutpoint}
+              coinMode={prepCoinMode}
+              onCoinModeChange={setPrepCoinMode}
+              manualKeys={prepManualKeys}
+              onManualKeysChange={setPrepManualKeys}
               utxosLoading={utxosLoading}
               utxosError={utxosError}
               onRetryUtxos={retryUtxos}
@@ -543,6 +552,8 @@ export default function RegisterMasternodeWizard({
                 const createdCoin = refreshedUtxos.find(u => `${u.txid}:${u.vout}` === outpoint) ?? null
                 setPreparedCoin(createdCoin)
                 setPreparedOutpoint(outpoint)
+                setPrepCoinMode('auto')
+                setPrepManualKeys(null)
                 updateWizardState(current => ({
                   ...current,
                   active: true,

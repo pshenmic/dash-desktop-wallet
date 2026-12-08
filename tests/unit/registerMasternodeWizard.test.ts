@@ -824,6 +824,7 @@ describe('Collateral locking hooks in PrepareCollateralSection and RegisterMaste
 
   beforeEach(() => {
     vi.resetModules()
+    vi.doUnmock('@renderer/components/pages/masternodes/nodes/PrepareCollateralSection')
   })
 
   afterAll(() => {
@@ -1528,5 +1529,132 @@ describe('Collateral locking hooks in PrepareCollateralSection and RegisterMaste
     wizardEl = collectElements(tree).find(el => el.type === 'mock-transfer-wizard')!
     stepsProp = wizardEl.props.steps as Array<{ content: React.ReactElement<Record<string, unknown>> }>
     expect(stepsProp[1].content.props.activeCollateral).toBe(`${preparedTxid}:1`)
+  })
+
+  it('preserves manual UTXO selection and empty Clear state across Manual -> Auto-select -> Manual switches', async () => {
+    const harness = createHookHarness()
+    setupMockedReact(harness)
+
+    const targetAddr = makeDashAddress(140, 70)
+    const coinA = makeCoin({ txid: '1'.repeat(64), vout: 0, address: makeDashAddress(140, 71), satoshis: 80_000_000_000n })
+    const coinB = makeCoin({ txid: '2'.repeat(64), vout: 0, address: makeDashAddress(140, 72), satoshis: 50_000_000_000n })
+    const coinC = makeCoin({ txid: '3'.repeat(64), vout: 0, address: makeDashAddress(140, 73), satoshis: 20_000_000_000n })
+
+    vi.doMock('@renderer/api', () => ({
+      API: {
+        setUtxoLocked: vi.fn().mockResolvedValue(undefined),
+        verifyWalletPassword: vi.fn().mockResolvedValue(true),
+        estimateFee: vi.fn().mockResolvedValue({ feeDuffs: 500n }),
+        sendTransaction: vi.fn(),
+        getUtxos: vi.fn().mockResolvedValue([]),
+        addWalletAddress: vi.fn().mockResolvedValue(targetAddr),
+      },
+    }))
+    vi.doMock('@renderer/hooks/useAdresses', () => ({ refreshAddresses: vi.fn().mockResolvedValue(undefined) }))
+    vi.doMock('@renderer/hooks/useAsyncWithCache', () => ({ invalidateAsyncCache: vi.fn() }))
+    vi.doMock('@renderer/hooks/useReceiveRequests', () => ({
+      addReceiveRequest: vi.fn().mockResolvedValue(undefined),
+      deleteReceiveRequest: vi.fn().mockResolvedValue(undefined),
+    }))
+    vi.doMock('@renderer/hooks/useWalletBalance', () => ({ refreshBalance: vi.fn().mockResolvedValue(undefined) }))
+    vi.doMock('@renderer/components/ui/CheckRow', () => ({ default: 'mock-check-row' }))
+    vi.doMock('@renderer/components/ui/PasswordField', () => ({ default: 'mock-password-field' }))
+    vi.doMock('@renderer/components/dash-ui-kit-extended', async importOriginal => ({
+      ...(await importOriginal<typeof import('@renderer/components/dash-ui-kit-extended')>()),
+      Button: 'mock-button',
+    }))
+
+    const { default: MockedPrepareCollateralSection } = await import('@renderer/components/pages/masternodes/nodes/PrepareCollateralSection')
+
+    let controlledMode: 'auto' | 'manual' = 'auto'
+    let controlledManualKeys: string[] | null = null
+    const renderSection = () => {
+      harness.resetRender()
+      return MockedPrepareCollateralSection({
+        walletId: 'wallet-1',
+        type: 'Regular',
+        network: 'testnet',
+        utxos: [coinA, coinB, coinC],
+        receiving: [{
+          walletId: 'wallet-1',
+          accountId: 0,
+          address: targetAddr,
+          derivationPath: "m/44'/1'/0'/0/0",
+          index: 0,
+          isChange: 0,
+          isUsed: false,
+          balance: 0n,
+          txCount: 0,
+          label: null,
+          usdBalance: null,
+        }],
+        requests: [],
+        claimedAddresses: new Set<string>(),
+        labelsByAddress: new Map<string, string>(),
+        badgeFor: () => undefined,
+        addressesLoading: false,
+        addressesError: null,
+        onRetryAddresses: () => {},
+        activeExactOutpoint: null,
+        preparedOutpoint: null,
+        coinMode: controlledMode,
+        onCoinModeChange: nextMode => { controlledMode = nextMode },
+        manualKeys: controlledManualKeys,
+        onManualKeysChange: updater => {
+          controlledManualKeys = typeof updater === 'function' ? updater(controlledManualKeys) : updater
+        },
+        utxosLoading: false,
+        utxosError: null,
+        onRetryUtxos: () => {},
+        onSelectExactOutpoint: () => {},
+        onStartCombineMode: () => {},
+        onPrepared: () => {},
+      })
+    }
+
+    let tree = renderSection()
+    const modeControl = () => collectElements(tree).find(el => el.props.ariaLabel === MASTERNODE_COLLATERAL_PREP_COPY.coinModeAriaLabel)!
+    ;(modeControl().props.onChange as (mode: string) => void)('manual')
+    expect(controlledMode).toBe('manual')
+    expect(controlledManualKeys).toEqual([`${coinA.txid}:0`, `${coinB.txid}:0`])
+
+    tree = renderSection()
+    let rows = collectElements(tree).filter(el => el.type === 'mock-check-row')
+    const rowA = rows.find(el => String(el.props.label).includes(coinA.txid))!
+    const rowC = rows.find(el => String(el.props.label).includes(coinC.txid))!
+    ;(rowA.props.onChange as (checked: boolean) => void)(false)
+    ;(rowC.props.onChange as (checked: boolean) => void)(true)
+    expect(controlledManualKeys).toEqual([`${coinB.txid}:0`, `${coinC.txid}:0`])
+
+    tree = renderSection()
+    ;(modeControl().props.onChange as (mode: string) => void)('auto')
+    expect(controlledMode).toBe('auto')
+    expect(controlledManualKeys).toEqual([`${coinB.txid}:0`, `${coinC.txid}:0`])
+
+    tree = renderSection()
+    ;(modeControl().props.onChange as (mode: string) => void)('manual')
+    expect(controlledMode).toBe('manual')
+    expect(controlledManualKeys).toEqual([`${coinB.txid}:0`, `${coinC.txid}:0`])
+
+    tree = renderSection()
+    rows = collectElements(tree).filter(el => el.type === 'mock-check-row')
+    expect(rows.find(el => String(el.props.label).includes(coinA.txid))!.props.checked).toBe(false)
+    expect(rows.find(el => String(el.props.label).includes(coinB.txid))!.props.checked).toBe(true)
+    expect(rows.find(el => String(el.props.label).includes(coinC.txid))!.props.checked).toBe(true)
+
+    const clearBtn = collectElements(tree).find(
+      el => el.type === 'button' && el.props.children === MASTERNODE_COLLATERAL_PREP_COPY.clearSelectionButton,
+    )!
+    ;(clearBtn.props.onClick as () => void)()
+    expect(controlledManualKeys).toEqual([])
+
+    tree = renderSection()
+    ;(modeControl().props.onChange as (mode: string) => void)('auto')
+    tree = renderSection()
+    ;(modeControl().props.onChange as (mode: string) => void)('manual')
+    expect(controlledManualKeys).toEqual([])
+    tree = renderSection()
+    rows = collectElements(tree).filter(el => el.type === 'mock-check-row')
+    expect(rows.every(el => el.props.checked === false)).toBe(true)
   })
 })
