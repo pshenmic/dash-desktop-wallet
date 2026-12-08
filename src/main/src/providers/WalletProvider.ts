@@ -37,6 +37,10 @@ export interface WalletProvider {
   // Every listed masternode carrying any of the values for that key. Null when
   // the source has no masternode list.
   getMasternodes(filter: MasternodeKeyFilter, values: string[]): Promise<NetworkMasternode[] | null>
+  // Every platform node id this source can prove was ever registered: the
+  // current list plus the wallet's own registration history. Null while it
+  // cannot answer yet.
+  getRegisteredPlatformNodeIds(): Promise<Set<string> | null>
   // Keeps the source following the wallet's nodes for the updates its list
   // does not carry; `fresh` are ones it has never followed. Answers the
   // proTxHashes it now follows from their registration on.

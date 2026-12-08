@@ -333,6 +333,17 @@ export class TransactionDAO {
     return new Map(rows.map(row => [row.txid as string, row.first_seen_at as number]))
   }
 
+  // Special transactions only: their serialized version is 3. Parsing the raw
+  // bytes is left to the caller, which knows which payload types it needs.
+  getRawSpecialTransactions = async (walletId: string): Promise<Uint8Array[]> => {
+    const rows = await this.knex('transactions')
+      .select('raw')
+      .where('wallet_id', walletId)
+      .whereNotNull('raw')
+      .whereRaw("hex(substr(raw, 1, 2)) = '0300'")
+    return rows.map(({raw}) => new Uint8Array(raw))
+  }
+
   getTxLockStatus = async (walletId: string, txid: string): Promise<TxLockStatus> => {
     const row = await this.knex('transactions')
       .select('instant_locked', 'chainlocked', 'block_height')

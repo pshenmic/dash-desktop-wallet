@@ -191,7 +191,7 @@ export function collateralUtxos(utxos: UTXO[]): UTXO[] {
 export function collateralsToStore(owned: Masternode[], stored: MasternodeCollateral[], followedNow: string[]): MasternodeCollateral[] {
   const storedByProTxHash = new Map(stored.map(row => [row.proTxHash, row]))
   const followed = new Set(followedNow)
-  return owned.flatMap(({proTxHash, collateralTxid, collateralVout, type, isShared, shares}) => {
+  return owned.flatMap(({proTxHash, collateralTxid, collateralVout, type, isShared, shares, platformNodeId}) => {
     const row = storedByProTxHash.get(proTxHash)
     const txid = collateralTxid ?? row?.txid
     const vout = collateralVout ?? row?.vout
@@ -202,6 +202,7 @@ export function collateralsToStore(owned: Masternode[], stored: MasternodeCollat
       type,
       isShared: isShared ?? row?.isShared ?? null,
       shares: shares ?? row?.shares ?? null,
+      platformNodeId: platformNodeId ?? row?.platformNodeId ?? null,
     }]
   })
 }
@@ -240,7 +241,7 @@ export function sharesFromColumn(raw: unknown): OwnedMasternodeShare[] | null {
 // still tells the truth about them; the status and service are the network's
 // to give: unknown, not stale.
 export function storedMasternodes(stored: MasternodeCollateral[]): Masternode[] {
-  return stored.map(({proTxHash, txid, vout, type, isShared, shares}) => ({
+  return stored.map(({proTxHash, txid, vout, type, isShared, shares, platformNodeId}) => ({
     proTxHash,
     type: type ?? UNKNOWN_MASTERNODE_TYPE,
     status: UNKNOWN_MASTERNODE_STATUS,
@@ -253,7 +254,7 @@ export function storedMasternodes(stored: MasternodeCollateral[]): Masternode[] 
     ownerAddress: null,
     votingAddress: '',
     operatorPublicKey: '',
-    platformNodeId: null,
+    platformNodeId,
     platformP2PPort: null,
     platformHttpPort: null,
     lastPaidBlock: null,

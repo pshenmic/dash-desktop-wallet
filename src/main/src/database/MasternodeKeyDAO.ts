@@ -1,11 +1,58 @@
 import type {Knex} from 'knex'
-import {ImportedMasternodeKey, MasternodeKeyChain} from '../types/Masternode'
+import {ImportedMasternodeKey, MasternodeKeyChain, PlatformNodeKey} from '../types/Masternode'
 
 export class MasternodeKeyDAO {
   knex: Knex
 
   constructor(knex: Knex) {
     this.knex = knex
+  }
+
+  getPlatformNodeKeys = async (walletId: string): Promise<PlatformNodeKey[]> => {
+    const rows = await this.knex('platform_node_keys')
+      .select('key_index', 'public_key', 'encrypted_private_key', 'used')
+      .where('wallet_id', walletId)
+      .orderBy('key_index', 'asc')
+    return rows.map(({key_index, public_key, encrypted_private_key, used}) => ({
+      keyIndex: key_index,
+      publicKey: public_key,
+      encryptedPrivateKey: encrypted_private_key,
+      used: Boolean(used),
+    }))
+  }
+
+  getPlatformNodeKeyStats = async (walletId: string): Promise<{highest: number; unused: number}> => {
+    const [highestRow, unusedRow] = await Promise.all([
+      this.knex('platform_node_keys').where('wallet_id', walletId).max('key_index as highest').first(),
+      this.knex('platform_node_keys').where({wallet_id: walletId, used: false}).count('* as unused').first(),
+    ])
+    return {
+      highest: highestRow?.highest == null ? -1 : Number(highestRow.highest),
+      unused: Number(unusedRow?.unused ?? 0),
+    }
+  }
+
+  // Concurrent password checks derive the same indexes; the loser must not fail
+  // the check that triggered the top-up.
+  savePlatformNodeKeys = async (walletId: string, keys: PlatformNodeKey[]): Promise<void> => {
+    if (keys.length === 0) return
+    await this.knex('platform_node_keys')
+      .insert(keys.map(({keyIndex, publicKey, encryptedPrivateKey}) => ({
+        wallet_id: walletId,
+        key_index: keyIndex,
+        public_key: Buffer.from(publicKey),
+        encrypted_private_key: encryptedPrivateKey,
+      })))
+      .onConflict(['wallet_id', 'key_index'])
+      .ignore()
+  }
+
+  markPlatformNodeKeysUsed = async (walletId: string, keyIndexes: number[]): Promise<void> => {
+    if (keyIndexes.length === 0) return
+    await this.knex('platform_node_keys')
+      .where('wallet_id', walletId)
+      .whereIn('key_index', keyIndexes)
+      .update({used: true})
   }
 
   getImportedKeys = async (walletId: string): Promise<ImportedMasternodeKey[]> => {

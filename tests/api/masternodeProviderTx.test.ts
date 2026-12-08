@@ -27,6 +27,7 @@ import {
 } from '../../src/main/src/types/Masternode'
 import {UTXO} from '../../src/main/src/types/UTXO'
 import {masternodeKeyDeriver} from '../../src/main/src/utils/masternodeKeys'
+import {platformNodeId} from '../../src/main/src/utils/platformNodeKeys'
 import {encryptImportedKey} from '../../src/main/src/utils/importedKeyEncryption'
 import {withUnlockedWallet} from '../../src/main/src/utils/walletSeed'
 import {masternodeIdentityIds} from '../../src/main/src/utils/masternodeIdentities'
@@ -58,8 +59,9 @@ function node(proTxHash: string, fields: Partial<NetworkMasternode>): NetworkMas
   }
 }
 
-const EVO_FIELDS: Partial<MasternodeRegistration> & {platformNodeId: string} =
-  {type: 'Evo', platformNodeId: '5b6ddd9532c5863b8bb113ef92d77f77b66f859b', platformP2PPort: 36656, platformHttpPort: 1443}
+const NODE_ID = '5b6ddd9532c5863b8bb113ef92d77f77b66f859b'
+const EVO_FIELDS: Partial<MasternodeRegistration> =
+  {type: 'Evo', platformP2PPort: 36656, platformHttpPort: 1443}
 
 function payloadSigner(payload: ProRegTX | ProUpRegTx): string {
   const signature = hexToBytes(payload.payloadSig)
@@ -78,6 +80,7 @@ describe('MasternodeService provider transactions', () => {
   let owned: string[]
   let utxos: UTXO[]
   let list: NetworkMasternode[] | null
+  let history: Set<string>
   let broadcast: string[]
   // Nodes the source still returns but the network's list no longer carries.
   let gone: Set<string>
@@ -118,6 +121,7 @@ describe('MasternodeService provider transactions', () => {
     owned = (await wired.walletService.getAddressesByWalletId(walletId)).receiving.slice(0, 3).map(a => a.address)
     utxos = [utxo(owned[0], 1_000n * DASH, 'cc'.repeat(32)), utxo(owned[1], DASH, 'aa'.repeat(32))]
     list = []
+    history = new Set()
     broadcast = []
     gone = new Set()
     v24Active = true
@@ -127,6 +131,10 @@ describe('MasternodeService provider transactions', () => {
       getWalletUtxos: async () => utxos,
       getMasternodes: async (filter: MasternodeKeyFilter, values: string[]) =>
         list?.filter(entry => nodeKeyValues(filter, entry).some(key => values.includes(key))) ?? null,
+      getRegisteredPlatformNodeIds: async () => list == null ? null : new Set([
+        ...list.flatMap(entry => entry.platformNodeId == null ? [] : [entry.platformNodeId]),
+        ...history,
+      ]),
       watchMasternodes: async () => [],
     }
     const walletSync = {
@@ -208,10 +216,10 @@ describe('MasternodeService provider transactions', () => {
 
   it('carries the platform node id and ports an Evo is given', async () => {
     utxos[0] = utxo(owned[0], 4_000n * DASH, 'cc'.repeat(32))
-    const {payload} = await register({type: 'Evo', platformNodeId: EVO_FIELDS.platformNodeId.toUpperCase(), platformP2PPort: 36656, platformHttpPort: 1443})
+    const {payload} = await register({...EVO_FIELDS, platformNodeId: NODE_ID.toUpperCase()})
 
     expect(payload.type).toBe(1)
-    expect(payload.platformNodeID).toBe(EVO_FIELDS.platformNodeId)
+    expect(payload.platformNodeID).toBe(NODE_ID)
     expect([payload.platformP2PPort, payload.platformHTTPPort]).toEqual([36656, 1443])
   })
 
@@ -265,9 +273,60 @@ describe('MasternodeService provider transactions', () => {
     expect(broadcast).toEqual([])
   })
 
-  it('refuses an Evo without its platform node id', async () => {
+  it('derives a platform node id when the registration leaves it out', async () => {
     utxos[0] = utxo(owned[0], 4_000n * DASH, 'cc'.repeat(32))
-    await expect(register({...EVO_FIELDS, platformNodeId: null})).rejects.toThrow('platform node id')
+    const {payload} = await register(EVO_FIELDS)
+    const [key] = await wired.masternodeKeyDAO.getPlatformNodeKeys(walletId)
+
+    expect(payload.platformNodeID).toBe(bytesToHex(platformNodeId(key.publicKey)))
+    expect((await wired.masternodeKeyDAO.getPlatformNodeKeys(walletId))[0].used).toBe(true)
+  })
+
+  it('skips a platform node id the wallet history carries', async () => {
+    utxos[0] = utxo(owned[0], 4_000n * DASH, 'cc'.repeat(32))
+    const keys = await wired.masternodeKeyDAO.getPlatformNodeKeys(walletId)
+    history = new Set([bytesToHex(platformNodeId(keys[0].publicKey))])
+
+    const {payload} = await register(EVO_FIELDS)
+
+    expect(payload.platformNodeID).toBe(bytesToHex(platformNodeId(keys[1].publicKey)))
+    expect((await wired.masternodeKeyDAO.getPlatformNodeKeys(walletId)).slice(0, 2).map(({used}) => used))
+      .toEqual([true, true])
+  })
+
+  it('gives a second node in the same session the next platform key', async () => {
+    utxos[0] = utxo(owned[0], 4_000n * DASH, 'cc'.repeat(32))
+    const keys = await wired.masternodeKeyDAO.getPlatformNodeKeys(walletId)
+
+    const first = await register(EVO_FIELDS)
+    const second = await register(EVO_FIELDS)
+
+    expect([first.payload.platformNodeID, second.payload.platformNodeID])
+      .toEqual([bytesToHex(platformNodeId(keys[0].publicKey)), bytesToHex(platformNodeId(keys[1].publicKey))])
+  })
+
+  it('refuses a supplied platform node id the history carries', async () => {
+    utxos[0] = utxo(owned[0], 4_000n * DASH, 'cc'.repeat(32))
+    history = new Set([NODE_ID])
+
+    await expect(register({...EVO_FIELDS, platformNodeId: NODE_ID}))
+      .rejects.toThrow('already uses this platform node id')
+  })
+
+  it('refuses a supplied platform node id this wallet already used', async () => {
+    utxos[0] = utxo(owned[0], 4_000n * DASH, 'cc'.repeat(32))
+    const [key] = await wired.masternodeKeyDAO.getPlatformNodeKeys(walletId)
+    await wired.masternodeKeyDAO.markPlatformNodeKeysUsed(walletId, [key.keyIndex])
+
+    await expect(register({...EVO_FIELDS, platformNodeId: bytesToHex(platformNodeId(key.publicKey))}))
+      .rejects.toThrow('already uses this platform node id')
+  })
+
+  it('refuses to derive a platform node id before any list has arrived', async () => {
+    utxos[0] = utxo(owned[0], 4_000n * DASH, 'cc'.repeat(32))
+    list = null
+
+    await expect(register(EVO_FIELDS)).rejects.toThrow('has not arrived')
   })
 
   it('refuses a coin that already backs a masternode', async () => {
@@ -345,10 +404,10 @@ describe('MasternodeService provider transactions', () => {
     it('reports the fields the payload carries, not the request spelling', async () => {
       utxos[0] = utxo(owned[0], 4_000n * DASH, 'cc'.repeat(32))
       const preview = await masternodes.previewRegistration(walletId, registration({
-        ...EVO_FIELDS, platformNodeId: EVO_FIELDS.platformNodeId.toUpperCase(),
+        ...EVO_FIELDS, platformNodeId: NODE_ID.toUpperCase(),
       }))
 
-      expect(preview.platformNodeId).toBe(EVO_FIELDS.platformNodeId)
+      expect(preview.platformNodeId).toBe(NODE_ID)
     })
 
     // The sign step refuses an unconfirmed input, so selecting one would return
@@ -525,7 +584,7 @@ describe('MasternodeService provider transactions', () => {
       utxos[0] = utxo(owned[0], 4_000n * DASH, 'cc'.repeat(32))
       list = [operated({type: 'Evo'})]
       await masternodes.updateService(walletId, PRO_TX_HASH, {
-        ...SERVICE, platformNodeId: EVO_FIELDS.platformNodeId, platformP2PPort: 36656, platformHttpPort: 1443,
+        ...SERVICE, platformNodeId: NODE_ID, platformP2PPort: 36656, platformHttpPort: 1443,
       }, PASSWORD)
       const payload = lastBroadcast().extraPayload as ProUpServTx
 
@@ -536,11 +595,11 @@ describe('MasternodeService provider transactions', () => {
       utxos[0] = utxo(owned[0], 4_000n * DASH, 'cc'.repeat(32))
       list = [operated({type: 'Evo'})]
       await masternodes.updateService(walletId, PRO_TX_HASH, {
-        ...SERVICE, platformNodeId: EVO_FIELDS.platformNodeId, platformP2PPort: 36656, platformHttpPort: 1443,
+        ...SERVICE, platformNodeId: NODE_ID, platformP2PPort: 36656, platformHttpPort: 1443,
       }, PASSWORD)
       const payload = lastBroadcast().extraPayload as ProUpServTx
 
-      expect([payload.version, payload.type, payload.platformNodeID]).toEqual([3, 1, EVO_FIELDS.platformNodeId])
+      expect([payload.version, payload.type, payload.platformNodeID]).toEqual([3, 1, NODE_ID])
       expect(payload.netInfo!.getPrimary(1)).toBe('45.33.12.9:36656')
       expect(payload.netInfo!.getPrimary(2)).toBe('45.33.12.9:1443')
       expect(signedByOperator(payload)).toBe(true)

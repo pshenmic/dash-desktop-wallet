@@ -75,7 +75,7 @@ export default function ContactDetail({
   const { payments, loading: paymentsLoading } = useDashPayPayments(walletId, identity.identifier, contact?.contactId)
   const totals = useMemo(() => paymentTotals(payments), [payments])
   const identityName = identityLabel(identity)
-  const readiness = dashPayReadiness(identity)
+  const readiness = dashPayReadiness(identity, now)
 
   if (contact == null) {
     return (

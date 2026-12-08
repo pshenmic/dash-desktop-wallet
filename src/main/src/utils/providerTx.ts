@@ -49,15 +49,23 @@ export function requireRegistrationFields(registration: MasternodeRegistration, 
     throw new Error(`Operator reward must be a whole number from 0 to ${MAX_OPERATOR_REWARD}`)
   }
   const corePort = serviceAddress == null ? null : serviceAddressParts(serviceAddress, network).port
-  requirePlatformFields(registration.type, registration, network, corePort)
+  // A registration may leave the id to be derived; a service update restates
+  // the node's existing one.
+  requirePlatformFields(registration.type, registration, network, corePort, false)
 }
 
 export function requireServiceUpdate(type: MasternodeType, update: MasternodeServiceUpdate, network: Network): void {
-  requirePlatformFields(type, update, network, serviceAddressParts(update.serviceAddress, network).port)
+  requirePlatformFields(type, update, network, serviceAddressParts(update.serviceAddress, network).port, true)
 }
 
 // Core's CheckProviderNetworkFields for the platform half of a service.
-function requirePlatformFields(type: MasternodeType, fields: MasternodePlatformFields, network: Network, corePort: number | null): void {
+function requirePlatformFields(
+  type: MasternodeType,
+  fields: MasternodePlatformFields,
+  network: Network,
+  corePort: number | null,
+  platformNodeIdRequired: boolean,
+): void {
   const {platformNodeId, platformP2PPort, platformHttpPort} = fields
   if (type === 'Regular') {
     if ([platformNodeId, platformP2PPort, platformHttpPort].some(field => field != null)) {
@@ -65,7 +73,11 @@ function requirePlatformFields(type: MasternodeType, fields: MasternodePlatformF
     }
     return
   }
-  if (platformNodeId == null || !/^[0-9a-fA-F]{40}$/.test(platformNodeId) || /^0+$/.test(platformNodeId)) {
+  if (platformNodeId == null) {
+    if (platformNodeIdRequired) {
+      throw new Error('An Evo masternode needs its platform node id, 40 hex characters, not all zero')
+    }
+  } else if (!/^[0-9a-fA-F]{40}$/.test(platformNodeId) || /^0+$/.test(platformNodeId)) {
     throw new Error('An Evo masternode needs its platform node id, 40 hex characters, not all zero')
   }
   if (!isPort(platformP2PPort) || !isPort(platformHttpPort)) {

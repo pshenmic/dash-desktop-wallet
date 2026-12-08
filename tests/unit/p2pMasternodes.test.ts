@@ -1,4 +1,6 @@
 import {describe, expect, it} from 'vitest'
+import {OutPoint, Script, Transaction as SDKTransaction, TransactionType} from 'dash-core-sdk'
+import {ProRegTX} from 'dash-core-sdk/src/types/ExtraPayload/ProRegTX.js'
 import {P2PWalletProvider} from '../../src/main/src/providers/P2PWalletProvider'
 import type {TransactionDAO} from '../../src/main/src/database/TransactionDAO'
 import type {AddressDAO} from '../../src/main/src/database/AddressDAO'
@@ -18,14 +20,29 @@ function node(proTxHash: string, fields: Partial<NetworkMasternode> = {}): Netwo
 
 const OURS = 'yeRZBWYfeNE4yVUHV4ZLs83Ppn9aMRH57A'
 
-const provider = (list: NetworkMasternode[] | null): P2PWalletProvider => {
-  const walletSyncService = {getMasternodeList: () => list, getStatus: () => ({tipHeight: 100})} as unknown as WalletSyncService
+const rawProRegTx = (platformNodeId: string): Uint8Array => {
+  const payload = new ProRegTX(2, 1, 0, new OutPoint('ab'.repeat(32), 0), '1.2.3.4', 19999,
+    '00'.repeat(20), 'ff'.repeat(48), '00'.repeat(20), 0, new Script(), '00'.repeat(32),
+    platformNodeId, 36656, 1443, '')
+  return new SDKTransaction(undefined, undefined, undefined, 3, TransactionType.TRANSACTION_PROVIDER_REGISTER, payload).bytes()
+}
+
+const provider = (
+  list: NetworkMasternode[] | null,
+  rawSpecial: Uint8Array[] = [],
+  phase: 'synced' | 'syncing' = 'synced',
+): P2PWalletProvider => {
+  const walletSyncService = {
+    getMasternodeList: () => list,
+    getStatus: () => ({tipHeight: 100, phase, walletId: 'w1'}),
+  } as unknown as WalletSyncService
   const addressDAO = {
     getAddressesByWalletId: async () => ({receiving: [{address: OURS}], change: []}),
   } as unknown as AddressDAO
   const transactionDAO = {
     getUtxosByAddresses: async () => [{txid: 'c'.repeat(64), vout: 0, satoshis: '100000000000', address: OURS, height: 5, blockTime: 0}],
     getLockedOutpoints: async () => [],
+    getRawSpecialTransactions: async () => rawSpecial,
   } as unknown as TransactionDAO
   return new P2PWalletProvider(transactionDAO, 'w1', walletSyncService, addressDAO, {} as CorePrevOutService, 'testnet')
 }
@@ -50,5 +67,19 @@ describe('masternodes from the p2p list', () => {
   it('finds a shared node by a share owner address', async () => {
     const shared = node('s', {ownerAddress: null, isShared: true, shares: [{ownerAddress: 'yshare', amountDuffs: 20000000000n}]})
     expect((await provider([shared, node('a')]).getMasternodes('owner', ['yshare']))!.map(({proTxHash}) => proTxHash)).toEqual(['s'])
+  })
+
+  it('answers platform ids the current list carries and the wallet history remembers', async () => {
+    const found = await provider(
+      [node('a'), node('b', {type: 'Evo', platformNodeId: 'current'})],
+      [rawProRegTx('302f2615e6955cce8ed3cff81e8011bfd3a2991f')],
+    ).getRegisteredPlatformNodeIds()
+
+    expect([...found!].sort()).toEqual(['302f2615e6955cce8ed3cff81e8011bfd3a2991f', 'current'])
+  })
+
+  it('has no platform answer before the list or a full scan', async () => {
+    expect(await provider(null).getRegisteredPlatformNodeIds()).toBeNull()
+    expect(await provider([node('a')], [], 'syncing').getRegisteredPlatformNodeIds()).toBeNull()
   })
 })

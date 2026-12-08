@@ -23,14 +23,15 @@ const row: DashscanMasternode = {
 }
 
 const provider = (): InstanceType<typeof DashscanWalletProvider> =>
-  new DashscanWalletProvider('testnet', 'w1', {} as AddressDAO, {} as WalletDAO, {} as TransactionDAO)
+  new DashscanWalletProvider('testnet', 'w1',
+    {getAddressesByWalletId: async () => ({receiving: [], change: [], dashPay: []})} as unknown as AddressDAO,
+    {getWalletById: async () => ({coreXpub: 'xpub'})} as unknown as WalletDAO,
+    {} as TransactionDAO)
+
+const response = (body: unknown): Response => ({ok: true, status: 200, json: async () => body} as Response)
 
 const answer = (resultSet: DashscanMasternode[]): void => {
-  mocks.fetch.mockResolvedValueOnce({
-    ok: true,
-    status: 200,
-    json: async () => ({resultSet, pagination: {page: 1, limit: 100, total: resultSet.length}}),
-  } as Response)
+  mocks.fetch.mockResolvedValueOnce(response({resultSet, pagination: {page: 1, limit: 100, total: resultSet.length}}))
 }
 
 describe('Dashscan masternode list', () => {
@@ -49,6 +50,43 @@ describe('Dashscan masternode list', () => {
     expect(found[0].shares).toEqual([
       {ownerAddress: 'yowner1', amountDuffs: 20000000000n},
       {ownerAddress: 'yowner2', amountDuffs: 30000000000n},
+    ])
+  })
+
+  it('answers platform ids from the current list and the ProRegTx transaction history', async () => {
+    mocks.fetch.mockImplementation(async (url: unknown) => {
+      const text = String(url)
+      if (text.includes('/masternodes')) {
+        return response({
+          resultSet: [{...row, type: 'Evo', platformNodeId: 'current'}],
+          pagination: {page: 1, limit: 1, total: 1},
+        })
+      }
+      if (text.includes('/xpub/transactions')) {
+        return response({
+          resultSet: [{
+            ...row,
+            hash: 'reg',
+            type: 'PROVIDER_REGISTRATION',
+            extraPayload: {platformNodeID: '9b856fb6777fd792ef13b18b3b86c53295dd6d5b'},
+          }, {
+            ...row,
+            hash: 'upd',
+            type: 'PROVIDER_UPDATE_SERVICE',
+            extraPayload: {platformNodeID: '302f2615e6955cce8ed3cff81e8011bfd3a2991f'},
+          }],
+          pagination: {nextCursor: null},
+        })
+      }
+      return response({resultSet: [], pagination: {nextCursor: null}})
+    })
+
+    const found = await provider().getRegisteredPlatformNodeIds()
+
+    expect([...found].sort()).toEqual([
+      '302f2615e6955cce8ed3cff81e8011bfd3a2991f',
+      '9b856fb6777fd792ef13b18b3b86c53295dd6d5b',
+      'current',
     ])
   })
 })

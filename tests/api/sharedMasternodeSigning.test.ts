@@ -84,6 +84,9 @@ describe('shared registration participant signing', () => {
       getWalletUtxos: async () => utxos,
       getMasternodes: async (filter: MasternodeKeyFilter, values: string[]) =>
         network.filter(entry => nodeKeyValues(filter, entry).some(key => values.includes(key))),
+      getRegisteredPlatformNodeIds: async () => new Set(
+        network.flatMap(entry => entry.platformNodeId == null ? [] : [entry.platformNodeId]),
+      ),
       watchMasternodes: async () => [],
     }
     const providers = {forWallet: () => provider} as unknown as WalletProviderFactory

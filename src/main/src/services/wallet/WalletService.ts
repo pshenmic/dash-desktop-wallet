@@ -33,6 +33,7 @@ import {mergePlatformTransactions} from '../../utils/platformExplorerTransaction
 import {shieldedTransactionAmount} from '../../utils/shieldedTransactionAmount'
 import {dashPayAccountPath} from '../../utils/dashPayKeys'
 import {masternodeKeyDeriver, masternodeKeys} from '../../utils/masternodeKeys'
+import {platformNodeKeyRows} from '../../utils/platformNodeKeys'
 import {decryptImportedKey} from '../../utils/importedKeyEncryption'
 import {dashPayPayments} from '../../utils/dashPayContacts'
 import {DashPayDirection, DashPayPayment} from '../../types/DashPay'
@@ -45,6 +46,7 @@ import {
   IDENTITY_SCAN_LIMIT,
   MASTERNODE_KEY_MAX_INDEX,
   MASTERNODE_KEY_WINDOW,
+  MASTERNODE_PLATFORM_KEY_BATCH,
   PLATFORM_ACCOUNT,
 } from '../../constants/addresses'
 import {coreFeeDuffsFor} from '../../utils/coreFeeRate'
@@ -154,6 +156,7 @@ export class WalletService {
     await this.walletDAO.setCoreXpub(walletId, coreAccountNode.publicExtendedKey)
     await this.walletDAO.setDashPayXpub(walletId, (await this.keyPair.derivePath(hdKey, dashPayAccountPath(network))).publicExtendedKey)
     await this.walletDAO.saveMasternodeKeys(walletId, providerKeys)
+    await this.masternodeKeyDAO.savePlatformNodeKeys(walletId, platformNodeKeyRows(seed, network, 0, MASTERNODE_PLATFORM_KEY_BATCH))
 
     const coreXpub = coreAccountNode.publicExtendedKey
     const addresses: Address[] = []

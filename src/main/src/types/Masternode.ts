@@ -7,14 +7,15 @@ import type {Network} from './Network'
 import type {PreviewEntry} from './TransactionPreview'
 import type {UTXO} from './UTXO'
 
-export type MasternodeKeyRole = 'collateral' | 'voting' | 'owner' | 'operator'
+export type MasternodeKeyRole = 'collateral' | 'voting' | 'owner' | 'operator' | 'platformNode'
 // The roles a masternode list can be searched by, each walked as a key chain.
 export type MasternodeKeyChain = 'owner' | 'voting' | 'operator'
 export type MasternodeKeyFilter = MasternodeKeyChain | 'collateral'
 export type MasternodeType = 'Regular' | 'Evo'
 
-// An Evo's alone, null on a Regular node. platformNodeId is the Tenderdash node
-// id, whose key the node generated.
+// An Evo's alone, null on a Regular node. A null platformNodeId takes the
+// wallet's next unused platform key; a supplied one is checked against the
+// network's history.
 export interface MasternodePlatformFields {
   platformNodeId: string | null
   platformP2PPort: number | null
@@ -288,6 +289,7 @@ export interface MasternodeCollateral {
   type: string | null
   isShared: boolean | null
   shares: OwnedMasternodeShare[] | null
+  platformNodeId: string | null
 }
 
 export interface OwnedCollateral {
@@ -306,4 +308,18 @@ export interface MasternodeKeys {
   ownerXpub: string
   operatorPublicKey: Uint8Array
   operatorChainCode: Uint8Array
+}
+
+export interface ExtendedSecretKey {
+  privateKey: Uint8Array
+  chainCode: Uint8Array
+}
+
+// One derived platform P2P key. The secret is encrypted under the seed; the
+// public key alone derives the Tenderdash node id previews need.
+export interface PlatformNodeKey {
+  keyIndex: number
+  publicKey: Uint8Array
+  encryptedPrivateKey: string
+  used: boolean
 }

@@ -10,9 +10,16 @@ export const SHIELDED_ACCOUNT = 0
 // DIP-3 provider keys live at m/9'/coinType'/3'/<role>'. DIP-9 reserves 0';
 // DashSync pays a collateral its ProRegTx creates there.
 export const MASTERNODE_FEATURE = 3
-export const MASTERNODE_KEY_ROLE: Record<MasternodeKeyRole, number> = {collateral: 0, voting: 1, owner: 2, operator: 3}
+export const MASTERNODE_KEY_ROLE: Record<MasternodeKeyRole, number> = {collateral: 0, voting: 1, owner: 2, operator: 3, platformNode: 4}
 export const MASTERNODE_KEY_CHAINS: MasternodeKeyChain[] = ['owner', 'voting', 'operator']
 export const MASTERNODE_WALKED_CHAINS: MasternodeKeyFilter[] = [...MASTERNODE_KEY_CHAINS, 'collateral']
+// HMAC key of the SLIP-10 ed25519 master.
+export const ED25519_SEED_KEY = 'ed25519 seed'
+// SLIP-10 ed25519 is hardened-only, so platform node keys need the seed. A
+// batch ahead keeps registration passwordless; the pool grows on the next
+// password check when fewer than the gap are unused.
+export const MASTERNODE_PLATFORM_KEY_BATCH = 100
+export const MASTERNODE_PLATFORM_KEY_GAP = 10
 
 export const ADDRESS_PREFIX: Record<'mainnet' | 'testnet', {p2pkh: number; p2sh: number}> = {
   mainnet: {p2pkh: 76, p2sh: 16},

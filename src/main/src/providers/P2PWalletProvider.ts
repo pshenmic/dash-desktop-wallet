@@ -15,6 +15,7 @@ import {ConnectionStatus} from '../types/ConnectionStatus'
 import {Masternode, MasternodeKeyFilter, NetworkMasternode} from '../types/Masternode'
 import {Network} from '../types/Network'
 import {nodeKeyValues} from '../utils/masternodes'
+import {registeredPlatformNodeIds} from '../utils/platformNodeKeys'
 import {GovernanceVote, Proposal, ProposalTally} from '../types/Governance'
 import {isStaleProposal, proposalTally} from '../utils/governance'
 import {Logger} from '../utils/logger'
@@ -151,6 +152,22 @@ export class P2PWalletProvider implements WalletProvider {
       .map(node => node.collateralAddress != null ? node
         : {...node, collateralAddress: coins.get(`${node.collateralTxid}:${node.collateralVout}`) ?? null})
       .filter(node => nodeKeyValues(filter, node).some(key => wanted.has(key)))
+  }
+
+  // The SML only carries nodes that still exist, so the wallet's own special-
+  // transaction history is what remembers a revoked or dissolved one. Both are
+  // chain data; neither is the local key table.
+  async getRegisteredPlatformNodeIds(): Promise<Set<string> | null> {
+    const status = this.walletSyncService.getStatus()
+    if (status.phase !== 'synced' || status.walletId !== this.walletId) return null
+    const list = this.walletSyncService.getMasternodeList(this.network)
+    if (list == null) return null
+
+    const ids = new Set(list.flatMap(({platformNodeId}) => platformNodeId == null ? [] : [platformNodeId]))
+    for (const id of registeredPlatformNodeIds(await this.transactionDAO.getRawSpecialTransactions(this.walletId))) {
+      ids.add(id)
+    }
+    return ids
   }
 
   // A fresh node not indexed yet has no height to rewind to, so it stays fresh.

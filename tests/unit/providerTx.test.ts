@@ -211,6 +211,20 @@ describe('provider tx field checks', () => {
     expect(() => requireRegistrationFields({...registration, serviceAddress: '10.0.0.1:19999'}, 'testnet')).toThrow('not a public address')
   })
 
+  it('leaves an Evo registration id to derive, while a service update still needs one', () => {
+    const registration = {
+      type: 'Evo' as const, collateral: {txid: 'cc'.repeat(32), vout: 0}, serviceAddress: null, payoutAddress: 'y',
+      operatorReward: 0, ownerAddress: null, votingAddress: null, operatorPublicKey: null,
+      platformNodeId: null, platformP2PPort: 36656, platformHttpPort: 1443,
+    }
+    expect(() => requireRegistrationFields(registration, 'testnet')).not.toThrow()
+    expect(() => requireRegistrationFields({...registration, platformNodeId: 'xyz'}, 'testnet')).toThrow('platform node id')
+    expect(() => requireServiceUpdate('Evo', {
+      serviceAddress: '1.2.3.4:19999', operatorPayoutAddress: null,
+      platformNodeId: null, platformP2PPort: 36656, platformHttpPort: 1443,
+    }, 'testnet')).toThrow('platform node id')
+  })
+
   it('refuses a proTxHash that is not 32 bytes of hex', () => {
     expect(() => requireProTxHash('ab'.repeat(32))).not.toThrow()
     expect(() => requireProTxHash('ab')).toThrow('Not a proTxHash')

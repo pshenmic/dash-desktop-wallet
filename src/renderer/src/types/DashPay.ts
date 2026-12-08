@@ -14,6 +14,7 @@ export interface ActiveIdentityInput {
   identities: IdentityApiDto[]
   requested: string | null
   stored: string | null
+  now?: number
 }
 
 export interface ActiveIdentityResolution {

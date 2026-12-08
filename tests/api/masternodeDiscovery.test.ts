@@ -43,6 +43,9 @@ function source(list: NetworkMasternode[] | null | Error, utxos: UTXO[] = [], fo
       if (list instanceof Error) throw list
       return list?.filter(entry => nodeKeyValues(filter, entry).some(key => values.includes(key))) ?? null
     },
+    getRegisteredPlatformNodeIds: async () => list == null || list instanceof Error ? null : new Set(
+      list.flatMap(entry => entry.platformNodeId == null ? [] : [entry.platformNodeId]),
+    ),
     watchMasternodes: async (owned: Masternode[], fresh: Masternode[]) => {
       watched.push([owned.map(({proTxHash}) => proTxHash), fresh.map(({proTxHash}) => proTxHash)])
       return follows ? fresh.map(({proTxHash}) => proTxHash) : []
@@ -229,13 +232,14 @@ describe('MasternodeService.discover', () => {
   })
 
   it("shows the nodes a previous run stored, their registration's own facts intact, until this run has a list", async () => {
-    await discover(source([node('a', {ownerAddress: key('owner', 0)})]))
+    const platformNodeId = 'ab'.repeat(20)
+    await discover(source([node('a', {ownerAddress: key('owner', 0), type: 'Evo', platformNodeId})]))
 
     const restarted = newService()
     expect((await restarted.getMasternodesForDisplay(walletId))!.map(
-      ({proTxHash, type, status, isShared, collateralTxid, collateralVout, serviceAddress, importedRoles}) =>
-        [proTxHash, type, status, isShared, collateralTxid, collateralVout, serviceAddress, importedRoles]))
-      .toEqual([['a', 'Regular', 'Unknown', false, 'a'.repeat(64), 0, null, []]])
+      ({proTxHash, type, status, isShared, collateralTxid, collateralVout, serviceAddress, platformNodeId, importedRoles}) =>
+        [proTxHash, type, status, isShared, collateralTxid, collateralVout, serviceAddress, platformNodeId, importedRoles]))
+      .toEqual([['a', 'Evo', 'Unknown', false, 'a'.repeat(64), 0, null, platformNodeId, []]])
     expect(await restarted.getMasternodes(walletId)).toBeNull()
 
     await restarted.discover(walletId)

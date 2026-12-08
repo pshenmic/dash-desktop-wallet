@@ -3,8 +3,9 @@ import { Text } from '@renderer/components/dash-ui-kit-extended'
 import DashboardHeading from '@renderer/components/pages/dashboard/DashboardHeading'
 import CustomBadge from '@renderer/components/ui/CustomBadge'
 import NoResults from '@renderer/components/ui/NoResults'
-import { IDENTITY_KEY_TABLE_GRID, IDENTITY_KEYS_COPY, KEYS_TABLE_HEADERS } from '@renderer/constants/identityKeys'
+import { IDENTITY_KEY_TABLE_GRID, IDENTITY_KEYS_COPY, KEYS_TABLE_HEADERS, KEYS_TABLE_MIN_WIDTH_CLASS } from '@renderer/constants/identityKeys'
 import { CHIP_ACTION, SURFACE_PANEL, SURFACE_SECTION } from '@renderer/constants/surfaces'
+import { useNow } from '@renderer/hooks/useNow'
 import type { IdentityKeysSectionProps, PendingKeyAction } from '@renderer/types/IdentityKeys'
 import { sortedIdentityKeys } from '@renderer/utils/identityKeySetup'
 import KeyTableRow from './KeyTableRow'
@@ -13,6 +14,7 @@ import UpdateKeyModal from './UpdateKeyModal'
 
 export default function IdentityKeysSection({ walletId, identity, readOnly = false }: IdentityKeysSectionProps): React.JSX.Element {
   const keys = useMemo(() => sortedIdentityKeys(identity.keys), [identity.keys])
+  const now = useNow()
   const [pending, setPending] = useState<PendingKeyAction | null>(null)
   const [privateKeysOpen, setPrivateKeysOpen] = useState(false)
 
@@ -31,7 +33,7 @@ export default function IdentityKeysSection({ walletId, identity, readOnly = fal
         <NoResults noResults={IDENTITY_KEYS_COPY.empty} />
       ) : (
         <div className={`overflow-x-auto ${SURFACE_SECTION}`}>
-          <div className={'min-w-[46rem]'}>
+          <div className={KEYS_TABLE_MIN_WIDTH_CLASS}>
             <div className={`grid items-center gap-3 px-2.5 pb-3 ${IDENTITY_KEY_TABLE_GRID}`}>
               {KEYS_TABLE_HEADERS.map(header => (
                 <Text key={header} size={12} weight={'normal'} color={'brand'} opacity={50}>{header}</Text>
@@ -41,6 +43,7 @@ export default function IdentityKeysSection({ walletId, identity, readOnly = fal
               <KeyTableRow
                 key={key.keyId}
                 identityKey={key}
+                now={now}
                 readOnly={readOnly}
                 onAction={(identityKey, action) => setPending({ identityKey, action })}
               />
