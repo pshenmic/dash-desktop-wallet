@@ -29,6 +29,7 @@ import { useFiat } from '@renderer/hooks/useFiat'
 import { useDashPayUsernames } from '@renderer/hooks/useDashPayUsernames'
 import { usePeriodicDashPayRefresh } from '@renderer/hooks/useDashPayRefresh'
 import { refreshIdentities, useIdentities } from '@renderer/hooks/useIdentities'
+import { useNow } from '@renderer/hooks/useNow'
 import type { IdentityDetailProps } from '@renderer/types/Identities'
 import { formatApproxFiat } from '@renderer/utils/approxFiat'
 import { creditsToDuffs } from '@renderer/utils/balance'
@@ -45,6 +46,7 @@ export default function IdentityDetail({ walletId, identifier }: IdentityDetailP
   const network = status?.network ?? null
   const { isBalanceVisible } = useBalanceVisibility()
   const { format: formatFiat, rateReady, currency } = useFiat()
+  const now = useNow()
   const { identities, loading, err } = useIdentities(walletId)
   const identity = identities.find(entry => entry.identifier === identifier)
   const usernamesWalletId = identity == null ? undefined : walletId
@@ -142,7 +144,7 @@ export default function IdentityDetail({ walletId, identifier }: IdentityDetailP
               icon={<KeyIcon size={12} color={'currentColor'} className={IDENTITY_TOKEN_ICON_CLASS} />}
               label={IDENTITY_DETAIL_COPY.keys}
               value={<Text size={14} weight={'extrabold'} color={'brand'}>{identityKeysCountLabel(identity.keys.length)}</Text>}
-              subValue={`${activeKeysCount(identity.keys)} ${IDENTITY_DETAIL_COPY.active}`}
+              subValue={`${activeKeysCount(identity.keys, now)} ${IDENTITY_DETAIL_COPY.active}`}
             />
           </div>
           {votingNames.length > 0 && (

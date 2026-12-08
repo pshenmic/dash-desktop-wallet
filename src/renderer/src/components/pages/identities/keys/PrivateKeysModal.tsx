@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Text } from '@renderer/components/dash-ui-kit-extended'
+import { HighlightedIdentifier, Text } from '@renderer/components/dash-ui-kit-extended'
 import { ExclamationIcon } from '@renderer/components/dash-ui-kit-extended/icons'
 import Alert from '@renderer/components/ui/Alert'
 import HashField from '@renderer/components/ui/HashField'
@@ -15,10 +15,11 @@ import { SURFACE_SECTION } from '@renderer/constants/surfaces'
 import { AlertTone } from '@renderer/enums/AlertTone'
 import { ModalSize } from '@renderer/enums/ModalSize'
 import { StatusPillTone } from '@renderer/enums/StatusPillTone'
+import { useNow } from '@renderer/hooks/useNow'
 import type { PrivateKeysModalProps } from '@renderer/types/IdentityKeys'
 import { getErrorMessage } from '@renderer/utils/error'
-import { isIdentityKeyActive } from '@renderer/utils/identities'
-import { identityKeyLabel } from '@renderer/utils/identityKeyRequests'
+import { isIdentityKeyActive, isIdentityKeyExpired } from '@renderer/utils/identities'
+import { identityKeyLabel, identityKeyMetaLabel } from '@renderer/utils/identityKeyRequests'
 import { sortedIdentityKeys } from '@renderer/utils/identityKeySetup'
 
 export default function PrivateKeysModal({ open, onClose, walletId, identity }: PrivateKeysModalProps): React.JSX.Element {
@@ -26,6 +27,7 @@ export default function PrivateKeysModal({ open, onClose, walletId, identity }: 
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [privateKeys, setPrivateKeys] = useState<IdentityPrivateKeyDto[] | null>(null)
+  const now = useNow()
   const keys = useMemo(() => sortedIdentityKeys(identity.keys), [identity.keys])
 
   useEffect(() => {
@@ -83,11 +85,21 @@ export default function PrivateKeysModal({ open, onClose, walletId, identity }: 
           <div className={"mt-4 flex flex-col gap-3"}>
             {keys.map(key => {
               const privateKey = privateKeys.find(entry => entry.keyId === key.keyId)
+              const meta = identityKeyMetaLabel(key)
+              let statusPill: React.JSX.Element | null = null
+              if (!isIdentityKeyActive(key)) {
+                statusPill = <StatusPill tone={StatusPillTone.Inactive}>{IDENTITY_KEYS_COPY.disabled}</StatusPill>
+              } else if (isIdentityKeyExpired(key, now)) {
+                statusPill = <StatusPill tone={StatusPillTone.Warning}>{IDENTITY_KEYS_COPY.expired}</StatusPill>
+              }
               return (
                 <div key={key.keyId} className={`flex flex-col gap-3 ${SURFACE_SECTION}`}>
                   <div className={"flex items-center justify-between gap-3"}>
-                    <Text size={14} weight={"medium"} color={"brand"}>{identityKeyLabel(key)}</Text>
-                    {!isIdentityKeyActive(key) && <StatusPill tone={StatusPillTone.Inactive}>{IDENTITY_KEYS_COPY.disabled}</StatusPill>}
+                    <div className={"flex min-w-0 flex-col gap-0.5"}>
+                      <Text size={14} weight={"medium"} color={"brand"}>{identityKeyLabel(key)}</Text>
+                      {meta != null && <HighlightedIdentifier className={"text-xs! font-medium! font-mono opacity-60"}>{meta}</HighlightedIdentifier>}
+                    </div>
+                    {statusPill}
                   </div>
                   {privateKey == null ? (
                     <Text size={12} weight={"medium"} color={"brand"} opacity={50}>{PRIVATE_KEYS_COPY.notDerived}</Text>
