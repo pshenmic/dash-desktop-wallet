@@ -253,4 +253,45 @@ describe('proRegCustomFee', () => {
     expect(funded[1].description).toBe(MASTERNODE_RECEIVING_ADDRESS_DESCRIPTION)
     expect(funded[1].metadata).toEqual(['0.1 Dash', '1 UTXO'])
   })
+
+  it('excludes mined zero-confirmation coins and matches the collateral outpoint case-insensitively', () => {
+    const addrs = testAddresses()
+    const confirmed = makeUtxo({ txid: TXID_1, address: addrs.feeAddr, satoshis: 10_000_000n })
+    const minedZeroConf = makeUtxo({ txid: TXID_2, address: addrs.feeAddr, satoshis: 20_000_000n, height: 150, confirmations: 0 })
+    const mempool = makeUtxo({ txid: TXID_3, address: addrs.feeAddr, satoshis: 30_000_000n, height: 0, confirmations: 0 })
+    const collateralCoin = makeUtxo({ txid: COLLATERAL_TXID, address: addrs.feeAddr, satoshis: 40_000_000n })
+
+    const eligible = eligibleCustomFeeUtxos(
+      [confirmed, minedZeroConf, mempool, collateralCoin],
+      addrs.feeAddr,
+      { txid: COLLATERAL_TXID.toUpperCase(), vout: 0 },
+    )
+    expect(eligible).toEqual([confirmed])
+
+    const upperStoredCollateral = makeUtxo({ txid: COLLATERAL_TXID.toUpperCase(), address: addrs.feeAddr, satoshis: 40_000_000n })
+    expect(eligibleCustomFeeUtxos([upperStoredCollateral], addrs.feeAddr, { txid: COLLATERAL_TXID, vout: 0 })).toEqual([])
+    expect(eligibleCustomFeeUtxos([upperStoredCollateral], addrs.feeAddr, { txid: COLLATERAL_TXID, vout: 1 })).toEqual([upperStoredCollateral])
+
+    const funded = fundedFeeAddressOptions(
+      [{
+        walletId: 'w1',
+        accountId: 0,
+        address: addrs.feeAddr,
+        derivationPath: "m/44'/1'/0'/0/0",
+        index: 0,
+        isChange: 0,
+        isUsed: true,
+        balance: 100_000_000n,
+        txCount: 4,
+        label: null,
+        usdBalance: null,
+      }],
+      [],
+      new Map(),
+      [confirmed, minedZeroConf, mempool, collateralCoin],
+      { txid: COLLATERAL_TXID.toUpperCase(), vout: 0 },
+    )
+    expect(funded).toHaveLength(1)
+    expect(funded[0].metadata).toEqual(['0.1 Dash', '1 UTXO'])
+  })
 })

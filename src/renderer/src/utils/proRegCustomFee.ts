@@ -25,7 +25,7 @@ const DUMMY_TXID_HEX = '0'.repeat(64)
 
 function isEligibleFeeUtxo(utxo: FeeSelectableUtxo, collateral: { txid: string; vout: number } | null): boolean {
   if (isConfirmingUtxo(utxo) || utxo.isLocked || utxo.collateral === true) return false
-  if (collateral != null && utxo.txid === collateral.txid && utxo.vout === collateral.vout) return false
+  if (collateral != null && utxo.txid.toLowerCase() === collateral.txid.toLowerCase() && utxo.vout === collateral.vout) return false
   return true
 }
 

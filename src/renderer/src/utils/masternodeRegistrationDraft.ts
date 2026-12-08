@@ -8,6 +8,7 @@ import {
   TESTNET_DEFAULT_PLATFORM_P2P_PORT,
 } from '@renderer/constants/masternodes'
 import type {
+  MasternodeType,
   PersistedRegisterWizardState,
   RegisterWizardDraft,
 } from '@renderer/types/MasternodeRegistrationWizard'
@@ -74,6 +75,38 @@ export function createInitialRegisterDraft(network: Network | null): RegisterWiz
   }
 }
 
+export function createInitialRegisterWizardState(
+  network: Network | null,
+  active = false,
+): PersistedRegisterWizardState {
+  return {
+    active,
+    step: 0,
+    draft: createInitialRegisterDraft(network),
+    platformNodeIdMode: 'wallet',
+    derivedPlatformNodeId: null,
+    prepCoinMode: 'auto',
+    prepManualKeys: null,
+    preparedOutpoint: null,
+    preparedCoin: null,
+  }
+}
+
+export function applyRegisterWizardTypeChange(
+  state: PersistedRegisterWizardState,
+  type: MasternodeType,
+): PersistedRegisterWizardState {
+  if (state.draft.type === type) return state
+  return {
+    ...state,
+    draft: { ...state.draft, type, selectedCollateral: '' },
+    prepCoinMode: 'auto',
+    prepManualKeys: null,
+    preparedOutpoint: null,
+    preparedCoin: null,
+  }
+}
+
 export function hasCustomRegisterWizardDraft(
   state: Pick<PersistedRegisterWizardState, 'step' | 'draft'>,
   network: Network | null,
@@ -90,7 +123,7 @@ export function getOrCreateRegisterWizardState(
   network: Network | null,
 ): PersistedRegisterWizardState {
   if (!walletId) {
-    return { active: false, step: 0, draft: createInitialRegisterDraft(network) }
+    return createInitialRegisterWizardState(network)
   }
   const existing = registerWizardDrafts.get(walletId)
   if (existing) {
@@ -114,11 +147,7 @@ export function getOrCreateRegisterWizardState(
     registerWizardDrafts.set(walletId, migrated)
     return migrated
   }
-  const created: PersistedRegisterWizardState = {
-    active: false,
-    step: 0,
-    draft: createInitialRegisterDraft(network),
-  }
+  const created = createInitialRegisterWizardState(network)
   if (network == null) uninitializedNetworkDrafts.add(walletId)
   else uninitializedNetworkDrafts.delete(walletId)
   registerWizardDrafts.set(walletId, created)
@@ -165,11 +194,7 @@ export function resetRegisterWizardDraft(
     if (network == null) uninitializedNetworkDrafts.add(walletId)
     else uninitializedNetworkDrafts.delete(walletId)
   }
-  const next: PersistedRegisterWizardState = {
-    active,
-    step: 0,
-    draft: createInitialRegisterDraft(network),
-  }
+  const next = createInitialRegisterWizardState(network, active)
   if (walletId) registerWizardDrafts.set(walletId, next)
   return next
 }

@@ -403,7 +403,7 @@ describe('masternodeCollateralPrep', () => {
       confirmations: 0,
       isLocked: true,
     })
-    expect(fromEmpty[0].timestamp).toBeInstanceOf(Date)
+    expect(fromEmpty[0].timestamp).toBeNull()
 
     const fromLagging = ensurePreparedCollateralUtxo([other], { txid, vout: 0, address, satoshis })
     expect(fromLagging).toHaveLength(2)

@@ -288,7 +288,7 @@ export function ensurePreparedCollateralUtxo(
       address: params.address,
       satoshis: params.satoshis,
       height: 0,
-      timestamp: new Date(),
+      timestamp: null,
       confirmations: 0,
       isLocked: true,
     },

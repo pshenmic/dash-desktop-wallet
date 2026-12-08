@@ -10,6 +10,8 @@ import type { SegmentOption } from '@renderer/types/SegmentedControl'
 
 export const COMBINE_COLLATERAL_SELECTION = '__combine__'
 
+export const KEY_PREVIEW_PLACEHOLDER_PLATFORM_NODE_ID = '1'.repeat(40)
+
 export const WIZARD_SECTION_ICON_CHIP = 'flex size-6 shrink-0 items-center justify-center rounded-full bg-dash-brand/12 dark:bg-dash-mint/12 dash-text-primary'
 
 export const REGISTER_WIZARD_STEPS: readonly RegisterWizardStepMeta[] = [
@@ -97,6 +99,8 @@ export const REGISTER_WIZARD_COPY = {
   platformNodeIdDerivingPlaceholder: 'Deriving wallet Platform Node ID…',
   platformNodeIdWalletNote: "Auto-derived from this wallet’s DIP-9 Ed25519 P2P key (m/9'/coin'/3'/4'/index'). Edit to use an external Tenderdash node ID.",
   useWalletPlatformNodeIdButton: 'Use wallet ID',
+  platformNodeIdDeriveErrorTitle: 'Could not auto-derive a wallet Platform Node ID',
+  platformNodeIdDeriveErrorHint: 'Re-enter the wallet password to derive more Platform node keys, or paste the 40-hex Tenderdash node ID of an external Evonode server.',
   payoutWalletNote: 'Uses an unused receiving address from this wallet (m/44\'/coin\'/0\'/0/index) to receive masternode block rewards.',
   payoutWalletEmpty: 'No wallet receiving address available yet. Switch to Custom address or create one in Receive.',
   payoutHint: 'Receives the owner share of masternode block rewards.',
@@ -113,6 +117,8 @@ export const REGISTER_WIZARD_COPY = {
   previewLoadingLabel: 'Building ProRegTx preview…',
   awaitingCollateralConfirmationTitle: 'Waiting for collateral confirmation (1 block)…',
   awaitingCollateralConfirmationDescription: 'Dash Core requires at least 1 on-chain confirmation for the collateral output. Signing will unlock automatically once confirmed.',
+  manualCollateralUnverifiedTitle: 'Waiting for this wallet to index the collateral output…',
+  manualCollateralUnverifiedDescription: 'This manual outpoint is not yet confirmed or indexed in this wallet’s UTXO set. Signing will unlock automatically once the wallet sees it with at least 1 on-chain confirmation.',
   previewErrorTitle: 'Cannot build ProRegTx preview',
   previewTransactionSection: 'Transaction & Fee Preview',
   feeInputsLabel: 'Fee inputs',

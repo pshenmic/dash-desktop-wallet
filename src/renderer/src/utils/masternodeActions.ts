@@ -6,7 +6,10 @@ import type {
   Network,
   SelectableUtxo,
 } from '@renderer/api/types'
-import { COMBINE_COLLATERAL_SELECTION } from '@renderer/constants/masternodeRegistration'
+import {
+  COMBINE_COLLATERAL_SELECTION,
+  KEY_PREVIEW_PLACEHOLDER_PLATFORM_NODE_ID,
+} from '@renderer/constants/masternodeRegistration'
 import {
   EVO_MASTERNODE_TYPE,
   MAINNET_CORE_PORT,
@@ -31,6 +34,8 @@ import type {
   BuildKeyPreviewRegistrationInput,
   RegisterWizardDraft,
   RegisterWizardValidation,
+  RegistrationBroadcastGate,
+  RegistrationBroadcastGateInput,
   RegistrationCollateralSource,
   ResolvedRegistrationCollateralSource,
 } from '@renderer/types/MasternodeRegistrationWizard'
@@ -67,6 +72,47 @@ export function isConfirmingUtxo(
 
 export function isCollateralConfirmationError(message: string | null | undefined): boolean {
   return message != null && /collateral needs a confirmation first/i.test(message)
+}
+
+export function shouldRetryKeyPreviewWithPlaceholderNodeId(
+  dto: Pick<MasternodeRegistrationDto, 'type' | 'platformNodeId'>,
+  message: string,
+): boolean {
+  return dto.type === EVO_MASTERNODE_TYPE && dto.platformNodeId == null && /platform node key/i.test(message)
+}
+
+export function resolveRegistrationBroadcastGate({
+  selectedCoin,
+  dto,
+  preview,
+  customFeeError,
+  previewLoading,
+  previewRefreshing,
+  previewError,
+  broadcastError,
+}: RegistrationBroadcastGateInput): RegistrationBroadcastGate {
+  const collateralConfirmed = selectedCoin != null && !isConfirmingUtxo(selectedCoin)
+  const collateralConfirming = selectedCoin != null && isConfirmingUtxo(selectedCoin)
+  const manualCollateralUnverified = selectedCoin == null && dto != null && preview != null
+  const collateralErrorWaiting = isCollateralConfirmationError(previewError) || isCollateralConfirmationError(broadcastError)
+  const awaitingCollateralConfirmation = collateralConfirming || collateralErrorWaiting || manualCollateralUnverified
+  const showAuthorizeCard = collateralConfirmed
+    && preview != null
+    && customFeeError == null
+    && !previewLoading
+    && previewError == null
+    && !awaitingCollateralConfirmation
+  const showAuthorize = showAuthorizeCard && dto != null
+  return {
+    collateralConfirmed,
+    collateralConfirming,
+    manualCollateralUnverified,
+    collateralErrorWaiting,
+    awaitingCollateralConfirmation,
+    showAuthorizeCard,
+    showAuthorize,
+    canBroadcast: showAuthorize && !previewRefreshing,
+  }
 }
 
 export function eligibleCollateralUtxos(utxos: SelectableUtxo[], type: 'Regular' | 'Evo'): SelectableUtxo[] {
@@ -465,6 +511,15 @@ export function resolveCollateralSource(
   return source === 'manual' ? 'manual' : 'prepare'
 }
 
+export function resolveSelectedCollateralCoin<T extends Pick<SelectableUtxo, 'txid' | 'vout'>>(
+  selection: string,
+  collateralCoins: T[],
+): T | null {
+  if (selection === COMBINE_COLLATERAL_SELECTION) return null
+  if (selection === '') return collateralCoins[0] ?? null
+  return collateralCoins.find(coin => `${coin.txid}:${coin.vout}` === selection) ?? null
+}
+
 export function validateRegistrationWizard(
   draft: RegisterWizardDraft,
   collateralCoins: SelectableUtxo[],
@@ -483,7 +538,7 @@ export function validateRegistrationWizard(
     if (draft.selectedCollateral === COMBINE_COLLATERAL_SELECTION) {
       step1Error = 'Select an exact collateral UTXO, create an internal collateral transfer, or enter a manual outpoint'
     } else {
-      const active = collateralCoins.find(coin => `${coin.txid}:${coin.vout}` === draft.selectedCollateral) ?? collateralCoins[0] ?? null
+      const active = resolveSelectedCollateralCoin(draft.selectedCollateral, collateralCoins)
       if (active != null) {
         selectedCoin = active
         collateralOutpoint = `${active.txid}:${active.vout}`
@@ -588,7 +643,6 @@ export function buildKeyPreviewRegistrationDto({
   defaultPayoutAddress,
   network,
   fallbackPayoutAddresses = [],
-  preferWalletPlatformNodeId = false,
 }: BuildKeyPreviewRegistrationInput): MasternodeRegistrationDto | null {
   if (selectedCoin == null) return null
 
@@ -652,7 +706,7 @@ export function buildKeyPreviewRegistrationDto({
   }
 
   const evoPorts = validateEvoPlatformFields(
-    '1'.repeat(40),
+    KEY_PREVIEW_PLACEHOLDER_PLATFORM_NODE_ID,
     draft.platformP2PPort,
     draft.platformHttpPort,
     corePort,
@@ -679,9 +733,7 @@ export function buildKeyPreviewRegistrationDto({
 
   return {
     ...base,
-    platformNodeId: !preferWalletPlatformNodeId && isValidPlatformNodeId(draft.platformNodeId)
-      ? draft.platformNodeId.trim().toLowerCase()
-      : null,
+    platformNodeId: null,
     platformP2PPort,
     platformHttpPort,
   }

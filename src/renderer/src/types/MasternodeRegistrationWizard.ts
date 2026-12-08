@@ -7,6 +7,7 @@ import type {
   SelectableUtxo,
 } from '@renderer/api/types'
 import type { DropdownFieldOption } from './DropdownField'
+import type { CollateralPrepCoinMode } from './MasternodeCollateralPrep'
 
 export type MasternodeType = MasternodeRegistrationDto['type']
 
@@ -46,6 +47,12 @@ export interface PersistedRegisterWizardState {
   active: boolean
   step: number
   draft: RegisterWizardDraft
+  platformNodeIdMode: RegistrationKeySource
+  derivedPlatformNodeId: string | null
+  prepCoinMode: CollateralPrepCoinMode
+  prepManualKeys: string[] | null
+  preparedOutpoint: string | null
+  preparedCoin: SelectableUtxo | null
 }
 
 export interface RegisterWizardProps {
@@ -104,10 +111,12 @@ export interface RegisterStepAddressesProps extends RegisterStepSharedProps {
 }
 
 export interface RegisterStepNetworkProps extends RegisterStepSharedProps {
-  derivedPlatformNodeId?: string | null
-  platformNodeIdLoading?: boolean
-  onPlatformNodeIdChange?: (value: string) => void
-  onUseWalletPlatformNodeId?: () => void
+  platformNodeIdMode: RegistrationKeySource
+  derivedPlatformNodeId: string | null
+  platformNodeIdLoading: boolean
+  platformNodeIdError: string | null
+  onPlatformNodeIdChange: (value: string) => void
+  onUseWalletPlatformNodeId: () => void
 }
 
 export interface BuildKeyPreviewRegistrationInput {
@@ -116,7 +125,28 @@ export interface BuildKeyPreviewRegistrationInput {
   defaultPayoutAddress: string | null
   network: Network | null
   fallbackPayoutAddresses?: readonly string[]
-  preferWalletPlatformNodeId?: boolean
+}
+
+export interface RegistrationBroadcastGateInput {
+  selectedCoin: Pick<SelectableUtxo, 'height' | 'confirmations'> | null
+  dto: MasternodeRegistrationDto | null
+  preview: MasternodeRegistrationPreviewDto | null
+  customFeeError: string | null
+  previewLoading: boolean
+  previewRefreshing: boolean
+  previewError: string | null
+  broadcastError: string | null
+}
+
+export interface RegistrationBroadcastGate {
+  collateralConfirmed: boolean
+  collateralConfirming: boolean
+  manualCollateralUnverified: boolean
+  collateralErrorWaiting: boolean
+  awaitingCollateralConfirmation: boolean
+  showAuthorizeCard: boolean
+  showAuthorize: boolean
+  canBroadcast: boolean
 }
 
 export interface RegisterStepCollateralProps extends RegisterStepSharedProps {
@@ -151,7 +181,6 @@ export interface RegisterStepReviewProps extends RegisterStepSharedProps {
   passwordInvalid: boolean
   broadcastError: string | null
   busy: boolean
-  canBroadcast: boolean
   onSubmit: () => void
 }
 
