@@ -1,8 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import PageTabs from '@renderer/components/ui/PageTabs'
-import { addressesPage } from '@renderer/constants'
-import { SURFACE_PANEL } from '@renderer/constants/surfaces'
+import SearchField from '@renderer/components/ui/SearchField'
+import { addressesPage, ADDRESSES_SEARCH_COPY } from '@renderer/constants'
+import { SEARCH_CLEAR_LABEL, TOOLBAR_SEARCH_CLASS } from '@renderer/constants/listToolbar'
+import { CHIP_ACTION, SURFACE_PANEL } from '@renderer/constants/surfaces'
 import AddressCard from './AddressCard'
 import PlatformAddressCard from './PlatformAddressCard'
 import ShieldedAddressTab from './ShieldedAddressTab'
@@ -17,48 +19,70 @@ import ListSkeleton from '@renderer/components/ui/Skeleton'
 import NoResults from '@renderer/components/ui/NoResults'
 import RetryButton from '@renderer/components/ui/RetryButton'
 import { NoResultsTone } from '@renderer/enums/NoResultsTone'
+import type { AddressTabContentProps } from '@renderer/types/Addresses'
 import type { AddressListProps } from '@renderer/types/ExportKey'
-import type { RetryButtonProps } from '@renderer/types/RetryButton'
 import { WalletAddressDto } from '@renderer/api/types'
+import { matchesAddressQuery } from '@renderer/utils/addressSearch'
 
 function TabContent<T>({
   items,
+  visibleItems,
+  query,
+  onQueryChange,
   loading,
   err,
   errorMessage,
   emptyMessage,
   renderItem,
   onRetry,
-}: {
-  items: T[]
-  loading: boolean
-  err: string | null
-  errorMessage: string
-  emptyMessage: string
-  renderItem: (item: T) => React.JSX.Element
-  onRetry?: RetryButtonProps['onRetry']
-}): React.JSX.Element {
-  if (loading) {
-    return <ListSkeleton rows={6} rowClassName="h-[2.5rem] rounded-[.875rem]" />
-  }
-
-  if (err) {
-    return (
-      <NoResults
-        tone={NoResultsTone.Error}
-        noResults={errorMessage}
-        action={onRetry && <RetryButton onRetry={onRetry} />}
-      />
-    )
-  }
-
-  if (items.length === 0) {
-    return <NoResults noResults={emptyMessage} />
-  }
+  footer,
+}: AddressTabContentProps<T>): React.JSX.Element {
+  const searchRef = useRef<HTMLInputElement>(null)
 
   return (
-    <div className={"flex flex-col gap-[.625rem]"}>
-      {items.map(renderItem)}
+    <div className={"flex flex-col gap-5 w-full"}>
+      {(items.length > 0 || query !== '') && (
+        <SearchField
+          ref={searchRef}
+          value={query}
+          onChange={onQueryChange}
+          placeholder={ADDRESSES_SEARCH_COPY.placeholder}
+          ariaLabel={ADDRESSES_SEARCH_COPY.label}
+          className={TOOLBAR_SEARCH_CLASS}
+        />
+      )}
+      <div className={"flex flex-col gap-[.625rem] w-full"}>
+        {loading && <ListSkeleton rows={6} rowClassName="h-[2.5rem] rounded-[.875rem]" />}
+        {!loading && err && (
+          <NoResults
+            tone={NoResultsTone.Error}
+            noResults={errorMessage}
+            action={onRetry && <RetryButton onRetry={onRetry} />}
+          />
+        )}
+        {!loading && !err && items.length === 0 && (
+          <NoResults noResults={emptyMessage} />
+        )}
+        {!loading && !err && items.length > 0 && visibleItems.length === 0 && (
+          <NoResults
+            title={ADDRESSES_SEARCH_COPY.noMatch}
+            action={
+              <button
+                type={"button"}
+                className={CHIP_ACTION}
+                onClick={() => {
+                  searchRef.current?.focus()
+                  onQueryChange('')
+                }}
+              >
+                {SEARCH_CLEAR_LABEL}
+              </button>
+            }
+          />
+        )}
+        {!loading && !err && visibleItems.length > 0 && visibleItems.map(renderItem)}
+        {!loading && !err && query.trim() === '' && footer}
+      </div>
     </div>
   )
 }
@@ -73,6 +97,7 @@ export default function AddressList({ coreGated = false, onExportKey }: AddressL
       ? requestedTab
       : coreGated ? 'platform' : 'receiving'
   )
+  const [query, setQuery] = useState('')
   const { tabs } = addressesPage
   const { status } = useAuth()
   const walletId = status?.selectedWalletId ?? undefined
@@ -85,6 +110,29 @@ export default function AddressList({ coreGated = false, onExportKey }: AddressL
   const { labelsByAddress } = useReceiveRequests(walletId)
   const retryAddresses = walletId === undefined ? undefined : () => refreshAddresses(walletId)
   const retryPlatformAddresses = walletId === undefined ? undefined : () => refreshPlatformAddresses(walletId)
+
+  useEffect(() => {
+    setQuery('')
+  }, [walletId])
+
+  const visibleReceiving = useMemo(
+    () => receiving.filter(item =>
+      matchesAddressQuery(item.address, labelsByAddress.get(item.address), query),
+    ),
+    [receiving, labelsByAddress, query],
+  )
+  const visibleChange = useMemo(
+    () => change.filter(item =>
+      matchesAddressQuery(item.address, labelsByAddress.get(item.address), query),
+    ),
+    [change, labelsByAddress, query],
+  )
+  const visiblePlatform = useMemo(
+    () => platformAddresses.filter(item =>
+      matchesAddressQuery(item.platformAddress, labelsByAddress.get(item.platformAddress), query),
+    ),
+    [platformAddresses, labelsByAddress, query],
+  )
 
   const renderAddress = (item: WalletAddressDto): React.JSX.Element => (
     <AddressCard
@@ -100,36 +148,38 @@ export default function AddressList({ coreGated = false, onExportKey }: AddressL
       value: 'receiving',
       label: tabs.receiving,
       content: coreGated ? <SyncGateNotice /> : (
-        <div className={"flex flex-col gap-[.625rem]"}>
-          <TabContent
-            items={receiving}
-            loading={loading}
-            err={err}
-            errorMessage={"Failed to load addresses"}
-            emptyMessage={"No addresses found"}
-            renderItem={renderAddress}
-            onRetry={retryAddresses}
-          />
-          <AddAddressSection walletId={walletId} kind={"receiving"} />
-        </div>
+        <TabContent
+          items={receiving}
+          visibleItems={visibleReceiving}
+          query={query}
+          onQueryChange={setQuery}
+          loading={loading}
+          err={err}
+          errorMessage={"Failed to load addresses"}
+          emptyMessage={"No addresses found"}
+          renderItem={renderAddress}
+          onRetry={retryAddresses}
+          footer={<AddAddressSection walletId={walletId} kind={"receiving"} />}
+        />
       ),
     },
     {
       value: 'change',
       label: tabs.change,
       content: coreGated ? <SyncGateNotice /> : (
-        <div className={"flex flex-col gap-[.625rem]"}>
-          <TabContent
-            items={change}
-            loading={loading}
-            err={err}
-            errorMessage={"Failed to load addresses"}
-            emptyMessage={"No addresses found"}
-            renderItem={renderAddress}
-            onRetry={retryAddresses}
-          />
-          <AddAddressSection walletId={walletId} kind={"change"} />
-        </div>
+        <TabContent
+          items={change}
+          visibleItems={visibleChange}
+          query={query}
+          onQueryChange={setQuery}
+          loading={loading}
+          err={err}
+          errorMessage={"Failed to load addresses"}
+          emptyMessage={"No addresses found"}
+          renderItem={renderAddress}
+          onRetry={retryAddresses}
+          footer={<AddAddressSection walletId={walletId} kind={"change"} />}
+        />
       ),
     },
     {
@@ -138,33 +188,32 @@ export default function AddressList({ coreGated = false, onExportKey }: AddressL
       content: !platformLoading && !platformErr && platformAddresses.length === 0 ? (
         <PlatformUnlockTab walletId={walletId} />
       ) : (
-        <div className={"flex flex-col gap-[.625rem]"}>
-          <TabContent
-            items={platformAddresses}
-            loading={platformLoading}
-            err={platformErr}
-            errorMessage={"Failed to load platform addresses"}
-            emptyMessage={"No platform addresses found"}
-            renderItem={(item) => (
-              <PlatformAddressCard
-                key={item.platformAddress}
-                {...item}
-                label={labelsByAddress.get(item.platformAddress) ?? null}
-                onExportKey={onExportKey ? () => onExportKey({ address: item.platformAddress }) : undefined}
-              />
-            )}
-            onRetry={retryPlatformAddresses}
-          />
-          {!platformLoading && !platformErr && (
-            <AddAddressSection walletId={walletId} kind={"platform"} />
+        <TabContent
+          items={platformAddresses}
+          visibleItems={visiblePlatform}
+          query={query}
+          onQueryChange={setQuery}
+          loading={platformLoading}
+          err={platformErr}
+          errorMessage={"Failed to load platform addresses"}
+          emptyMessage={"No platform addresses found"}
+          renderItem={(item) => (
+            <PlatformAddressCard
+              key={item.platformAddress}
+              {...item}
+              label={labelsByAddress.get(item.platformAddress) ?? null}
+              onExportKey={onExportKey ? () => onExportKey({ address: item.platformAddress }) : undefined}
+            />
           )}
-        </div>
+          onRetry={retryPlatformAddresses}
+          footer={!platformLoading && !platformErr ? <AddAddressSection walletId={walletId} kind={"platform"} /> : undefined}
+        />
       ),
     },
     {
       value: 'shielded',
       label: tabs.shielded,
-      content: <ShieldedAddressTab walletId={walletId} />,
+      content: <ShieldedAddressTab walletId={walletId} query={query} onQueryChange={setQuery} />,
     },
   ]
 
@@ -175,6 +224,7 @@ export default function AddressList({ coreGated = false, onExportKey }: AddressL
           items={tabItems}
           value={activeTab}
           onValueChange={setActiveTab}
+          className={"w-full min-w-0"}
         />
       </div>
     </div>
