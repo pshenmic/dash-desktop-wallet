@@ -271,7 +271,7 @@ export const REGISTER_MASTERNODE_COPY = {
   evoOption: 'Evonode · 4,000 DASH',
   collateralLabel: 'Collateral UTXO',
   noCollateralUtxos: 'No unspent coin of the required collateral amount is available in this wallet.',
-  confirmingBadge: 'Confirming',
+  confirmingBadge: 'Pending',
   confirmedBlockPrefix: 'Block #',
   confirmingCollateralTitle: 'Collateral transaction is still confirming',
   confirmingCollateralDescription: 'This collateral output is unconfirmed in the mempool. You can select it now, though Dash Core requires confirmation on-chain to accept ProRegTx.',

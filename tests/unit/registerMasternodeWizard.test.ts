@@ -533,6 +533,9 @@ describe('RegisterWizardSteps UI', () => {
       }),
     )
     expect(unconfirmedMarkup).toContain(REGISTER_MASTERNODE_COPY.confirmingBadge)
+    expect(REGISTER_MASTERNODE_COPY.confirmingBadge).toBe('Pending')
+    expect(unconfirmedMarkup).toContain('Pending')
+    expect(unconfirmedMarkup).not.toContain('>Confirming<')
     expect(unconfirmedMarkup).toContain(REGISTER_MASTERNODE_COPY.networkFee)
     expect(unconfirmedMarkup).toContain(REGISTER_WIZARD_COPY.feeInputsLabel)
     expect(unconfirmedMarkup).toContain(REGISTER_WIZARD_COPY.changeOutputLabel)
@@ -693,6 +696,43 @@ describe('RegisterWizardSteps UI', () => {
     expect(exactMarkup).toContain(MASTERNODE_COLLATERAL_PREP_COPY.selectedInputsLabel)
     expect(exactMarkup).toContain(`1 · ${davToDash(100_000_000_000n)} ${DASH_UNIT}`)
     expect(exactMarkup).toContain('viewBox="0 0 8 10"')
+
+    const unconfirmedExact = makeCoin({
+      txid: 'd'.repeat(64),
+      vout: 0,
+      address: makeDashAddress(140, 6),
+      satoshis: 100_000_000_000n,
+      height: 0,
+      confirmations: 0,
+      isLocked: true,
+    })
+    const unconfirmedExactMarkup = renderWithTheme(
+      React.createElement(PrepareCollateralSection, {
+        walletId: 'w1',
+        type: 'Regular',
+        network: 'testnet',
+        utxos: [unconfirmedExact],
+        receiving: [],
+        requests: [],
+        claimedAddresses: new Set<string>(),
+        labelsByAddress: new Map<string, string>(),
+        badgeFor: () => undefined,
+        addressesLoading: false,
+        addressesError: null,
+        onRetryAddresses: () => {},
+        activeExactOutpoint: `${unconfirmedExact.txid}:${unconfirmedExact.vout}`,
+        preparedOutpoint: null,
+        utxosLoading: false,
+        utxosError: null,
+        onRetryUtxos: () => {},
+        onSelectExactOutpoint: () => {},
+        onStartCombineMode: () => {},
+        onPrepared: () => {},
+      }),
+    )
+    expect(MASTERNODE_COLLATERAL_PREP_COPY.confirmingCoinBadge).toBe('Pending')
+    expect(unconfirmedExactMarkup).toContain(MASTERNODE_COLLATERAL_PREP_COPY.confirmingCoinBadge)
+    expect(unconfirmedExactMarkup).not.toContain('>Confirming<')
   })
 })
 

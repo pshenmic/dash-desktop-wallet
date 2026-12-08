@@ -44,7 +44,7 @@ export const MASTERNODE_COLLATERAL_PREP_COPY = {
   labelTooltip: 'Optional wallet label saved for this collateral address so you can identify your node easily across Masternodes and Receive.',
   summaryTooltip: 'Shows the exact collateral output sent to your wallet address, selected input coins, estimated network fee, and any change returned to this wallet.',
   authorizeTooltip: 'Enter your wallet password to unlock local signing keys and broadcast this internal collateral transfer.',
-  confirmingCoinBadge: 'Confirming',
+  confirmingCoinBadge: 'Pending',
   invalidAddressError: 'Choose or enter a valid wallet P2PKH address.',
   noCoinsSelectedError: 'Select at least one spendable UTXO.',
 } as const
