@@ -56,11 +56,11 @@ import {
   autoSelectCollateralPrepUtxos,
   defaultCollateralLabel,
   displayedCollateralCoinsSelection,
+  ensurePreparedCollateralUtxo,
   fallbackCollateralTargetAddress,
   isExactCollateralCoin,
   isSufficientPrepCoin,
   lockCollateralOutpoint,
-  markOutpointLockedInUtxos,
   nextCollateralLabelOnAddressChange,
   pickFreshCollateralTargetAddress,
   planCollateralInvoiceSync,
@@ -304,7 +304,12 @@ export default function PrepareCollateralSection({
       const createdOutpoint = resolveCreatedCollateralOutpoint(sent.txid, requiredDuffs, refreshedUtxos)
       const { txid, vout } = parseOutpoint(createdOutpoint) ?? { txid: sent.txid, vout: 0 }
       await lockCollateralOutpoint(walletId, { txid, vout }).catch(() => {})
-      const lockedRefreshedUtxos = markOutpointLockedInUtxos(refreshedUtxos, txid, vout)
+      const lockedRefreshedUtxos = ensurePreparedCollateralUtxo(refreshedUtxos, {
+        txid,
+        vout,
+        address: trimmedAddress,
+        satoshis: requiredDuffs,
+      })
       invalidateAsyncCache('receiveAddress', walletId)
       void refreshAddresses(walletId)
       void refreshBalance(walletId)

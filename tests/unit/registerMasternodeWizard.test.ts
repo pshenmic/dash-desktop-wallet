@@ -12,7 +12,10 @@ import { COLLATERAL_CONFIRMATION_POLL_MS } from '@renderer/constants'
 import { DASH_UNIT } from '@renderer/constants/balance'
 import { MASTERNODE_COLLATERAL_PREP_COPY } from '@renderer/constants/masternodeCollateralPrep'
 import { REGISTER_MASTERNODE_COPY } from '@renderer/constants/masternodeNodes'
-import { REGISTER_WIZARD_COPY } from '@renderer/constants/masternodeRegistration'
+import {
+  COMBINE_COLLATERAL_SELECTION,
+  REGISTER_WIZARD_COPY,
+} from '@renderer/constants/masternodeRegistration'
 import type { RegisterWizardDraft, RegisterWizardValidation } from '@renderer/types/MasternodeRegistrationWizard'
 import { davToDash } from '@renderer/utils/balance'
 import { buildKeyPreviewRegistrationDto, isCollateralConfirmationError, keyPreviewRequestKey } from '@renderer/utils/masternodeActions'
@@ -732,6 +735,8 @@ describe('RegisterWizardSteps UI', () => {
     )
     expect(MASTERNODE_COLLATERAL_PREP_COPY.confirmingCoinBadge).toBe('Pending')
     expect(unconfirmedExactMarkup).toContain(MASTERNODE_COLLATERAL_PREP_COPY.confirmingCoinBadge)
+    expect(unconfirmedExactMarkup).toContain(MASTERNODE_COLLATERAL_PREP_COPY.exactSelectedReadyTitle)
+    expect(unconfirmedExactMarkup).not.toContain(MASTERNODE_COLLATERAL_PREP_COPY.submitButton)
     expect(unconfirmedExactMarkup).not.toContain('>Confirming<')
   })
 })
@@ -1404,5 +1409,124 @@ describe('Collateral locking hooks in PrepareCollateralSection and RegisterMaste
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('preserves prepared unconfirmed collateral selection in RegisterMasternodeWizard even when live utxos lag', async () => {
+    const harness = createHookHarness()
+    setupMockedReact(harness)
+
+    const existingConfirmed = makeCoin({ txid: '1'.repeat(64), vout: 0, address: makeDashAddress(140, 60) })
+    const preparedTxid = '2'.repeat(64)
+    const preparedAddress = makeDashAddress(140, 61)
+    const preparedCoin = makeCoin({
+      txid: preparedTxid,
+      vout: 1,
+      address: preparedAddress,
+      height: 0,
+      confirmations: 0,
+      isLocked: true,
+    })
+    let liveUtxos = [existingConfirmed]
+    const initialDraft = createInitialRegisterDraft('testnet')
+    const wizardState = {
+      active: true,
+      step: 1,
+      network: 'testnet' as const,
+      draft: {
+        ...initialDraft,
+        collateralSource: 'prepare' as const,
+        selectedCollateral: COMBINE_COLLATERAL_SELECTION,
+      },
+    }
+
+    vi.doMock('@renderer/api', () => ({
+      API: {
+        setUtxoLocked: vi.fn().mockResolvedValue(undefined),
+        verifyWalletPassword: vi.fn().mockResolvedValue(true),
+        previewMasternodeRegistration: vi.fn().mockResolvedValue(makePreview()),
+        getPreferences: vi.fn().mockResolvedValue({ general: { coreFeeMultiplier: 1 } }),
+        signAndBroadcastMasternodeRegistration: vi.fn(),
+      },
+    }))
+    vi.doMock('@renderer/contexts/AuthContext', () => ({
+      useAuth: () => ({ status: { network: 'testnet', walletDataRevision: 1 } }),
+    }))
+    vi.doMock('@renderer/hooks/useWalletUtxos', () => ({
+      useWalletUtxos: () => ({ utxos: liveUtxos, loading: false, error: null, retry: vi.fn() }),
+    }))
+    vi.doMock('@renderer/hooks/useWalletAddressOptions', () => ({
+      useWalletAddressOptions: () => ({
+        options: [],
+        receiving: [],
+        change: [],
+        requests: [],
+        claimedAddresses: new Set<string>(),
+        labelsByAddress: new Map<string, string>(),
+        defaultPayoutAddress: makeDashAddress(140, 62),
+        badgeFor: () => undefined,
+        loading: false,
+        err: null,
+        retry: () => {},
+      }),
+    }))
+    vi.doMock('@renderer/hooks/useAdresses', () => ({ refreshAddresses: vi.fn().mockResolvedValue(undefined) }))
+    vi.doMock('@renderer/hooks/useAsyncWithCache', () => ({ invalidateAsyncCache: vi.fn() }))
+    vi.doMock('@renderer/hooks/useMasternodes', () => ({ refreshMasternodes: vi.fn().mockResolvedValue(undefined) }))
+    vi.doMock('@renderer/hooks/useWalletBalance', () => ({ refreshBalance: vi.fn().mockResolvedValue(undefined) }))
+    vi.doMock('@renderer/utils/masternodeRegistrationDraft', async importOriginal => ({
+      ...(await importOriginal<typeof import('@renderer/utils/masternodeRegistrationDraft')>()),
+      getOrCreateRegisterWizardState: () => wizardState,
+      saveRegisterWizardState: () => {},
+      clearRegisterWizardDraft: () => {},
+    }))
+    vi.doMock('@renderer/utils/pendingMasternodes', () => ({ recordPendingMasternode: () => {} }))
+    vi.doMock('@renderer/components/pages/transfer/TransferWizard', () => ({ default: 'mock-transfer-wizard' }))
+    vi.doMock('@renderer/components/pages/masternodes/nodes/PrepareCollateralSection', () => ({
+      default: 'mock-prepare-collateral-section',
+    }))
+    vi.doMock('@renderer/components/pages/masternodes/nodes/RegisterWizardSteps', () => ({
+      RegisterStepAddresses: 'mock-step-addresses',
+      RegisterStepCollateral: 'mock-step-collateral',
+      RegisterStepNetwork: 'mock-step-network',
+      RegisterStepNodeType: 'mock-step-node-type',
+      RegisterStepReview: 'mock-step-review',
+      RegisterWizardDone: 'mock-wizard-done',
+    }))
+
+    const { default: MockedRegisterMasternodeWizard } = await import('@renderer/components/pages/masternodes/nodes/RegisterMasternodeWizard')
+
+    const renderWizard = () => {
+      harness.resetRender()
+      return MockedRegisterMasternodeWizard({
+        walletId: 'wallet-1',
+        onBack: () => {},
+        onOpenNode: () => {},
+      })
+    }
+
+    let tree = renderWizard()
+    let wizardEl = collectElements(tree).find(el => el.type === 'mock-transfer-wizard')!
+    let stepsProp = wizardEl.props.steps as Array<{ content: React.ReactElement<Record<string, unknown>> }>
+    const prepEl = stepsProp[1].content.props.prepareSection as React.ReactElement<Record<string, unknown>>
+    ;(prepEl.props.onPrepared as (outpoint: string, refreshedUtxos: SelectableUtxo[]) => void)(
+      `${preparedTxid}:1`,
+      [preparedCoin],
+    )
+
+    tree = renderWizard()
+    for (const effect of harness.pendingEffects.splice(0)) effect()
+    tree = renderWizard()
+    wizardEl = collectElements(tree).find(el => el.type === 'mock-transfer-wizard')!
+    stepsProp = wizardEl.props.steps as Array<{ content: React.ReactElement<Record<string, unknown>> }>
+    expect(stepsProp[1].content.props.activeCollateral).toBe(`${preparedTxid}:1`)
+    expect((stepsProp[1].content.props.prepareSection as React.ReactElement<Record<string, unknown>>).props.activeExactOutpoint).toBe(`${preparedTxid}:1`)
+
+    liveUtxos = [existingConfirmed, preparedCoin]
+    tree = renderWizard()
+    for (const effect of harness.pendingEffects.splice(0)) effect()
+    tree = renderWizard()
+    wizardEl = collectElements(tree).find(el => el.type === 'mock-transfer-wizard')!
+    stepsProp = wizardEl.props.steps as Array<{ content: React.ReactElement<Record<string, unknown>> }>
+    expect(stepsProp[1].content.props.activeCollateral).toBe(`${preparedTxid}:1`)
   })
 })

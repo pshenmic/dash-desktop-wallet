@@ -272,6 +272,29 @@ export function markOutpointLockedInUtxos<T extends Pick<SelectableUtxo, 'txid' 
   )
 }
 
+export function ensurePreparedCollateralUtxo(
+  utxos: SelectableUtxo[],
+  params: { txid: string; vout: number; address: string; satoshis: bigint },
+): SelectableUtxo[] {
+  const locked = markOutpointLockedInUtxos(utxos, params.txid, params.vout)
+  if (locked.some(utxo => utxo.txid === params.txid && utxo.vout === params.vout)) {
+    return locked
+  }
+  return [
+    {
+      txid: params.txid,
+      vout: params.vout,
+      address: params.address,
+      satoshis: params.satoshis,
+      height: 0,
+      timestamp: new Date(),
+      confirmations: 0,
+      isLocked: true,
+    },
+    ...locked,
+  ]
+}
+
 export function displayedCollateralCoinsSelection(
   activeExactCoin: Pick<SelectableUtxo, 'satoshis'> | null,
   activeExactOutpoint: string | null,

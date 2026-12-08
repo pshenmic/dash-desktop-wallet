@@ -104,6 +104,7 @@ export default function RegisterMasternodeWizard({
   const [coreFeeMultiplier, setCoreFeeMultiplier] = useState(1)
   const [preparedOutpoint, setPreparedOutpoint] = useState<string | null>(null)
   const [prepUtxoSnapshot, setPrepUtxoSnapshot] = useState<SelectableUtxo[] | null>(null)
+  const [preparedCoin, setPreparedCoin] = useState<SelectableUtxo | null>(null)
   const prevNetworkRef = useRef(network)
   const portsEditedRef = useRef(false)
   const autoLockedOutpointRef = useRef<{ txid: string; vout: number } | null>(null)
@@ -118,13 +119,20 @@ export default function RegisterMasternodeWizard({
   const manualRetryRef = useRef(false)
 
   useEffect(() => {
-    if (prepUtxoSnapshot == null) return
+    if (prepUtxoSnapshot == null && preparedCoin == null) return
     if (preparedOutpoint == null || utxos.some(u => `${u.txid}:${u.vout}` === preparedOutpoint)) {
       setPrepUtxoSnapshot(null)
+      setPreparedCoin(null)
     }
-  }, [utxos, prepUtxoSnapshot, preparedOutpoint])
+  }, [utxos, prepUtxoSnapshot, preparedCoin, preparedOutpoint])
 
-  const effectiveUtxos = prepUtxoSnapshot ?? utxos
+  const effectiveUtxos = useMemo(() => {
+    const base = prepUtxoSnapshot ?? utxos
+    if (preparedCoin != null && !base.some(u => u.txid === preparedCoin.txid && u.vout === preparedCoin.vout)) {
+      return [preparedCoin, ...base]
+    }
+    return base
+  }, [prepUtxoSnapshot, utxos, preparedCoin])
 
   const updateWizardState = (
     updater: (current: PersistedRegisterWizardState) => PersistedRegisterWizardState,
@@ -163,11 +171,14 @@ export default function RegisterMasternodeWizard({
   )
   const activeExactOutpoint = useMemo(() => {
     if (draft.selectedCollateral === COMBINE_COLLATERAL_SELECTION) return null
-    const matched = collateralCoins.find(coin => `${coin.txid}:${coin.vout}` === draft.selectedCollateral)
-      ?? collateralCoins[0]
-      ?? null
-    return matched != null ? `${matched.txid}:${matched.vout}` : null
-  }, [collateralCoins, draft.selectedCollateral])
+    const matched = draft.selectedCollateral !== ''
+      ? collateralCoins.find(coin => `${coin.txid}:${coin.vout}` === draft.selectedCollateral) ?? null
+      : null
+    if (matched != null) return `${matched.txid}:${matched.vout}`
+    if (draft.selectedCollateral !== '' && draft.selectedCollateral === preparedOutpoint) return null
+    const fallback = collateralCoins[0] ?? null
+    return fallback != null ? `${fallback.txid}:${fallback.vout}` : null
+  }, [collateralCoins, draft.selectedCollateral, preparedOutpoint])
   const activeCollateral = activeExactOutpoint ?? (
     draft.selectedCollateral === COMBINE_COLLATERAL_SELECTION ? COMBINE_COLLATERAL_SELECTION : ''
   )
@@ -411,6 +422,7 @@ export default function RegisterMasternodeWizard({
     setBroadcastError(null)
     setPreparedOutpoint(null)
     setPrepUtxoSnapshot(null)
+    setPreparedCoin(null)
     setCompletedCollateralAddress(null)
     const fresh = resetRegisterWizardDraft(walletId, network, true)
     wizardStateRef.current = fresh
@@ -528,6 +540,8 @@ export default function RegisterMasternodeWizard({
               }}
               onPrepared={(outpoint, refreshedUtxos) => {
                 if (refreshedUtxos.length > 0) setPrepUtxoSnapshot(refreshedUtxos)
+                const createdCoin = refreshedUtxos.find(u => `${u.txid}:${u.vout}` === outpoint) ?? null
+                setPreparedCoin(createdCoin)
                 setPreparedOutpoint(outpoint)
                 updateWizardState(current => ({
                   ...current,

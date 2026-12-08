@@ -24,6 +24,7 @@ import {
   autoSelectCollateralPrepUtxos,
   defaultCollateralLabel,
   displayedCollateralCoinsSelection,
+  ensurePreparedCollateralUtxo,
   fallbackCollateralTargetAddress,
   isExactCollateralCoin,
   isSufficientPrepCoin,
@@ -375,6 +376,39 @@ describe('masternodeCollateralPrep', () => {
     expect(updated[1].isLocked).toBe(true)
     expect(updated[2].isLocked).toBe(false)
     expect(target.isLocked).toBe(false)
+  })
+
+  it('ensures prepared collateral UTXO is locked when present or prepended unconfirmed when lagging', () => {
+    const txid = 'a'.repeat(64)
+    const address = 'yPreparedAddr1'
+    const satoshis = requiredCollateralDuffs('Regular')
+    const other = coin('b'.repeat(64), 0, 50_000_000_000n, { isLocked: false })
+
+    const present = ensurePreparedCollateralUtxo(
+      [other, coin(txid, 1, satoshis, { address, isLocked: false })],
+      { txid, vout: 1, address, satoshis },
+    )
+    expect(present).toHaveLength(2)
+    expect(present[0].isLocked).toBe(false)
+    expect(present[1]).toMatchObject({ txid, vout: 1, address, satoshis, isLocked: true })
+
+    const fromEmpty = ensurePreparedCollateralUtxo([], { txid, vout: 0, address, satoshis })
+    expect(fromEmpty).toHaveLength(1)
+    expect(fromEmpty[0]).toMatchObject({
+      txid,
+      vout: 0,
+      address,
+      satoshis,
+      height: 0,
+      confirmations: 0,
+      isLocked: true,
+    })
+    expect(fromEmpty[0].timestamp).toBeInstanceOf(Date)
+
+    const fromLagging = ensurePreparedCollateralUtxo([other], { txid, vout: 0, address, satoshis })
+    expect(fromLagging).toHaveLength(2)
+    expect(fromLagging[0]).toMatchObject({ txid, vout: 0, address, satoshis, height: 0, confirmations: 0, isLocked: true })
+    expect(fromLagging[1]).toBe(other)
   })
 
   it('computes displayed selection count and duffs for exact vs combine modes and expands list height to 600px', () => {
