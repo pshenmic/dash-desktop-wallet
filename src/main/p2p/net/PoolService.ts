@@ -3,7 +3,7 @@ import {AddrInfo, Message, Messages, Networks, NODE_COMPACT_FILTERS, Peer, Pool}
 import {Network} from '../../src/types/Network'
 import {bannedSet, dialTarget, parsePeerAddress, peerTarget} from './peerAddress'
 import {PeerRegistry} from './peerRegistry'
-import {FALLBACK_PEERS, PEER_KEEPALIVE_DELAY_MS, POOL_ADDRESS_RESERVE, POOL_CONNECT_HEADROOM, POOL_DIAL_REPORT_TICKS, POOL_FALLBACK_TICKS, POOL_FILL_STALL_LIMIT, POOL_MAX_CONNECTIONS, POOL_MIN_PEERS, POOL_PING_FIRST_MS, POOL_PING_INTERVAL_MS, POOL_READY_PEERS, POOL_REFILL_INTERVAL_MS, POOL_SHORT_REPORT_TICKS, POOL_SILENCE_PROBE_MS, POOL_SILENCE_TIMEOUT_MS} from '../constants'
+import {FALLBACK_PEERS, PEER_KEEPALIVE_DELAY_MS, POOL_ADDRESS_RESERVE, POOL_CONNECT_HEADROOM, POOL_DIAL_REPORT_TICKS, POOL_FALLBACK_MIN_READY, POOL_FALLBACK_TICKS, POOL_FILL_STALL_LIMIT, POOL_MAX_CONNECTIONS, POOL_MIN_PEERS, POOL_PING_FIRST_MS, POOL_PING_INTERVAL_MS, POOL_READY_PEERS, POOL_REFILL_INTERVAL_MS, POOL_SHORT_REPORT_TICKS, POOL_SILENCE_PROBE_MS, POOL_SILENCE_TIMEOUT_MS} from '../constants'
 
 // One pool, many subscribers. Workers must not instantiate their own Pool —
 // parallel pools fight for the same peer addresses and make peer-state
@@ -64,7 +64,7 @@ export class PoolService extends EventEmitter {
   private lastReady = -1
   private stalledFills = 0
   private shortTicks = 0
-  private emptyTicks = 0
+  private fallbackTicks = 0
   private dialTicks = 0
   private failedDials = 0
   private seatedDials = 0
@@ -190,11 +190,12 @@ export class PoolService extends EventEmitter {
         if (Date.now() - (this.pingedAt.get(peer) ?? 0) >= POOL_PING_INTERVAL_MS) this.pingPeer(peer)
       }
 
-      // Nothing connected is a different failure from being under target: it
-      // means discovery produced no usable address, which no amount of
-      // refilling fixes.
-      if (ready > 0) this.emptyTicks = 0
-      else if (!this.pinnedOnly && ++this.emptyTicks >= POOL_FALLBACK_TICKS) this.dialFallbackPeers()
+      // A pool this small has no usable discovery: a single seed address can be
+      // a VPN's fake-IP entry that answers the handshake, gossips no addresses,
+      // and keeps the pool from ever widening. The built-in list is the one
+      // source that does not depend on DNS or on a peer's addr reply.
+      if (ready >= POOL_FALLBACK_MIN_READY) this.fallbackTicks = 0
+      else if (!this.pinnedOnly && ++this.fallbackTicks >= POOL_FALLBACK_TICKS) this.dialFallbackPeers()
 
       if (ready < this.minPeers && ++this.shortTicks >= POOL_SHORT_REPORT_TICKS) {
         this.shortTicks = 0
@@ -419,7 +420,10 @@ export class PoolService extends EventEmitter {
     this.fallbackDialled = true
 
     const parsed = this.parsePeers(FALLBACK_PEERS[this.network])
-    this.log.info(`no peers after ${(POOL_FALLBACK_TICKS * POOL_REFILL_INTERVAL_MS) / 1000}s — dialling ${parsed.length} built-in address(es)`)
+    this.log.info(
+      `only ${this.readyPeers.size} ready peer(s) after ${(POOL_FALLBACK_TICKS * POOL_REFILL_INTERVAL_MS) / 1000}s — ` +
+      `dialling ${parsed.length} built-in address(es)`,
+    )
     this.addAddresses(parsed)
   }
 

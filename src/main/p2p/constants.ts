@@ -132,7 +132,13 @@ export const POOL_ADDRESS_RESERVE = 100
 // and reported rather than dropped.
 export const POOL_DIAL_REPORT_TICKS = 60
 
-// Refill ticks with nothing connected before the built-in peers are dialled.
+// Ready peers below which the pool has no usable discovery at all. One is not:
+// a VPN's fake-IP DNS resolves every seed to a single address, that address
+// answers the handshake and gossips nothing, and the pool then sits on it
+// forever.
+export const POOL_FALLBACK_MIN_READY = 2
+
+// Refill ticks under POOL_FALLBACK_MIN_READY before the built-in peers are dialled.
 export const POOL_FALLBACK_TICKS = 2
 
 // Nothing else probes a peer: dash-core-p2p answers ping but never sends one,

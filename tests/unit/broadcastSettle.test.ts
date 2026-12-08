@@ -137,15 +137,14 @@ describe('what a broadcast accepts as proof', () => {
     await settled
   })
 
-  // Carrying the tx wins over observing it: below this the pool cannot do both.
-  it('spares no witness when the pool can barely carry the tx', async () => {
-    const settled = expect(start(minPeerAcks)).rejects.toThrow(/no peer to spare as a propagation witness/)
+  // The measured failure: a lone DNS seed peer took the bytes and the tx was
+  // mined, but with no witness to spare the wallet waited out the timeout and
+  // called it rejected. A pool this small has no better evidence to offer.
+  it('takes delivery as proof when the pool cannot spare a witness', async () => {
+    const result = start(minPeerAcks)
     captured.session.deliverToInvited()
 
     expect(captured.session.invSentTo.size).toBe(minPeerAcks)
-
-    await vi.advanceTimersByTimeAsync(timeoutMs)
-
-    await settled
+    await expect(result).resolves.toMatchObject({peersDelivered: ['10.0.0.0:19999'], instantLocked: false})
   })
 })

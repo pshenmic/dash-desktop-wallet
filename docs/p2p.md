@@ -30,6 +30,16 @@ Things the code cannot tell you, and that a plausible-looking change breaks:
 - **A pool resting under its ready target is intended.** Dead gossip addresses
   are the majority, and their socket setup and teardown run on the thread
   parsing sync responses. Do not fix it by dialling harder.
+- **One ready peer is not discovery.** A VPN's fake-IP DNS resolves every seed
+  to one address; that peer completes the handshake, gossips nothing, and the
+  pool then sits on it while looking alive. Below `POOL_FALLBACK_MIN_READY` the
+  built-in list is dialled once — the one source that needs neither DNS nor a
+  peer's `addr` reply.
+- **A broadcast on a pool too small to spare a witness settles on delivery.**
+  With `minPeerAcks + 1` peers or fewer, reserving a witness would leave the tx
+  unannounced, and Core never relays it back to the peer that announced it, so
+  no evidence beyond the write can exist. Waiting instead fails sends that did
+  reach the network.
 - **No hardcoded block hashes.** Trust anchors come from `cfcheckpt` or
   `GENESIS`; do not add a checkpoint table.
 - **x11 comes from `crypto-toothpick`** (native, WASM fallback) and resolves its

@@ -33,12 +33,15 @@ vi.mock('dash-core-p2p', async () => {
 })
 
 import {PoolService} from '../../src/main/p2p/net/PoolService'
-import {FALLBACK_PEERS, POOL_FALLBACK_TICKS, POOL_REFILL_INTERVAL_MS} from '../../src/main/p2p/constants'
+import {FALLBACK_PEERS, POOL_FALLBACK_MIN_READY, POOL_FALLBACK_TICKS, POOL_REFILL_INTERVAL_MS} from '../../src/main/p2p/constants'
 import {Network} from '../../src/main/src/types/Network'
 
 const dialled = (service: PoolService): string[] =>
   ((service.pool as unknown as {_addrs: Array<{ip: {v4?: string; v6?: string}; port: number}>})._addrs)
     .map(a => `${a.ip.v4 ?? a.ip.v6}:${a.port}`)
+
+const readyPeers = (count: number): Array<{host: string; port: number}> =>
+  Array.from({length: count}, (_, i) => ({host: `68.67.122.${i + 38}`, port: 19999}))
 
 const tick = (times: number): void => {
   vi.advanceTimersByTime(POOL_REFILL_INTERVAL_MS * times)
@@ -59,11 +62,24 @@ describe('built-in peer fallback', () => {
   it('stays out of the way while discovery is producing peers', () => {
     const service = new PoolService('testnet')
     service.start()
-    service.readyPeers.add({host: '68.67.122.38', port: 19999} as never)
+    for (const peer of readyPeers(POOL_FALLBACK_MIN_READY)) service.readyPeers.add(peer as never)
 
     tick(POOL_FALLBACK_TICKS + 2)
 
     expect(dialled(service)).toEqual([])
+    service.stop()
+  })
+
+  // A VPN's fake-IP DNS resolves every seed to one address, and that peer need
+  // not gossip anything: one ready peer is a pool that cannot grow.
+  it('dials the built-in addresses when a lone seed peer is all that connected', () => {
+    const service = new PoolService('testnet')
+    service.start()
+    service.readyPeers.add(readyPeers(1)[0] as never)
+
+    tick(POOL_FALLBACK_TICKS)
+
+    expect(dialled(service)).toEqual(FALLBACK_PEERS.testnet)
     service.stop()
   })
 
@@ -107,15 +123,15 @@ describe('built-in peer fallback', () => {
     service.stop()
   })
 
-  it('resets the count when a peer connects before the grace period is up', () => {
+  it('resets the count when peers connect before the grace period is up', () => {
     const service = new PoolService('testnet')
     service.start()
 
     tick(POOL_FALLBACK_TICKS - 1)
-    const peer = {host: '68.67.122.38', port: 19999} as never
-    service.readyPeers.add(peer)
+    const peers = readyPeers(POOL_FALLBACK_MIN_READY)
+    for (const peer of peers) service.readyPeers.add(peer as never)
     tick(1)
-    service.readyPeers.delete(peer)
+    for (const peer of peers) service.readyPeers.delete(peer as never)
     tick(POOL_FALLBACK_TICKS - 1)
 
     expect(dialled(service)).toEqual([])

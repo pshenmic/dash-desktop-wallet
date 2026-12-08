@@ -116,11 +116,10 @@ export class BroadcastService {
           succeed()
           return
         }
-        // A pinned peer set is normally too small to hold a witness back, and
-        // Core never relays a tx toward the peer that announced it — so nothing
-        // short of a lock can ever prove propagation here. Delivery is then the
-        // only positive evidence there is.
-        if (spread() || (this.peerPool.pinnedOnly && witnesses.size === 0 && delivered().size > 0)) succeed()
+        // Too small a pool cannot both carry the tx and hold a witness back, and
+        // Core never relays a tx toward the peer that announced it — so with no
+        // witness reserved, delivery is the only positive evidence there is.
+        if (spread() || (witnesses.size === 0 && delivered().size > 0)) succeed()
       }
 
       const armUnsolicited = (peer: Peer): void => {
@@ -214,10 +213,10 @@ export class BroadcastService {
             `witnesses=${witnesses.size}, islock=${session.instantLocked}`
           // Dash Core dropped BIP61 reject, so a peer that refuses the tx says
           // nothing. The evidence therefore has to be positive — a witness
-          // announcing the txid back, or a lock — and neither arrived. The tx is
-          // armed before broadcast, so a lock would already have settled this.
+          // announcing the txid back, or a lock — and neither arrived. Delivery
+          // settles this branch earlier unless no peer took the bytes at all.
           if (witnesses.size === 0) {
-            fail(`no peer to spare as a propagation witness, and no instant lock arrived (${diagnostics})`)
+            fail(`no peer took the tx within ${timeoutMs}ms, and no instant lock arrived (${diagnostics})`)
             return
           }
           fail(`no witness saw the tx enter a mempool within ${timeoutMs}ms (${diagnostics})`)
