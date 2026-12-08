@@ -1,25 +1,15 @@
 import type {Knex} from 'knex'
 
 // DIP-3 provider account keys, public, so masternode keys derive without the
-// seed. A wallet has a full row or none; one created before this table gets its
-// row the next time the password is verified.
+// seed. A wallet has all five columns or none; one created before this
+// migration gets them the next time the password is verified.
 export async function up(knex: Knex): Promise<void> {
-  await knex.schema.createTable('masternode_keys', table => {
-    table.text('wallet_id').notNullable().references('wallet_id').inTable('wallet')
-    table.text('collateral_xpub').notNullable()
-    table.text('voting_xpub').notNullable()
-    table.text('owner_xpub').notNullable()
-    table.binary('operator_public_key').notNullable()
-    table.binary('operator_chain_code').notNullable()
-    table.primary(['wallet_id'])
-  })
-
-  // Ed25519 has no public derivation, so each platform node key is stored.
-  await knex.schema.createTable('masternode_platform_keys', table => {
-    table.text('wallet_id').notNullable().references('wallet_id').inTable('wallet')
-    table.integer('key_index').notNullable()
-    table.binary('public_key').notNullable()
-    table.primary(['wallet_id', 'key_index'])
+  await knex.schema.alterTable('wallet', table => {
+    table.text('masternode_collateral_xpub').nullable()
+    table.text('masternode_voting_xpub').nullable()
+    table.text('masternode_owner_xpub').nullable()
+    table.binary('masternode_operator_public_key').nullable()
+    table.binary('masternode_operator_chain_code').nullable()
   })
 
   // Only the collateral of the wallet's masternodes: it must stay unspendable
@@ -32,6 +22,11 @@ export async function up(knex: Knex): Promise<void> {
     // The p2p scan was rewound to this node's registration, so no payout change
     // before it was missed. Rows from rpc mode stay false and are rescanned once.
     table.boolean('followed').notNullable().defaultTo(false)
+    // A ProRegTx fixes a node's type and share table, so they are kept with the
+    // collateral and shown while the next list has not answered.
+    table.text('type').nullable()
+    table.boolean('is_shared').nullable()
+    table.text('shares').nullable()
     table.primary(['wallet_id', 'pro_tx_hash'])
   })
 
@@ -41,6 +36,11 @@ export async function up(knex: Knex): Promise<void> {
     table.text('wallet_id').notNullable().references('wallet_id').inTable('wallet')
     table.text('role').notNullable()
     table.text('public_key').notNullable()
+    // A voting key imported for a shared node signs governance votes, so its secret
+    // is kept encrypted under the wallet seed; the public identifier still drives
+    // discovery. Owner and operator imports keep their secret too, for consent and
+    // ProUpServTx signing.
+    table.text('encrypted_private_key').nullable()
     table.primary(['wallet_id', 'role', 'public_key'])
   })
 }
@@ -48,6 +48,11 @@ export async function up(knex: Knex): Promise<void> {
 export async function down(knex: Knex): Promise<void> {
   await knex.schema.dropTableIfExists('masternode_imported_keys')
   await knex.schema.dropTableIfExists('masternodes')
-  await knex.schema.dropTableIfExists('masternode_platform_keys')
-  await knex.schema.dropTableIfExists('masternode_keys')
+  await knex.schema.alterTable('wallet', table => {
+    table.dropColumn('masternode_operator_chain_code')
+    table.dropColumn('masternode_operator_public_key')
+    table.dropColumn('masternode_owner_xpub')
+    table.dropColumn('masternode_voting_xpub')
+    table.dropColumn('masternode_collateral_xpub')
+  })
 }

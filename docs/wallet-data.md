@@ -54,6 +54,23 @@ process hears locks even in the default `rpc` mode.
   timeoutMs)`, which `AssetLockService` uses as a backstop; they also feed
   `markChainlockedUpTo`.
 
+## Locked UTXOs
+
+A lock is an outpoint in `locked_utxos` (`TransactionDAO.setUtxoLocked`), not a
+property of the address or of `transaction_outputs` — rpc-mode coins have no
+local output row, and rewind/abandon rewrite the rows they do have. Both
+providers read the set when they assemble UTXOs and mark matching coins
+`isLocked: true`; every selection path (`selectCoins`, `maxSelectableAmount`,
+`selectTransferInputs`) skips them. Unlocking one outpoint leaves every other
+coin on the address alone.
+
+A payment request can carry `lockIncoming`: while it is set, each coin recorded
+on its address — from the lock pool's mempool `incomingTx` or an applied block —
+is locked by outpoint. Creating the request also locks the coins already on the
+address through `WalletService.lockAddressUtxos`, which reads the mode's UTXO
+provider. Deleting the request does not unlock them; spending one is an explicit
+`setUtxoLocked(false)` for that outpoint.
+
 ## Incoming mempool txs (lock pool)
 
 Payments are spotted before any block carries them: `SyncService` matches TX invs

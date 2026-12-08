@@ -250,6 +250,7 @@ describe('receiveRequestKind and toReceiveRequest', () => {
         amountDuffs: 250_000_000n,
         label: 'Invoice #7',
         message: null,
+        lockIncoming: false,
         createdAt: 1_700_000_000_000,
       }),
     ).toEqual({

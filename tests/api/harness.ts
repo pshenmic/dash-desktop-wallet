@@ -15,6 +15,7 @@ import {PlatformTransactionDAO} from '../../src/main/src/database/PlatformTransa
 import {ShieldedAddressDAO} from '../../src/main/src/database/ShieldedAddressDAO'
 import {MasternodeKeyDAO} from '../../src/main/src/database/MasternodeKeyDAO'
 import {MasternodeDAO} from '../../src/main/src/database/MasternodeDAO'
+import {MasternodeIdentityDAO} from '../../src/main/src/database/MasternodeIdentityDAO'
 import {TransactionDAO} from '../../src/main/src/database/TransactionDAO'
 import {PaymentRequestDAO} from '../../src/main/src/database/PaymentRequestDAO'
 import {CoreDiscoveryService} from '../../src/main/src/services/core/CoreDiscoveryService'
@@ -38,11 +39,13 @@ export interface Harness {
   knex: Knex
   walletDAO: WalletDAO
   masternodeKeyDAO: MasternodeKeyDAO
+  masternodeIdentityDAO: MasternodeIdentityDAO
   addressDAO: AddressDAO
   identityDAO: IdentityDAO
   transactionDAO: TransactionDAO
   paymentRequestDAO: PaymentRequestDAO
   walletService: WalletService
+  walletSyncService: WalletSyncService
   providers: WalletProviderFactory
   coreDiscoveryService: CoreDiscoveryService
   prevOutService: CorePrevOutService
@@ -74,7 +77,7 @@ export async function harness(): Promise<Harness> {
   const preferences = Preferences.default()
   preferences.general.connectionType = 'p2p'
   const applicationService = new ApplicationService(preferences)
-  const walletSyncService = new WalletSyncService(walletDAO, addressDAO, transactionDAO, preferences)
+  const walletSyncService = new WalletSyncService(walletDAO, addressDAO, transactionDAO, preferences, paymentRequestDAO)
 
   const request = vi.fn().mockResolvedValue({identities: [], nextFreeIndex: 0})
   const platform = {request} as unknown as PlatformWorkerService
@@ -88,8 +91,9 @@ export async function harness(): Promise<Harness> {
   const coreLockService = new CoreLockService(walletDAO, addressDAO, walletSyncService, coreTransactionService, providers, preferences)
 
   const masternodeKeyDAO = new MasternodeKeyDAO(knex)
-  const walletCredentialsService = new WalletCredentialsService(walletDAO, addressDAO, masternodeKeyDAO, new PlatformAddressDAO(knex), TEST_PBKDF2_ITERATIONS)
-  const identityService = new IdentityService(walletDAO, identityDAO, dashPayCache, platform)
+  const masternodeIdentityDAO = new MasternodeIdentityDAO(knex)
+  const walletCredentialsService = new WalletCredentialsService(walletDAO, addressDAO, new PlatformAddressDAO(knex), masternodeKeyDAO, TEST_PBKDF2_ITERATIONS)
+  const identityService = new IdentityService(walletDAO, identityDAO, masternodeIdentityDAO, dashPayCache, platform)
 
   // Stubbed rather than built: the real one reads the platform explorer, and
   // nothing in a test may reach the network.
@@ -107,11 +111,13 @@ export async function harness(): Promise<Harness> {
     knex,
     walletDAO,
     masternodeKeyDAO,
+    masternodeIdentityDAO,
     addressDAO,
     identityDAO,
     transactionDAO,
     paymentRequestDAO,
     walletService,
+    walletSyncService,
     providers,
     coreDiscoveryService,
     prevOutService,

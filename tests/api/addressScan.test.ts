@@ -30,7 +30,12 @@ const providerStub = (scan: AddressUsage[] | null): WalletProvider => ({
   getConnectionStatus: async () => 'online',
   nextUnusedAddress: async () => '',
   getMasternodes: async () => null,
+  getRegisteredPlatformNodeIds: async () => null,
   watchMasternodes: async () => [],
+  getProposals: async () => null,
+  getProposalTally: async () => null,
+  getProposalVotes: async () => null,
+  refreshGovernance: async () => undefined,
 })
 
 describe('address discovery from an xpub scan', () => {

@@ -36,7 +36,12 @@ const providerStub = (utxos: UTXO[], ready = true): WalletProvider => ({
   getTxLockStatus: async () => ({instantLocked: false, chainlocked: false, confirmed: false}),
   nextUnusedAddress: async () => '',
   getMasternodes: async () => null,
+  getRegisteredPlatformNodeIds: async () => null,
   watchMasternodes: async () => [],
+  getProposals: async () => null,
+  getProposalTally: async () => null,
+  getProposalVotes: async () => null,
+  refreshGovernance: async () => undefined,
 })
 
 describe('listing the coins a send can draw on', () => {
