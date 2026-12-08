@@ -1231,9 +1231,6 @@ function WalletTransferHub(): React.JSX.Element {
         operation={operation}
         selection={normalizedCoinControl}
         coreAddresses={coreAddresses}
-        coreAddressesLoading={coreAddressesLoading}
-        coreAddressesError={coreAddressesError}
-        onRetryCoreAddresses={() => { if (walletId) invalidateAsyncCache('addresses', walletId) }}
         utxos={utxos}
         utxosLoading={utxosLoading}
         utxosLocalSnapshot={utxosLocalSnapshot}
