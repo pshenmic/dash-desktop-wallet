@@ -1081,7 +1081,7 @@ function WalletTransferHub(): React.JSX.Element {
     || operation === TransferOperation.IdentityToAddress || operation === TransferOperation.IdentityToIdentity || operation === TransferOperation.IdentityCreate
 
   return (
-    <div className={"relative flex flex-col h-[calc(100dvh-8rem)] pb-4"} inert={confirmOpen || verifying || notesUnlockOpen || resumeOpen || dismissConfirmOpen}>
+    <div className={"relative flex flex-col h-[calc(var(--app-vh)-8rem)] pb-4"} inert={confirmOpen || verifying || notesUnlockOpen || resumeOpen || dismissConfirmOpen}>
       {previewOpen && review && <SendTransactionPreview
         data={preview.data}
         loading={preview.loading}

@@ -5,6 +5,7 @@ import { IconProps } from "../dash-ui-kit-extended/icons";
 import SidebarHeader from "./SidebarHeader";
 import SidebarNavGroup from "../ui/NavGroup";
 import { useDebugMode } from "@renderer/hooks/useDebugMode";
+import { isNavItemVisible } from "@renderer/utils/appMenu";
 
 const iconMap: Record<string, React.FC<IconProps>> = {
   'dashboard': DashboardIcon,
@@ -21,7 +22,7 @@ const iconMap: Record<string, React.FC<IconProps>> = {
 const asideStyles = cva(
   `
     relative
-    h-screen
+    h-[var(--app-vh)]
     flex
     flex-col
     min-w-[16.125rem]
@@ -50,7 +51,7 @@ export default function Sidebar(): React.JSX.Element {
               key={group.id}
               label={group.label}
               items={group.items
-                .filter((item) => !item.debugOnly || debugMode)
+                .filter((item) => isNavItemVisible(item, debugMode))
                 .map((item) => ({
                   items: item,
                   icon: iconMap[item.id]

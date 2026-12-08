@@ -76,7 +76,7 @@ export default function Layout({ children }: LayoutProps): React.JSX.Element {
   }
 
   return (
-    <div id={SCROLL_CONTAINER_ID} className={"relative w-full h-screen flex flex-col overflow-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"}>
+    <div id={SCROLL_CONTAINER_ID} className={"relative w-full h-[var(--app-vh)] flex flex-col overflow-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"}>
       <header className={"flex items-center justify-between mt-12 px-12"}>
         <div className={"flex items-center gap-[.625rem]"}>
           <DropdownSelect

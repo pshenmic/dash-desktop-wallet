@@ -146,6 +146,48 @@ interface PlatformTransactionPartDTO {
   amount: bigint
 }
 
+// Mirrors src/main/src/types/Menu, which the bundles do not share.
+type AppMenuCommand =
+  | 'lock-wallet' | 'export-transactions' | 'open-settings' | 'toggle-balances'
+  | 'theme-system' | 'theme-light' | 'theme-dark'
+  | 'zoom-in' | 'zoom-out' | 'zoom-reset'
+  | 'go-dashboard' | 'go-transactions' | 'go-send' | 'go-receive' | 'go-addresses'
+  | 'go-identities' | 'go-dashpay' | 'go-back' | 'go-forward'
+  | 'connection-settings' | 'application-logs' | 'toggle-advanced-mode' | 'about'
+
+type AppMenuState = {
+  unlocked: boolean
+  advancedMode: boolean
+  theme: 'system' | 'light' | 'dark'
+  balancesHidden: boolean
+  hiddenCommands: AppMenuCommand[]
+}
+
+type AppMenuModel = {
+  customTitleBar: boolean
+  items: Array<{ id: 'file' | 'edit' | 'view' | 'go' | 'tools' | 'help'; label: string }>
+}
+
+type AppInfo = {
+  name: string
+  version: string
+  electron: string
+  chrome: string
+  node: string
+  os: string
+  arch: string
+  packaged: boolean
+}
+
+interface AppMenuBridge {
+  getModel(): Promise<AppMenuModel>
+  popup(id: AppMenuModel['items'][number]['id'], x: number, y: number): Promise<void>
+  setState(state: AppMenuState): Promise<void>
+  setTitleBarColors(c: { color: string; symbolColor: string }): Promise<void>
+  getAppInfo(): Promise<AppInfo>
+  onCommand(cb: (command: AppMenuCommand) => void): () => void
+}
+
 declare global {
   interface Window {
     electron: ElectronAPI
@@ -264,5 +306,6 @@ declare global {
       system: () => Promise<void>
       onChange: (callback: (isDark: boolean) => void) => void
     }
+    appMenu: AppMenuBridge
   }
 }

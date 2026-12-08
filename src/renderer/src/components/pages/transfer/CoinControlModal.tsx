@@ -281,7 +281,7 @@ export default function CoinControlModal({
         backLabel={PAGE_HEADERS.coinControl.back}
       />
 
-      <div className={`flex flex-col min-w-0 h-[calc(100dvh-17rem)] min-h-96 ${SURFACE_PANEL}`}>
+      <div className={`flex flex-col min-w-0 h-[calc(var(--app-vh)-17rem)] min-h-96 ${SURFACE_PANEL}`}>
           {!fixed && (
             <div className={'mb-4 flex flex-wrap items-center justify-between gap-3 shrink-0'}>
               <div className={'flex flex-wrap items-center gap-2 text-sm dash-text-default'}>

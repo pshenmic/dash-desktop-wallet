@@ -34,6 +34,10 @@ export function useZoomPreference(): ZoomPreference {
   return useSyncExternalStore(subscribe, getSnapshot)
 }
 
+export function getZoomFactor(): number {
+  return zoomFactor(preference)
+}
+
 export function ZoomController(): null {
   const zoom = useZoomPreference()
 

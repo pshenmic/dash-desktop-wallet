@@ -14,6 +14,8 @@ body {
 
 @layer base {
   :root {
+    --titlebar-h: 0px;
+    --app-vh: calc(100dvh - var(--titlebar-h));
     --color-background: var(--color-dash-white);
   }
 
@@ -22,7 +24,7 @@ body {
   }
 
   body {
-    min-height: 100vh;
+    min-height: var(--app-vh);
     background: var(--color-background);
     font-family: var(--font-dash-main);
     -webkit-font-smoothing: antialiased;
