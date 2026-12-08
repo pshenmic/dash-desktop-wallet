@@ -230,6 +230,24 @@ export interface ListedUtxo extends SelectableUtxo {
 
 export type MasternodeKeyRole = 'owner' | 'voting' | 'operator'
 
+export interface MasternodeShareDto {
+  ownerAddress: string
+  amountDuffs: bigint
+}
+
+export interface OwnedMasternodeShareDto extends MasternodeShareDto {
+  keyIndex: number | null
+  imported: boolean
+  canSign: boolean
+}
+
+export interface MasternodeCollateralDto {
+  proTxHash: string
+  txid: string
+  vout: number
+  address: string | null
+}
+
 // publicKey is what the list carries for the role: the address for owner and
 // voting, the hex public key for operator. hasPrivateKey is true when the
 // secret is stored, which is what lets the key sign.
@@ -260,8 +278,23 @@ export interface SharedRegistrationOutputDto {
   collateral: boolean
 }
 
+export interface SharedRegistrationPayoutDto {
+  address: string | null
+  reward: number
+}
+
 export interface SharedRegistrationPreviewDto {
   consentHash: string
+  type: 'Regular' | 'Evo'
+  collateral: { txid: string; vout: number }
+  serviceAddress: string | null
+  operatorPublicKey: string
+  operatorReward: number
+  votingAddress: string
+  payouts: SharedRegistrationPayoutDto[]
+  platformNodeId: string | null
+  platformP2PPort: number | null
+  platformHttpPort: number | null
   shares: SharedRegistrationShareDto[]
   signableShares: number[]
   outputs: SharedRegistrationOutputDto[]
@@ -283,11 +316,6 @@ export interface SharedRegistrationSignatureDto {
 export interface SharedRegistrationConsentResultDto {
   preview: SharedRegistrationPreviewDto
   signatures: SharedRegistrationSignatureDto[]
-}
-
-export interface MasternodeShareDto {
-  ownerAddress: string
-  amountDuffs: bigint
 }
 
 // checkMasternodeKey — a node as the network's list carries it, before any of
@@ -348,6 +376,8 @@ export interface MasternodeDto {
   lastPaidBlock: number | null
   lastPaidTime: number | null
   registeredHeight: number | null
+  isShared: boolean | null
+  shares: OwnedMasternodeShareDto[] | null
 }
 
 export type MasternodeIdentityRole = 'owner' | 'voter'

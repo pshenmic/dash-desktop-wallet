@@ -19,10 +19,10 @@ import { isIdentityKeyActive, isIdentityKeyExpired } from '@renderer/utils/ident
 import { identityKeyAction } from '@renderer/utils/identityKeyActions'
 import { keyBoundsLabel, keyLabel } from '@renderer/utils/identityKeyRequests'
 
-export default function KeyTableRow({ identityKey, now, onAction }: KeyTableRowProps): React.JSX.Element {
+export default function KeyTableRow({ identityKey, now, readOnly = false, onAction }: KeyTableRowProps): React.JSX.Element {
   const active = isIdentityKeyActive(identityKey)
   const expired = isIdentityKeyExpired(identityKey, now)
-  const action = identityKeyAction(identityKey)
+  const action = readOnly ? null : identityKeyAction(identityKey)
   const bounds = keyBoundsLabel(identityKey.contractBounds)
   let boundsCell = <Text size={14} weight={'medium'} color={'brand'} opacity={50}>{IDENTITY_KEYS_COPY.unbound}</Text>
   if (bounds?.isDashPay) {

@@ -10,6 +10,7 @@ export interface ReceiveRequestDto {
   address: string
   label: string | null
   amountDuffs: bigint | null
+  lockIncoming: boolean
   createdAt: number
 }
 
@@ -22,6 +23,7 @@ export interface ReceiveRequestFormProps {
   error?: string | null
   headerExtra?: ReactNode
   extraFields?: ReactNode
+  hasExtraValues?: boolean
   note?: ReactNode
   submitDisabled?: boolean
   submitLabel?: string

@@ -305,4 +305,13 @@ describe('spendable UTXO refresh readiness', () => {
     expect(render().utxos).toEqual([{...selectedUtxo, isLocked: true}, otherUtxo])
     expect(selectionStatus(render())).toEqual({canSubmit: false, unavailable: true})
   })
+
+  it('leaves UTXO lock state unchanged and rejects when persisting lock fails', async () => {
+    await loadInitial()
+    harness.setUtxoLocked.mockRejectedValueOnce(new Error('lock failed'))
+
+    await expect(render().toggleLock(selectedUtxo)).rejects.toThrow('lock failed')
+    expect(render().utxos).toEqual([selectedUtxo, otherUtxo])
+    expect(selectionStatus(render())).toEqual({canSubmit: true, unavailable: false})
+  })
 })
