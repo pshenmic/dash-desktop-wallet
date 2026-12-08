@@ -67,9 +67,9 @@ import { SegmentedControlAppearance } from '@renderer/enums/SegmentedControlAppe
 import type {
   RegisterStepAddressesProps,
   RegisterStepCollateralProps,
+  RegisterStepNetworkProps,
   RegisterStepNodeTypeProps,
   RegisterStepReviewProps,
-  RegisterStepSharedProps,
   RegisterWizardDoneProps,
 } from '@renderer/types/MasternodeRegistrationWizard'
 import {
@@ -676,7 +676,17 @@ export function RegisterStepNetwork({
   draft,
   updateDraft,
   network,
-}: RegisterStepSharedProps): React.JSX.Element {
+  derivedPlatformNodeId,
+  platformNodeIdLoading = false,
+  onPlatformNodeIdChange,
+  onUseWalletPlatformNodeId,
+}: RegisterStepNetworkProps): React.JSX.Element {
+  const trimmedNodeId = draft.platformNodeId.trim().toLowerCase()
+  const matchesWalletDerived = derivedPlatformNodeId != null && trimmedNodeId === derivedPlatformNodeId.toLowerCase()
+  const showUseWalletButton = derivedPlatformNodeId != null && !matchesWalletDerived && onUseWalletPlatformNodeId != null
+  const nodeIdPlaceholder = platformNodeIdLoading
+    ? REGISTER_WIZARD_COPY.platformNodeIdDerivingPlaceholder
+    : REGISTER_WIZARD_COPY.platformNodeIdAutoPlaceholder
   return (
     <div className={'flex flex-col gap-3'}>
       <div className={'flex items-center gap-1.5 px-1'}>
@@ -747,21 +757,42 @@ export function RegisterStepNetwork({
             tooltip={REGISTER_WIZARD_TOOLTIPS.platformPorts}
           />
           <div className={'flex flex-col gap-1.5'}>
-            <div className={'flex items-center gap-1.5'}>
-              <Text size={12} weight={'bold'} color={'brand'}>{REGISTER_MASTERNODE_COPY.platformNodeIdLabel}</Text>
-              <InfoTooltip
-                content={REGISTER_WIZARD_TOOLTIPS.platformNodeId}
-                ariaLabel={REGISTER_MASTERNODE_COPY.platformNodeIdLabel}
-                className={'size-4 [&_svg]:size-3.5'}
-              />
+            <div className={'flex flex-wrap items-center justify-between gap-2'}>
+              <div className={'flex items-center gap-1.5'}>
+                <Text size={12} weight={'bold'} color={'brand'}>{REGISTER_MASTERNODE_COPY.platformNodeIdLabel}</Text>
+                <InfoTooltip
+                  content={REGISTER_WIZARD_TOOLTIPS.platformNodeId}
+                  ariaLabel={REGISTER_MASTERNODE_COPY.platformNodeIdLabel}
+                  className={'size-4 [&_svg]:size-3.5'}
+                />
+              </div>
+              {matchesWalletDerived ? (
+                <CustomBadge
+                  variant={'accent'}
+                  size={'xs'}
+                  text={REGISTER_WIZARD_COPY.walletDerivedValue}
+                  className={'shrink-0'}
+                />
+              ) : showUseWalletButton ? (
+                <button
+                  type={'button'}
+                  onClick={onUseWalletPlatformNodeId}
+                  className={CHIP_ACTION}
+                >
+                  {REGISTER_WIZARD_COPY.useWalletPlatformNodeIdButton}
+                </button>
+              ) : null}
             </div>
             <MasternodeFieldInput
               value={draft.platformNodeId}
-              onChange={platformNodeId => updateDraft({ platformNodeId })}
+              onChange={value => (onPlatformNodeIdChange ? onPlatformNodeIdChange(value) : updateDraft({ platformNodeId: value }))}
               ariaLabel={REGISTER_MASTERNODE_COPY.platformNodeIdLabel}
-              placeholder={REGISTER_MASTERNODE_COPY.platformNodeIdPlaceholder}
+              placeholder={nodeIdPlaceholder}
               invalid={draft.platformNodeId.trim() !== '' && !isValidPlatformNodeId(draft.platformNodeId)}
             />
+            <Text size={12} weight={'medium'} color={'brand'} opacity={60}>
+              {REGISTER_WIZARD_COPY.platformNodeIdWalletNote}
+            </Text>
           </div>
           <div className={'grid grid-cols-1 sm:grid-cols-2 sm:items-end gap-3'}>
             <div className={'flex flex-col gap-1.5'}>
@@ -869,6 +900,7 @@ export function RegisterStepReview({
   const ownerPreview = preview ?? (draft.ownerMode === 'wallet' ? keyPreview : null)
   const votingPreview = preview ?? (draft.votingMode === 'wallet' ? keyPreview : null)
   const operatorPreview = preview ?? (draft.operatorMode === 'wallet' ? keyPreview : null)
+  const platformNodeIdDisplay = (preview?.platformNodeId ?? (draft.platformNodeId.trim() || keyPreview?.platformNodeId || '')).toLowerCase()
   const awaitingCollateralConfirmation = (validation.selectedCoin != null && isConfirmingUtxo(validation.selectedCoin))
     || isCollateralConfirmationError(previewError)
   const showAuthorizeCard = canBroadcast || (
@@ -1034,9 +1066,13 @@ export function RegisterStepReview({
             <div className={'flex items-center justify-between gap-4'}>
               <Text size={12} weight={'medium'} color={'brand'} opacity={60} className={'shrink-0'}>{REGISTER_MASTERNODE_COPY.platformNodeIdLabel}</Text>
               <div className={'flex min-w-0 items-center gap-2'}>
-                <HighlightedIdentifier className={'min-w-0 text-xs! break-all text-right'}>{draft.platformNodeId.trim().toLowerCase()}</HighlightedIdentifier>
-                {draft.platformNodeId.trim() !== '' && (
-                  <CopyButton text={draft.platformNodeId.trim().toLowerCase()} className={'shrink-0'} />
+                {platformNodeIdDisplay !== '' ? (
+                  <>
+                    <HighlightedIdentifier className={'min-w-0 text-xs! break-all text-right'}>{platformNodeIdDisplay}</HighlightedIdentifier>
+                    <CopyButton text={platformNodeIdDisplay} className={'shrink-0'} />
+                  </>
+                ) : (
+                  <Text size={12} weight={'medium'} color={'brand'}>{REGISTER_WIZARD_COPY.walletDerivedValue}</Text>
                 )}
               </div>
             </div>

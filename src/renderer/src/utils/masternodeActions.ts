@@ -171,10 +171,19 @@ function validateEvoPlatformFields(
   platformHttpPortText: string,
   corePort: number | null,
   network: Network | null,
-): { nodeId: string; p2pPort: number; httpPort: number; error: string | null } {
-  const nodeId = platformNodeId.trim()
-  if (!NODE_ID_PATTERN.test(nodeId) || /^0+$/.test(nodeId)) {
-    return { nodeId: '', p2pPort: 0, httpPort: 0, error: 'Platform Node ID must be 40 hex characters (not all zeros)' }
+  allowEmptyNodeId = false,
+): { nodeId: string | null; p2pPort: number; httpPort: number; error: string | null } {
+  const trimmedNodeId = platformNodeId.trim()
+  let nodeId: string | null
+  if (trimmedNodeId === '') {
+    if (!allowEmptyNodeId) {
+      return { nodeId: null, p2pPort: 0, httpPort: 0, error: 'Platform Node ID must be 40 hex characters (not all zeros)' }
+    }
+    nodeId = null
+  } else if (!NODE_ID_PATTERN.test(trimmedNodeId) || /^0+$/.test(trimmedNodeId)) {
+    return { nodeId: null, p2pPort: 0, httpPort: 0, error: 'Platform Node ID must be 40 hex characters (not all zeros)' }
+  } else {
+    nodeId = trimmedNodeId.toLowerCase()
   }
   const p2pPort = Number(platformP2PPortText.trim())
   const httpPort = Number(platformHttpPortText.trim())
@@ -238,7 +247,7 @@ export function buildMasternodeRegistration(form: RegisterMasternodeFormInput): 
     }
   }
 
-  const evo = validateEvoPlatformFields(form.platformNodeId, form.platformP2PPort, form.platformHttpPort, corePort, form.network)
+  const evo = validateEvoPlatformFields(form.platformNodeId, form.platformP2PPort, form.platformHttpPort, corePort, form.network, true)
   if (evo.error != null) return { dto: null, error: evo.error }
 
   return {
@@ -532,7 +541,7 @@ export function validateRegistrationWizard(
     else corePort = endpoint.port
   }
   if (step3Error == null && draft.type === EVO_MASTERNODE_TYPE) {
-    const evo = validateEvoPlatformFields(draft.platformNodeId, draft.platformP2PPort, draft.platformHttpPort, corePort, network)
+    const evo = validateEvoPlatformFields(draft.platformNodeId, draft.platformP2PPort, draft.platformHttpPort, corePort, network, true)
     if (evo.error != null) step3Error = evo.error
   }
 
@@ -577,6 +586,7 @@ export function buildKeyPreviewRegistrationDto({
   defaultPayoutAddress,
   network,
   fallbackPayoutAddresses = [],
+  preferWalletPlatformNodeId = false,
 }: BuildKeyPreviewRegistrationInput): MasternodeRegistrationDto | null {
   if (selectedCoin == null) return null
 
@@ -639,39 +649,37 @@ export function buildKeyPreviewRegistrationDto({
     }
   }
 
-  const evo = validateEvoPlatformFields(
-    draft.platformNodeId,
+  const evoPorts = validateEvoPlatformFields(
+    '1'.repeat(40),
     draft.platformP2PPort,
     draft.platformHttpPort,
     corePort,
     network,
+    true,
   )
-  if (evo.error == null) {
-    return {
-      ...base,
-      platformNodeId: evo.nodeId,
-      platformP2PPort: evo.p2pPort,
-      platformHttpPort: evo.httpPort,
-    }
-  }
-
   const isMainnet = network === 'mainnet'
-  const platformP2PPort = isMainnet
-    ? MAINNET_PLATFORM_P2P_PORT
-    : safePreviewPlatformPort(
-        TESTNET_DEFAULT_PLATFORM_P2P_PORT,
-        new Set(corePort == null ? [] : [corePort]),
-      )
-  const platformHttpPort = isMainnet
-    ? MAINNET_PLATFORM_HTTP_PORT
-    : safePreviewPlatformPort(
-        TESTNET_DEFAULT_PLATFORM_HTTP_PORT,
-        new Set(corePort == null ? [platformP2PPort] : [corePort, platformP2PPort]),
-      )
+  const platformP2PPort = evoPorts.error == null
+    ? evoPorts.p2pPort
+    : isMainnet
+      ? MAINNET_PLATFORM_P2P_PORT
+      : safePreviewPlatformPort(
+          TESTNET_DEFAULT_PLATFORM_P2P_PORT,
+          new Set(corePort == null ? [] : [corePort]),
+        )
+  const platformHttpPort = evoPorts.error == null
+    ? evoPorts.httpPort
+    : isMainnet
+      ? MAINNET_PLATFORM_HTTP_PORT
+      : safePreviewPlatformPort(
+          TESTNET_DEFAULT_PLATFORM_HTTP_PORT,
+          new Set(corePort == null ? [platformP2PPort] : [corePort, platformP2PPort]),
+        )
 
   return {
     ...base,
-    platformNodeId: '1'.repeat(40),
+    platformNodeId: !preferWalletPlatformNodeId && isValidPlatformNodeId(draft.platformNodeId)
+      ? draft.platformNodeId.trim().toLowerCase()
+      : null,
     platformP2PPort,
     platformHttpPort,
   }

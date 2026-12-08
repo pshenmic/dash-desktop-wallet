@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MasternodeRegistrationPreviewDto, MasternodeRegistrationResult, SelectableUtxo } from '@renderer/api/types'
 import PrepareCollateralSection from '@renderer/components/pages/masternodes/nodes/PrepareCollateralSection'
-import { RegisterStepAddresses, RegisterStepReview, RegisterWizardDone } from '@renderer/components/pages/masternodes/nodes/RegisterWizardSteps'
+import { RegisterStepAddresses, RegisterStepNetwork, RegisterStepReview, RegisterWizardDone } from '@renderer/components/pages/masternodes/nodes/RegisterWizardSteps'
 import TransferWizard from '@renderer/components/pages/transfer/TransferWizard'
 import { COLLATERAL_CONFIRMATION_POLL_MS } from '@renderer/constants'
 import { DASH_UNIT } from '@renderer/constants/balance'
@@ -234,7 +234,7 @@ describe('buildKeyPreviewRegistrationDto', () => {
       network: 'testnet',
     })
     expect(previewDto).not.toBeNull()
-    expect(previewDto?.platformNodeId).toBe('1'.repeat(40))
+    expect(previewDto?.platformNodeId).toBeNull()
     expect(previewDto?.platformP2PPort).not.toBe(36656)
     expect(previewDto?.platformHttpPort).toBe(1443)
 
@@ -254,6 +254,21 @@ describe('buildKeyPreviewRegistrationDto', () => {
     expect(populatedDto?.platformNodeId).toBe(customNodeId)
     expect(populatedDto?.platformP2PPort).toBe(26656)
     expect(populatedDto?.platformHttpPort).toBe(443)
+
+    const preferWalletDto = buildKeyPreviewRegistrationDto({
+      draft: {
+        ...createInitialRegisterDraft('mainnet'),
+        type: 'Evo',
+        platformNodeId: customNodeId,
+        platformP2PPort: '26656',
+        platformHttpPort: '443',
+      },
+      selectedCoin: makeCoin({ address: makeDashAddress(76, 1) }),
+      defaultPayoutAddress: makeDashAddress(76, 2),
+      network: 'mainnet',
+      preferWalletPlatformNodeId: true,
+    })
+    expect(preferWalletDto?.platformNodeId).toBeNull()
   })
 
   it('builds a stable keyPreviewRequestKey independent of payout, owner, voting, service, and Evo network fields', () => {
@@ -623,6 +638,56 @@ describe('RegisterWizardSteps UI', () => {
     )
     expect(confirmingRefreshingMarkup).toContain(REGISTER_WIZARD_COPY.awaitingCollateralConfirmationTitle)
     expect(confirmingRefreshingMarkup).not.toContain(REGISTER_WIZARD_COPY.previewLoadingLabel)
+
+    const derivedNodeId = 'de'.repeat(20)
+    const evoNetworkWalletMarkup = renderWithTheme(
+      React.createElement(RegisterStepNetwork, {
+        ...sharedProps,
+        draft: {
+          ...sharedProps.draft,
+          type: 'Evo',
+          platformNodeId: derivedNodeId,
+        },
+        derivedPlatformNodeId: derivedNodeId,
+        platformNodeIdLoading: false,
+        onPlatformNodeIdChange: () => {},
+        onUseWalletPlatformNodeId: () => {},
+      }),
+    )
+    expect(evoNetworkWalletMarkup).toContain(REGISTER_WIZARD_COPY.walletDerivedValue)
+    expect(evoNetworkWalletMarkup.replace(/&#x27;/g, "'")).toContain(REGISTER_WIZARD_COPY.platformNodeIdWalletNote)
+    expect(evoNetworkWalletMarkup).not.toContain(REGISTER_WIZARD_COPY.useWalletPlatformNodeIdButton)
+
+    const evoNetworkCustomMarkup = renderWithTheme(
+      React.createElement(RegisterStepNetwork, {
+        ...sharedProps,
+        draft: {
+          ...sharedProps.draft,
+          type: 'Evo',
+          platformNodeId: 'fa'.repeat(20),
+        },
+        derivedPlatformNodeId: derivedNodeId,
+        platformNodeIdLoading: false,
+        onPlatformNodeIdChange: () => {},
+        onUseWalletPlatformNodeId: () => {},
+      }),
+    )
+    expect(evoNetworkCustomMarkup).toContain(REGISTER_WIZARD_COPY.useWalletPlatformNodeIdButton)
+
+    const evoReviewFallbackMarkup = renderWithTheme(
+      React.createElement(RegisterStepReview, {
+        ...baseReviewProps,
+        draft: {
+          ...sharedProps.draft,
+          type: 'Evo',
+          platformNodeId: '',
+        },
+        keyPreview: makePreview({ type: 'Evo', platformNodeId: derivedNodeId }),
+        preview: null,
+        previewError: null,
+      }),
+    )
+    expect(evoReviewFallbackMarkup).toContain(derivedNodeId)
   })
 
   it('hides the Auto-select UTXO list and shows the list for an exact collateral selection', () => {
@@ -1656,5 +1721,144 @@ describe('Collateral locking hooks in PrepareCollateralSection and RegisterMaste
     tree = renderSection()
     rows = collectElements(tree).filter(el => el.type === 'mock-check-row')
     expect(rows.every(el => el.props.checked === false)).toBe(true)
+  })
+
+  it('auto-fills wallet-derived Platform Node ID for Evonodes without clobbering manual edits', async () => {
+    const harness = createHookHarness()
+    setupMockedReact(harness)
+
+    const coinA = makeCoin({ txid: '1'.repeat(64), vout: 0, address: makeDashAddress(140, 80), satoshis: 400_000_000_000n })
+    const coinB = makeCoin({ txid: '2'.repeat(64), vout: 0, address: makeDashAddress(140, 81), satoshis: 400_000_000_000n })
+    const derivedNodeA = 'aa'.repeat(20)
+    const derivedNodeB = 'bb'.repeat(20)
+    const manualNodeId = 'cc'.repeat(20)
+
+    const previewMasternodeRegistration = vi.fn().mockImplementation((_walletId: string, dto: { collateral: { txid: string } }) =>
+      Promise.resolve(
+        makePreview({
+          type: 'Evo',
+          collateral: { txid: dto.collateral.txid, vout: 0 },
+          platformNodeId: dto.collateral.txid === coinA.txid ? derivedNodeA : derivedNodeB,
+          platformP2PPort: 36656,
+          platformHttpPort: 1443,
+        }),
+      ),
+    )
+
+    const initialDraft = createInitialRegisterDraft('testnet')
+    const wizardState = {
+      active: true,
+      step: 1,
+      network: 'testnet' as const,
+      draft: {
+        ...initialDraft,
+        type: 'Evo' as const,
+        collateralSource: 'prepare' as const,
+        selectedCollateral: `${coinA.txid}:0`,
+      },
+    }
+
+    vi.doMock('@renderer/api', () => ({
+      API: {
+        setUtxoLocked: vi.fn().mockResolvedValue(undefined),
+        verifyWalletPassword: vi.fn().mockResolvedValue(true),
+        previewMasternodeRegistration,
+        getPreferences: vi.fn().mockResolvedValue({ general: { coreFeeMultiplier: 1 } }),
+        signAndBroadcastMasternodeRegistration: vi.fn(),
+      },
+    }))
+    vi.doMock('@renderer/contexts/AuthContext', () => ({
+      useAuth: () => ({ status: { network: 'testnet', walletDataRevision: 1 } }),
+    }))
+    vi.doMock('@renderer/hooks/useWalletUtxos', () => ({
+      useWalletUtxos: () => ({ utxos: [coinA, coinB], loading: false, error: null, retry: vi.fn() }),
+    }))
+    vi.doMock('@renderer/hooks/useWalletAddressOptions', () => ({
+      useWalletAddressOptions: () => ({
+        options: [],
+        receiving: [],
+        change: [],
+        requests: [],
+        claimedAddresses: new Set<string>(),
+        labelsByAddress: new Map<string, string>(),
+        defaultPayoutAddress: makeDashAddress(140, 82),
+        badgeFor: () => undefined,
+        loading: false,
+        err: null,
+        retry: () => {},
+      }),
+    }))
+    vi.doMock('@renderer/hooks/useAdresses', () => ({ refreshAddresses: vi.fn().mockResolvedValue(undefined) }))
+    vi.doMock('@renderer/hooks/useAsyncWithCache', () => ({ invalidateAsyncCache: vi.fn() }))
+    vi.doMock('@renderer/hooks/useMasternodes', () => ({ refreshMasternodes: vi.fn().mockResolvedValue(undefined) }))
+    vi.doMock('@renderer/hooks/useWalletBalance', () => ({ refreshBalance: vi.fn().mockResolvedValue(undefined) }))
+    vi.doMock('@renderer/utils/masternodeRegistrationDraft', async importOriginal => ({
+      ...(await importOriginal<typeof import('@renderer/utils/masternodeRegistrationDraft')>()),
+      getOrCreateRegisterWizardState: () => wizardState,
+      saveRegisterWizardState: () => {},
+      clearRegisterWizardDraft: () => {},
+    }))
+    vi.doMock('@renderer/utils/pendingMasternodes', () => ({ recordPendingMasternode: () => {} }))
+    vi.doMock('@renderer/components/pages/transfer/TransferWizard', () => ({ default: 'mock-transfer-wizard' }))
+    vi.doMock('@renderer/components/pages/masternodes/nodes/PrepareCollateralSection', () => ({
+      default: 'mock-prepare-collateral-section',
+    }))
+    vi.doMock('@renderer/components/pages/masternodes/nodes/RegisterWizardSteps', () => ({
+      RegisterStepAddresses: 'mock-step-addresses',
+      RegisterStepCollateral: 'mock-step-collateral',
+      RegisterStepNetwork: 'mock-step-network',
+      RegisterStepNodeType: 'mock-step-node-type',
+      RegisterStepReview: 'mock-step-review',
+      RegisterWizardDone: 'mock-wizard-done',
+    }))
+
+    const { default: MockedRegisterMasternodeWizard } = await import('@renderer/components/pages/masternodes/nodes/RegisterMasternodeWizard')
+    const renderWizard = () => {
+      harness.resetRender()
+      return MockedRegisterMasternodeWizard({
+        walletId: 'wallet-1',
+        onBack: () => {},
+        onOpenNode: () => {},
+      })
+    }
+
+    let tree = renderWizard()
+    for (const effect of harness.pendingEffects.splice(0)) effect()
+    await flushPromises()
+    tree = renderWizard()
+    for (const effect of harness.pendingEffects.splice(0)) effect()
+    tree = renderWizard()
+
+    let wizardEl = collectElements(tree).find(el => el.type === 'mock-transfer-wizard')!
+    let stepsProp = wizardEl.props.steps as Array<{ content: React.ReactElement<Record<string, unknown>> }>
+    expect(previewMasternodeRegistration).toHaveBeenCalledWith('wallet-1', expect.objectContaining({ platformNodeId: null }))
+    expect((stepsProp[3].content.props.draft as RegisterWizardDraft).platformNodeId).toBe(derivedNodeA)
+
+    ;(stepsProp[3].content.props.onPlatformNodeIdChange as (value: string) => void)(manualNodeId)
+    tree = renderWizard()
+    for (const effect of harness.pendingEffects.splice(0)) effect()
+    tree = renderWizard()
+    wizardEl = collectElements(tree).find(el => el.type === 'mock-transfer-wizard')!
+    stepsProp = wizardEl.props.steps as Array<{ content: React.ReactElement<Record<string, unknown>> }>
+    expect((stepsProp[3].content.props.draft as RegisterWizardDraft).platformNodeId).toBe(manualNodeId)
+
+    const prepEl = stepsProp[1].content.props.prepareSection as React.ReactElement<Record<string, unknown>>
+    ;(prepEl.props.onSelectExactOutpoint as (outpoint: string) => void)(`${coinB.txid}:0`)
+    tree = renderWizard()
+    for (const effect of harness.pendingEffects.splice(0)) effect()
+    await flushPromises()
+    tree = renderWizard()
+    for (const effect of harness.pendingEffects.splice(0)) effect()
+    tree = renderWizard()
+
+    wizardEl = collectElements(tree).find(el => el.type === 'mock-transfer-wizard')!
+    stepsProp = wizardEl.props.steps as Array<{ content: React.ReactElement<Record<string, unknown>> }>
+    expect((stepsProp[3].content.props.draft as RegisterWizardDraft).platformNodeId).toBe(manualNodeId)
+
+    ;(stepsProp[3].content.props.onUseWalletPlatformNodeId as () => void)()
+    tree = renderWizard()
+    wizardEl = collectElements(tree).find(el => el.type === 'mock-transfer-wizard')!
+    stepsProp = wizardEl.props.steps as Array<{ content: React.ReactElement<Record<string, unknown>> }>
+    expect((stepsProp[3].content.props.draft as RegisterWizardDraft).platformNodeId).toBe(derivedNodeB)
   })
 })

@@ -103,12 +103,20 @@ export interface RegisterStepAddressesProps extends RegisterStepSharedProps {
   keyPreviewError: string | null
 }
 
+export interface RegisterStepNetworkProps extends RegisterStepSharedProps {
+  derivedPlatformNodeId?: string | null
+  platformNodeIdLoading?: boolean
+  onPlatformNodeIdChange?: (value: string) => void
+  onUseWalletPlatformNodeId?: () => void
+}
+
 export interface BuildKeyPreviewRegistrationInput {
   draft: RegisterWizardDraft
   selectedCoin: SelectableUtxo | null
   defaultPayoutAddress: string | null
   network: Network | null
   fallbackPayoutAddresses?: readonly string[]
+  preferWalletPlatformNodeId?: boolean
 }
 
 export interface RegisterStepCollateralProps extends RegisterStepSharedProps {

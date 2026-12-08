@@ -110,6 +110,7 @@ export default function RegisterMasternodeWizard({
   const [prepManualKeys, setPrepManualKeys] = useState<string[] | null>(null)
   const prevNetworkRef = useRef(network)
   const portsEditedRef = useRef(false)
+  const platformNodeIdEditedRef = useRef(draft.platformNodeId.trim() !== '')
   const autoLockedOutpointRef = useRef<{ txid: string; vout: number } | null>(null)
   const keyPreviewScopeRef = useRef<string | null>(null)
   const keyPreviewDataRef = useRef<MasternodeRegistrationPreviewDto | null>(null)
@@ -210,6 +211,7 @@ export default function RegisterMasternodeWizard({
       defaultPayoutAddress,
       network,
       fallbackPayoutAddresses,
+      preferWalletPlatformNodeId: !platformNodeIdEditedRef.current,
     }),
     [draft, validation.selectedCoin, defaultPayoutAddress, network, fallbackPayoutAddresses],
   )
@@ -219,6 +221,15 @@ export default function RegisterMasternodeWizard({
     () => keyPreviewRequestKey(keyPreviewDto),
     [keyPreviewDto],
   )
+  const derivedPlatformNodeId = draft.type === 'Evo'
+    ? (keyPreview?.platformNodeId ?? preview?.platformNodeId ?? null)
+    : null
+
+  useEffect(() => {
+    if (draft.type === 'Evo' && !platformNodeIdEditedRef.current && derivedPlatformNodeId != null && draft.platformNodeId !== derivedPlatformNodeId) {
+      updateDraft({ platformNodeId: derivedPlatformNodeId })
+    }
+  }, [draft.type, draft.platformNodeId, derivedPlatformNodeId])
   const fundedFeeOptions = useMemo(
     () => fundedFeeAddressOptions(receiving, change, labelsByAddress, effectiveUtxos, registrationDto?.collateral ?? null),
     [receiving, change, labelsByAddress, effectiveUtxos, registrationDto],
@@ -420,6 +431,7 @@ export default function RegisterMasternodeWizard({
     if (submitting) return
     releaseAutoLockedOutpoint()
     portsEditedRef.current = false
+    platformNodeIdEditedRef.current = false
     setPassword('')
     setPasswordInvalid(false)
     setBroadcastError(null)
@@ -459,7 +471,7 @@ export default function RegisterMasternodeWizard({
         ownerAddress: effectivePreview.ownerAddress,
         votingAddress: effectivePreview.votingAddress,
         operatorPublicKey: effectivePreview.operatorPublicKey,
-        platformNodeId: registrationDto.platformNodeId,
+        platformNodeId: effectivePreview.platformNodeId ?? registrationDto.platformNodeId,
         platformP2PPort: registrationDto.platformP2PPort,
         platformHttpPort: registrationDto.platformHttpPort,
         createdAt: Date.now(),
@@ -583,7 +595,21 @@ export default function RegisterMasternodeWizard({
     {
       label: REGISTER_WIZARD_STEPS[3].label,
       canAdvance: validation.step3Error == null,
-      content: <RegisterStepNetwork {...sharedStepProps} />,
+      content: (
+        <RegisterStepNetwork
+          {...sharedStepProps}
+          derivedPlatformNodeId={derivedPlatformNodeId}
+          platformNodeIdLoading={keyPreviewLoading}
+          onPlatformNodeIdChange={value => {
+            platformNodeIdEditedRef.current = true
+            updateDraft({ platformNodeId: value })
+          }}
+          onUseWalletPlatformNodeId={() => {
+            platformNodeIdEditedRef.current = false
+            updateDraft({ platformNodeId: derivedPlatformNodeId ?? '' })
+          }}
+        />
+      ),
     },
     {
       label: REGISTER_WIZARD_STEPS[4].label,

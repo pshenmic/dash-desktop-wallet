@@ -930,6 +930,46 @@ describe('Masternode action builders', () => {
     })
     expect(invalidOpPayout.dto).toBeNull()
     expect(invalidOpPayout.error).toContain('operator payout address')
+
+    const regEmptyNodeId = buildMasternodeRegistration({
+      type: 'Evo',
+      collateralOutpoint: `${txid}:0`,
+      payoutAddress: 'Xpayee',
+      serviceAddress: '',
+      operatorRewardPercent: '0',
+      platformNodeId: '',
+      platformP2PPort: '36656',
+      platformHttpPort: '1443',
+      network: 'testnet',
+    })
+    expect(regEmptyNodeId.error).toBeNull()
+    expect(regEmptyNodeId.dto?.platformNodeId).toBeNull()
+
+    const regInvalidNodeId = buildMasternodeRegistration({
+      type: 'Evo',
+      collateralOutpoint: `${txid}:0`,
+      payoutAddress: 'Xpayee',
+      serviceAddress: '',
+      operatorRewardPercent: '0',
+      platformNodeId: '1234',
+      platformP2PPort: '36656',
+      platformHttpPort: '1443',
+      network: 'testnet',
+    })
+    expect(regInvalidNodeId.dto).toBeNull()
+    expect(regInvalidNodeId.error).toContain('Platform Node ID')
+
+    const updSrvEmptyNodeId = buildServiceUpdate({
+      type: 'Evo',
+      serviceAddress: '45.67.89.10:19999',
+      operatorPayoutAddress: '',
+      platformNodeId: '',
+      platformP2PPort: '26656',
+      platformHttpPort: '1443',
+      network: 'testnet',
+    })
+    expect(updSrvEmptyNodeId.dto).toBeNull()
+    expect(updSrvEmptyNodeId.error).toContain('Platform Node ID')
   })
 
   it('validates multi-step registration wizard fields, DIP-3 key collisions, and pending list status', () => {
