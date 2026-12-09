@@ -12,7 +12,11 @@ import {
   MASTERNODE_RECEIVING_ADDRESS_DESCRIPTION,
 } from '@renderer/constants/masternodeAddresses'
 import { REGISTER_WIZARD_COPY } from '@renderer/constants/masternodeRegistration'
-import { PROREG_DUST_THRESHOLD_DUFFS, PROREG_SEQUENCE_FINAL } from '@renderer/constants/masternodes'
+import {
+  PROREG_DUST_THRESHOLD_DUFFS,
+  PROREG_MIN_RELAY_FEE_DUFFS,
+  PROREG_SEQUENCE_FINAL,
+} from '@renderer/constants/masternodes'
 import type { DropdownFieldOption } from '@renderer/types/DropdownField'
 import type { CustomFeeProRegPreviewResult, FeeSelectableUtxo } from '@renderer/types/MasternodeRegistrationWizard'
 import { isValidDashChangeAddress } from './address'
@@ -54,7 +58,8 @@ export function proRegFeeDuffsForInputs(
     0,
     0,
   )
-  return BigInt((dummyTx.signedSize() + payloadSignedBytes) * feePerByte)
+  const fee = BigInt((dummyTx.signedSize() + payloadSignedBytes) * feePerByte)
+  return fee < PROREG_MIN_RELAY_FEE_DUFFS ? PROREG_MIN_RELAY_FEE_DUFFS : fee
 }
 
 export function eligibleCustomFeeUtxos(

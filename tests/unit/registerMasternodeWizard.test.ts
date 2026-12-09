@@ -2325,14 +2325,23 @@ describe('Collateral locking hooks in PrepareCollateralSection and RegisterMaste
     draftStore.clearRegisterWizardDraft(walletId)
   })
 
-  it('resets stale explicit selectedCollateral not matching preparedOutpoint and auto-selects remaining exact coin', async () => {
+  it('preserves pending preparedCoin selection while lagging, and resets stale explicit or spent preparedOutpoint to auto-select remaining exact coin', async () => {
     const harness = createHookHarness()
     setupMockedReact(harness)
 
     const walletId = 'wallet-stale-collateral'
     const coinA = makeCoin({ txid: '1'.repeat(64), vout: 0, address: makeDashAddress(140, 121), satoshis: 100_000_000_000n })
     const coinB = makeCoin({ txid: '2'.repeat(64), vout: 0, address: makeDashAddress(140, 122), satoshis: 100_000_000_000n })
-    const preparedMissing = `${'3'.repeat(64)}:1`
+    const pendingPreparedCoin = makeCoin({
+      txid: '3'.repeat(64),
+      vout: 1,
+      address: makeDashAddress(140, 123),
+      satoshis: 100_000_000_000n,
+      height: 0,
+      confirmations: 0,
+      isLocked: true,
+    })
+    const preparedMissing = `${pendingPreparedCoin.txid}:1`
     let currentUtxos = [coinA, coinB]
 
     const previewMasternodeRegistration = vi.fn().mockImplementation((_walletId: string, dto: MasternodeRegistrationDto) =>
@@ -2350,6 +2359,7 @@ describe('Collateral locking hooks in PrepareCollateralSection and RegisterMaste
       ...seeded,
       step: 1,
       preparedOutpoint: preparedMissing,
+      preparedCoin: pendingPreparedCoin,
       draft: { ...seeded.draft, collateralSource: 'prepare', selectedCollateral: preparedMissing },
     })
 
@@ -2371,6 +2381,161 @@ describe('Collateral locking hooks in PrepareCollateralSection and RegisterMaste
     expect((steps[1].content.props.draft as RegisterWizardDraft).selectedCollateral).toBe('')
     expect(steps[1].content.props.activeCollateral).toBe(`${coinB.txid}:0`)
     expect(draftStore.getOrCreateRegisterWizardState(walletId, 'testnet').draft.selectedCollateral).toBe('')
+
+    draftStore.clearRegisterWizardDraft(walletId)
+  })
+
+  it('refreshes Step 4 preview on walletDataRevision smoothly without blanking existing preview and recovers from errors', async () => {
+    const harness = createHookHarness()
+    setupMockedReact(harness)
+
+    const walletId = 'wallet-step4-revision-refresh'
+    const coin = makeCoin({ txid: '7'.repeat(64), vout: 0, address: makeDashAddress(140, 140), satoshis: 100_000_000_000n })
+    const preview1 = makePreview({ collateral: { txid: coin.txid, vout: 0 }, unsignedHex: '01000001', feeDuffs: 1000n })
+    const preview2 = makePreview({ collateral: { txid: coin.txid, vout: 0 }, unsignedHex: '01000002', feeDuffs: 1200n })
+    const preview3 = makePreview({ collateral: { txid: coin.txid, vout: 0 }, unsignedHex: '01000003', feeDuffs: 1000n })
+    let walletDataRevision = 1
+    let callCount = 0
+    let resolveDeferred: ((value: MasternodeRegistrationPreviewDto) => void) | null = null
+
+    const previewMasternodeRegistration = vi.fn().mockImplementation(() => {
+      callCount += 1
+      if (callCount === 1) return Promise.resolve(preview1)
+      if (callCount === 2) {
+        return new Promise<MasternodeRegistrationPreviewDto>(resolve => {
+          resolveDeferred = resolve
+        })
+      }
+      if (callCount === 3) return Promise.reject(new Error('No spendable funds in this wallet'))
+      return Promise.resolve(preview3)
+    })
+
+    mockWizardModules({
+      utxos: [coin],
+      previewMasternodeRegistration,
+      setUtxoLocked: vi.fn().mockResolvedValue(undefined),
+      walletDataRevision: () => walletDataRevision,
+    })
+
+    const { draftStore, settle } = await loadWizardHarness(walletId, harness)
+    const seeded = draftStore.createInitialRegisterWizardState('testnet', true)
+    draftStore.saveRegisterWizardState(walletId, {
+      ...seeded,
+      step: 4,
+      draft: { ...seeded.draft, collateralSource: 'prepare', selectedCollateral: `${coin.txid}:0` },
+    })
+
+    let { steps } = await settle()
+    expect(previewMasternodeRegistration).toHaveBeenCalledTimes(1)
+    expect(steps[4].content.props.preview).toEqual(preview1)
+    expect(steps[4].content.props.previewLoading).toBe(false)
+    expect(steps[4].content.props.previewRefreshing).toBe(false)
+
+    walletDataRevision = 2
+    ;({ steps } = await settle())
+    expect(previewMasternodeRegistration).toHaveBeenCalledTimes(2)
+    expect(steps[4].content.props.preview).toEqual(preview1)
+    expect(steps[4].content.props.previewLoading).toBe(false)
+    expect(steps[4].content.props.previewRefreshing).toBe(true)
+
+    resolveDeferred!(preview2)
+    await flushPromises()
+    ;({ steps } = await settle())
+    expect(steps[4].content.props.preview).toEqual(preview2)
+    expect(steps[4].content.props.previewRefreshing).toBe(false)
+    expect(steps[4].content.props.previewError).toBeNull()
+
+    walletDataRevision = 3
+    ;({ steps } = await settle())
+    expect(previewMasternodeRegistration).toHaveBeenCalledTimes(3)
+    expect(steps[4].content.props.previewError).toBe('No spendable funds in this wallet')
+
+    walletDataRevision = 4
+    ;({ steps } = await settle())
+    expect(previewMasternodeRegistration).toHaveBeenCalledTimes(4)
+    expect(steps[4].content.props.previewError).toBeNull()
+    expect(steps[4].content.props.preview).toEqual(preview3)
+
+    draftStore.clearRegisterWizardDraft(walletId)
+  })
+
+  it('returns to Step 1 and clears stale collateral or spent preparedOutpoint in prepare mode while leaving manual mode untouched', async () => {
+    const harness = createHookHarness()
+    setupMockedReact(harness)
+
+    const walletId = 'wallet-stale-step-reset'
+    const coinA = makeCoin({ txid: '8'.repeat(64), vout: 0, address: makeDashAddress(140, 145), satoshis: 100_000_000_000n })
+    const coinB = makeCoin({ txid: '9'.repeat(64), vout: 0, address: makeDashAddress(140, 146), satoshis: 100_000_000_000n })
+    const nonExactCoin = makeCoin({ txid: 'a'.repeat(64), vout: 0, address: makeDashAddress(140, 147), satoshis: 99_999_999_610n })
+    let currentUtxos: SelectableUtxo[] = [coinB]
+
+    const previewMasternodeRegistration = vi.fn().mockImplementation((_walletId: string, dto: MasternodeRegistrationDto) =>
+      Promise.resolve(makePreview({ type: dto.type, collateral: dto.collateral })),
+    )
+    mockWizardModules({
+      utxos: () => currentUtxos,
+      previewMasternodeRegistration,
+      setUtxoLocked: vi.fn().mockResolvedValue(undefined),
+    })
+
+    const { draftStore, remount } = await loadWizardHarness(walletId, harness)
+    const seeded = draftStore.createInitialRegisterWizardState('testnet', true)
+
+    draftStore.saveRegisterWizardState(walletId, {
+      ...seeded,
+      step: 2,
+      preparedOutpoint: `${coinA.txid}:0`,
+      preparedCoin: null,
+      draft: { ...seeded.draft, collateralSource: 'prepare', selectedCollateral: `${coinA.txid}:0` },
+    })
+    let { wizardEl, steps } = await remount()
+    expect(wizardEl.props.currentStep).toBe(1)
+    expect((steps[1].content.props.draft as RegisterWizardDraft).selectedCollateral).toBe('')
+    expect(steps[1].content.props.activeCollateral).toBe(`${coinB.txid}:0`)
+    expect(draftStore.getOrCreateRegisterWizardState(walletId, 'testnet')).toMatchObject({
+      step: 1,
+      preparedOutpoint: null,
+      draft: expect.objectContaining({ selectedCollateral: '' }),
+    })
+
+    currentUtxos = [nonExactCoin]
+    draftStore.saveRegisterWizardState(walletId, {
+      ...seeded,
+      step: 4,
+      preparedOutpoint: null,
+      preparedCoin: null,
+      draft: { ...seeded.draft, collateralSource: 'prepare', selectedCollateral: `${coinA.txid}:0` },
+    })
+    ;({ wizardEl, steps } = await remount())
+    expect(wizardEl.props.currentStep).toBe(1)
+    expect((steps[1].content.props.draft as RegisterWizardDraft).selectedCollateral).toBe('')
+    expect(draftStore.getOrCreateRegisterWizardState(walletId, 'testnet').step).toBe(1)
+
+    draftStore.saveRegisterWizardState(walletId, {
+      ...seeded,
+      step: 4,
+      preparedOutpoint: null,
+      preparedCoin: null,
+      draft: { ...seeded.draft, collateralSource: 'auto', selectedCollateral: '' },
+    })
+    ;({ wizardEl } = await remount())
+    expect(wizardEl.props.currentStep).toBe(1)
+    expect(draftStore.getOrCreateRegisterWizardState(walletId, 'testnet').step).toBe(1)
+
+    currentUtxos = []
+    draftStore.saveRegisterWizardState(walletId, {
+      ...seeded,
+      step: 4,
+      draft: {
+        ...seeded.draft,
+        collateralSource: 'manual',
+        manualTxid: coinA.txid,
+        manualVout: '0',
+      },
+    })
+    ;({ wizardEl } = await remount())
+    expect(wizardEl.props.currentStep).toBe(4)
+    expect(draftStore.getOrCreateRegisterWizardState(walletId, 'testnet').step).toBe(4)
 
     draftStore.clearRegisterWizardDraft(walletId)
   })

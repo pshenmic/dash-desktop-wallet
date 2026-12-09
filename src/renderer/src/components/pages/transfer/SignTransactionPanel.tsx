@@ -29,6 +29,7 @@ import {
   SURFACE_ROW,
 } from '@renderer/constants/surfaces'
 import { AlertTone } from '@renderer/enums/AlertTone'
+import { useAuth } from '@renderer/contexts/AuthContext'
 import { useAdresses } from '@renderer/hooks/useAdresses'
 import { useClickOutside } from '@renderer/hooks/useClickOutside'
 import { useReceiveRequests } from '@renderer/hooks/useReceiveRequests'
@@ -260,6 +261,8 @@ export default function SignTransactionPanel({
   walletId,
   network,
 }: SignTransactionPanelProps): React.JSX.Element {
+  const { status } = useAuth()
+  const walletDataRevision = status?.walletDataRevision ?? 0
   const txHexId = useId()
   const passwordId = useId()
   const [txHex, setTxHex] = useState('')
@@ -297,6 +300,9 @@ export default function SignTransactionPanel({
     setPasswordError(null)
     setSignError(null)
     setSignedResult(null)
+  }, [walletId])
+
+  useEffect(() => {
     if (!walletId) {
       setImportedKeys([])
       setUtxos([])
@@ -335,7 +341,7 @@ export default function SignTransactionPanel({
     })
 
     return () => { cancelled = true }
-  }, [walletId, reloadNonce])
+  }, [walletId, reloadNonce, walletDataRevision])
 
   const decodedResult = useMemo(
     () => decodeRawTransaction(txHex, network),

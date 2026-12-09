@@ -36,7 +36,7 @@ import { useOperationFee } from "@renderer/hooks/useOperationFee";
 import { useSendTransactionPreview } from "@renderer/hooks/useSendTransactionPreview";
 import { useErrorToast } from "@renderer/hooks/useErrorToast";
 import { useWalletUtxos } from "@renderer/hooks/useWalletUtxos";
-import { invalidateAsyncCache } from "@renderer/hooks/useAsyncWithCache";
+import { invalidateAsyncCache, invalidateAsyncCachePrefix } from "@renderer/hooks/useAsyncWithCache";
 import { compareBigIntsDescending, creditsToDuffs, davToDash, davToDashCompact, dashToDuffs, duffsToCredits, lockedFeeDuffs } from "@renderer/utils/balance";
 import { isValidDashAddress, isValidDashChangeAddress } from "@renderer/utils/address";
 import { isValidPlatformAddress } from "@renderer/utils/platformAddress";
@@ -634,6 +634,11 @@ function WalletTransferHub(): React.JSX.Element {
     setConfirmOpen(false)
   }
 
+  const openCoinControl = (): void => {
+    if (isCoreOperation) retryUtxos()
+    setCoinControlOpen(true)
+  }
+
   const resetForm = (): void => {
     clearPassword()
     setCoinControlOpen(false)
@@ -646,6 +651,7 @@ function WalletTransferHub(): React.JSX.Element {
     if (walletId) saveSendDraft(walletId, resetDraft)
     setWizardKey(k => k + 1)
     if (walletId) {
+      invalidateAsyncCachePrefix('operation-fee', `${walletId}:`)
       refreshPlatformAddresses(walletId)
       prefetchIdentities(walletId)
       refreshTransactions(walletId)
@@ -730,7 +736,7 @@ function WalletTransferHub(): React.JSX.Element {
           <SourcePicker
             compact
             trailingControl={advanced && operation != null && fromKind !== SourceKind.Identity
-              ? <CoinControlButton summary={coinControlSummary} onClick={() => setCoinControlOpen(true)} />
+              ? <CoinControlButton summary={coinControlSummary} onClick={openCoinControl} />
               : undefined}
             kind={fromKind}
             onKindChange={k => {
@@ -1293,7 +1299,7 @@ function WalletTransferHub(): React.JSX.Element {
               amountError={amountError}
               canSubmit={canSubmit}
               onRouteChange={updateAdvancedRoute}
-              onCoinControl={() => setCoinControlOpen(true)}
+              onCoinControl={openCoinControl}
               onRetryFee={retryFee}
               onReview={showPreview}
             >

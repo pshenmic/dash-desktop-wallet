@@ -7,6 +7,7 @@ import { prefetchShieldedAddresses, refreshShieldedAddresses } from './useShield
 import { prefetchReceiveRequests, refreshReceiveRequests } from './useReceiveRequests'
 import { prefetchTransactions, refreshTransactions } from './useWalletTransactions'
 import { prefetchBalance, refreshBalance } from './useWalletBalance'
+import { invalidateAsyncCachePrefix } from './useAsyncWithCache'
 
 export function usePrefetchWalletData(enabled = true): void {
   const { isAuthenticated, status } = useAuth()
@@ -34,6 +35,7 @@ export function usePrefetchWalletData(enabled = true): void {
     }
     if (previous.revision === walletDataRevision) return
 
+    invalidateAsyncCachePrefix('operation-fee', `${walletId}:`)
     void Promise.all([
       refreshTransactions(walletId),
       refreshBalance(walletId),

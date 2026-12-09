@@ -15,6 +15,7 @@ const harness = vi.hoisted(() => ({
   refreshTransactions: vi.fn(),
   prefetchBalance: vi.fn(),
   refreshBalance: vi.fn(),
+  invalidateAsyncCachePrefix: vi.fn(),
 }))
 
 vi.mock('react', () => ({
@@ -44,6 +45,10 @@ vi.mock('../../src/renderer/src/hooks/useWalletBalance', () => ({
   prefetchBalance: harness.prefetchBalance,
   refreshBalance: harness.refreshBalance,
 }))
+vi.mock('../../src/renderer/src/hooks/useAsyncWithCache', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../src/renderer/src/hooks/useAsyncWithCache')>(),
+  invalidateAsyncCachePrefix: harness.invalidateAsyncCachePrefix,
+}))
 
 import {usePrefetchWalletData} from '../../src/renderer/src/hooks/usePrefetchWalletData'
 
@@ -69,10 +74,12 @@ describe('wallet data prefetch', () => {
     expect(harness.refreshTransactions).not.toHaveBeenCalled()
     expect(harness.refreshBalance).not.toHaveBeenCalled()
     expect(harness.refreshAddresses).not.toHaveBeenCalled()
+    expect(harness.invalidateAsyncCachePrefix).not.toHaveBeenCalled()
 
     harness.auth.status = {selectedWalletId: 'wallet-1', walletDataRevision: 2}
     usePrefetchWalletData()
 
+    expect(harness.invalidateAsyncCachePrefix).toHaveBeenCalledWith('operation-fee', 'wallet-1:')
     expect(harness.refreshTransactions).toHaveBeenCalledOnce()
     expect(harness.refreshBalance).toHaveBeenCalledOnce()
     expect(harness.refreshAddresses).toHaveBeenCalledOnce()

@@ -196,26 +196,33 @@ export default function RegisterMasternodeWizard({
     () => eligibleCollateralUtxos(effectiveUtxos, draft.type),
     [effectiveUtxos, draft.type],
   )
+  const resolvedCollateralSource = resolveCollateralSource(draft.collateralSource)
 
   useEffect(() => {
-    if (utxosLoading || utxosError != null) return
+    if (utxosLoading || utxosError != null || result != null || resolvedCollateralSource !== 'prepare') return
     const selected = draft.selectedCollateral.trim()
-    if (
-      selected === ''
-      || selected === COMBINE_COLLATERAL_SELECTION
-      || selected === preparedOutpoint
-      || collateralCoins.some(coin => `${coin.txid}:${coin.vout}` === selected)
-    ) {
-      return
-    }
-    updateDraft({ selectedCollateral: '' })
-  }, [utxosLoading, utxosError, draft.selectedCollateral, preparedOutpoint, collateralCoins])
+    const hasExplicitSelection = selected !== '' && selected !== COMBINE_COLLATERAL_SELECTION
+    const waitingForPreparedCoin = preparedCoin != null && selected === preparedOutpoint
+    const selectedMissing = hasExplicitSelection
+      && !waitingForPreparedCoin
+      && !collateralCoins.some(coin => `${coin.txid}:${coin.vout}` === selected)
+    const noCollateralForAdvancedStep = step > 1
+      && !hasExplicitSelection
+      && (selected === COMBINE_COLLATERAL_SELECTION || collateralCoins.length === 0)
+    if (!selectedMissing && !noCollateralForAdvancedStep) return
+    if (step > 1) setBroadcastError(null)
+    updateWizardState(current => ({
+      ...current,
+      step: current.step > 1 ? 1 : current.step,
+      preparedOutpoint: current.preparedOutpoint === selected || current.preparedCoin == null ? null : current.preparedOutpoint,
+      draft: selectedMissing ? { ...current.draft, selectedCollateral: '' } : current.draft,
+    }))
+  }, [utxosLoading, utxosError, result, resolvedCollateralSource, step, draft.selectedCollateral, preparedOutpoint, preparedCoin, collateralCoins])
   const activeExactOutpoint = useMemo(() => {
     const matched = resolveSelectedCollateralCoin(draft.selectedCollateral, collateralCoins)
     return matched != null ? `${matched.txid}:${matched.vout}` : null
   }, [collateralCoins, draft.selectedCollateral])
   const activeCollateral = activeExactOutpoint ?? draft.selectedCollateral
-  const resolvedCollateralSource = resolveCollateralSource(draft.collateralSource)
 
   const validation = useMemo(
     () => validateRegistrationWizard({ ...draft, selectedCollateral: activeCollateral }, collateralCoins, effectiveUtxos, network, defaultPayoutAddress),
@@ -369,7 +376,7 @@ export default function RegisterMasternodeWizard({
     return () => {
       cancelled = true
     }
-  }, [walletId, step, registrationDtoKey, result, previewNonce, collateralConfirming])
+  }, [walletId, step, registrationDtoKey, result, previewNonce, collateralConfirming, walletDataRevision])
 
   useEffect(() => {
     if (result != null || step < 1 || (!collateralConfirming && !collateralErrorWaiting && !manualCollateralUnverified)) return
