@@ -584,8 +584,7 @@ export class MasternodeService {
 
     // The preview priced exactly this selection; anything above the quote is
     // the dust change it folds into the fee, never a burn the renderer chose.
-    const quotedFeeDuffs = coreFeeDuffsFor(
-      this.preferences.general.coreFeeMultiplier, inputs.length, 1, false, rebuilt.signedSize())
+    const quotedFeeDuffs = this.providerFeeDuffs(inputs.length, rebuilt.signedSize())
     if (feeDuffs < quotedFeeDuffs || feeDuffs - quotedFeeDuffs >= DUST_THRESHOLD_DUFFS) {
       throw new Error('The registration fee does not match the quoted network fee')
     }
@@ -734,21 +733,21 @@ export class MasternodeService {
     }
   }
 
+  // A provider payload is small, so its byte-priced fee can fall below what
+  // peers relay; input selection and the sign step must quote the same floor.
+  private providerFeeDuffs(inputsCount: number, payloadBytes: number): bigint {
+    const fee = coreFeeDuffsFor(this.preferences.general.coreFeeMultiplier, inputsCount, 1, false, payloadBytes)
+    return fee < MIN_RELAY_FEE_DUFFS ? MIN_RELAY_FEE_DUFFS : fee
+  }
+
   // The coins a provider transaction adds for its fee, priced against the
   // payload's signed size — the selection register and its preview share.
   private selectProviderInputs(plan: ProviderTxPlan, {grouped, collaterals}: ProviderTxContext): TransferInputSelection {
-    const {coreFeeMultiplier} = this.preferences.general
-    const feeForInputs = (inputsCount: number): bigint => {
-      const fee = coreFeeDuffsFor(coreFeeMultiplier, inputsCount, 1, false, plan.payload.signedSize())
-      // A provider payload is small, so its byte-priced fee can fall below what
-      // peers relay. Floor it, and let input selection fund the difference.
-      return fee < MIN_RELAY_FEE_DUFFS ? MIN_RELAY_FEE_DUFFS : fee
-    }
     return selectTransferInputs(
       grouped,
       withoutCollaterals(plan.spendable, collaterals),
       DUST_THRESHOLD_DUFFS,
-      feeForInputs,
+      inputsCount => this.providerFeeDuffs(inputsCount, plan.payload.signedSize()),
     )
   }
 

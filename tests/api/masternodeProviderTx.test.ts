@@ -1,6 +1,6 @@
 import {beforeEach, describe, expect, it} from 'vitest'
 import {hexToBytes} from '@noble/hashes/utils.js'
-import {bls, Output, recoverHashSigner, recoverMessageSigner, Script, Transaction, utils as sdkUtils} from 'dash-core-sdk'
+import {bls, Input, Output, recoverHashSigner, recoverMessageSigner, Script, Transaction, TransactionType, utils as sdkUtils} from 'dash-core-sdk'
 import {ProRegTX} from 'dash-core-sdk/src/types/ExtraPayload/ProRegTX.js'
 import {ProUpRegTx} from 'dash-core-sdk/src/types/ExtraPayload/ProUpRegTx.js'
 import {ProUpRevTx} from 'dash-core-sdk/src/types/ExtraPayload/ProUpRevTx.js'
@@ -12,6 +12,9 @@ import {ADDRESS_PREFIX} from '../../src/main/src/constants/addresses'
 import {MasternodeDAO} from '../../src/main/src/database/MasternodeDAO'
 import {MasternodeIdentityDAO} from '../../src/main/src/database/MasternodeIdentityDAO'
 import {Preferences} from '../../src/main/src/preferences'
+import {SEQUENCE_FINAL} from '../../src/main/src/constants/chain'
+import {MIN_RELAY_FEE_DUFFS} from '../../src/main/src/constants/fee/core'
+import {coreFeeDuffsFor} from '../../src/main/src/utils/coreFeeRate'
 import {WalletProviderFactory} from '../../src/main/src/providers/WalletProviderFactory'
 import {CoreTransactionService} from '../../src/main/src/services/core/CoreTransactionService'
 import {MasternodeService} from '../../src/main/src/services/core/MasternodeService'
@@ -466,6 +469,26 @@ describe('MasternodeService provider transactions', () => {
     it('refuses a transaction that is not a registration', async () => {
       await expect(masternodes.signAndBroadcastRegistration(walletId, 'not hex', PASSWORD)).rejects.toThrow('Not a transaction')
       await expect(masternodes.signAndBroadcastRegistration(walletId, new Transaction().hex(), PASSWORD)).rejects.toThrow('Not a registration')
+    })
+
+    // A custom-fee preview can quote below the relay floor; signing has to
+    // refuse it rather than broadcast a transaction peers will not relay.
+    it('refuses a fee below the relay minimum', async () => {
+      const preview = await masternodes.previewRegistration(walletId, registration())
+      const payload = Transaction.fromHex(preview.unsignedHex).extraPayload as ProRegTX
+      const quoted = coreFeeDuffsFor(
+        Preferences.default().general.coreFeeMultiplier, 1, 1, false, payload.signedSize())
+      expect(quoted).toBeLessThan(MIN_RELAY_FEE_DUFFS)
+
+      utxos[1] = utxo(owned[1], quoted, 'aa'.repeat(32))
+      const tx = new Transaction(
+        undefined, undefined, undefined, 3, TransactionType.TRANSACTION_PROVIDER_REGISTER, payload)
+      tx.addInput(new Input('aa'.repeat(32), 0, p2pkhScript(owned[1]), SEQUENCE_FINAL))
+      payload.inputsHash = tx.providerInputsHash()
+
+      await expect(masternodes.signAndBroadcastRegistration(walletId, tx.hex(), PASSWORD))
+        .rejects.toThrow('fee does not match')
+      expect(broadcast).toEqual([])
     })
   })
   describe('updateRegistrar', () => {
