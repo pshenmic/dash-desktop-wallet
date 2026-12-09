@@ -6,10 +6,11 @@ import {WalletDAO} from '../../database/WalletDAO'
 import {MasternodeDAO} from '../../database/MasternodeDAO'
 import {MasternodeKeyDAO} from '../../database/MasternodeKeyDAO'
 import {MasternodeIdentityDAO} from '../../database/MasternodeIdentityDAO'
+import {TransactionDAO} from '../../database/TransactionDAO'
 import {WalletProvider} from '../../providers/WalletProvider'
 import {WalletProviderFactory} from '../../providers/WalletProviderFactory'
 import {MASTERNODE_KEY_CHAINS, MASTERNODE_KEY_MAX_INDEX, MASTERNODE_KEY_WINDOW, MASTERNODE_WALKED_CHAINS, HD_VERSIONS} from '../../constants/addresses'
-import {DUST_THRESHOLD_DUFFS, MASTERNODE_TYPE_CODE, PROTX_VERSION, REVOCATION_REASON_CODE, SHARED_REGISTRATION_NO_PENALTY_WARNING} from '../../constants/chain'
+import {DUST_THRESHOLD_DUFFS, MASTERNODE_TYPE_CODE, PENDING_REGISTRATION_TTL_MS, PROTX_VERSION, REVOCATION_REASON_CODE, SHARED_REGISTRATION_NO_PENALTY_WARNING} from '../../constants/chain'
 import {MIN_RELAY_FEE_DUFFS} from '../../constants/fee/core'
 import {Preferences} from '../../preferences'
 import {
@@ -21,6 +22,7 @@ import {
   MasternodeKeys,
   MasternodeRegistrarUpdate,
   MasternodeRegistration,
+  MasternodeRegistrationClaim,
   MasternodeRegistrationPlan,
   MasternodeRegistrationPreview,
   MasternodeRegistrationResult,
@@ -60,6 +62,9 @@ import {
   ownedCollaterals,
   ownedMasternodes,
   ownerNode,
+  pendingRegistrations,
+  pendingRegistrationConflict,
+  registrationFromPayload,
   requireCollateral,
   requirePayout,
   revocableNode,
@@ -101,6 +106,7 @@ export class MasternodeService {
   private masternodeKeyDAO: MasternodeKeyDAO
   private masternodeDAO: MasternodeDAO
   private masternodeIdentityDAO: MasternodeIdentityDAO
+  private transactionDAO: TransactionDAO
   private providers: WalletProviderFactory
   private addressDAO: AddressDAO
   private coreTransactionService: CoreTransactionService
@@ -130,6 +136,7 @@ export class MasternodeService {
     masternodeKeyDAO: MasternodeKeyDAO,
     masternodeDAO: MasternodeDAO,
     masternodeIdentityDAO: MasternodeIdentityDAO,
+    transactionDAO: TransactionDAO,
     providers: WalletProviderFactory,
     addressDAO: AddressDAO,
     coreTransactionService: CoreTransactionService,
@@ -140,6 +147,7 @@ export class MasternodeService {
     this.masternodeKeyDAO = masternodeKeyDAO
     this.masternodeDAO = masternodeDAO
     this.masternodeIdentityDAO = masternodeIdentityDAO
+    this.transactionDAO = transactionDAO
     this.providers = providers
     this.addressDAO = addressDAO
     this.coreTransactionService = coreTransactionService
@@ -508,7 +516,7 @@ export class MasternodeService {
     // A registration pays change only, so nothing is subtracted before it.
     const {change, feeDuffs} = coreChangeAndFee(selection, 0n)
     return {
-      ...this.registrationFromPayload(plan.payload, wallet.network),
+      ...registrationFromPayload(plan.payload, wallet.network),
       ownerKeyIndex: plan.ownerKeyIndex,
       votingKeyIndex: plan.votingKeyIndex,
       operatorKeyIndex: plan.operatorKeyIndex,
@@ -543,7 +551,7 @@ export class MasternodeService {
   // only output is its change, reproduced byte for byte before it is signed.
   private async registrationTxParams(
     unsignedHex: string,
-    {network, grouped, utxos, collaterals, provider}: ProviderTxContext,
+    {network, grouped, utxos, collaterals, provider, pending}: ProviderTxContext,
     walletId: string,
   ): Promise<{
     payload: ProRegTX
@@ -554,10 +562,11 @@ export class MasternodeService {
     feeDuffs: bigint
   }> {
     const {transaction, payload} = this.requireRegistrationTransaction(unsignedHex)
-    const registration = this.registrationFromPayload(payload, network)
+    const registration = registrationFromPayload(payload, network)
     requireRegistrationFields(registration, network)
     this.coreTransactionService.classifyAddress(registration.payoutAddress, network)
     requirePayout(registration.payoutAddress, registration.ownerAddress, registration.votingAddress)
+    this.requireNoPendingConflict(registration, pending)
 
     const coin = requireCollateral(utxos, collaterals, registration)
     // Peers drop a ProRegTx over a mempool collateral without a reason, so the
@@ -568,10 +577,10 @@ export class MasternodeService {
     const paths = addressPaths(grouped)
     const collateralPath = paths.get(coin.address)
     if (collateralPath == null) throw new Error(`No derivation path for address ${coin.address}`)
-    await this.requireFreeOperatorKey(registration.operatorPublicKey, provider)
+    await this.requireFreeOperatorKey(registration.operatorPublicKey, provider, pending)
     if (registration.platformNodeId != null) await this.requireFreePlatformNodeId(walletId, registration.platformNodeId, provider, true)
 
-    const {inputs, inputTotal} = this.requireRegistrationInputs(transaction, utxos, coin, collaterals, paths)
+    const {inputs, inputTotal} = this.requireRegistrationInputs(transaction, utxos, coin, collaterals, paths, pending)
     const {changeAddress, changeDuffs} = this.requireRegistrationChange(transaction, paths, network, coin.address)
     const feeDuffs = inputTotal - changeDuffs
     if (feeDuffs <= 0n) throw new Error('The registration pays no fee')
@@ -619,31 +628,13 @@ export class MasternodeService {
     return {transaction, payload}
   }
 
-  // The payload's own fields, so a preview shows exactly what the hex carries.
-  private registrationFromPayload(payload: ProRegTX, network: Network): ParsedMasternodeRegistration {
-    const payoutAddress = payload.getPayoutAddress(network)
-    if (payoutAddress == null) throw new Error('The registration has no payout address')
-    return {
-      type: payload.type === MASTERNODE_TYPE_CODE.Evo ? 'Evo' : 'Regular',
-      collateral: {txid: payload.collateralOutpoint.txId, vout: payload.collateralOutpoint.vOut},
-      serviceAddress: payload.ipAddress == null ? null : `${payload.ipAddress}:${payload.port}`,
-      payoutAddress,
-      operatorReward: payload.operatorReward,
-      ownerAddress: payload.getOwnerAddress(network),
-      votingAddress: payload.getVotingAddress(network),
-      operatorPublicKey: requireBasicOperatorKey(payload.pubKeyOperator),
-      platformNodeId: payload.platformNodeID ?? null,
-      platformP2PPort: payload.platformP2PPort ?? null,
-      platformHttpPort: payload.platformHTTPPort ?? null,
-    }
-  }
-
   private requireRegistrationInputs(
     transaction: Transaction,
     utxos: UTXO[],
     coin: UTXO,
     collaterals: MasternodeCollateral[],
     paths: Map<string, string>,
+    pending: ParsedMasternodeRegistration[],
   ): {inputs: TransferInput[]; inputTotal: bigint} {
     const byOutpoint = new Map(utxos.map(utxo => [`${utxo.txId}:${utxo.vOut}`, utxo]))
     const seen = new Set<string>()
@@ -658,6 +649,9 @@ export class MasternodeService {
       if (utxo === coin) throw new Error('The collateral may not pay the registration fee')
       if (collaterals.some(row => row.txid === utxo.txId && row.vout === utxo.vOut)) {
         throw new Error('A masternode collateral may not pay the registration fee')
+      }
+      if (pending.some(({collateral}) => collateral.txid === utxo.txId && collateral.vout === utxo.vOut)) {
+        throw new Error('A pending registration collateral may not pay the registration fee')
       }
       const derivationPath = paths.get(utxo.address)
       if (derivationPath == null) throw new Error(`No derivation path for address ${utxo.address}`)
@@ -688,12 +682,14 @@ export class MasternodeService {
   private async registrationPlan(
     registration: MasternodeRegistration,
     provided: Pick<MasternodeRegistration, 'ownerAddress' | 'votingAddress' | 'operatorPublicKey'>,
-    {network, keys, owned, provider, grouped, utxos, collaterals}: ProviderTxContext,
+    {network, keys, owned, provider, grouped, utxos, collaterals, pending}: ProviderTxContext,
     walletId: string,
   ): Promise<MasternodeRegistrationPlan> {
     const coin = requireCollateral(utxos, collaterals, registration)
+    const service = registration.serviceAddress == null ? null : serviceAddressParts(registration.serviceAddress, network)
     const resolved: MasternodeRegistration = {
       ...registration,
+      serviceAddress: service == null ? null : `${service.ip}:${service.port}`,
       platformNodeId: registration.type === 'Evo'
         ? registration.platformNodeId ?? await this.registrationPlatformNodeId(walletId, registration, provider)
         : null,
@@ -704,17 +700,18 @@ export class MasternodeService {
     // One index for all three: a node not confirmed yet lists no owner key, so
     // the owner chain alone would hand out the index that node already took.
     const index = provided.operatorPublicKey == null
-      ? await this.freeOperatorKeyIndex(owned, keys, network, provider)
-      : unusedKeyIndex(owned, ...MASTERNODE_KEY_CHAINS)
+      ? await this.freeOperatorKeyIndex(owned, keys, network, provider, pending)
+      : this.freeRegistrationKeyIndex(owned, keys, network, pending)
     const derived = (chain: MasternodeKeyChain): string => masternodeKeyDeriver(keys, network, chain).derive(index).address
     const ownerAddress = provided.ownerAddress ?? derived('owner')
     const votingAddress = provided.votingAddress ?? derived('voting')
     const operatorPublicKey = provided.operatorPublicKey ?? derived('operator')
-    if (provided.operatorPublicKey != null) await this.requireFreeOperatorKey(operatorPublicKey, provider)
+    if (provided.operatorPublicKey != null) await this.requireFreeOperatorKey(operatorPublicKey, provider, pending)
     if (resolved.type === 'Evo' && resolved.platformNodeId == null) {
       throw new Error('An Evo masternode needs its platform node id')
     }
     requirePayout(registration.payoutAddress, ownerAddress, votingAddress)
+    this.requireNoPendingConflict({...resolved, ownerAddress, operatorPublicKey}, pending)
     return {
       payload: this.coreTransactionService.proRegPayload(resolved, {
         ownerKeyId: bytesToHex(sdkUtils.addressToPublicKeyHash(ownerAddress)),
@@ -742,10 +739,12 @@ export class MasternodeService {
 
   // The coins a provider transaction adds for its fee, priced against the
   // payload's signed size — the selection register and its preview share.
-  private selectProviderInputs(plan: ProviderTxPlan, {grouped, collaterals}: ProviderTxContext): TransferInputSelection {
+  private selectProviderInputs(plan: ProviderTxPlan, {grouped, collaterals, pending}: ProviderTxContext): TransferInputSelection {
+    const pendingCollaterals = new Set(pending.map(({collateral}) => `${collateral.txid}:${collateral.vout}`))
+    const spendable = plan.spendable.filter(({txId, vOut}) => !pendingCollaterals.has(`${txId}:${vOut}`))
     return selectTransferInputs(
       grouped,
-      withoutCollaterals(plan.spendable, collaterals),
+      withoutCollaterals(spendable, collaterals),
       DUST_THRESHOLD_DUFFS,
       inputsCount => this.providerFeeDuffs(inputsCount, plan.payload.signedSize()),
     )
@@ -835,52 +834,111 @@ export class MasternodeService {
 
   // Operator keys are unique across the list, so an external one is checked
   // against it; a wallet one is unused by construction.
-  private async operatorKey(node: Masternode, choice: OperatorKeyChoice, {network, keys, owned, imported, provider}: ProviderTxContext): Promise<string> {
+  private async operatorKey(node: Masternode, choice: OperatorKeyChoice, {network, keys, owned, imported, provider, pending}: ProviderTxContext): Promise<string> {
     const deriver = masternodeKeyDeriver(keys, network, 'operator')
-    if (choice.kind === 'wallet') return deriver.derive(await this.freeOperatorKeyIndex(owned, keys, network, provider, ['operator'])).address
+    if (choice.kind === 'wallet') return deriver.derive(await this.freeOperatorKeyIndex(owned, keys, network, provider, pending, ['operator'])).address
     if (choice.kind === 'keep') {
       if (node.operatorKeyIndex != null) return deriver.derive(node.operatorKeyIndex).address
       return imported.find(key => key.role === 'operator' && carriesKey(node, key))?.publicKey
         ?? bytesToHex(bls.toBasicPublicKey(hexToBytes(node.operatorPublicKey)))
     }
     const publicKey = requireBasicOperatorKey(choice.publicKey)
-    await this.requireFreeOperatorKey(publicKey, provider, node.proTxHash)
+    await this.requireFreeOperatorKey(publicKey, provider, pending, node.proTxHash)
     return publicKey
+  }
+
+  // The lowest indexes no listed or pending registration carries on any of
+  // `chains`, with the operator values the network lookup needs.
+  private freeRegistrationCandidates(
+    owned: Masternode[],
+    keys: MasternodeKeys,
+    network: Network,
+    pending: ParsedMasternodeRegistration[],
+    chains: MasternodeKeyChain[],
+    limit: number,
+  ): Array<{index: number; operatorValues: string[]}> {
+    const used = new Set(owned.flatMap(node => chains.map(chain => node[`${chain}KeyIndex` as const])))
+    const pendingValues = new Set(pending.flatMap(node => chains.flatMap(chain => nodeKeyValues(chain, node))))
+    const derivers = chains.map(chain => [chain, masternodeKeyDeriver(keys, network, chain)] as const)
+    const candidates: Array<{index: number; operatorValues: string[]}> = []
+    for (let index = 0; index <= MASTERNODE_KEY_MAX_INDEX && candidates.length < limit; index++) {
+      if (used.has(index)) continue
+      const carried = derivers.map(([chain, deriver]) => ({
+        chain,
+        values: masternodeFilterValues(chain, deriver.derive(index).address),
+      }))
+      if (carried.some(({values}) => values.some(value => pendingValues.has(value)))) continue
+      const operator = carried.find(({chain}) => chain === 'operator')
+      if (operator == null) throw new Error('A registration needs the operator key chain')
+      candidates.push({index, operatorValues: operator.values})
+    }
+    return candidates
+  }
+
+  // The lowest index free on every chain, for a registration whose operator key
+  // is supplied rather than derived.
+  private freeRegistrationKeyIndex(
+    owned: Masternode[],
+    keys: MasternodeKeys,
+    network: Network,
+    pending: ParsedMasternodeRegistration[],
+  ): number {
+    const [candidate] = this.freeRegistrationCandidates(owned, keys, network, pending, MASTERNODE_KEY_CHAINS, 1)
+    if (candidate == null) throw new Error('No unused registration key in this wallet')
+    return candidate.index
   }
 
   // A registration takes one index across owner, voting and operator, so it must
   // be free on every chain. Operator keys are unique network-wide, and the list
-  // can carry one the local discovery did not claim; the network decides.
+  // can carry one the local discovery did not claim; the network decides. A
+  // locally broadcast registration not yet confirmed claims its keys too.
   private async freeOperatorKeyIndex(
     owned: Masternode[],
     keys: MasternodeKeys,
     network: Network,
     provider: WalletProvider,
+    pending: ParsedMasternodeRegistration[],
     chains: MasternodeKeyChain[] = MASTERNODE_KEY_CHAINS,
   ): Promise<number> {
-    const used = new Set(owned.flatMap(node => chains.map(chain => node[`${chain}KeyIndex` as const])))
-    const deriver = masternodeKeyDeriver(keys, network, 'operator')
-    const candidates: Array<{index: number; values: string[]}> = []
-    for (let index = 0; index <= MASTERNODE_KEY_MAX_INDEX && candidates.length < MASTERNODE_KEY_WINDOW.gapLimit; index++) {
-      if (used.has(index)) continue
-      candidates.push({index, values: masternodeFilterValues('operator', deriver.derive(index).address)})
-    }
+    const candidates = this.freeRegistrationCandidates(
+      owned, keys, network, pending, chains, MASTERNODE_KEY_WINDOW.gapLimit)
     if (candidates.length === 0) throw new Error('No unused operator key in this wallet')
 
-    const listed = await provider.getMasternodes('operator', candidates.flatMap(({values}) => values))
+    const listed = await provider.getMasternodes('operator', candidates.flatMap(({operatorValues}) => operatorValues))
     if (listed == null) throw new Error('The masternode list has not arrived yet')
     const taken = new Set(listed.flatMap(node => nodeKeyValues('operator', node)))
-    const free = candidates.find(({values}) => values.every(value => !taken.has(value)))
+    const free = candidates.find(({operatorValues}) => operatorValues.every(value => !taken.has(value)))
     if (free == null) throw new Error('No unused operator key in this wallet')
     return free.index
   }
 
   // Core refuses a second node on one operator key. `except` is the node being
-  // updated, which already carries it.
-  private async requireFreeOperatorKey(publicKey: string, provider: WalletProvider, except?: string): Promise<void> {
-    const listed = await provider.getMasternodes('operator', masternodeFilterValues('operator', publicKey))
+  // updated, which already carries it. A pending registration claims it too.
+  private async requireFreeOperatorKey(
+    publicKey: string,
+    provider: WalletProvider,
+    pending: ParsedMasternodeRegistration[],
+    except?: string,
+  ): Promise<void> {
+    const values = masternodeFilterValues('operator', publicKey)
+    if (pending.some(node => nodeKeyValues('operator', node).some(value => values.includes(value)))) {
+      throw new Error('A pending registration already uses this operator key: wait for it to confirm or be dropped')
+    }
+    const listed = await provider.getMasternodes('operator', values)
     if (listed == null) throw new Error('The masternode list has not arrived yet')
     if (listed.some(entry => entry.proTxHash !== except)) throw new Error('Another masternode already uses this operator key')
+  }
+
+  // Core's mempool rejects a second ProRegTx claiming a value the first still
+  // holds, with `protx-dup`. Catch it before the broadcast goes nowhere.
+  private requireNoPendingConflict(
+    registration: MasternodeRegistrationClaim,
+    pending: ParsedMasternodeRegistration[],
+  ): void {
+    const conflict = pendingRegistrationConflict(registration, pending)
+    if (conflict != null) {
+      throw new Error(`A pending registration already uses this ${conflict}: wait for it to confirm or be dropped`)
+    }
   }
 
   // An Evo's platform node id may be left to the wallet. The network's current
@@ -967,13 +1025,23 @@ export class MasternodeService {
 
     const provider = this.providers.forWallet(walletId, wallet.network)
     await provider.ensureReady()
-    const [grouped, utxos, imported, collaterals] = await Promise.all([
+    const [grouped, utxos, imported, collaterals, pendingTxs] = await Promise.all([
       this.addressDAO.getAddressesByWalletId(walletId),
       provider.getWalletUtxos(),
       this.masternodeKeyDAO.getImportedKeys(walletId),
       this.masternodeDAO.getCollaterals(walletId),
+      this.transactionDAO.getPendingTxs(walletId, Date.now() - PENDING_REGISTRATION_TTL_MS),
     ])
-    return {network: wallet.network, keys, owned, imported, provider, grouped, utxos, collaterals}
+    const {registrations, skipped} = pendingRegistrations(
+      pendingTxs.filter(({isLocal}) => isLocal).map(({raw}) => raw), wallet.network)
+    if (skipped > 0) log.warn(`wallet ${walletId}: ${skipped} pending transaction(s) could not be read`)
+    // A registration over a collateral the wallet no longer holds can never be
+    // mined; one the list already carries has confirmed. Neither claims keys.
+    const confirmed = new Set(owned.map(({proTxHash}) => proTxHash))
+    const outpoints = new Set(utxos.map(({txId, vOut}) => `${txId}:${vOut}`))
+    const pending = registrations.filter(({proTxHash, collateral}) =>
+      !confirmed.has(proTxHash) && outpoints.has(`${collateral.txid}:${collateral.vout}`))
+    return {network: wallet.network, keys, owned, imported, provider, grouped, utxos, collaterals, pending}
   }
 
   // The change is the only output, so it is what has to clear dust. `target` is

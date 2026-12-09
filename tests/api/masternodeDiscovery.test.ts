@@ -88,7 +88,7 @@ describe('MasternodeService.discover', () => {
   function newService(): MasternodeService {
     const walletSync = {getListedMasternodes: () => network, refreshListedMasternodes: refreshes} as unknown as WalletSyncService
     return new MasternodeService(
-      wired.walletDAO, wired.masternodeKeyDAO, new MasternodeDAO(wired.knex), new MasternodeIdentityDAO(wired.knex), providers,
+      wired.walletDAO, wired.masternodeKeyDAO, new MasternodeDAO(wired.knex), new MasternodeIdentityDAO(wired.knex), wired.transactionDAO, providers,
       wired.addressDAO, new CoreTransactionService(), walletSync, Preferences.default(),
     )
   }

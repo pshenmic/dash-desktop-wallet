@@ -61,6 +61,10 @@ export const REBROADCAST_INTERVAL_MS = 60_000
 // Dash has no reject message, so nothing ever says a pending tx died.
 export const PENDING_TX_TTL_MS = 60 * 60 * 1000
 
+// A registration still unconfirmed after this stops blocking its keys. rpc mode
+// never moves local rows off height 0, so without it the wallet wedges forever.
+export const PENDING_REGISTRATION_TTL_MS = 24 * 60 * 60 * 1000
+
 // Transactions per prev-out resolution page, and how many of the DAPI reads
 // behind a page run at once. A page is a step of the walk, not a cap on it.
 export const PREVOUT_RESOLVE_BATCH = 50

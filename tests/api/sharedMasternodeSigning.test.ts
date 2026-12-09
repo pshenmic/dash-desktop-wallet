@@ -92,7 +92,7 @@ describe('shared registration participant signing', () => {
     const providers = {forWallet: () => provider} as unknown as WalletProviderFactory
     const walletSync = {getListedMasternodes: () => null, refreshListedMasternodes: () => undefined} as unknown as WalletSyncService
     masternodes = new MasternodeService(
-      wired.walletDAO, wired.masternodeKeyDAO, new MasternodeDAO(wired.knex), new MasternodeIdentityDAO(wired.knex),
+      wired.walletDAO, wired.masternodeKeyDAO, new MasternodeDAO(wired.knex), new MasternodeIdentityDAO(wired.knex), wired.transactionDAO,
       providers, wired.addressDAO, new CoreTransactionService(), walletSync, Preferences.default(),
     )
   })

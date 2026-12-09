@@ -75,6 +75,9 @@ export interface ProviderTxContext {
   grouped: GroupedAddresses
   utxos: UTXO[]
   collaterals: MasternodeCollateral[]
+  // Locally broadcast registrations still claiming the mempool. Their keys,
+  // service, platform id and collateral are already taken there.
+  pending: PendingMasternodeRegistration[]
 }
 
 // spendable is what the fee may come from, before the stored collaterals are taken out.
@@ -124,6 +127,17 @@ export interface ParsedMasternodeRegistration extends MasternodeRegistration {
   operatorPublicKey: string
 }
 
+// A registration read back from the wallet's own unconfirmed broadcast.
+export interface PendingMasternodeRegistration extends ParsedMasternodeRegistration {
+  proTxHash: string
+}
+
+// The fields Core treats as unique to one registration; voting and payout are not.
+export type MasternodeRegistrationClaim = Pick<
+  ParsedMasternodeRegistration,
+  'collateral' | 'serviceAddress' | 'platformNodeId' | 'ownerAddress' | 'operatorPublicKey'
+>
+
 export interface MasternodeRegistrationPreview extends ParsedMasternodeRegistration {
   ownerKeyIndex: number | null
   votingKeyIndex: number | null
@@ -165,6 +179,12 @@ export interface NetworkMasternode {
 export interface MasternodeShare {
   ownerAddress: string
   amountDuffs: bigint
+}
+
+// The fields a key-chain search reads from a listed node or a parsed registration.
+export type MasternodeKeyFields = Pick<NetworkMasternode, 'ownerAddress' | 'votingAddress' | 'operatorPublicKey'> & {
+  collateralAddress?: string | null
+  shares?: MasternodeShare[] | null
 }
 
 // A share with the wallet's marks: keyIndex is the owner-chain index holding it,
