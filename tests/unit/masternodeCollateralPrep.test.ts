@@ -121,6 +121,71 @@ describe('masternodeCollateralPrep', () => {
     ])
   })
 
+  it('prefers confirmed coins when they suffice even if a larger pending coin exists', () => {
+    const confirmedA = coin('1'.repeat(64), 0, 60_000_000_000n)
+    const confirmedB = coin('2'.repeat(64), 0, 45_000_000_000n)
+    const pendingLarge = coin('3'.repeat(64), 0, 200_000_000_000n, { height: 0, confirmations: 0 })
+
+    expect(
+      autoSelectCollateralPrepUtxos(
+        [pendingLarge, confirmedB, confirmedA],
+        requiredCollateralDuffs('Regular'),
+        1_000n,
+      ),
+    ).toEqual([
+      `${'1'.repeat(64)}:0`,
+      `${'2'.repeat(64)}:0`,
+    ])
+  })
+
+  it('drops small confirmed coins and picks minimal largest-first set when pending coins are needed', () => {
+    const smallConfirmed = Array.from({ length: 29 }, (_, idx) =>
+      coin(`${idx.toString(16).padStart(2, '0')}${'a'.repeat(62)}`, 0, 93_307_118n),
+    )
+    const pendingLargeA = coin('b'.repeat(64), 1, 277_894_589_257n, { height: 0, confirmations: 0 })
+    const pendingLargeB = coin('c'.repeat(64), 0, 122_200_000_000n, { height: 0, confirmations: 0 })
+
+    expect(
+      autoSelectCollateralPrepUtxos(
+        [...smallConfirmed, pendingLargeB, pendingLargeA],
+        requiredCollateralDuffs('Evo'),
+      ),
+    ).toEqual([
+      `${'b'.repeat(64)}:1`,
+      `${'c'.repeat(64)}:0`,
+    ])
+  })
+
+  it('breaks amount ties in favor of confirmed coins and returns all spendable coins when total is short', () => {
+    const pendingTie = coin('1'.repeat(64), 0, 60_000_000_000n, { height: 0, confirmations: 0 })
+    const confirmedTie = coin('2'.repeat(64), 0, 60_000_000_000n)
+    const pendingLarge = coin('3'.repeat(64), 0, 350_000_000_000n, { height: 0, confirmations: 0 })
+
+    expect(
+      autoSelectCollateralPrepUtxos(
+        [pendingTie, confirmedTie, pendingLarge],
+        requiredCollateralDuffs('Evo'),
+        1_000n,
+      ),
+    ).toEqual([
+      `${'3'.repeat(64)}:0`,
+      `${'2'.repeat(64)}:0`,
+    ])
+
+    const shortConfirmed = coin('4'.repeat(64), 0, 10_000_000_000n)
+    const shortPending = coin('5'.repeat(64), 0, 20_000_000_000n, { height: 0, confirmations: 0 })
+    expect(
+      autoSelectCollateralPrepUtxos(
+        [shortConfirmed, shortPending],
+        requiredCollateralDuffs('Regular'),
+        1_000n,
+      ),
+    ).toEqual([
+      `${'5'.repeat(64)}:0`,
+      `${'4'.repeat(64)}:0`,
+    ])
+  })
+
   it('computes shortfall and change accurately across selection states', () => {
     const coins = [
       coin('1'.repeat(64), 0, 60_000_000_000n),

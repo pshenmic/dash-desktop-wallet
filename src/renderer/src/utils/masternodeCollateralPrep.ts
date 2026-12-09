@@ -72,6 +72,20 @@ export function spendablePrepTotal(utxos: FeeSelectableUtxo[]): bigint {
   return spendablePrepUtxos(utxos).reduce((sum, utxo) => sum + utxo.satoshis, 0n)
 }
 
+function pickUtxosToTarget(
+  ordered: ReadonlyArray<FeeSelectableUtxo>,
+  targetWithFee: bigint,
+): { keys: string[]; total: bigint } {
+  const keys: string[] = []
+  let total = 0n
+  for (const utxo of ordered) {
+    keys.push(prepOutpointKey(utxo))
+    total += utxo.satoshis
+    if (total >= targetWithFee) break
+  }
+  return { keys, total }
+}
+
 export function autoSelectCollateralPrepUtxos(
   utxos: FeeSelectableUtxo[],
   requiredDuffs: bigint,
@@ -79,14 +93,17 @@ export function autoSelectCollateralPrepUtxos(
 ): string[] {
   const candidates = spendablePrepUtxos(utxos)
   const targetWithFee = requiredDuffs + feeBufferDuffs
-  const picked: string[] = []
-  let total = 0n
-  for (const utxo of candidates) {
-    picked.push(prepOutpointKey(utxo))
-    total += utxo.satoshis
-    if (total >= targetWithFee) break
+  const confirmed = candidates.filter(utxo => !isConfirmingUtxo(utxo))
+  const confirmedPick = pickUtxosToTarget(confirmed, targetWithFee)
+  if (confirmedPick.total >= targetWithFee) {
+    return confirmedPick.keys
   }
-  return picked
+
+  const byAmountDesc = [...candidates].sort((a, b) => {
+    if (a.satoshis !== b.satoshis) return a.satoshis < b.satoshis ? 1 : -1
+    return (!isConfirmingUtxo(b) ? 1 : 0) - (!isConfirmingUtxo(a) ? 1 : 0)
+  })
+  return pickUtxosToTarget(byAmountDesc, targetWithFee).keys
 }
 
 export function resolveCollateralPrepSelectedKeys(
