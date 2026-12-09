@@ -38,7 +38,6 @@ export const MASTERNODE_COLLATERAL_PREP_COPY = {
   sufficientCoinBadge: 'Sufficient funds',
   exactSelectedReadyTitle: 'Exact collateral UTXO selected',
   exactSelectedReadyDescription: 'This coin already matches the exact collateral amount and stays in your wallet. Click Continue below to configure masternode keys.',
-  combineOtherCoinsButton: 'Combine other coins into a new collateral UTXO',
   coinsTooltip: 'Green "Collateral ready" coins match the exact collateral amount and can be selected immediately. Green "Sufficient funds" coins can cover the collateral and fee on their own; otherwise combine multiple coins into a new exact collateral output.',
   targetAddressTooltip: 'Automatically assigned unused receiving address in this wallet that will hold the exact collateral UTXO under your control.',
   labelTooltip: 'Optional wallet label saved for this collateral address so you can identify your node easily across Masternodes and Receive.',

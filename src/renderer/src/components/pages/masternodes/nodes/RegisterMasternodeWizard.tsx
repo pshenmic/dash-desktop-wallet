@@ -633,6 +633,11 @@ export default function RegisterMasternodeWizard({
                 autoLockedOutpointRef.current = null
                 updateDraft({ collateralSource: 'prepare', selectedCollateral: COMBINE_COLLATERAL_SELECTION })
               }}
+              onAutoSelectCollateral={() => {
+                if (wizardStateRef.current.draft.selectedCollateral === COMBINE_COLLATERAL_SELECTION) {
+                  updateDraft({ collateralSource: 'prepare', selectedCollateral: '' })
+                }
+              }}
               onPrepared={(outpoint, refreshedUtxos) => {
                 if (refreshedUtxos.length > 0) setPrepUtxoSnapshot(refreshedUtxos)
                 updateWizardState(current => ({

@@ -99,6 +99,7 @@ export default function PrepareCollateralSection({
   onRetryUtxos,
   onSelectExactOutpoint,
   onStartCombineMode,
+  onAutoSelectCollateral,
   onPrepared,
 }: PrepareCollateralSectionProps): React.JSX.Element {
   const addressNetwork = network ?? undefined
@@ -112,10 +113,6 @@ export default function PrepareCollateralSection({
       ? null
       : allCoins.find(coin => prepOutpointKey(coin) === activeExactOutpoint) ?? null),
     [allCoins, activeExactOutpoint],
-  )
-  const hasCombineCandidates = useMemo(
-    () => coins.some(coin => !isExactCollateralCoin(coin, requiredDuffs)),
-    [coins, requiredDuffs],
   )
 
   const [targetAddress, setTargetAddress] = useState('')
@@ -247,14 +244,68 @@ export default function PrepareCollateralSection({
     [coins, selectedKeySet, requiredDuffs, feeDuffs],
   )
   const displayedSelection = displayedCollateralCoinsSelection(activeExactCoin, activeExactOutpoint, summary)
-  const showUtxoList = effectiveCoinMode === 'manual' || activeExactOutpoint != null
+  const showUtxoList = effectiveCoinMode === 'manual'
 
   const handleCoinModeChange = (nextMode: CollateralPrepCoinMode): void => {
     setSubmitError(null)
-    if (nextMode === 'manual' && effectiveManualKeys == null) {
-      setManualKeys(autoSelectCollateralPrepUtxos(coins, requiredDuffs))
+    if (nextMode === 'manual') {
+      if (activeExactOutpoint == null && effectiveManualKeys == null) {
+        setManualKeys(autoSelectCollateralPrepUtxos(coins, requiredDuffs))
+      }
+      setCoinMode('manual')
+      return
     }
-    setCoinMode(nextMode)
+    setCoinMode('auto')
+    onAutoSelectCollateral?.()
+  }
+
+  const renderCoinRowContent = (coin: typeof allCoins[number], key: string, exact: boolean, isSuccessTone: boolean): React.JSX.Element => {
+    const addrBadge = badgeFor(coin.address)
+    const confirming = isConfirmingUtxo(coin)
+    return (
+      <div className={'grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5'}>
+        <div className={'flex min-w-0 flex-wrap items-center gap-1.5'}>
+          <HighlightedIdentifier className={ADDRESS_ROW_IDENTIFIER_CLASS}>
+            {coin.address}
+          </HighlightedIdentifier>
+          {addrBadge && <CustomBadge variant={'accent'} size={'xs'} text={addrBadge} className={'shrink-0'} />}
+          {isSuccessTone && (
+            <span className={'inline-flex shrink-0 items-center rounded-full bg-dash-green-15 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-dash-green'}>
+              {exact ? MASTERNODE_COLLATERAL_PREP_COPY.exactCollateralBadge : MASTERNODE_COLLATERAL_PREP_COPY.sufficientCoinBadge}
+            </span>
+          )}
+          {exact && coin.isLocked && (
+            <LockIcon size={10} color={'currentColor'} className={'shrink-0 opacity-65'} />
+          )}
+          {confirming && (
+            <CustomBadge
+              variant={'warning'}
+              size={'xs'}
+              text={MASTERNODE_COLLATERAL_PREP_COPY.confirmingCoinBadge}
+              className={'shrink-0'}
+            />
+          )}
+        </div>
+        <Text
+          reset
+          size={14}
+          weight={'bold'}
+          color={'brand'}
+          className={`whitespace-nowrap text-right tabular-nums ${isSuccessTone ? 'text-emerald-700! dark:text-dash-green!' : ''}`}
+        >
+          {`${davToDash(coin.satoshis)} ${DASH_UNIT}`}
+        </Text>
+        <CopyOnContextMenu
+          text={key}
+          title={CLIPBOARD_COPY.rightClickCopyUtxo}
+          className={'pointer-events-auto col-span-2 w-fit max-w-full cursor-context-menu'}
+        >
+          <HighlightedIdentifier className={'min-w-0 font-mono! text-[0.625rem]! leading-[1.1rem]! break-all opacity-65'}>
+            {key}
+          </HighlightedIdentifier>
+        </CopyOnContextMenu>
+      </div>
+    )
   }
 
   const toggleManualCoin = (key: string, checked: boolean): void => {
@@ -356,37 +407,35 @@ export default function PrepareCollateralSection({
               className={'size-4 [&_svg]:size-3.5'}
             />
           </div>
-          {activeExactOutpoint == null && (
-            <div className={'flex flex-wrap items-center gap-2'}>
-              {effectiveCoinMode === 'manual' && coins.length > 0 && (
-                <div className={'flex items-center gap-1.5'}>
-                  <button
-                    type={'button'}
-                    disabled={submitting}
-                    onClick={() => setManualKeys(coins.map(prepOutpointKey))}
-                    className={CHIP_ACTION}
-                  >
-                    {MASTERNODE_COLLATERAL_PREP_COPY.selectAllButton}
-                  </button>
-                  <button
-                    type={'button'}
-                    disabled={submitting || selectedKeys.length === 0}
-                    onClick={() => setManualKeys([])}
-                    className={CHIP_ACTION}
-                  >
-                    {MASTERNODE_COLLATERAL_PREP_COPY.clearSelectionButton}
-                  </button>
-                </div>
-              )}
-              <SegmentedControl
-                appearance={SegmentedControlAppearance.Pill}
-                ariaLabel={MASTERNODE_COLLATERAL_PREP_COPY.coinModeAriaLabel}
-                options={COLLATERAL_PREP_COIN_MODE_OPTIONS}
-                value={effectiveCoinMode}
-                onChange={handleCoinModeChange}
-              />
-            </div>
-          )}
+          <div className={'flex flex-wrap items-center gap-2'}>
+            {effectiveCoinMode === 'manual' && activeExactOutpoint == null && coins.length > 0 && (
+              <div className={'flex items-center gap-1.5'}>
+                <button
+                  type={'button'}
+                  disabled={submitting}
+                  onClick={() => setManualKeys(coins.map(prepOutpointKey))}
+                  className={CHIP_ACTION}
+                >
+                  {MASTERNODE_COLLATERAL_PREP_COPY.selectAllButton}
+                </button>
+                <button
+                  type={'button'}
+                  disabled={submitting || selectedKeys.length === 0}
+                  onClick={() => setManualKeys([])}
+                  className={CHIP_ACTION}
+                >
+                  {MASTERNODE_COLLATERAL_PREP_COPY.clearSelectionButton}
+                </button>
+              </div>
+            )}
+            <SegmentedControl
+              appearance={SegmentedControlAppearance.Pill}
+              ariaLabel={MASTERNODE_COLLATERAL_PREP_COPY.coinModeAriaLabel}
+              options={COLLATERAL_PREP_COIN_MODE_OPTIONS}
+              value={effectiveCoinMode}
+              onChange={handleCoinModeChange}
+            />
+          </div>
         </div>
 
         {utxosLoading && allCoins.length === 0 ? (
@@ -424,8 +473,6 @@ export default function PrepareCollateralSection({
               <div className={'flex flex-col gap-2 pr-0.5'}>
                 {allCoins.map(coin => {
                   const key = prepOutpointKey(coin)
-                  const addrBadge = badgeFor(coin.address)
-                  const confirming = isConfirmingUtxo(coin)
                   const exact = isExactCollateralCoin(coin, requiredDuffs)
                   const sufficient = !exact && isSufficientPrepCoin(coin, requiredDuffs)
                   const isSuccessTone = exact || sufficient
@@ -471,48 +518,7 @@ export default function PrepareCollateralSection({
                         toggleManualCoin(key, nextChecked)
                       }}
                     >
-                      <div className={'grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5'}>
-                        <div className={'flex min-w-0 flex-wrap items-center gap-1.5'}>
-                          <HighlightedIdentifier className={ADDRESS_ROW_IDENTIFIER_CLASS}>
-                            {coin.address}
-                          </HighlightedIdentifier>
-                          {addrBadge && <CustomBadge variant={'accent'} size={'xs'} text={addrBadge} className={'shrink-0'} />}
-                          {isSuccessTone && (
-                            <span className={'inline-flex shrink-0 items-center rounded-full bg-dash-green-15 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-dash-green'}>
-                              {exact ? MASTERNODE_COLLATERAL_PREP_COPY.exactCollateralBadge : MASTERNODE_COLLATERAL_PREP_COPY.sufficientCoinBadge}
-                            </span>
-                          )}
-                          {exact && coin.isLocked && (
-                            <LockIcon size={10} color={'currentColor'} className={'shrink-0 opacity-65'} />
-                          )}
-                          {confirming && (
-                            <CustomBadge
-                              variant={'warning'}
-                              size={'xs'}
-                              text={MASTERNODE_COLLATERAL_PREP_COPY.confirmingCoinBadge}
-                              className={'shrink-0'}
-                            />
-                          )}
-                        </div>
-                        <Text
-                          reset
-                          size={14}
-                          weight={'bold'}
-                          color={'brand'}
-                          className={`whitespace-nowrap text-right tabular-nums ${isSuccessTone ? 'text-emerald-700! dark:text-dash-green!' : ''}`}
-                        >
-                          {`${davToDash(coin.satoshis)} ${DASH_UNIT}`}
-                        </Text>
-                        <CopyOnContextMenu
-                          text={key}
-                          title={CLIPBOARD_COPY.rightClickCopyUtxo}
-                          className={'pointer-events-auto col-span-2 w-fit max-w-full cursor-context-menu'}
-                        >
-                          <HighlightedIdentifier className={'min-w-0 font-mono! text-[0.625rem]! leading-[1.1rem]! break-all opacity-65'}>
-                            {key}
-                          </HighlightedIdentifier>
-                        </CopyOnContextMenu>
-                      </div>
+                      {renderCoinRowContent(coin, key, exact, isSuccessTone)}
                     </CheckRow>
                   )
                 })}
@@ -534,6 +540,11 @@ export default function PrepareCollateralSection({
 
       {activeExactOutpoint != null ? (
         <>
+          {!showUtxoList && activeExactCoin != null && (
+            <div className={'rounded-[.875rem] border border-dash-green/60 bg-dash-green-15 px-[.9375rem] py-[.625rem]'}>
+              {renderCoinRowContent(activeExactCoin, activeExactOutpoint, true, true)}
+            </div>
+          )}
           <Alert
             tone={AlertTone.Success}
             icon={<InfoCircleIcon size={14} />}
@@ -551,21 +562,6 @@ export default function PrepareCollateralSection({
               title={REGISTER_MASTERNODE_COPY.confirmingCollateralTitle}
               description={REGISTER_MASTERNODE_COPY.confirmingCollateralDescription}
             />
-          )}
-          {hasCombineCandidates && (
-            <div className={'flex items-center justify-start'}>
-              <button
-                type={'button'}
-                disabled={submitting}
-                onClick={() => {
-                  setSubmitError(null)
-                  onStartCombineMode()
-                }}
-                className={CHIP_ACTION}
-              >
-                {MASTERNODE_COLLATERAL_PREP_COPY.combineOtherCoinsButton}
-              </button>
-            </div>
           )}
         </>
       ) : (

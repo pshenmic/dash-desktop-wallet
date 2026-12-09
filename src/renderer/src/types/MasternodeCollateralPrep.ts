@@ -43,5 +43,6 @@ export interface PrepareCollateralSectionProps {
   onRetryUtxos: () => void
   onSelectExactOutpoint: (outpoint: string) => void
   onStartCombineMode: () => void
+  onAutoSelectCollateral?: () => void
   onPrepared: (outpoint: string, refreshedUtxos: SelectableUtxo[]) => void
 }

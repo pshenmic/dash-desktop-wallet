@@ -750,23 +750,25 @@ describe('RegisterWizardSteps UI', () => {
     expect(manualResolvedPreviewMarkup).not.toContain(REGISTER_WIZARD_COPY.authorizeLabel)
   })
 
-  it('hides the Auto-select UTXO list and shows the list for an exact collateral selection', () => {
+  it('hides the UTXO list in Auto-select mode and expands it in Manual mode even when an exact collateral is selected', () => {
+    const exactAddr = makeDashAddress(140, 4)
+    const spendableAddr = makeDashAddress(140, 5)
     const exactLocked = makeCoin({
       txid: 'b'.repeat(64),
       vout: 0,
-      address: makeDashAddress(140, 4),
+      address: exactAddr,
       satoshis: 100_000_000_000n,
       isLocked: true,
     })
     const spendable = makeCoin({
       txid: 'c'.repeat(64),
       vout: 1,
-      address: makeDashAddress(140, 5),
+      address: spendableAddr,
       satoshis: 120_000_000_000n,
       isLocked: false,
     })
 
-    const combineMarkup = renderWithTheme(
+    const combineAutoMarkup = renderWithTheme(
       React.createElement(PrepareCollateralSection, {
         walletId: 'w1',
         type: 'Regular',
@@ -782,6 +784,7 @@ describe('RegisterWizardSteps UI', () => {
         onRetryAddresses: () => {},
         activeExactOutpoint: null,
         preparedOutpoint: null,
+        coinMode: 'auto',
         utxosLoading: false,
         utxosError: null,
         onRetryUtxos: () => {},
@@ -791,16 +794,18 @@ describe('RegisterWizardSteps UI', () => {
       }),
     )
 
-    expect(combineMarkup).not.toContain('max-h-[600px]')
-    expect(combineMarkup.split(MASTERNODE_COLLATERAL_PREP_COPY.selectedInputsLabel).length - 1).toBe(1)
-    expect(combineMarkup).toContain(MASTERNODE_COLLATERAL_PREP_COPY.summarySection)
+    expect(combineAutoMarkup).not.toContain('max-h-[600px]')
+    expect(combineAutoMarkup.split(MASTERNODE_COLLATERAL_PREP_COPY.selectedInputsLabel).length - 1).toBe(1)
+    expect(combineAutoMarkup).toContain(MASTERNODE_COLLATERAL_PREP_COPY.summarySection)
+    expect(combineAutoMarkup).toContain('Auto-select')
+    expect(combineAutoMarkup).toContain('Manual')
 
-    const exactMarkup = renderWithTheme(
+    const exactAutoMarkup = renderWithTheme(
       React.createElement(PrepareCollateralSection, {
         walletId: 'w1',
         type: 'Regular',
         network: 'testnet',
-        utxos: [exactLocked],
+        utxos: [exactLocked, spendable],
         receiving: [],
         requests: [],
         claimedAddresses: new Set<string>(),
@@ -811,6 +816,7 @@ describe('RegisterWizardSteps UI', () => {
         onRetryAddresses: () => {},
         activeExactOutpoint: `${exactLocked.txid}:${exactLocked.vout}`,
         preparedOutpoint: null,
+        coinMode: 'auto',
         utxosLoading: false,
         utxosError: null,
         onRetryUtxos: () => {},
@@ -820,10 +826,49 @@ describe('RegisterWizardSteps UI', () => {
       }),
     )
 
-    expect(exactMarkup).toContain('max-h-[600px]')
-    expect(exactMarkup).toContain(MASTERNODE_COLLATERAL_PREP_COPY.selectedInputsLabel)
-    expect(exactMarkup).toContain(`1 · ${davToDash(100_000_000_000n)} ${DASH_UNIT}`)
-    expect(exactMarkup).toContain('viewBox="0 0 8 10"')
+    expect(exactAutoMarkup).not.toContain('max-h-[600px]')
+    expect(exactAutoMarkup).toContain('Auto-select')
+    expect(exactAutoMarkup).toContain('Manual')
+    expect(exactAutoMarkup).toContain(exactAddr)
+    expect(exactAutoMarkup).toContain(`${exactLocked.txid}:${exactLocked.vout}`)
+    expect(exactAutoMarkup).not.toContain(spendableAddr)
+    expect(exactAutoMarkup).not.toContain(MASTERNODE_COLLATERAL_PREP_COPY.selectAllButton)
+    expect(exactAutoMarkup).toContain(MASTERNODE_COLLATERAL_PREP_COPY.exactSelectedReadyTitle)
+
+    const exactManualMarkup = renderWithTheme(
+      React.createElement(PrepareCollateralSection, {
+        walletId: 'w1',
+        type: 'Regular',
+        network: 'testnet',
+        utxos: [exactLocked, spendable],
+        receiving: [],
+        requests: [],
+        claimedAddresses: new Set<string>(),
+        labelsByAddress: new Map<string, string>(),
+        badgeFor: () => undefined,
+        addressesLoading: false,
+        addressesError: null,
+        onRetryAddresses: () => {},
+        activeExactOutpoint: `${exactLocked.txid}:${exactLocked.vout}`,
+        preparedOutpoint: null,
+        coinMode: 'manual',
+        utxosLoading: false,
+        utxosError: null,
+        onRetryUtxos: () => {},
+        onSelectExactOutpoint: () => {},
+        onStartCombineMode: () => {},
+        onPrepared: () => {},
+      }),
+    )
+
+    expect(exactManualMarkup).toContain('max-h-[600px]')
+    expect(exactManualMarkup).toContain('Auto-select')
+    expect(exactManualMarkup).toContain('Manual')
+    expect(exactManualMarkup).toContain(exactAddr)
+    expect(exactManualMarkup).toContain(spendableAddr)
+    expect(exactManualMarkup).toContain(MASTERNODE_COLLATERAL_PREP_COPY.selectedInputsLabel)
+    expect(exactManualMarkup).toContain(`1 · ${davToDash(100_000_000_000n)} ${DASH_UNIT}`)
+    expect(exactManualMarkup).toContain('viewBox="0 0 8 10"')
 
     const unconfirmedExact = makeCoin({
       txid: 'd'.repeat(64),
@@ -839,7 +884,7 @@ describe('RegisterWizardSteps UI', () => {
         walletId: 'w1',
         type: 'Regular',
         network: 'testnet',
-        utxos: [unconfirmedExact],
+        utxos: [unconfirmedExact, spendable],
         receiving: [],
         requests: [],
         claimedAddresses: new Set<string>(),
@@ -850,6 +895,7 @@ describe('RegisterWizardSteps UI', () => {
         onRetryAddresses: () => {},
         activeExactOutpoint: `${unconfirmedExact.txid}:${unconfirmedExact.vout}`,
         preparedOutpoint: null,
+        coinMode: 'auto',
         utxosLoading: false,
         utxosError: null,
         onRetryUtxos: () => {},
@@ -859,8 +905,10 @@ describe('RegisterWizardSteps UI', () => {
       }),
     )
     expect(MASTERNODE_COLLATERAL_PREP_COPY.confirmingCoinBadge).toBe('Pending')
+    expect(unconfirmedExactMarkup).not.toContain('max-h-[600px]')
     expect(unconfirmedExactMarkup).toContain(MASTERNODE_COLLATERAL_PREP_COPY.confirmingCoinBadge)
     expect(unconfirmedExactMarkup).toContain(MASTERNODE_COLLATERAL_PREP_COPY.exactSelectedReadyTitle)
+    expect(unconfirmedExactMarkup).not.toContain(spendableAddr)
     expect(unconfirmedExactMarkup).not.toContain(MASTERNODE_COLLATERAL_PREP_COPY.submitButton)
     expect(unconfirmedExactMarkup).not.toContain('>Confirming<')
   })
@@ -2619,6 +2667,65 @@ describe('Collateral locking hooks in PrepareCollateralSection and RegisterMaste
     expect(networkProps(steps).derivedPlatformNodeId).toBe(derivedNodeId)
     expect(networkDraft(steps).platformNodeId).toBe(derivedNodeId)
     expect(steps[3].canAdvance).toBe(true)
+
+    draftStore.clearRegisterWizardDraft(walletId)
+  })
+
+  it('switches cleanly between Auto-select exact collateral, Manual combine, and back to Auto-select', async () => {
+    const harness = createHookHarness()
+    setupMockedReact(harness)
+
+    const walletId = 'wallet-prep-auto-manual-roundtrip'
+    const exactCoin = makeCoin({
+      txid: '1'.repeat(64),
+      vout: 0,
+      address: makeDashAddress(140, 140),
+      satoshis: 100_000_000_000n,
+      height: 0,
+      confirmations: 0,
+      isLocked: true,
+    })
+    const bigCoin = makeCoin({
+      txid: '2'.repeat(64),
+      vout: 0,
+      address: makeDashAddress(140, 141),
+      satoshis: 122_200_000_000n,
+    })
+    const smallCoin = makeCoin({
+      txid: '3'.repeat(64),
+      vout: 0,
+      address: makeDashAddress(140, 142),
+      satoshis: 100_000_000n,
+    })
+
+    mockWizardModules({
+      utxos: [exactCoin, bigCoin, smallCoin],
+      previewMasternodeRegistration: vi.fn().mockRejectedValue(new Error('not ready')),
+      setUtxoLocked: vi.fn().mockResolvedValue(undefined),
+    })
+
+    const { draftStore, settle } = await loadWizardHarness(walletId, harness)
+    const prepEl = (steps: WizardStepEntry[]) => steps[1].content.props.prepareSection as React.ReactElement<Record<string, unknown>>
+
+    let { steps } = await settle()
+    expect(prepEl(steps).props.activeExactOutpoint).toBe(`${exactCoin.txid}:0`)
+    expect(prepEl(steps).props.coinMode).toBe('auto')
+
+    // Switch to Manual, enter combine mode, then switch back to Auto-select
+    ;(prepEl(steps).props.onCoinModeChange as (mode: 'auto' | 'manual') => void)('manual')
+    ;({ steps } = await settle())
+    expect(prepEl(steps).props.coinMode).toBe('manual')
+    expect(prepEl(steps).props.activeExactOutpoint).toBe(`${exactCoin.txid}:0`)
+
+    ;(prepEl(steps).props.onStartCombineMode as () => void)()
+    ;({ steps } = await settle())
+    expect(prepEl(steps).props.activeExactOutpoint).toBeNull()
+
+    ;(prepEl(steps).props.onCoinModeChange as (mode: 'auto' | 'manual') => void)('auto')
+    ;(prepEl(steps).props.onAutoSelectCollateral as () => void)()
+    ;({ steps } = await settle())
+    expect(prepEl(steps).props.coinMode).toBe('auto')
+    expect(prepEl(steps).props.activeExactOutpoint).toBe(`${exactCoin.txid}:0`)
 
     draftStore.clearRegisterWizardDraft(walletId)
   })
