@@ -89,6 +89,7 @@ export function createInitialRegisterWizardState(
     prepManualKeys: null,
     preparedOutpoint: null,
     preparedCoin: null,
+    preparedAtRevision: null,
   }
 }
 
@@ -104,6 +105,7 @@ export function applyRegisterWizardTypeChange(
     prepManualKeys: null,
     preparedOutpoint: null,
     preparedCoin: null,
+    preparedAtRevision: null,
   }
 }
 

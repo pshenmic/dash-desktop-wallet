@@ -90,7 +90,7 @@ export default function RegisterMasternodeWizard({
   )
   const wizardStateRef = useRef(wizardState)
   wizardStateRef.current = wizardState
-  const { step, draft, platformNodeIdMode, prepCoinMode, prepManualKeys, preparedOutpoint, preparedCoin } = wizardState
+  const { step, draft, platformNodeIdMode, prepCoinMode, prepManualKeys, preparedOutpoint, preparedCoin, preparedAtRevision } = wizardState
   const [password, setPassword] = useState('')
   const [passwordInvalid, setPasswordInvalid] = useState(false)
   const [broadcastError, setBroadcastError] = useState<string | null>(null)
@@ -144,11 +144,23 @@ export default function RegisterMasternodeWizard({
 
   useEffect(() => {
     if (prepUtxoSnapshot == null && preparedCoin == null) return
-    if (preparedOutpoint == null || utxos.some(u => `${u.txid}:${u.vout}` === preparedOutpoint)) {
+    const presentInUtxos = preparedOutpoint != null
+      && utxos.some(u => `${u.txid}:${u.vout}` === preparedOutpoint)
+    const supersededByRevision = !utxosLoading
+      && utxosError == null
+      && preparedAtRevision != null
+      && walletDataRevision > preparedAtRevision
+    if (preparedOutpoint == null || presentInUtxos || supersededByRevision) {
       setPrepUtxoSnapshot(null)
-      if (preparedCoin != null) updateWizardState(current => ({ ...current, preparedCoin: null }))
+      if (preparedCoin != null || preparedAtRevision != null) {
+        updateWizardState(current => ({
+          ...current,
+          preparedCoin: null,
+          preparedAtRevision: null,
+        }))
+      }
     }
-  }, [utxos, prepUtxoSnapshot, preparedCoin, preparedOutpoint])
+  }, [utxos, utxosLoading, utxosError, walletDataRevision, prepUtxoSnapshot, preparedCoin, preparedOutpoint, preparedAtRevision])
 
   const effectiveUtxos = useMemo(() => {
     const base = prepUtxoSnapshot ?? utxos
@@ -629,8 +641,12 @@ export default function RegisterMasternodeWizard({
                 }
                 updateDraft({ collateralSource: 'prepare', selectedCollateral: outpoint })
               }}
-              onStartCombineMode={() => {
-                autoLockedOutpointRef.current = null
+              onStartCombineMode={options => {
+                if (options?.skipAutoUnlock) {
+                  autoLockedOutpointRef.current = null
+                } else {
+                  releaseAutoLockedOutpoint()
+                }
                 updateDraft({ collateralSource: 'prepare', selectedCollateral: COMBINE_COLLATERAL_SELECTION })
               }}
               onAutoSelectCollateral={() => {
@@ -646,6 +662,7 @@ export default function RegisterMasternodeWizard({
                   step: 2,
                   preparedOutpoint: outpoint,
                   preparedCoin: refreshedUtxos.find(u => `${u.txid}:${u.vout}` === outpoint) ?? null,
+                  preparedAtRevision: walletDataRevision,
                   draft: { ...current.draft, collateralSource: 'prepare', selectedCollateral: outpoint },
                 }))
                 retryUtxos()

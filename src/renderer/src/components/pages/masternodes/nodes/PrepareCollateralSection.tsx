@@ -166,7 +166,7 @@ export default function PrepareCollateralSection({
   }
 
   useEffect(() => {
-    if (activeExactOutpoint != null || addressesLoading || targetAddress !== '' || creatingAddress) return
+    if (activeExactOutpoint != null || utxosLoading || addressesLoading || targetAddress !== '' || creatingAddress) return
     const freshClean = pickFreshCollateralTargetAddress(receiving, claimedAddresses, labelsByAddress)
     if (freshClean != null) {
       setDeriveAddressError(null)
@@ -179,6 +179,7 @@ export default function PrepareCollateralSection({
     }
   }, [
     activeExactOutpoint,
+    utxosLoading,
     addressesLoading,
     addressesError,
     targetAddress,
@@ -245,6 +246,7 @@ export default function PrepareCollateralSection({
   )
   const displayedSelection = displayedCollateralCoinsSelection(activeExactCoin, activeExactOutpoint, summary)
   const showUtxoList = effectiveCoinMode === 'manual'
+  const initialUtxosLoading = utxosLoading && allCoins.length === 0
 
   const handleCoinModeChange = (nextMode: CollateralPrepCoinMode): void => {
     setSubmitError(null)
@@ -389,8 +391,8 @@ export default function PrepareCollateralSection({
           </div>
         </div>
 
-        {utxosLoading && allCoins.length === 0 ? (
-          showUtxoList && <ListSkeleton rows={2} rowClassName={'h-14 rounded-[.875rem]'} />
+        {initialUtxosLoading ? (
+          <ListSkeleton rows={showUtxoList ? 2 : 1} rowClassName={'h-14 rounded-[.875rem]'} />
         ) : utxosError != null && allCoins.length === 0 ? (
           <Alert
             tone={AlertTone.Warning}
@@ -446,7 +448,12 @@ export default function PrepareCollateralSection({
                         setSubmitError(null)
                         if (exact) {
                           if (!nextChecked) {
-                            onStartCombineMode()
+                            if (activeExactOutpoint == null) {
+                              toggleManualCoin(key, false)
+                              return
+                            }
+                            onStartCombineMode({ skipAutoUnlock: coin.isLocked })
+                            setManualKeys(prev => (prev == null ? prev : prev.filter(item => item !== key)))
                             if (coin.isLocked) {
                               void unlockCollateralOutpoint(walletId, {
                                 txid: coin.txid,
@@ -532,7 +539,7 @@ export default function PrepareCollateralSection({
         )}
       </div>
 
-      {activeExactOutpoint != null ? (
+      {initialUtxosLoading ? null : activeExactOutpoint != null ? (
         <>
           <Alert
             tone={AlertTone.Success}

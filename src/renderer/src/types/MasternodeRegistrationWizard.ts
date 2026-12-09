@@ -53,6 +53,7 @@ export interface PersistedRegisterWizardState {
   prepManualKeys: string[] | null
   preparedOutpoint: string | null
   preparedCoin: SelectableUtxo | null
+  preparedAtRevision: number | null
 }
 
 export interface RegisterWizardProps {

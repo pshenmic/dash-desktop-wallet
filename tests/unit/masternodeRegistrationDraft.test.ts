@@ -97,6 +97,7 @@ describe('masternodeRegistrationDraft', () => {
       prepManualKeys: null,
       preparedOutpoint: null,
       preparedCoin: null,
+      preparedAtRevision: null,
     })
     expect(getOrCreateRegisterWizardState(undefined, 'testnet')).toEqual(createInitialRegisterWizardState('testnet'))
   })
@@ -127,6 +128,7 @@ describe('masternodeRegistrationDraft', () => {
         confirmations: 0,
         isLocked: true,
       },
+      preparedAtRevision: 5,
     }
 
     expect(applyRegisterWizardTypeChange(state, 'Regular')).toBe(state)
@@ -140,6 +142,7 @@ describe('masternodeRegistrationDraft', () => {
     expect(switched.prepManualKeys).toBeNull()
     expect(switched.preparedOutpoint).toBeNull()
     expect(switched.preparedCoin).toBeNull()
+    expect(switched.preparedAtRevision).toBeNull()
     expect(switched.step).toBe(1)
     expect(switched.platformNodeIdMode).toBe('external')
     expect(switched.derivedPlatformNodeId).toBe('de'.repeat(20))

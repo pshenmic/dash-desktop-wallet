@@ -33,7 +33,7 @@ export const MASTERNODE_COLLATERAL_PREP_COPY = {
   submitButton: 'Create internal transfer',
   submitting: 'Creating internal transfer…',
   preparedTitle: 'Prepared collateral UTXO selected',
-  preparedDescription: 'Your collateral transaction has been broadcast and selected above. You can continue configuring your masternode steps now.',
+  preparedDescription: 'Your collateral transaction has been broadcast and selected. You can continue configuring your masternode steps now.',
   exactCollateralBadge: 'Collateral ready',
   sufficientCoinBadge: 'Sufficient funds',
   exactSelectedReadyTitle: 'Exact collateral UTXO selected',
