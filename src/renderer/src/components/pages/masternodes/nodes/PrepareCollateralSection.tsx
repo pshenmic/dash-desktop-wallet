@@ -259,55 +259,6 @@ export default function PrepareCollateralSection({
     onAutoSelectCollateral?.()
   }
 
-  const renderCoinRowContent = (coin: typeof allCoins[number], key: string, exact: boolean, isSuccessTone: boolean): React.JSX.Element => {
-    const addrBadge = badgeFor(coin.address)
-    const confirming = isConfirmingUtxo(coin)
-    return (
-      <div className={'grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5'}>
-        <div className={'flex min-w-0 flex-wrap items-center gap-1.5'}>
-          <HighlightedIdentifier className={ADDRESS_ROW_IDENTIFIER_CLASS}>
-            {coin.address}
-          </HighlightedIdentifier>
-          {addrBadge && <CustomBadge variant={'accent'} size={'xs'} text={addrBadge} className={'shrink-0'} />}
-          {isSuccessTone && (
-            <span className={'inline-flex shrink-0 items-center rounded-full bg-dash-green-15 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-dash-green'}>
-              {exact ? MASTERNODE_COLLATERAL_PREP_COPY.exactCollateralBadge : MASTERNODE_COLLATERAL_PREP_COPY.sufficientCoinBadge}
-            </span>
-          )}
-          {exact && coin.isLocked && (
-            <LockIcon size={10} color={'currentColor'} className={'shrink-0 opacity-65'} />
-          )}
-          {confirming && (
-            <CustomBadge
-              variant={'warning'}
-              size={'xs'}
-              text={MASTERNODE_COLLATERAL_PREP_COPY.confirmingCoinBadge}
-              className={'shrink-0'}
-            />
-          )}
-        </div>
-        <Text
-          reset
-          size={14}
-          weight={'bold'}
-          color={'brand'}
-          className={`whitespace-nowrap text-right tabular-nums ${isSuccessTone ? 'text-emerald-700! dark:text-dash-green!' : ''}`}
-        >
-          {`${davToDash(coin.satoshis)} ${DASH_UNIT}`}
-        </Text>
-        <CopyOnContextMenu
-          text={key}
-          title={CLIPBOARD_COPY.rightClickCopyUtxo}
-          className={'pointer-events-auto col-span-2 w-fit max-w-full cursor-context-menu'}
-        >
-          <HighlightedIdentifier className={'min-w-0 font-mono! text-[0.625rem]! leading-[1.1rem]! break-all opacity-65'}>
-            {key}
-          </HighlightedIdentifier>
-        </CopyOnContextMenu>
-      </div>
-    )
-  }
-
   const toggleManualCoin = (key: string, checked: boolean): void => {
     if (effectiveCoinMode !== 'manual') return
     setSubmitError(null)
@@ -473,6 +424,8 @@ export default function PrepareCollateralSection({
               <div className={'flex flex-col gap-2 pr-0.5'}>
                 {allCoins.map(coin => {
                   const key = prepOutpointKey(coin)
+                  const addrBadge = badgeFor(coin.address)
+                  const confirming = isConfirmingUtxo(coin)
                   const exact = isExactCollateralCoin(coin, requiredDuffs)
                   const sufficient = !exact && isSufficientPrepCoin(coin, requiredDuffs)
                   const isSuccessTone = exact || sufficient
@@ -518,7 +471,48 @@ export default function PrepareCollateralSection({
                         toggleManualCoin(key, nextChecked)
                       }}
                     >
-                      {renderCoinRowContent(coin, key, exact, isSuccessTone)}
+                      <div className={'grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5'}>
+                        <div className={'flex min-w-0 flex-wrap items-center gap-1.5'}>
+                          <HighlightedIdentifier className={ADDRESS_ROW_IDENTIFIER_CLASS}>
+                            {coin.address}
+                          </HighlightedIdentifier>
+                          {addrBadge && <CustomBadge variant={'accent'} size={'xs'} text={addrBadge} className={'shrink-0'} />}
+                          {isSuccessTone && (
+                            <span className={'inline-flex shrink-0 items-center rounded-full bg-dash-green-15 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-dash-green'}>
+                              {exact ? MASTERNODE_COLLATERAL_PREP_COPY.exactCollateralBadge : MASTERNODE_COLLATERAL_PREP_COPY.sufficientCoinBadge}
+                            </span>
+                          )}
+                          {exact && coin.isLocked && (
+                            <LockIcon size={10} color={'currentColor'} className={'shrink-0 dash-text-default opacity-65'} />
+                          )}
+                          {confirming && (
+                            <CustomBadge
+                              variant={'warning'}
+                              size={'xs'}
+                              text={MASTERNODE_COLLATERAL_PREP_COPY.confirmingCoinBadge}
+                              className={'shrink-0'}
+                            />
+                          )}
+                        </div>
+                        <Text
+                          reset
+                          size={14}
+                          weight={'bold'}
+                          color={'brand'}
+                          className={`whitespace-nowrap text-right tabular-nums ${isSuccessTone ? 'text-emerald-700! dark:text-dash-green!' : ''}`}
+                        >
+                          {`${davToDash(coin.satoshis)} ${DASH_UNIT}`}
+                        </Text>
+                        <CopyOnContextMenu
+                          text={key}
+                          title={CLIPBOARD_COPY.rightClickCopyUtxo}
+                          className={'pointer-events-auto col-span-2 w-fit max-w-full cursor-context-menu'}
+                        >
+                          <HighlightedIdentifier className={'min-w-0 font-mono! text-[0.625rem]! leading-[1.1rem]! break-all opacity-65'}>
+                            {key}
+                          </HighlightedIdentifier>
+                        </CopyOnContextMenu>
+                      </div>
                     </CheckRow>
                   )
                 })}
@@ -540,11 +534,6 @@ export default function PrepareCollateralSection({
 
       {activeExactOutpoint != null ? (
         <>
-          {!showUtxoList && activeExactCoin != null && (
-            <div className={'rounded-[.875rem] border border-dash-green/60 bg-dash-green-15 px-[.9375rem] py-[.625rem]'}>
-              {renderCoinRowContent(activeExactCoin, activeExactOutpoint, true, true)}
-            </div>
-          )}
           <Alert
             tone={AlertTone.Success}
             icon={<InfoCircleIcon size={14} />}

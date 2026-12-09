@@ -829,8 +829,7 @@ describe('RegisterWizardSteps UI', () => {
     expect(exactAutoMarkup).not.toContain('max-h-[600px]')
     expect(exactAutoMarkup).toContain('Auto-select')
     expect(exactAutoMarkup).toContain('Manual')
-    expect(exactAutoMarkup).toContain(exactAddr)
-    expect(exactAutoMarkup).toContain(`${exactLocked.txid}:${exactLocked.vout}`)
+    expect(exactAutoMarkup).not.toContain(exactAddr)
     expect(exactAutoMarkup).not.toContain(spendableAddr)
     expect(exactAutoMarkup).not.toContain(MASTERNODE_COLLATERAL_PREP_COPY.selectAllButton)
     expect(exactAutoMarkup).toContain(MASTERNODE_COLLATERAL_PREP_COPY.exactSelectedReadyTitle)
@@ -868,6 +867,7 @@ describe('RegisterWizardSteps UI', () => {
     expect(exactManualMarkup).toContain(spendableAddr)
     expect(exactManualMarkup).toContain(MASTERNODE_COLLATERAL_PREP_COPY.selectedInputsLabel)
     expect(exactManualMarkup).toContain(`1 · ${davToDash(100_000_000_000n)} ${DASH_UNIT}`)
+    expect(exactManualMarkup).toContain('dash-text-default')
     expect(exactManualMarkup).toContain('viewBox="0 0 8 10"')
 
     const unconfirmedExact = makeCoin({
@@ -879,7 +879,7 @@ describe('RegisterWizardSteps UI', () => {
       confirmations: 0,
       isLocked: true,
     })
-    const unconfirmedExactMarkup = renderWithTheme(
+    const unconfirmedAutoMarkup = renderWithTheme(
       React.createElement(PrepareCollateralSection, {
         walletId: 'w1',
         type: 'Regular',
@@ -904,13 +904,42 @@ describe('RegisterWizardSteps UI', () => {
         onPrepared: () => {},
       }),
     )
+    expect(unconfirmedAutoMarkup).not.toContain('max-h-[600px]')
+    expect(unconfirmedAutoMarkup).toContain(REGISTER_MASTERNODE_COPY.confirmingCollateralTitle)
+    expect(unconfirmedAutoMarkup).toContain(MASTERNODE_COLLATERAL_PREP_COPY.exactSelectedReadyTitle)
+    expect(unconfirmedAutoMarkup).not.toContain(unconfirmedExact.address)
+    expect(unconfirmedAutoMarkup).not.toContain(spendableAddr)
+
+    const unconfirmedManualMarkup = renderWithTheme(
+      React.createElement(PrepareCollateralSection, {
+        walletId: 'w1',
+        type: 'Regular',
+        network: 'testnet',
+        utxos: [unconfirmedExact, spendable],
+        receiving: [],
+        requests: [],
+        claimedAddresses: new Set<string>(),
+        labelsByAddress: new Map<string, string>(),
+        badgeFor: () => undefined,
+        addressesLoading: false,
+        addressesError: null,
+        onRetryAddresses: () => {},
+        activeExactOutpoint: `${unconfirmedExact.txid}:${unconfirmedExact.vout}`,
+        preparedOutpoint: null,
+        coinMode: 'manual',
+        utxosLoading: false,
+        utxosError: null,
+        onRetryUtxos: () => {},
+        onSelectExactOutpoint: () => {},
+        onStartCombineMode: () => {},
+        onPrepared: () => {},
+      }),
+    )
     expect(MASTERNODE_COLLATERAL_PREP_COPY.confirmingCoinBadge).toBe('Pending')
-    expect(unconfirmedExactMarkup).not.toContain('max-h-[600px]')
-    expect(unconfirmedExactMarkup).toContain(MASTERNODE_COLLATERAL_PREP_COPY.confirmingCoinBadge)
-    expect(unconfirmedExactMarkup).toContain(MASTERNODE_COLLATERAL_PREP_COPY.exactSelectedReadyTitle)
-    expect(unconfirmedExactMarkup).not.toContain(spendableAddr)
-    expect(unconfirmedExactMarkup).not.toContain(MASTERNODE_COLLATERAL_PREP_COPY.submitButton)
-    expect(unconfirmedExactMarkup).not.toContain('>Confirming<')
+    expect(unconfirmedManualMarkup).toContain(MASTERNODE_COLLATERAL_PREP_COPY.confirmingCoinBadge)
+    expect(unconfirmedManualMarkup).toContain(MASTERNODE_COLLATERAL_PREP_COPY.exactSelectedReadyTitle)
+    expect(unconfirmedManualMarkup).not.toContain(MASTERNODE_COLLATERAL_PREP_COPY.submitButton)
+    expect(unconfirmedManualMarkup).not.toContain('>Confirming<')
   })
 })
 
