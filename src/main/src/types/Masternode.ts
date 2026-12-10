@@ -1,6 +1,7 @@
 import type {Transaction} from 'dash-core-sdk'
 import type {ProRegTX} from 'dash-core-sdk/src/types/ExtraPayload/ProRegTX.js'
 import type {WalletProvider} from '../providers/WalletProvider'
+import type {CoreSpendSource} from './CoinSelection'
 import type {ProviderPayload, ProviderTxSigner} from './CoreTransaction'
 import type {GroupedAddresses} from './GroupedAddresses'
 import type {Network} from './Network'
@@ -24,11 +25,16 @@ export interface MasternodePlatformFields {
 
 // operatorReward is in hundredths of a percent, as ProRegTx carries it. A null
 // serviceAddress registers without one, left to the operator's ProUpServTx.
-// A null owner, voting or operator key takes the wallet's next unused key; owner
-// and voting are P2PKH addresses, operator is a BLS basic public key.
+// A null collateral is one this registration creates itself, as an output; the
+// caller does not name an outpoint. A null owner, voting or operator key takes
+// the wallet's next unused key; owner and voting are P2PKH addresses, operator
+// is a BLS basic public key.
 export interface MasternodeRegistration extends MasternodePlatformFields {
   type: MasternodeType
-  collateral: {txid: string; vout: number}
+  collateral: {txid: string; vout: number} | null
+  // Which coins the preview may draw on: an address narrows the pool, an
+  // outpoint list is the set itself. Null lets the wallet choose.
+  fundingSource?: CoreSpendSource | null
   serviceAddress: string | null
   payoutAddress: string
   operatorReward: number
@@ -81,16 +87,20 @@ export interface ProviderTxContext {
 }
 
 // spendable is what the fee may come from, before the stored collaterals are taken out.
+// collateralDuffs is what the inputs must also cover when the transaction pays its
+// own collateral; 0n or undefined when it does not.
 export interface ProviderTxPlan {
   payload: ProviderPayload
   signer: ProviderTxSigner
   spendable: UTXO[]
+  collateralDuffs?: bigint
 }
 
 // A registration plan plus the keys it resolved: null indexes are keys the
 // caller supplied rather than ones the wallet derives.
 export interface MasternodeRegistrationPlan extends ProviderTxPlan {
   payload: ProRegTX
+  collateralDuffs: bigint
   ownerAddress: string
   votingAddress: string
   operatorPublicKey: string
@@ -121,7 +131,11 @@ export interface MasternodeRegistrationResult {
 
 // A registration read back from a ProRegTx: the payload always carries all three
 // keys, unlike the caller's request where a null one means "the wallet's next".
-export interface ParsedMasternodeRegistration extends MasternodeRegistration {
+// An internal collateral carries a zero txid and the output index; the pending
+// parser fills in the signed transaction's hash as the final outpoint.
+export interface ParsedMasternodeRegistration extends Omit<MasternodeRegistration, 'collateral' | 'fundingSource'> {
+  collateral: {txid: string; vout: number}
+  internalCollateral: boolean
   ownerAddress: string
   votingAddress: string
   operatorPublicKey: string
@@ -133,12 +147,17 @@ export interface PendingMasternodeRegistration extends ParsedMasternodeRegistrat
 }
 
 // The fields Core treats as unique to one registration; voting and payout are not.
+// A null collateral is one this registration creates, so it claims no outpoint yet.
 export type MasternodeRegistrationClaim = Pick<
   ParsedMasternodeRegistration,
-  'collateral' | 'serviceAddress' | 'platformNodeId' | 'ownerAddress' | 'operatorPublicKey'
->
+  'serviceAddress' | 'platformNodeId' | 'ownerAddress' | 'operatorPublicKey'
+> & {
+  collateral: {txid: string; vout: number} | null
+}
 
 export interface MasternodeRegistrationPreview extends ParsedMasternodeRegistration {
+  // The wallet address the registration itself pays the collateral to, if any.
+  collateralAddress: string | null
   ownerKeyIndex: number | null
   votingKeyIndex: number | null
   operatorKeyIndex: number | null

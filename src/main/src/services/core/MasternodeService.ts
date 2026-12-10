@@ -10,7 +10,7 @@ import {TransactionDAO} from '../../database/TransactionDAO'
 import {WalletProvider} from '../../providers/WalletProvider'
 import {WalletProviderFactory} from '../../providers/WalletProviderFactory'
 import {MASTERNODE_KEY_CHAINS, MASTERNODE_KEY_MAX_INDEX, MASTERNODE_KEY_WINDOW, MASTERNODE_WALKED_CHAINS, HD_VERSIONS} from '../../constants/addresses'
-import {DUST_THRESHOLD_DUFFS, MASTERNODE_TYPE_CODE, PENDING_REGISTRATION_TTL_MS, PROTX_VERSION, REVOCATION_REASON_CODE, SHARED_REGISTRATION_NO_PENALTY_WARNING} from '../../constants/chain'
+import {DUFFS_PER_DASH, DUST_THRESHOLD_DUFFS, MASTERNODE_COLLATERAL_DUFFS, MASTERNODE_TYPE_CODE, PENDING_REGISTRATION_TTL_MS, PROTX_VERSION, REVOCATION_REASON_CODE, SHARED_REGISTRATION_NO_PENALTY_WARNING} from '../../constants/chain'
 import {MIN_RELAY_FEE_DUFFS} from '../../constants/fee/core'
 import {Preferences} from '../../preferences'
 import {
@@ -42,6 +42,7 @@ import {
   SharedRegistrationBase,
   SharedRegistrationSignature,
 } from '../../types/Masternode'
+import {CoreSpendSource} from '../../types/CoinSelection'
 import {ProviderTxSigner, TransferInput, TransferInputSelection} from '../../types/CoreTransaction'
 import {UTXO} from '../../types/UTXO'
 import {memoryWindowStore, runAddressWindow} from '../../utils/addressWindow'
@@ -79,8 +80,8 @@ import {
   requireServiceUpdate,
   serviceAddressParts,
 } from '../../utils/providerTx'
-import {addressPaths, selectTransferInputs} from '../../utils/transferInputs'
-import {coreChangeAndFee, coreInputEntries} from '../../utils/transactionPreview'
+import {addressPaths, pickSecondOutputAddress, selectTransferInputs} from '../../utils/transferInputs'
+import {coreChangeAndFee, coreInputEntries, previewEntry} from '../../utils/transactionPreview'
 import {withUnlockedWallet} from '../../utils/walletSeed'
 import {CoreTransactionService} from './CoreTransactionService'
 import {WalletSyncService} from './WalletSyncService'
@@ -474,8 +475,10 @@ export class MasternodeService {
   async signAndBroadcastRegistration(walletId: string, unsignedHex: string, password: string): Promise<MasternodeRegistrationResult> {
     const context = await this.providerTxContext(walletId)
     const plan = await this.registrationTxParams(unsignedHex, context, walletId)
-    log.info(`register ${plan.payload.type === MASTERNODE_TYPE_CODE.Evo ? 'Evo' : 'Regular'} on ` +
-      `${plan.payload.collateralOutpoint.txId}:${plan.payload.collateralOutpoint.vOut}: broadcasting`)
+    const collateralLabel = plan.collateral == null
+      ? `${plan.payload.collateralOutpoint.txId}:${plan.payload.collateralOutpoint.vOut}`
+      : 'internal collateral'
+    log.info(`register ${plan.payload.type === MASTERNODE_TYPE_CODE.Evo ? 'Evo' : 'Regular'} on ${collateralLabel}: broadcasting`)
     const {tx, inputTotal} = await withUnlockedWallet(this.walletDAO, walletId, password, async ({seed}) => {
       const tx = await this.coreTransactionService.buildSignedProviderTx({
         payload: plan.payload,
@@ -484,6 +487,7 @@ export class MasternodeService {
         changeAddress: plan.changeAddress,
         inputTotal: plan.inputTotal,
         feeDuffs: plan.feeDuffs,
+        collateral: plan.collateral,
         seed,
         network: context.network,
       })
@@ -512,16 +516,30 @@ export class MasternodeService {
     const provided = this.providedKeys(registration, wallet.network)
     const context = await this.providerTxContext(walletId)
     const plan = await this.registrationPlan(registration, provided, context, walletId)
-    const selection = this.selectProviderInputs(plan, context)
-    // A registration pays change only, so nothing is subtracted before it.
-    const {change, feeDuffs} = coreChangeAndFee(selection, 0n)
+    const selection = this.selectProviderInputs(plan, context, registration.fundingSource ?? undefined)
+    const collateralAddress = plan.collateralDuffs > 0n
+      ? pickSecondOutputAddress(context.grouped, selection.changeAddress).address
+      : null
+    if (collateralAddress != null) {
+      const payout = plan.payload.getPayoutAddress(context.network)
+      if (collateralAddress === plan.ownerAddress || collateralAddress === plan.votingAddress || collateralAddress === payout) {
+        throw new Error('The collateral address may not be the owner, voting or payout address')
+      }
+    }
+    const collateral = collateralAddress == null
+      ? undefined
+      : {address: collateralAddress, duffs: plan.collateralDuffs}
+    const {change, feeDuffs} = coreChangeAndFee(selection, plan.collateralDuffs)
     return {
       ...registrationFromPayload(plan.payload, wallet.network),
+      collateralAddress,
       ownerKeyIndex: plan.ownerKeyIndex,
       votingKeyIndex: plan.votingKeyIndex,
       operatorKeyIndex: plan.operatorKeyIndex,
       inputs: coreInputEntries(selection.transferInputs, context.utxos),
-      outputs: change,
+      outputs: collateral == null
+        ? change
+        : [previewEntry('recipient', collateral.address, collateral.duffs, 'duffs', null), ...change],
       feeDuffs,
       unsignedHex: this.coreTransactionService.buildProviderTx({
         payload: plan.payload,
@@ -529,6 +547,7 @@ export class MasternodeService {
         changeAddress: selection.changeAddress,
         inputTotal: selection.inputTotal,
         feeDuffs: selection.feeDuffs,
+        collateral,
       }).hex(),
     }
   }
@@ -547,8 +566,9 @@ export class MasternodeService {
     }
   }
 
-  // What the previewed hex must be: a v2 ProRegTx over this wallet's coins whose
-  // only output is its change, reproduced byte for byte before it is signed.
+  // What the previewed hex must be: a v2 ProRegTx over this wallet's coins that
+  // pays its collateral or names an existing one, reproduced byte for byte
+  // before it is signed.
   private async registrationTxParams(
     unsignedHex: string,
     {network, grouped, utxos, collaterals, provider, pending}: ProviderTxContext,
@@ -560,6 +580,7 @@ export class MasternodeService {
     changeAddress: string
     inputTotal: bigint
     feeDuffs: bigint
+    collateral?: {address: string; duffs: bigint}
   }> {
     const {transaction, payload} = this.requireRegistrationTransaction(unsignedHex)
     const registration = registrationFromPayload(payload, network)
@@ -568,21 +589,26 @@ export class MasternodeService {
     requirePayout(registration.payoutAddress, registration.ownerAddress, registration.votingAddress)
     this.requireNoPendingConflict(registration, pending)
 
-    const coin = requireCollateral(utxos, collaterals, registration)
+    const internal = registration.internalCollateral
+    const coin = internal
+      ? null
+      : requireCollateral(utxos, collaterals, {type: registration.type, collateral: registration.collateral})
     // Peers drop a ProRegTx over a mempool collateral without a reason, so the
     // preview may price one, but signing waits for its block.
-    if (coin.height === 0) {
+    if (coin != null && coin.height === 0) {
       throw new Error('The collateral needs a confirmation first: Core does not accept a mempool output as collateral')
     }
     const paths = addressPaths(grouped)
-    const collateralPath = paths.get(coin.address)
-    if (collateralPath == null) throw new Error(`No derivation path for address ${coin.address}`)
+    const collateralPath = coin == null ? null : paths.get(coin.address)
+    if (coin != null && collateralPath == null) throw new Error(`No derivation path for address ${coin.address}`)
     await this.requireFreeOperatorKey(registration.operatorPublicKey, provider, pending)
     if (registration.platformNodeId != null) await this.requireFreePlatformNodeId(walletId, registration.platformNodeId, provider, true)
 
     const {inputs, inputTotal} = this.requireRegistrationInputs(transaction, utxos, coin, collaterals, paths, pending)
-    const {changeAddress, changeDuffs} = this.requireRegistrationChange(transaction, paths, network, coin.address)
-    const feeDuffs = inputTotal - changeDuffs
+    const {changeAddress, changeDuffs, collateralAddress} =
+      this.requireRegistrationOutputs(transaction, payload, paths, network, registration, coin)
+    const collateralDuffs = internal ? MASTERNODE_COLLATERAL_DUFFS[registration.type] : 0n
+    const feeDuffs = inputTotal - collateralDuffs - changeDuffs
     if (feeDuffs <= 0n) throw new Error('The registration pays no fee')
 
     const rebuilt = this.coreTransactionService.proRegPayload(registration, {
@@ -593,16 +619,29 @@ export class MasternodeService {
 
     // The preview priced exactly this selection; anything above the quote is
     // the dust change it folds into the fee, never a burn the renderer chose.
-    const quotedFeeDuffs = this.providerFeeDuffs(inputs.length, rebuilt.signedSize())
+    const quotedFeeDuffs = this.providerFeeDuffs(inputs.length, rebuilt.signedSize(), internal ? 2 : 1)
     if (feeDuffs < quotedFeeDuffs || feeDuffs - quotedFeeDuffs >= DUST_THRESHOLD_DUFFS) {
       throw new Error('The registration fee does not match the quoted network fee')
     }
 
-    const reproduced = this.coreTransactionService.buildProviderTx({payload: rebuilt, inputs, changeAddress, inputTotal, feeDuffs})
+    let collateral: {address: string; duffs: bigint} | undefined
+    if (internal) {
+      if (collateralAddress == null) throw new Error('The registration has no collateral output')
+      collateral = {address: collateralAddress, duffs: collateralDuffs}
+    }
+    const reproduced = this.coreTransactionService.buildProviderTx({
+      payload: rebuilt, inputs, changeAddress, inputTotal, feeDuffs, collateral,
+    })
     if (reproduced.hex() !== unsignedHex.toLowerCase()) {
       throw new Error('The transaction does not match the registration this wallet would build')
     }
-    return {payload: rebuilt, signer: {kind: 'address', derivationPath: collateralPath, address: coin.address}, inputs, changeAddress, inputTotal, feeDuffs}
+    return {
+      payload: rebuilt,
+      signer: coin == null || collateralPath == null
+        ? {kind: 'none'}
+        : {kind: 'address', derivationPath: collateralPath, address: coin.address},
+      inputs, changeAddress, inputTotal, feeDuffs, collateral,
+    }
   }
 
   // Untrusted hex: the shape is settled before any field is read from it.
@@ -631,7 +670,7 @@ export class MasternodeService {
   private requireRegistrationInputs(
     transaction: Transaction,
     utxos: UTXO[],
-    coin: UTXO,
+    coin: UTXO | null,
     collaterals: MasternodeCollateral[],
     paths: Map<string, string>,
     pending: ParsedMasternodeRegistration[],
@@ -662,21 +701,51 @@ export class MasternodeService {
     return {inputs, inputTotal}
   }
 
-  private requireRegistrationChange(
+  private requireRegistrationOutputs(
     transaction: Transaction,
+    payload: ProRegTX,
     paths: Map<string, string>,
     network: Network,
-    collateralAddress: string,
-  ): {changeAddress: string; changeDuffs: bigint} {
-    if (transaction.outputs.length > 1) throw new Error('A registration pays its change and nothing else')
-    if (transaction.outputs.length === 0) return {changeAddress: collateralAddress, changeDuffs: 0n}
-
-    const [output] = transaction.outputs
-    const address = output.script.getAddress(network)
-    if (address == null || paths.get(address) == null) {
-      throw new Error('The registration pays an address that is not this wallet\'s')
+    registration: ParsedMasternodeRegistration,
+    collateralCoin: UTXO | null,
+  ): {changeAddress: string; changeDuffs: bigint; collateralAddress: string | null} {
+    const internal = registration.internalCollateral
+    let collateralAddress: string | null = null
+    let changeOutputs = transaction.outputs
+    if (internal) {
+      const output = transaction.outputs[payload.collateralOutpoint.vOut]
+      if (output == null) throw new Error('The registration has no collateral output')
+      if (output.satoshis !== MASTERNODE_COLLATERAL_DUFFS[registration.type]) {
+        throw new Error(`A ${registration.type} masternode's collateral output must be exactly ` +
+          `${MASTERNODE_COLLATERAL_DUFFS[registration.type] / DUFFS_PER_DASH} DASH`)
+      }
+      const address = output.script.getAddress(network)
+      if (address == null || paths.get(address) == null) {
+        throw new Error('The collateral output does not pay an address of this wallet')
+      }
+      if (address === registration.ownerAddress || address === registration.votingAddress ||
+          address === registration.payoutAddress) {
+        throw new Error('The collateral address may not be the owner, voting or payout address')
+      }
+      collateralAddress = address
+      changeOutputs = transaction.outputs.filter((_, index) => index !== payload.collateralOutpoint.vOut)
     }
-    return {changeAddress: address, changeDuffs: output.satoshis}
+    if (changeOutputs.length > 1) {
+      throw new Error(internal
+        ? 'A registration pays its collateral, its change and nothing else'
+        : 'A registration pays its change and nothing else')
+    }
+    if (changeOutputs.length === 1) {
+      const [output] = changeOutputs
+      const address = output.script.getAddress(network)
+      if (address == null || paths.get(address) == null) {
+        throw new Error('The registration pays an address that is not this wallet\'s')
+      }
+      return {changeAddress: address, changeDuffs: output.satoshis, collateralAddress}
+    }
+    const changeAddress = collateralAddress ?? collateralCoin?.address
+    if (changeAddress == null) throw new Error('The registration has no change address')
+    return {changeAddress, changeDuffs: 0n, collateralAddress}
   }
 
   private async registrationPlan(
@@ -685,7 +754,10 @@ export class MasternodeService {
     {network, keys, owned, provider, grouped, utxos, collaterals, pending}: ProviderTxContext,
     walletId: string,
   ): Promise<MasternodeRegistrationPlan> {
-    const coin = requireCollateral(utxos, collaterals, registration)
+    const collateral = registration.collateral
+    const coin = collateral == null
+      ? null
+      : requireCollateral(utxos, collaterals, {type: registration.type, collateral})
     const service = registration.serviceAddress == null ? null : serviceAddressParts(registration.serviceAddress, network)
     const resolved: MasternodeRegistration = {
       ...registration,
@@ -694,8 +766,8 @@ export class MasternodeService {
         ? registration.platformNodeId ?? await this.registrationPlatformNodeId(walletId, registration, provider)
         : null,
     }
-    const collateralPath = addressPaths(grouped).get(coin.address)
-    if (collateralPath == null) throw new Error(`No derivation path for address ${coin.address}`)
+    const collateralPath = coin == null ? null : addressPaths(grouped).get(coin.address)
+    if (coin != null && collateralPath == null) throw new Error(`No derivation path for address ${coin.address}`)
 
     // One index for all three: a node not confirmed yet lists no owner key, so
     // the owner chain alone would hand out the index that node already took.
@@ -718,9 +790,12 @@ export class MasternodeService {
         votingKeyId: bytesToHex(sdkUtils.addressToPublicKeyHash(votingAddress)),
         operatorPublicKey,
       }, network),
-      signer: {kind: 'address', derivationPath: collateralPath, address: coin.address},
+      signer: coin == null || collateralPath == null
+        ? {kind: 'none'}
+        : {kind: 'address', derivationPath: collateralPath, address: coin.address},
       // The sign step refuses an unconfirmed fee coin, so the preview must not pick one.
       spendable: utxos.filter(utxo => utxo !== coin && utxo.height > 0),
+      collateralDuffs: collateral == null ? MASTERNODE_COLLATERAL_DUFFS[resolved.type] : 0n,
       ownerAddress,
       votingAddress,
       operatorPublicKey,
@@ -732,21 +807,33 @@ export class MasternodeService {
 
   // A provider payload is small, so its byte-priced fee can fall below what
   // peers relay; input selection and the sign step must quote the same floor.
-  private providerFeeDuffs(inputsCount: number, payloadBytes: number): bigint {
-    const fee = coreFeeDuffsFor(this.preferences.general.coreFeeMultiplier, inputsCount, 1, false, payloadBytes)
+  private providerFeeDuffs(inputsCount: number, payloadBytes: number, outputsCount = 1): bigint {
+    const fee = coreFeeDuffsFor(this.preferences.general.coreFeeMultiplier, inputsCount, outputsCount, false, payloadBytes)
     return fee < MIN_RELAY_FEE_DUFFS ? MIN_RELAY_FEE_DUFFS : fee
   }
 
   // The coins a provider transaction adds for its fee, priced against the
-  // payload's signed size — the selection register and its preview share.
-  private selectProviderInputs(plan: ProviderTxPlan, {grouped, collaterals, pending}: ProviderTxContext): TransferInputSelection {
+  // payload's signed size — the selection register and its preview share. A
+  // registration that pays its own collateral makes the inputs cover it too.
+  private selectProviderInputs(
+    plan: ProviderTxPlan,
+    {grouped, collaterals, pending}: ProviderTxContext,
+    source?: CoreSpendSource,
+  ): TransferInputSelection {
+    // IPC can carry a shape the union does not promise; an unknown kind must not
+    // widen the selection to the whole wallet.
+    if (source != null && source.kind !== 'address' && source.kind !== 'outpoints') {
+      throw new Error('Unknown funding source')
+    }
     const pendingCollaterals = new Set(pending.map(({collateral}) => `${collateral.txid}:${collateral.vout}`))
     const spendable = plan.spendable.filter(({txId, vOut}) => !pendingCollaterals.has(`${txId}:${vOut}`))
+    const collateralDuffs = plan.collateralDuffs ?? 0n
     return selectTransferInputs(
       grouped,
       withoutCollaterals(spendable, collaterals),
-      DUST_THRESHOLD_DUFFS,
-      inputsCount => this.providerFeeDuffs(inputsCount, plan.payload.signedSize()),
+      collateralDuffs + DUST_THRESHOLD_DUFFS,
+      inputsCount => this.providerFeeDuffs(inputsCount, plan.payload.signedSize(), collateralDuffs === 0n ? 1 : 2),
+      source,
     )
   }
 
@@ -1036,11 +1123,13 @@ export class MasternodeService {
       pendingTxs.filter(({isLocal}) => isLocal).map(({raw}) => raw), wallet.network)
     if (skipped > 0) log.warn(`wallet ${walletId}: ${skipped} pending transaction(s) could not be read`)
     // A registration over a collateral the wallet no longer holds can never be
-    // mined; one the list already carries has confirmed. Neither claims keys.
+    // mined; one the list already carries has confirmed. Neither claims keys. An
+    // internal collateral exists only in its own tx, so the UTXO set cannot
+    // vouch for it before that tx is mined.
     const confirmed = new Set(owned.map(({proTxHash}) => proTxHash))
     const outpoints = new Set(utxos.map(({txId, vOut}) => `${txId}:${vOut}`))
-    const pending = registrations.filter(({proTxHash, collateral}) =>
-      !confirmed.has(proTxHash) && outpoints.has(`${collateral.txid}:${collateral.vout}`))
+    const pending = registrations.filter(({proTxHash, collateral, internalCollateral}) =>
+      !confirmed.has(proTxHash) && (internalCollateral || outpoints.has(`${collateral.txid}:${collateral.vout}`)))
     return {network: wallet.network, keys, owned, imported, provider, grouped, utxos, collaterals, pending}
   }
 

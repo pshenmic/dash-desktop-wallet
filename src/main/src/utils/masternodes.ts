@@ -109,6 +109,7 @@ export function registrationFromPayload(payload: ProRegTX, network: Network): Pa
   return {
     type: payload.type === MASTERNODE_TYPE_CODE.Evo ? 'Evo' : 'Regular',
     collateral: {txid: payload.collateralOutpoint.txId, vout: payload.collateralOutpoint.vOut},
+    internalCollateral: !payload.hasExternalCollateral(),
     serviceAddress: payload.ipAddress == null ? null : `${payload.ipAddress}:${payload.port}`,
     payoutAddress,
     operatorReward: payload.operatorReward,
@@ -138,7 +139,17 @@ export function pendingRegistrations(
         skipped++
         continue
       }
-      registrations.push({proTxHash: tx.hash(), ...registrationFromPayload(payload, network)})
+      const txid = tx.hash()
+      const registration = registrationFromPayload(payload, network)
+      // The payload names its own output with a zero txid; the final outpoint is
+      // the hash of the signed transaction that carries it.
+      registrations.push({
+        proTxHash: txid,
+        ...registration,
+        collateral: registration.internalCollateral
+          ? {txid, vout: registration.collateral.vout}
+          : registration.collateral,
+      })
     } catch {
       skipped++
     }
@@ -155,7 +166,8 @@ export function pendingRegistrationConflict(
   const operator = masternodeFilterValues('operator', registration.operatorPublicKey)
   const platformNodeId = registration.platformNodeId?.toLowerCase() ?? null
   for (const node of pending) {
-    if (node.collateral.txid === registration.collateral.txid && node.collateral.vout === registration.collateral.vout) {
+    if (registration.collateral != null &&
+        node.collateral.txid === registration.collateral.txid && node.collateral.vout === registration.collateral.vout) {
       return 'collateral'
     }
     if (registration.serviceAddress != null && node.serviceAddress === registration.serviceAddress) {
@@ -199,7 +211,7 @@ export function existingMasternodes(
 export function requireCollateral(
   utxos: UTXO[],
   collaterals: MasternodeCollateral[],
-  {type, collateral: {txid, vout}}: Pick<MasternodeRegistration, 'type' | 'collateral'>,
+  {type, collateral: {txid, vout}}: {type: MasternodeRegistration['type']; collateral: {txid: string; vout: number}},
 ): UTXO {
   const coin = utxos.find(({txId, vOut}) => txId === txid && vOut === vout)
   if (coin == null) throw new Error('The collateral is not an unspent coin of this wallet')
