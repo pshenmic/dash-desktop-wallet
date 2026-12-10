@@ -34,10 +34,15 @@ export interface PrepareCollateralSectionProps {
   onRetryAddresses: () => void
   activeExactOutpoint: string | null
   preparedOutpoint: string | null
+  coinMode?: CollateralPrepCoinMode
+  onCoinModeChange?: (mode: CollateralPrepCoinMode) => void
+  manualKeys?: string[] | null
+  onManualKeysChange?: (updater: string[] | null | ((prev: string[] | null) => string[] | null)) => void
   utxosLoading: boolean
   utxosError: string | null
   onRetryUtxos: () => void
   onSelectExactOutpoint: (outpoint: string) => void
-  onStartCombineMode: () => void
+  onStartCombineMode: (options?: { skipAutoUnlock?: boolean }) => void
+  onAutoSelectCollateral?: () => void
   onPrepared: (outpoint: string, refreshedUtxos: SelectableUtxo[]) => void
 }

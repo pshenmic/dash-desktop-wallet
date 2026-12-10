@@ -47,6 +47,7 @@ import {
   isCoinControlSelectionValid,
   normalizeCoinControlSelection,
   outpointKey,
+  pruneUnavailableCoreOutpoints,
 } from '@renderer/utils/coinControl'
 import {
   coinControlSortOptions,
@@ -96,6 +97,12 @@ export default function CoinControlModal({
   const [touchedKeys, setTouchedKeys] = useState<string[]>([])
   const [lockingKeys, setLockingKeys] = useState<string[]>([])
 
+  const sourceKind = coinControlSourceKind(operation)
+  const coreInventoryReady = sourceKind === SourceKind.Core
+    && !utxosLoading
+    && utxosError == null
+    && (!coreSyncIncomplete || utxosLocalSnapshot)
+
   useEffect(() => {
     if (!isOpen) return
     setDraft(selection)
@@ -105,6 +112,15 @@ export default function CoinControlModal({
     setTouchedKeys([])
     setLockingKeys([])
   }, [isOpen, selection])
+
+  useEffect(() => {
+    if (!isOpen || !coreInventoryReady) return
+    setDraft(current => {
+      if (current.kind !== 'coreOutpoints') return current
+      const pruned = pruneUnavailableCoreOutpoints(current.outpoints, utxos)
+      return pruned === current.outpoints ? current : {kind: 'coreOutpoints', outpoints: pruned}
+    })
+  }, [isOpen, selection, coreInventoryReady, utxos])
 
   useEffect(() => {
     if (!isOpen) return
@@ -120,9 +136,16 @@ export default function CoinControlModal({
 
   if (!isOpen || operation == null) return null
 
-  const sourceKind = coinControlSourceKind(operation)
   const funds = {coreAddresses, utxos, platformAddresses, shieldedNotes}
-  const draft = expandAddressCoinControlSelection(draftSelection, funds, operation)
+  const expandedDraft = expandAddressCoinControlSelection(draftSelection, funds, operation)
+  const prunedCoreOutpoints = coreInventoryReady && expandedDraft.kind === 'coreOutpoints'
+    ? pruneUnavailableCoreOutpoints(expandedDraft.outpoints, utxos)
+    : null
+  const draft = expandedDraft.kind === 'coreOutpoints'
+    && prunedCoreOutpoints != null
+    && prunedCoreOutpoints !== expandedDraft.outpoints
+    ? {kind: 'coreOutpoints' as const, outpoints: prunedCoreOutpoints}
+    : expandedDraft
   const selectedOutpoints = draft.kind === 'coreOutpoints' ? draft.outpoints : []
   const selectedPlatformInputs = draft.kind === 'platformInputs' ? draft.inputs : []
   const selectedNoteIndexes = draft.kind === 'shieldedNotes' ? draft.noteIndexes : []
@@ -240,7 +263,8 @@ export default function CoinControlModal({
   const toggleCoreOutpoint = (key: string, checked: boolean): void => {
     keepVisible(key)
     if (checked) {
-      setDraft({kind: 'coreOutpoints', outpoints: [...selectedOutpoints, key]})
+      const nextOutpoints = selectedOutpoints.includes(key) ? selectedOutpoints : [...selectedOutpoints, key]
+      setDraft({kind: 'coreOutpoints', outpoints: nextOutpoints})
     } else {
       const nextOutpoints = selectedOutpoints.filter(value => value !== key)
       setDraft({kind: 'coreOutpoints', outpoints: nextOutpoints})

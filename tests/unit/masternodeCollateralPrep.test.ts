@@ -24,6 +24,7 @@ import {
   autoSelectCollateralPrepUtxos,
   defaultCollateralLabel,
   displayedCollateralCoinsSelection,
+  ensurePreparedCollateralUtxo,
   fallbackCollateralTargetAddress,
   isExactCollateralCoin,
   isSufficientPrepCoin,
@@ -116,6 +117,71 @@ describe('masternodeCollateralPrep', () => {
 
     const largeSingle = [coin('4'.repeat(64), 0, 150_000_000_000n)]
     expect(autoSelectCollateralPrepUtxos(largeSingle, requiredCollateralDuffs('Regular'), 1_000n)).toEqual([
+      `${'4'.repeat(64)}:0`,
+    ])
+  })
+
+  it('prefers confirmed coins when they suffice even if a larger pending coin exists', () => {
+    const confirmedA = coin('1'.repeat(64), 0, 60_000_000_000n)
+    const confirmedB = coin('2'.repeat(64), 0, 45_000_000_000n)
+    const pendingLarge = coin('3'.repeat(64), 0, 200_000_000_000n, { height: 0, confirmations: 0 })
+
+    expect(
+      autoSelectCollateralPrepUtxos(
+        [pendingLarge, confirmedB, confirmedA],
+        requiredCollateralDuffs('Regular'),
+        1_000n,
+      ),
+    ).toEqual([
+      `${'1'.repeat(64)}:0`,
+      `${'2'.repeat(64)}:0`,
+    ])
+  })
+
+  it('drops small confirmed coins and picks minimal largest-first set when pending coins are needed', () => {
+    const smallConfirmed = Array.from({ length: 29 }, (_, idx) =>
+      coin(`${idx.toString(16).padStart(2, '0')}${'a'.repeat(62)}`, 0, 93_307_118n),
+    )
+    const pendingLargeA = coin('b'.repeat(64), 1, 277_894_589_257n, { height: 0, confirmations: 0 })
+    const pendingLargeB = coin('c'.repeat(64), 0, 122_200_000_000n, { height: 0, confirmations: 0 })
+
+    expect(
+      autoSelectCollateralPrepUtxos(
+        [...smallConfirmed, pendingLargeB, pendingLargeA],
+        requiredCollateralDuffs('Evo'),
+      ),
+    ).toEqual([
+      `${'b'.repeat(64)}:1`,
+      `${'c'.repeat(64)}:0`,
+    ])
+  })
+
+  it('breaks amount ties in favor of confirmed coins and returns all spendable coins when total is short', () => {
+    const pendingTie = coin('1'.repeat(64), 0, 60_000_000_000n, { height: 0, confirmations: 0 })
+    const confirmedTie = coin('2'.repeat(64), 0, 60_000_000_000n)
+    const pendingLarge = coin('3'.repeat(64), 0, 350_000_000_000n, { height: 0, confirmations: 0 })
+
+    expect(
+      autoSelectCollateralPrepUtxos(
+        [pendingTie, confirmedTie, pendingLarge],
+        requiredCollateralDuffs('Evo'),
+        1_000n,
+      ),
+    ).toEqual([
+      `${'3'.repeat(64)}:0`,
+      `${'2'.repeat(64)}:0`,
+    ])
+
+    const shortConfirmed = coin('4'.repeat(64), 0, 10_000_000_000n)
+    const shortPending = coin('5'.repeat(64), 0, 20_000_000_000n, { height: 0, confirmations: 0 })
+    expect(
+      autoSelectCollateralPrepUtxos(
+        [shortConfirmed, shortPending],
+        requiredCollateralDuffs('Regular'),
+        1_000n,
+      ),
+    ).toEqual([
+      `${'5'.repeat(64)}:0`,
       `${'4'.repeat(64)}:0`,
     ])
   })
@@ -375,6 +441,39 @@ describe('masternodeCollateralPrep', () => {
     expect(updated[1].isLocked).toBe(true)
     expect(updated[2].isLocked).toBe(false)
     expect(target.isLocked).toBe(false)
+  })
+
+  it('ensures prepared collateral UTXO is locked when present or prepended unconfirmed when lagging', () => {
+    const txid = 'a'.repeat(64)
+    const address = 'yPreparedAddr1'
+    const satoshis = requiredCollateralDuffs('Regular')
+    const other = coin('b'.repeat(64), 0, 50_000_000_000n, { isLocked: false })
+
+    const present = ensurePreparedCollateralUtxo(
+      [other, coin(txid, 1, satoshis, { address, isLocked: false })],
+      { txid, vout: 1, address, satoshis },
+    )
+    expect(present).toHaveLength(2)
+    expect(present[0].isLocked).toBe(false)
+    expect(present[1]).toMatchObject({ txid, vout: 1, address, satoshis, isLocked: true })
+
+    const fromEmpty = ensurePreparedCollateralUtxo([], { txid, vout: 0, address, satoshis })
+    expect(fromEmpty).toHaveLength(1)
+    expect(fromEmpty[0]).toMatchObject({
+      txid,
+      vout: 0,
+      address,
+      satoshis,
+      height: 0,
+      confirmations: 0,
+      isLocked: true,
+    })
+    expect(fromEmpty[0].timestamp).toBeNull()
+
+    const fromLagging = ensurePreparedCollateralUtxo([other], { txid, vout: 0, address, satoshis })
+    expect(fromLagging).toHaveLength(2)
+    expect(fromLagging[0]).toMatchObject({ txid, vout: 0, address, satoshis, height: 0, confirmations: 0, isLocked: true })
+    expect(fromLagging[1]).toBe(other)
   })
 
   it('computes displayed selection count and duffs for exact vs combine modes and expands list height to 600px', () => {

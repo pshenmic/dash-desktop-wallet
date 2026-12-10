@@ -13,6 +13,7 @@ import type {
 } from '@renderer/types/MasternodeCollateralPrep'
 import type { FeeSelectableUtxo, MasternodeType } from '@renderer/types/MasternodeRegistrationWizard'
 import type { ReceiveRequestDto } from '@renderer/types/ReceiveRequest'
+import { isConfirmingUtxo } from '@renderer/utils/masternodeActions'
 import { receiveCoreAddresses } from '@renderer/utils/receiveDefaults'
 
 export function requiredCollateralDuffs(type: MasternodeType): bigint {
@@ -49,8 +50,8 @@ export function unifiedCollateralStepCoins(
 ): FeeSelectableUtxo[] {
   const exact = utxos.filter(coin => isExactCollateralCoin(coin, requiredDuffs))
   const exactSorted = [
-    ...exact.filter(coin => coin.height > 0),
-    ...exact.filter(coin => coin.height <= 0),
+    ...exact.filter(coin => !isConfirmingUtxo(coin)),
+    ...exact.filter(coin => isConfirmingUtxo(coin)),
   ]
   const exactKeys = new Set(exactSorted.map(prepOutpointKey))
   const remaining = spendablePrepUtxos(utxos).filter(coin => !exactKeys.has(prepOutpointKey(coin)))
@@ -61,7 +62,7 @@ export function spendablePrepUtxos(utxos: FeeSelectableUtxo[]): FeeSelectableUtx
   return utxos
     .filter(utxo => !utxo.isLocked && utxo.collateral !== true)
     .sort((a, b) => {
-      const confDiff = (b.height > 0 ? 1 : 0) - (a.height > 0 ? 1 : 0)
+      const confDiff = (!isConfirmingUtxo(b) ? 1 : 0) - (!isConfirmingUtxo(a) ? 1 : 0)
       if (confDiff !== 0) return confDiff
       return a.satoshis < b.satoshis ? 1 : a.satoshis > b.satoshis ? -1 : 0
     })
@@ -71,6 +72,20 @@ export function spendablePrepTotal(utxos: FeeSelectableUtxo[]): bigint {
   return spendablePrepUtxos(utxos).reduce((sum, utxo) => sum + utxo.satoshis, 0n)
 }
 
+function pickUtxosToTarget(
+  ordered: ReadonlyArray<FeeSelectableUtxo>,
+  targetWithFee: bigint,
+): { keys: string[]; total: bigint } {
+  const keys: string[] = []
+  let total = 0n
+  for (const utxo of ordered) {
+    keys.push(prepOutpointKey(utxo))
+    total += utxo.satoshis
+    if (total >= targetWithFee) break
+  }
+  return { keys, total }
+}
+
 export function autoSelectCollateralPrepUtxos(
   utxos: FeeSelectableUtxo[],
   requiredDuffs: bigint,
@@ -78,14 +93,17 @@ export function autoSelectCollateralPrepUtxos(
 ): string[] {
   const candidates = spendablePrepUtxos(utxos)
   const targetWithFee = requiredDuffs + feeBufferDuffs
-  const picked: string[] = []
-  let total = 0n
-  for (const utxo of candidates) {
-    picked.push(prepOutpointKey(utxo))
-    total += utxo.satoshis
-    if (total >= targetWithFee) break
+  const confirmed = candidates.filter(utxo => !isConfirmingUtxo(utxo))
+  const confirmedPick = pickUtxosToTarget(confirmed, targetWithFee)
+  if (confirmedPick.total >= targetWithFee) {
+    return confirmedPick.keys
   }
-  return picked
+
+  const byAmountDesc = [...candidates].sort((a, b) => {
+    if (a.satoshis !== b.satoshis) return a.satoshis < b.satoshis ? 1 : -1
+    return (!isConfirmingUtxo(b) ? 1 : 0) - (!isConfirmingUtxo(a) ? 1 : 0)
+  })
+  return pickUtxosToTarget(byAmountDesc, targetWithFee).keys
 }
 
 export function resolveCollateralPrepSelectedKeys(
@@ -270,6 +288,29 @@ export function markOutpointLockedInUtxos<T extends Pick<SelectableUtxo, 'txid' 
   return utxos.map(utxo =>
     utxo.txid === txid && utxo.vout === vout ? { ...utxo, isLocked: true } : utxo,
   )
+}
+
+export function ensurePreparedCollateralUtxo(
+  utxos: SelectableUtxo[],
+  params: { txid: string; vout: number; address: string; satoshis: bigint },
+): SelectableUtxo[] {
+  const locked = markOutpointLockedInUtxos(utxos, params.txid, params.vout)
+  if (locked.some(utxo => utxo.txid === params.txid && utxo.vout === params.vout)) {
+    return locked
+  }
+  return [
+    {
+      txid: params.txid,
+      vout: params.vout,
+      address: params.address,
+      satoshis: params.satoshis,
+      height: 0,
+      timestamp: null,
+      confirmations: 0,
+      isLocked: true,
+    },
+    ...locked,
+  ]
 }
 
 export function displayedCollateralCoinsSelection(

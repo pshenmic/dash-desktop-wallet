@@ -6,11 +6,13 @@ import { buildCoinControlInventory, isCoinControlSelectionValid } from '../../sr
 
 const harness = vi.hoisted(() => ({
   walletId: 'wallet-a' as string | null,
+  walletDataRevision: 0,
   syncIncomplete: false,
   connectionType: 'p2p',
   phase: 'synced',
   getUtxos: vi.fn(),
   setUtxoLocked: vi.fn(),
+  invalidateAsyncCachePrefix: vi.fn(),
   index: 0,
   states: [] as unknown[],
   memos: [] as Array<{deps: unknown[]; value: unknown}>,
@@ -51,10 +53,13 @@ vi.mock('react', () => ({
 
 vi.mock('@renderer/api', () => ({API: {getUtxos: harness.getUtxos, setUtxoLocked: harness.setUtxoLocked}}))
 vi.mock('@renderer/contexts/AuthContext', () => ({
-  useAuth: () => ({status: {selectedWalletId: harness.walletId, walletSync: {phase: harness.phase}}}),
+  useAuth: () => ({status: {selectedWalletId: harness.walletId, walletDataRevision: harness.walletDataRevision, walletSync: {phase: harness.phase}}}),
 }))
 vi.mock('@renderer/contexts/ConnectionModeContext', () => ({
   useConnectionModeContext: () => ({syncIncomplete: harness.syncIncomplete, desired: harness.connectionType}),
+}))
+vi.mock('../../src/renderer/src/hooks/useAsyncWithCache', () => ({
+  invalidateAsyncCachePrefix: harness.invalidateAsyncCachePrefix,
 }))
 
 import { useWalletUtxos } from '../../src/renderer/src/hooks/useWalletUtxos'
@@ -95,6 +100,7 @@ async function loadInitial(): Promise<void> {
 beforeEach(() => {
   for (const effect of harness.effects) effect?.cleanup?.()
   harness.walletId = 'wallet-a'
+  harness.walletDataRevision = 0
   harness.syncIncomplete = false
   harness.connectionType = 'p2p'
   harness.phase = WalletSyncPhase.Synced
@@ -104,6 +110,7 @@ beforeEach(() => {
   harness.pendingEffects = []
   harness.getUtxos.mockReset()
   harness.setUtxoLocked.mockReset()
+  harness.invalidateAsyncCachePrefix.mockReset()
 })
 
 describe('spendable UTXO refresh readiness', () => {
@@ -296,21 +303,40 @@ describe('spendable UTXO refresh readiness', () => {
     expect(harness.getUtxos).toHaveBeenCalledTimes(2)
   })
 
-  it('toggles UTXO lock state in the snapshot after persisting via IPC', async () => {
+  it('refetches UTXOs when walletDataRevision changes without needing a new refreshKey', async () => {
+    await loadInitial()
+    const freshUtxo: SelectableUtxo = {...otherUtxo, txid: 'incoming', vout: 0}
+    const refresh = Promise.withResolvers<SelectableUtxo[]>()
+    harness.getUtxos.mockReturnValueOnce(refresh.promise)
+
+    harness.walletDataRevision = 1
+    expect(render()).toMatchObject({utxos: [selectedUtxo, otherUtxo], loading: true, error: null})
+    commitEffects()
+    expect(harness.getUtxos).toHaveBeenCalledTimes(2)
+
+    refresh.resolve([freshUtxo])
+    await flushPromises()
+    expect(render()).toMatchObject({utxos: [freshUtxo], loading: false, error: null})
+    expect(selectionStatus(render())).toEqual({canSubmit: false, unavailable: true})
+  })
+
+  it('toggles UTXO lock state in the snapshot and invalidates operation-fee cache after persisting via IPC', async () => {
     await loadInitial()
     harness.setUtxoLocked.mockResolvedValueOnce(undefined)
 
     await render().toggleLock(selectedUtxo)
     expect(harness.setUtxoLocked).toHaveBeenCalledWith('wallet-a', 'selected', 0, true)
+    expect(harness.invalidateAsyncCachePrefix).toHaveBeenCalledWith('operation-fee', 'wallet-a:')
     expect(render().utxos).toEqual([{...selectedUtxo, isLocked: true}, otherUtxo])
     expect(selectionStatus(render())).toEqual({canSubmit: false, unavailable: true})
   })
 
-  it('leaves UTXO lock state unchanged and rejects when persisting lock fails', async () => {
+  it('leaves UTXO lock state unchanged and skips cache invalidation when persisting lock fails', async () => {
     await loadInitial()
     harness.setUtxoLocked.mockRejectedValueOnce(new Error('lock failed'))
 
     await expect(render().toggleLock(selectedUtxo)).rejects.toThrow('lock failed')
+    expect(harness.invalidateAsyncCachePrefix).not.toHaveBeenCalled()
     expect(render().utxos).toEqual([selectedUtxo, otherUtxo])
     expect(selectionStatus(render())).toEqual({canSubmit: true, unavailable: false})
   })
