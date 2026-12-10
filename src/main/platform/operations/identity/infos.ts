@@ -39,6 +39,8 @@ export async function identityInfos(payload: Payload, ctx: OperationContext): Pr
         contractBounds: key.contractBounds == null
           ? null
           : {contractId: key.contractBounds.identifier.base58(), documentType: key.contractBounds.documentTypeName},
+        totalBudget: key.totalBudget == null ? null : BigInt(key.totalBudget),
+        expiresAt: key.expiresAt == null ? null : Number(key.expiresAt),
       })),
     }
   }))

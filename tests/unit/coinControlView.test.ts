@@ -1,7 +1,6 @@
 import {describe, expect, it} from 'vitest'
 import {
   coinControlSortOptions,
-  coinControlSourceAddresses,
   dustFilterKeepKeys,
   hideUnselectedDust,
   sortCoinControlInputs,
@@ -9,8 +8,6 @@ import {
 } from '../../src/renderer/src/utils/coinControlView'
 import {CoinControlSort} from '../../src/renderer/src/enums/CoinControl'
 import {SourceKind} from '../../src/renderer/src/enums/SourceKind'
-import type {CoinControlFunds} from '../../src/renderer/src/types/CoinControl'
-import type {WalletAddressDto} from '../../src/renderer/src/api/types'
 
 const isDust = (amount: number): boolean => amount < 10
 const selected = new Set([3])
@@ -60,46 +57,6 @@ describe('steppedFeePayer', () => {
   it('ignores other keys and unknown inputs', () => {
     expect(steppedFeePayer(addresses, 'a', 'Enter')).toBeNull()
     expect(steppedFeePayer(addresses, 'z', 'ArrowDown')).toBeNull()
-  })
-})
-
-describe('coinControlSourceAddresses', () => {
-  const funds: CoinControlFunds = {
-    coreAddresses: [],
-    utxos: [
-      {txid: 'a', vout: 0, address: 'core-1', satoshis: 1n, height: 1, timestamp: null, confirmations: 1, isLocked: false},
-      {txid: 'b', vout: 1, address: 'core-1', satoshis: 1n, height: 1, timestamp: null, confirmations: 1, isLocked: false},
-      {txid: 'c', vout: 0, address: 'core-2', satoshis: 1n, height: 1, timestamp: null, confirmations: 1, isLocked: false},
-    ],
-    platformAddresses: [{platformAddress: 'platform-1', balanceCredits: 1n, nonce: 0}],
-    shieldedNotes: [
-      {index: 1, amount: 1n, spent: false, address: 'shielded-1'},
-      {index: 2, amount: 1n, spent: false, address: 'shielded-1'},
-    ],
-  }
-
-  it.each([
-    [SourceKind.Core, ['core-1', 'core-2']],
-    [SourceKind.PlatformAddress, ['platform-1']],
-    [SourceKind.Shielded, ['shielded-1']],
-    [SourceKind.Identity, []],
-    [null, []],
-  ])('lists only the unique addresses of the %s source', (sourceKind, expected) => {
-    expect(coinControlSourceAddresses(sourceKind, funds)).toEqual(expected)
-  })
-
-  it('falls back to the wallet addresses when Core has no UTXOs', () => {
-    const coreAddress = (address: string): WalletAddressDto => ({
-      walletId: 'wallet', accountId: 0, address, derivationPath: '', index: 0, isChange: 0,
-      isUsed: false, balance: 0n, txCount: 0, label: null, usdBalance: null,
-    })
-    const empty = {...funds, utxos: [], coreAddresses: [coreAddress('wallet-1'), coreAddress('wallet-1'), coreAddress('wallet-2')]}
-    expect(coinControlSourceAddresses(SourceKind.Core, empty)).toEqual(['wallet-1', 'wallet-2'])
-  })
-
-  it('returns no addresses for a source without funds', () => {
-    expect(coinControlSourceAddresses(SourceKind.Shielded, {...funds, shieldedNotes: []})).toEqual([])
-    expect(coinControlSourceAddresses(SourceKind.PlatformAddress, {...funds, platformAddresses: []})).toEqual([])
   })
 })
 

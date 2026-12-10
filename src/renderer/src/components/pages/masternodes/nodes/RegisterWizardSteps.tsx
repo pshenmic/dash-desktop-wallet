@@ -67,9 +67,9 @@ import { SegmentedControlAppearance } from '@renderer/enums/SegmentedControlAppe
 import type {
   RegisterStepAddressesProps,
   RegisterStepCollateralProps,
+  RegisterStepNetworkProps,
   RegisterStepNodeTypeProps,
   RegisterStepReviewProps,
-  RegisterStepSharedProps,
   RegisterWizardDoneProps,
 } from '@renderer/types/MasternodeRegistrationWizard'
 import {
@@ -79,7 +79,6 @@ import {
 import { davToDash } from '@renderer/utils/balance'
 import { transactionUrl } from '@renderer/utils/explorer'
 import {
-  isCollateralConfirmationError,
   isConfirmingUtxo,
   isPlatformPortInvalid,
   isValidBlsPublicKey,
@@ -88,6 +87,7 @@ import {
   isValidServicePort,
   parseOperatorRewardBps,
   parseOutpoint,
+  resolveRegistrationBroadcastGate,
   splitIpPortInput,
 } from '@renderer/utils/masternodeActions'
 import MasternodeFieldInput from './MasternodeFieldInput'
@@ -676,7 +676,20 @@ export function RegisterStepNetwork({
   draft,
   updateDraft,
   network,
-}: RegisterStepSharedProps): React.JSX.Element {
+  platformNodeIdMode,
+  derivedPlatformNodeId,
+  platformNodeIdLoading,
+  platformNodeIdError,
+  onPlatformNodeIdChange,
+  onUseWalletPlatformNodeId,
+}: RegisterStepNetworkProps): React.JSX.Element {
+  const walletMode = platformNodeIdMode === 'wallet'
+  const matchesWalletDerived = walletMode
+    && derivedPlatformNodeId != null
+    && draft.platformNodeId.trim().toLowerCase() === derivedPlatformNodeId.toLowerCase()
+  const nodeIdPlaceholder = platformNodeIdLoading
+    ? REGISTER_WIZARD_COPY.platformNodeIdDerivingPlaceholder
+    : REGISTER_WIZARD_COPY.platformNodeIdAutoPlaceholder
   return (
     <div className={'flex flex-col gap-3'}>
       <div className={'flex items-center gap-1.5 px-1'}>
@@ -747,21 +760,55 @@ export function RegisterStepNetwork({
             tooltip={REGISTER_WIZARD_TOOLTIPS.platformPorts}
           />
           <div className={'flex flex-col gap-1.5'}>
-            <div className={'flex items-center gap-1.5'}>
-              <Text size={12} weight={'bold'} color={'brand'}>{REGISTER_MASTERNODE_COPY.platformNodeIdLabel}</Text>
-              <InfoTooltip
-                content={REGISTER_WIZARD_TOOLTIPS.platformNodeId}
-                ariaLabel={REGISTER_MASTERNODE_COPY.platformNodeIdLabel}
-                className={'size-4 [&_svg]:size-3.5'}
-              />
+            <div className={'flex flex-wrap items-center justify-between gap-2'}>
+              <div className={'flex items-center gap-1.5'}>
+                <Text size={12} weight={'bold'} color={'brand'}>{REGISTER_MASTERNODE_COPY.platformNodeIdLabel}</Text>
+                <InfoTooltip
+                  content={REGISTER_WIZARD_TOOLTIPS.platformNodeId}
+                  ariaLabel={REGISTER_MASTERNODE_COPY.platformNodeIdLabel}
+                  className={'size-4 [&_svg]:size-3.5'}
+                />
+              </div>
+              {matchesWalletDerived ? (
+                <CustomBadge
+                  variant={'accent'}
+                  size={'xs'}
+                  text={REGISTER_WIZARD_COPY.walletDerivedValue}
+                  className={'shrink-0'}
+                />
+              ) : !walletMode ? (
+                <button
+                  type={'button'}
+                  onClick={onUseWalletPlatformNodeId}
+                  className={CHIP_ACTION}
+                >
+                  {REGISTER_WIZARD_COPY.useWalletPlatformNodeIdButton}
+                </button>
+              ) : null}
             </div>
             <MasternodeFieldInput
               value={draft.platformNodeId}
-              onChange={platformNodeId => updateDraft({ platformNodeId })}
+              onChange={onPlatformNodeIdChange}
               ariaLabel={REGISTER_MASTERNODE_COPY.platformNodeIdLabel}
-              placeholder={REGISTER_MASTERNODE_COPY.platformNodeIdPlaceholder}
+              placeholder={nodeIdPlaceholder}
               invalid={draft.platformNodeId.trim() !== '' && !isValidPlatformNodeId(draft.platformNodeId)}
             />
+            <Text size={12} weight={'medium'} color={'brand'} opacity={60}>
+              {REGISTER_WIZARD_COPY.platformNodeIdWalletNote}
+            </Text>
+            {walletMode && platformNodeIdError != null && (
+              <Alert
+                tone={AlertTone.Warning}
+                icon={<InfoCircleIcon size={14} />}
+                title={REGISTER_WIZARD_COPY.platformNodeIdDeriveErrorTitle}
+                description={(
+                  <span className={'flex flex-col gap-1'}>
+                    <span>{platformNodeIdError}</span>
+                    <span>{REGISTER_WIZARD_COPY.platformNodeIdDeriveErrorHint}</span>
+                  </span>
+                )}
+              />
+            )}
           </div>
           <div className={'grid grid-cols-1 sm:grid-cols-2 sm:items-end gap-3'}>
             <div className={'flex flex-col gap-1.5'}>
@@ -849,7 +896,6 @@ export function RegisterStepReview({
   passwordInvalid,
   broadcastError,
   busy,
-  canBroadcast,
   onSubmit,
 }: RegisterStepReviewProps): React.JSX.Element {
   const addressNetwork = network ?? undefined
@@ -869,16 +915,23 @@ export function RegisterStepReview({
   const ownerPreview = preview ?? (draft.ownerMode === 'wallet' ? keyPreview : null)
   const votingPreview = preview ?? (draft.votingMode === 'wallet' ? keyPreview : null)
   const operatorPreview = preview ?? (draft.operatorMode === 'wallet' ? keyPreview : null)
-  const awaitingCollateralConfirmation = (validation.selectedCoin != null && isConfirmingUtxo(validation.selectedCoin))
-    || isCollateralConfirmationError(previewError)
-  const showAuthorizeCard = canBroadcast || (
-    previewRefreshing
-    && preview != null
-    && customFeeError == null
-    && !previewLoading
-    && previewError == null
-    && !awaitingCollateralConfirmation
-  )
+  const platformNodeIdDisplay = (preview?.platformNodeId ?? (draft.platformNodeId.trim() || keyPreview?.platformNodeId || '')).toLowerCase()
+  const {
+    collateralErrorWaiting,
+    manualCollateralUnverified,
+    awaitingCollateralConfirmation,
+    showAuthorizeCard,
+  } = resolveRegistrationBroadcastGate({
+    selectedCoin: validation.selectedCoin,
+    dto,
+    preview,
+    customFeeError,
+    previewLoading,
+    previewRefreshing,
+    previewError,
+    broadcastError,
+  })
+  const showManualUnverifiedNotice = manualCollateralUnverified && !collateralErrorWaiting
 
   return (
     <div className={'flex flex-col gap-3'}>
@@ -1034,9 +1087,13 @@ export function RegisterStepReview({
             <div className={'flex items-center justify-between gap-4'}>
               <Text size={12} weight={'medium'} color={'brand'} opacity={60} className={'shrink-0'}>{REGISTER_MASTERNODE_COPY.platformNodeIdLabel}</Text>
               <div className={'flex min-w-0 items-center gap-2'}>
-                <HighlightedIdentifier className={'min-w-0 text-xs! break-all text-right'}>{draft.platformNodeId.trim().toLowerCase()}</HighlightedIdentifier>
-                {draft.platformNodeId.trim() !== '' && (
-                  <CopyButton text={draft.platformNodeId.trim().toLowerCase()} className={'shrink-0'} />
+                {platformNodeIdDisplay !== '' ? (
+                  <>
+                    <HighlightedIdentifier className={'min-w-0 text-xs! break-all text-right'}>{platformNodeIdDisplay}</HighlightedIdentifier>
+                    <CopyButton text={platformNodeIdDisplay} className={'shrink-0'} />
+                  </>
+                ) : (
+                  <Text size={12} weight={'medium'} color={'brand'}>{REGISTER_WIZARD_COPY.walletDerivedValue}</Text>
                 )}
               </div>
             </div>
@@ -1157,8 +1214,12 @@ export function RegisterStepReview({
           <Alert
             tone={AlertTone.Info}
             icon={<Spinner size={14} className={'shrink-0'} />}
-            title={REGISTER_WIZARD_COPY.awaitingCollateralConfirmationTitle}
-            description={REGISTER_WIZARD_COPY.awaitingCollateralConfirmationDescription}
+            title={showManualUnverifiedNotice
+              ? REGISTER_WIZARD_COPY.manualCollateralUnverifiedTitle
+              : REGISTER_WIZARD_COPY.awaitingCollateralConfirmationTitle}
+            description={showManualUnverifiedNotice
+              ? REGISTER_WIZARD_COPY.manualCollateralUnverifiedDescription
+              : REGISTER_WIZARD_COPY.awaitingCollateralConfirmationDescription}
           />
         )}
       </div>

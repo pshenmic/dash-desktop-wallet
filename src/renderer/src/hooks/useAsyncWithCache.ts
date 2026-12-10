@@ -212,7 +212,7 @@ export function invalidateAsyncCache(namespace: string, key: string): void {
 
 export function invalidateAsyncCachePrefix(namespace: string, keyPrefix: string): void {
   const prefix = `${namespace}:${keyPrefix}`
-  for (const cacheKey of [...cache.keys()]) {
+  for (const cacheKey of new Set([...cache.keys(), ...listeners.keys()])) {
     if (!cacheKey.startsWith(prefix)) continue
     cache.delete(cacheKey)
     notify(cacheKey)

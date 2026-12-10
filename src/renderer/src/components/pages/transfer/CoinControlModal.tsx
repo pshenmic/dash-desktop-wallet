@@ -16,7 +16,6 @@ import PageHeader from '@renderer/components/ui/PageHeader'
 import Spinner from '@renderer/components/ui/Spinner'
 import { toast } from '@renderer/components/ui/Toast'
 import CoinControlAmountInput from './CoinControlAmountInput'
-import CoinControlAutomaticIllustration from './CoinControlAutomaticIllustration'
 import type { PlatformAddressDto, SelectableUtxo } from '@renderer/api/types'
 import { ADDRESS_ROW_IDENTIFIER_CLASS } from '@renderer/constants/addressRow'
 import { CLIPBOARD_COPY } from '@renderer/constants/clipboard'
@@ -29,7 +28,7 @@ import { SHIELDED_DUST_FILTER_CREDITS, SHIELDED_NOTE_LIMIT } from '@renderer/con
 import { CHIP_ACTION, SURFACE_PANEL, SURFACE_SECTION } from '@renderer/constants/surfaces'
 import { SourceKind } from '@renderer/enums/SourceKind'
 import { TransferOperation } from '@renderer/enums/TransferOperation'
-import { CoinControlMode, CoinControlSort } from '@renderer/enums/CoinControl'
+import { CoinControlSort } from '@renderer/enums/CoinControl'
 import type {
   CoinControlInputDetailsProps,
   CoinControlEmptyProps,
@@ -47,10 +46,10 @@ import {
   isCoinControlSelectionValid,
   normalizeCoinControlSelection,
   outpointKey,
+  pruneUnavailableCoreOutpoints,
 } from '@renderer/utils/coinControl'
 import {
   coinControlSortOptions,
-  coinControlSourceAddresses,
   dustFilterKeepKeys,
   hideUnselectedDust,
   sortCoinControlInputs,
@@ -67,9 +66,6 @@ export default function CoinControlModal({
   operation,
   selection,
   coreAddresses,
-  coreAddressesLoading,
-  coreAddressesError,
-  onRetryCoreAddresses,
   utxos,
   utxosLoading,
   utxosLocalSnapshot,
@@ -96,6 +92,12 @@ export default function CoinControlModal({
   const [touchedKeys, setTouchedKeys] = useState<string[]>([])
   const [lockingKeys, setLockingKeys] = useState<string[]>([])
 
+  const sourceKind = coinControlSourceKind(operation)
+  const coreInventoryReady = sourceKind === SourceKind.Core
+    && !utxosLoading
+    && utxosError == null
+    && (!coreSyncIncomplete || utxosLocalSnapshot)
+
   useEffect(() => {
     if (!isOpen) return
     setDraft(selection)
@@ -105,6 +107,15 @@ export default function CoinControlModal({
     setTouchedKeys([])
     setLockingKeys([])
   }, [isOpen, selection])
+
+  useEffect(() => {
+    if (!isOpen || !coreInventoryReady) return
+    setDraft(current => {
+      if (current.kind !== 'coreOutpoints') return current
+      const pruned = pruneUnavailableCoreOutpoints(current.outpoints, utxos)
+      return pruned === current.outpoints ? current : {kind: 'coreOutpoints', outpoints: pruned}
+    })
+  }, [isOpen, selection, coreInventoryReady, utxos])
 
   useEffect(() => {
     if (!isOpen) return
@@ -120,9 +131,16 @@ export default function CoinControlModal({
 
   if (!isOpen || operation == null) return null
 
-  const sourceKind = coinControlSourceKind(operation)
   const funds = {coreAddresses, utxos, platformAddresses, shieldedNotes}
-  const draft = expandAddressCoinControlSelection(draftSelection, funds, operation)
+  const expandedDraft = expandAddressCoinControlSelection(draftSelection, funds, operation)
+  const prunedCoreOutpoints = coreInventoryReady && expandedDraft.kind === 'coreOutpoints'
+    ? pruneUnavailableCoreOutpoints(expandedDraft.outpoints, utxos)
+    : null
+  const draft = expandedDraft.kind === 'coreOutpoints'
+    && prunedCoreOutpoints != null
+    && prunedCoreOutpoints !== expandedDraft.outpoints
+    ? {kind: 'coreOutpoints' as const, outpoints: prunedCoreOutpoints}
+    : expandedDraft
   const selectedOutpoints = draft.kind === 'coreOutpoints' ? draft.outpoints : []
   const selectedPlatformInputs = draft.kind === 'platformInputs' ? draft.inputs : []
   const selectedNoteIndexes = draft.kind === 'shieldedNotes' ? draft.noteIndexes : []
@@ -172,56 +190,19 @@ export default function CoinControlModal({
     .map(entry => entry.platformAddress)
   const feePayerTabStop = feePayerAddresses.includes(currentFeeAddress) ? currentFeeAddress : feePayerAddresses[0]
 
-  const chooseMode = (nextMode: CoinControlMode): void => {
-    if (nextMode === CoinControlMode.Automatic) {
-      setDraft(automaticCoinControl())
-      return
-    }
-
-    switch (sourceKind) {
-      case SourceKind.Core:
-        setDraft({kind: 'coreOutpoints', outpoints: []})
-        break
-      case SourceKind.PlatformAddress:
-        setDraft({kind: 'platformInputs', inputs: [], feeAddress: ''})
-        break
-      case SourceKind.Shielded:
-        setDraft({kind: 'shieldedNotes', noteIndexes: []})
-        break
-    }
-  }
-
-  const mode = draft.kind === 'automatic' ? CoinControlMode.Automatic : CoinControlMode.Inputs
-
-  const modeButton = (value: CoinControlMode, label: string): React.JSX.Element => (
-    <button
-      type={'button'}
-      onClick={() => chooseMode(value)}
-      aria-pressed={mode === value}
-      className={`relative -mb-px border-b pb-2.5 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-dash-brand/40 dark:focus-visible:ring-dash-mint/40 transition-opacity ${mode === value ? 'border-dash-brand dark:border-dash-mint' : 'border-transparent opacity-35 hover:opacity-60'}`}
-    >
-      <Text size={24} weight={'medium'} color={'brand'} className={'tracking-[-0.03em]'}>{label}</Text>
-    </button>
-  )
-
   let sourceLoading = false
   let sourceError: string | null = null
   let retrySource = onRetryUtxos
   if (sourceKind === SourceKind.Core) {
     sourceLoading = utxosLoading || (coreSyncIncomplete && !utxosLocalSnapshot)
     sourceError = utxosError
-    if (mode !== CoinControlMode.Inputs) {
-      sourceLoading = coreAddressesLoading
-      sourceError = coreAddressesError
-      retrySource = onRetryCoreAddresses
-    }
   } else if (sourceKind === SourceKind.PlatformAddress) {
     sourceLoading = platformAddressesLoading
     sourceError = platformAddressesError
     retrySource = onRetryPlatformAddresses
   }
   const sourceReady = !sourceLoading && sourceError == null
-  const hasCoreInputs = sourceKind === SourceKind.Core && mode === CoinControlMode.Inputs && utxos.length > 0
+  const hasCoreInputs = sourceKind === SourceKind.Core && utxos.length > 0
   const refreshingCoreInputs = hasCoreInputs && sourceLoading
   const waitingForCoreSync = coreSyncIncomplete && !utxosLocalSnapshot && sourceKind === SourceKind.Core
   const showSourceSpinner = sourceLoading && (!waitingForCoreSync || showSyncWarning)
@@ -240,10 +221,11 @@ export default function CoinControlModal({
   const toggleCoreOutpoint = (key: string, checked: boolean): void => {
     keepVisible(key)
     if (checked) {
-      setDraft({kind: 'coreOutpoints', outpoints: [...selectedOutpoints, key]})
+      const nextOutpoints = selectedOutpoints.includes(key) ? selectedOutpoints : [...selectedOutpoints, key]
+      setDraft({kind: 'coreOutpoints', outpoints: nextOutpoints})
     } else {
       const nextOutpoints = selectedOutpoints.filter(value => value !== key)
-      setDraft({kind: 'coreOutpoints', outpoints: nextOutpoints})
+      setDraft(nextOutpoints.length === 0 ? automaticCoinControl() : {kind: 'coreOutpoints', outpoints: nextOutpoints})
     }
   }
 
@@ -278,7 +260,11 @@ export default function CoinControlModal({
     }
 
     const inputs = selectedPlatformInputs.filter(input => input.address !== entry.platformAddress)
-    let feeAddress = inputs[0]?.address ?? ''
+    if (inputs.length === 0) {
+      setDraft(automaticCoinControl())
+      return
+    }
+    let feeAddress = inputs[0].address
     if (draft.kind === 'platformInputs' && draft.feeAddress !== entry.platformAddress) {
       feeAddress = draft.feeAddress
     }
@@ -302,7 +288,7 @@ export default function CoinControlModal({
       setDraft({kind: 'shieldedNotes', noteIndexes: [...selectedNoteIndexes, index]})
     } else {
       const nextNoteIndexes = selectedNoteIndexes.filter(noteIndex => noteIndex !== index)
-      setDraft({kind: 'shieldedNotes', noteIndexes: nextNoteIndexes})
+      setDraft(nextNoteIndexes.length === 0 ? automaticCoinControl() : {kind: 'shieldedNotes', noteIndexes: nextNoteIndexes})
     }
   }
 
@@ -335,20 +321,17 @@ export default function CoinControlModal({
       />
 
       <div className={`flex flex-col min-w-0 h-[calc(100dvh-17rem)] min-h-96 ${SURFACE_PANEL}`}>
-          {!fixed && <div className={'flex gap-6 shrink-0 border-b border-dash-primary-dark-blue/12 dark:border-white/12'}>
-            {modeButton(CoinControlMode.Automatic, 'Automatic')}
-            {modeButton(CoinControlMode.Inputs, 'Manual')}
-            {showSourceSpinner && <span role="status" aria-label="Loading available funds" className="ml-auto flex items-center self-center pb-2.5"><Spinner size={16} className="dash-text-primary" /></span>}
-            {!sourceLoading && sourceError && <button type="button" onClick={retrySource} aria-label="Retry loading funds" title="Retry loading funds" className="ml-auto mb-2.5 self-center flex size-5 items-center justify-center rounded-[.3125rem] dash-block-5 dash-text-primary hover:opacity-80 cursor-pointer focus-visible:ring-2 focus-visible:ring-dash-brand/40 dark:focus-visible:ring-dash-mint/40"><RefreshIcon size={12} color="currentColor" /></button>}
-          </div>}
-
-          {!fixed && mode === CoinControlMode.Inputs && (
-            <div className={'mt-6 mb-4 flex flex-wrap items-center justify-between gap-3 shrink-0'}>
-              <div className={'flex flex-wrap items-baseline gap-1 text-sm dash-text-default'}>
-                <span className={'opacity-50'}>Selected:</span>
-                <span>{selectedCount} <span className={'capitalize'}>{selectedItemLabel}</span> - {isCoreSend
-                  ? `${davToDash(selectedAmountDuffs)} Dash`
-                  : <CreditsAmount credits={selectedAmountCredits} exact showFiat={false} />}</span>
+          {!fixed && (
+            <div className={'mb-4 flex flex-wrap items-center justify-between gap-3 shrink-0'}>
+              <div className={'flex flex-wrap items-center gap-2 text-sm dash-text-default'}>
+                <div className={'flex flex-wrap items-baseline gap-1'}>
+                  <span className={'opacity-50'}>Selected:</span>
+                  <span>{selectedCount} <span className={'capitalize'}>{selectedItemLabel}</span> - {isCoreSend
+                    ? `${davToDash(selectedAmountDuffs)} Dash`
+                    : <CreditsAmount credits={selectedAmountCredits} exact showFiat={false} />}</span>
+                </div>
+                {showSourceSpinner && <span role="status" aria-label="Loading available funds" className="flex items-center"><Spinner size={16} className="dash-text-primary" /></span>}
+                {!sourceLoading && sourceError && <button type="button" onClick={retrySource} aria-label="Retry loading funds" title="Retry loading funds" className="flex size-5 items-center justify-center rounded-[.3125rem] dash-block-5 dash-text-primary hover:opacity-80 cursor-pointer focus-visible:ring-2 focus-visible:ring-dash-brand/40 dark:focus-visible:ring-dash-mint/40"><RefreshIcon size={12} color="currentColor" /></button>}
               </div>
               <div className={'ml-auto flex items-center gap-4'}>
                 <DropdownField
@@ -365,13 +348,13 @@ export default function CoinControlModal({
             </div>
           )}
 
-        <FadingScrollArea enabled={mode === CoinControlMode.Inputs} className={'flex-1 min-w-0 min-h-0 overflow-y-auto scrollbar-hide'}>
+        <FadingScrollArea enabled={!fixed} className={'flex-1 min-w-0 min-h-0 overflow-y-auto scrollbar-hide'}>
           {utxosLocalSnapshot && sourceKind === SourceKind.Core && (
             <Text size={12} weight={'medium'} color={'brand'} opacity={50} className={'mb-3 block'}>
               P2P sync is paused. UTXOs reflect the latest locally saved data. Resume sync before sending.
             </Text>
           )}
-          {waitingForCoreSync && !hasCoreInputs && showSyncWarning && mode === CoinControlMode.Inputs && <Text size={12} weight="medium" color="brand" opacity={50}>Wallet sync must finish before funds can be listed.</Text>}
+          {waitingForCoreSync && !hasCoreInputs && showSyncWarning && <Text size={12} weight="medium" color="brand" opacity={50}>Wallet sync must finish before funds can be listed.</Text>}
           {fixed ? (
             <div className={SURFACE_SECTION}>
               <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{fixedCopy.title}</Text>
@@ -385,19 +368,7 @@ export default function CoinControlModal({
             </div>
           ) : (
             <>
-              {mode === CoinControlMode.Automatic && (
-                <div className={'relative flex h-full min-h-64 flex-col items-center justify-center overflow-hidden py-8 text-center'}>
-                  <CoinControlAutomaticIllustration showAddresses={coinControlSourceAddresses(sourceKind, funds).length > 0}>
-                    <div><Text size={16} weight={'extrabold'} color={'brand'}>{COIN_CONTROL_LABELS.automaticTitle}</Text></div>
-                    <div className={'mt-1 leading-[140%]'}>
-                      <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{COIN_CONTROL_LABELS.automaticDescription}</Text>
-                    </div>
-                  </CoinControlAutomaticIllustration>
-                  <Button type={'button'} onClick={() => chooseMode(CoinControlMode.Inputs)} variant={'solid'} colorScheme={'primary-light'} size={'compact'} className={'h-9.5! px-8! text-xs! normal-case!'}>{COIN_CONTROL_LABELS.switchToManual}</Button>
-                </div>
-              )}
-
-              {(sourceReady || hasCoreInputs) && mode === CoinControlMode.Inputs && sourceKind === SourceKind.Core && (
+              {(sourceReady || hasCoreInputs) && sourceKind === SourceKind.Core && (
                 <div className={'flex flex-col gap-2'} aria-busy={refreshingCoreInputs}>
                   {utxos.length === 0 && <Empty text={'No spendable UTXOs'} />}
                   {utxos.length > 0 && visibleUtxos.length === 0 && (
@@ -446,7 +417,7 @@ export default function CoinControlModal({
                 </div>
               )}
 
-              {sourceReady && mode === CoinControlMode.Inputs && sourceKind === SourceKind.PlatformAddress && (
+              {sourceReady && sourceKind === SourceKind.PlatformAddress && (
                 <div className={'flex flex-col gap-2'}>
                   <Text size={12} weight={'medium'} color={'brand'} opacity={50} className={'mb-1'}>
                     {operation === TransferOperation.Shield
@@ -510,7 +481,7 @@ export default function CoinControlModal({
                 </div>
               )}
 
-              {sourceReady && mode === CoinControlMode.Inputs && sourceKind === SourceKind.Shielded && (
+              {sourceReady && sourceKind === SourceKind.Shielded && (
                 <div className={'flex flex-col gap-2'}>
                   <Text size={12} weight={'medium'} color={'brand'} opacity={50} className={'mb-1'}>Choose up to {SHIELDED_NOTE_LIMIT} notes.</Text>
                   {shieldedNotes.length === 0 && <Empty text={'No spendable shielded notes'} />}
@@ -534,7 +505,7 @@ export default function CoinControlModal({
 
         <div className={'mt-6 flex gap-3 shrink-0'}>
           {!fixed && (
-            <Button type={'button'} onClick={() => chooseMode(CoinControlMode.Automatic)} variant={'solid'} colorScheme={'lightBlue-mint'} size={'md'} className={'flex-1 h-[3.625rem]! rounded-[.9375rem]'}>
+            <Button type={'button'} onClick={() => setDraft(automaticCoinControl())} variant={'solid'} colorScheme={'lightBlue-mint'} size={'md'} className={'flex-1 h-[3.625rem]! rounded-[.9375rem]'}>
               Reset
             </Button>
           )}

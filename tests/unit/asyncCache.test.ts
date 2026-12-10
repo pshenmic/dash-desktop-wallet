@@ -22,6 +22,7 @@ vi.mock('react', async (importOriginal) => {
 import {
   invalidateAllAsyncCaches,
   invalidateAsyncCache,
+  invalidateAsyncCachePrefix,
   prefetchAsyncCache,
   refreshActiveAsyncCaches,
   setAsyncCache,
@@ -286,5 +287,32 @@ describe('setAsyncCache', () => {
 
     expect(reactMock.setState).not.toHaveBeenCalledWith(7)
     expect(reactMock.setState).toHaveBeenCalledWith(42)
+  })
+})
+
+describe('invalidateAsyncCachePrefix', () => {
+  it('invalidates cached entries and notifies subscribed keys that failed to cache', async () => {
+    let otherFetches = 0
+    await prefetchAsyncCache('operation-fee', 'wallet-b:coreSend', async () => ++otherFetches)
+
+    useAsyncWithCache(
+      'operation-fee',
+      'wallet-a:coreSend',
+      async () => Promise.reject(new Error('all coins locked')),
+      null
+    )
+    await flushPromises()
+    reactMock.setState.mockClear()
+
+    invalidateAsyncCachePrefix('operation-fee', 'wallet-a:')
+
+    const tickUpdaters = reactMock.setState.mock.calls
+      .map((call) => call[0])
+      .filter((arg): arg is (value: number) => number => typeof arg === 'function')
+    expect(tickUpdaters).toHaveLength(1)
+    expect(tickUpdaters[0](0)).toBe(1)
+
+    await prefetchAsyncCache('operation-fee', 'wallet-b:coreSend', async () => ++otherFetches)
+    expect(otherFetches).toBe(1)
   })
 })

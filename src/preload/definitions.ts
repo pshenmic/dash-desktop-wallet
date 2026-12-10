@@ -55,7 +55,7 @@ type CoreRecipient = { address: string; amountDuffs: bigint }
 type SignTransactionInput = { inputIndex: number; address?: string }
 
 // Mirrors IdentityKeysUpdate in src/main/src/types/IdentityKeys.
-type IdentityKeysUpdate = { add: Array<{ purpose: string; securityLevel: string; contractBounds: { contractId: string; documentType: string | null } | null }>; disable: number[] }
+type IdentityKeysUpdate = { add: Array<{ purpose: string; securityLevel: string; contractBounds: { contractId: string; documentType: string | null } | null; totalBudget?: bigint | null; expiresAt?: number | null }>; disable: number[] }
 
 // Mirrors src/main/src/types/ShieldedNoteSelection: an address narrows the
 // automatic note selection, a picked note list is spent whole.

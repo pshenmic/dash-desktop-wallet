@@ -45,7 +45,7 @@ export const PAGE_HEADERS = {
     subtitle: {
       lead: 'Flexible selector of ',
       emphasis: 'which funds this transfer may spend',
-      tail: '. Leave the option on automatic if you don’t want to select specific addresses.',
+      tail: '. Reset the selection if you want the wallet to choose inputs automatically.',
     },
     back: SEND_BACK_LABEL,
   },

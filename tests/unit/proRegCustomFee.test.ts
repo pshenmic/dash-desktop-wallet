@@ -19,7 +19,7 @@ import {
   MASTERNODE_RECEIVING_ADDRESS_DESCRIPTION,
 } from '@renderer/constants/masternodeAddresses'
 import { REGISTER_WIZARD_COPY } from '@renderer/constants/masternodeRegistration'
-import { PROREG_SEQUENCE_FINAL } from '@renderer/constants/masternodes'
+import { PROREG_MIN_RELAY_FEE_DUFFS, PROREG_SEQUENCE_FINAL } from '@renderer/constants/masternodes'
 import {
   buildCustomFeeProRegPreview,
   coreFeePerByteForMultiplier,
@@ -117,6 +117,38 @@ describe('proRegCustomFee', () => {
     expect(coreFeePerByteForMultiplier(2.5)).toBe(3)
     expect(coreFeePerByteForMultiplier(4)).toBe(5)
     expect(coreFeePerByteForMultiplier(Number.NaN)).toBe(1)
+  })
+
+  it('floors ProRegTx fees to PROREG_MIN_RELAY_FEE_DUFFS at 1x and scales above it for larger multipliers or inputs', () => {
+    expect(proRegFeeDuffsForInputs(1, 1, 274)).toBe(PROREG_MIN_RELAY_FEE_DUFFS)
+    expect(proRegFeeDuffsForInputs(1, 1, 298)).toBe(PROREG_MIN_RELAY_FEE_DUFFS)
+    expect(proRegFeeDuffsForInputs(2, 1, 274)).toBeGreaterThan(PROREG_MIN_RELAY_FEE_DUFFS)
+    expect(proRegFeeDuffsForInputs(1, 5, 274)).toBeGreaterThan(PROREG_MIN_RELAY_FEE_DUFFS)
+
+    const addrs = testAddresses()
+    const autoCoin = makeUtxo({ txid: TXID_1, address: addrs.otherAddr, satoshis: 50_000n })
+    const basePreview = makeBasePreview(addrs, autoCoin)
+    const subRelayCoin = makeUtxo({ txid: TXID_2, address: addrs.feeAddr, satoshis: 900n })
+    expect(buildCustomFeeProRegPreview({
+      basePreview,
+      feeAddress: addrs.feeAddr,
+      utxos: [autoCoin, subRelayCoin],
+      collateral: { txid: COLLATERAL_TXID, vout: 0 },
+      coreFeeMultiplier: 1,
+      network: 'testnet',
+    }).error).toBe(REGISTER_WIZARD_COPY.customFeesInsufficient)
+
+    const fundedCoin = makeUtxo({ txid: TXID_3, address: addrs.feeAddr, satoshis: 20_000n })
+    const built = buildCustomFeeProRegPreview({
+      basePreview,
+      feeAddress: addrs.feeAddr,
+      utxos: [autoCoin, fundedCoin],
+      collateral: { txid: COLLATERAL_TXID, vout: 0 },
+      coreFeeMultiplier: 1,
+      network: 'testnet',
+    })
+    expect(built.error).toBeNull()
+    expect(built.preview!.feeDuffs).toBe(PROREG_MIN_RELAY_FEE_DUFFS)
   })
 
   it('rebuilds ProRegTx using only confirmed, unlocked, non-collateral coins on the chosen address', () => {
@@ -254,5 +286,46 @@ describe('proRegCustomFee', () => {
     expect(funded[1].badge).toBe('Vault')
     expect(funded[1].description).toBe(MASTERNODE_RECEIVING_ADDRESS_DESCRIPTION)
     expect(funded[1].metadata).toEqual(['0.1 Dash', '1 UTXO'])
+  })
+
+  it('excludes mined zero-confirmation coins and matches the collateral outpoint case-insensitively', () => {
+    const addrs = testAddresses()
+    const confirmed = makeUtxo({ txid: TXID_1, address: addrs.feeAddr, satoshis: 10_000_000n })
+    const minedZeroConf = makeUtxo({ txid: TXID_2, address: addrs.feeAddr, satoshis: 20_000_000n, height: 150, confirmations: 0 })
+    const mempool = makeUtxo({ txid: TXID_3, address: addrs.feeAddr, satoshis: 30_000_000n, height: 0, confirmations: 0 })
+    const collateralCoin = makeUtxo({ txid: COLLATERAL_TXID, address: addrs.feeAddr, satoshis: 40_000_000n })
+
+    const eligible = eligibleCustomFeeUtxos(
+      [confirmed, minedZeroConf, mempool, collateralCoin],
+      addrs.feeAddr,
+      { txid: COLLATERAL_TXID.toUpperCase(), vout: 0 },
+    )
+    expect(eligible).toEqual([confirmed])
+
+    const upperStoredCollateral = makeUtxo({ txid: COLLATERAL_TXID.toUpperCase(), address: addrs.feeAddr, satoshis: 40_000_000n })
+    expect(eligibleCustomFeeUtxos([upperStoredCollateral], addrs.feeAddr, { txid: COLLATERAL_TXID, vout: 0 })).toEqual([])
+    expect(eligibleCustomFeeUtxos([upperStoredCollateral], addrs.feeAddr, { txid: COLLATERAL_TXID, vout: 1 })).toEqual([upperStoredCollateral])
+
+    const funded = fundedFeeAddressOptions(
+      [{
+        walletId: 'w1',
+        accountId: 0,
+        address: addrs.feeAddr,
+        derivationPath: "m/44'/1'/0'/0/0",
+        index: 0,
+        isChange: 0,
+        isUsed: true,
+        balance: 100_000_000n,
+        txCount: 4,
+        label: null,
+        usdBalance: null,
+      }],
+      [],
+      new Map(),
+      [confirmed, minedZeroConf, mempool, collateralCoin],
+      { txid: COLLATERAL_TXID.toUpperCase(), vout: 0 },
+    )
+    expect(funded).toHaveLength(1)
+    expect(funded[0].metadata).toEqual(['0.1 Dash', '1 UTXO'])
   })
 })

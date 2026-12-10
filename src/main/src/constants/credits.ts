@@ -37,6 +37,8 @@ export const MAX_RECIPIENTS = 128
 export const MAX_KEYS_PER_TRANSITION = 6
 // Drive's MAX_KEYS_TO_DISABLE for one identity update.
 export const MAX_KEYS_TO_DISABLE = 10
+// A key's budget is a u64 of credits; anything above it does not fit the wire.
+export const MAX_KEY_BUDGET_CREDITS = 18_446_744_073_709_551_615n
 // What fits the 20 KiB max_state_transition_size, not the protocol's own
 // max_shielded_transition_actions of 16: the Halo2 proof grows ~2,681 bytes per
 // action, so a seventh action puts the transition over the wire limit.

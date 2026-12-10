@@ -56,11 +56,11 @@ import {
   autoSelectCollateralPrepUtxos,
   defaultCollateralLabel,
   displayedCollateralCoinsSelection,
+  ensurePreparedCollateralUtxo,
   fallbackCollateralTargetAddress,
   isExactCollateralCoin,
   isSufficientPrepCoin,
   lockCollateralOutpoint,
-  markOutpointLockedInUtxos,
   nextCollateralLabelOnAddressChange,
   pickFreshCollateralTargetAddress,
   planCollateralInvoiceSync,
@@ -90,11 +90,16 @@ export default function PrepareCollateralSection({
   onRetryAddresses,
   activeExactOutpoint,
   preparedOutpoint,
+  coinMode: controlledCoinMode,
+  onCoinModeChange,
+  manualKeys: controlledManualKeys,
+  onManualKeysChange,
   utxosLoading,
   utxosError,
   onRetryUtxos,
   onSelectExactOutpoint,
   onStartCombineMode,
+  onAutoSelectCollateral,
   onPrepared,
 }: PrepareCollateralSectionProps): React.JSX.Element {
   const addressNetwork = network ?? undefined
@@ -109,15 +114,15 @@ export default function PrepareCollateralSection({
       : allCoins.find(coin => prepOutpointKey(coin) === activeExactOutpoint) ?? null),
     [allCoins, activeExactOutpoint],
   )
-  const hasCombineCandidates = useMemo(
-    () => coins.some(coin => !isExactCollateralCoin(coin, requiredDuffs)),
-    [coins, requiredDuffs],
-  )
 
   const [targetAddress, setTargetAddress] = useState('')
   const [label, setLabel] = useState(() => defaultCollateralLabel(type))
-  const [coinMode, setCoinMode] = useState<CollateralPrepCoinMode>('auto')
-  const [manualKeys, setManualKeys] = useState<string[]>([])
+  const [internalCoinMode, setInternalCoinMode] = useState<CollateralPrepCoinMode>('auto')
+  const [internalManualKeys, setInternalManualKeys] = useState<string[] | null>(null)
+  const effectiveCoinMode = controlledCoinMode ?? internalCoinMode
+  const effectiveManualKeys = controlledManualKeys !== undefined ? controlledManualKeys : internalManualKeys
+  const setCoinMode = onCoinModeChange ?? setInternalCoinMode
+  const setManualKeys = onManualKeysChange ?? setInternalManualKeys
   const [creatingAddress, setCreatingAddress] = useState(false)
   const [deriveAddressError, setDeriveAddressError] = useState<string | null>(null)
   const [feeDuffs, setFeeDuffs] = useState<bigint | null>(null)
@@ -161,7 +166,7 @@ export default function PrepareCollateralSection({
   }
 
   useEffect(() => {
-    if (activeExactOutpoint != null || addressesLoading || targetAddress !== '' || creatingAddress) return
+    if (activeExactOutpoint != null || utxosLoading || addressesLoading || targetAddress !== '' || creatingAddress) return
     const freshClean = pickFreshCollateralTargetAddress(receiving, claimedAddresses, labelsByAddress)
     if (freshClean != null) {
       setDeriveAddressError(null)
@@ -174,6 +179,7 @@ export default function PrepareCollateralSection({
     }
   }, [
     activeExactOutpoint,
+    utxosLoading,
     addressesLoading,
     addressesError,
     targetAddress,
@@ -184,8 +190,8 @@ export default function PrepareCollateralSection({
   ])
 
   const selectedKeys = useMemo(
-    () => resolveCollateralPrepSelectedKeys(coinMode, coins, requiredDuffs, manualKeys),
-    [coinMode, coins, requiredDuffs, manualKeys],
+    () => resolveCollateralPrepSelectedKeys(effectiveCoinMode, coins, requiredDuffs, effectiveManualKeys ?? []),
+    [effectiveCoinMode, coins, requiredDuffs, effectiveManualKeys],
   )
   const selectedKeySet = useMemo(() => new Set(selectedKeys), [selectedKeys])
   const selectedOutpoints = useMemo<Outpoint[]>(
@@ -239,22 +245,29 @@ export default function PrepareCollateralSection({
     [coins, selectedKeySet, requiredDuffs, feeDuffs],
   )
   const displayedSelection = displayedCollateralCoinsSelection(activeExactCoin, activeExactOutpoint, summary)
-  const showUtxoList = coinMode === 'manual' || activeExactOutpoint != null
+  const showUtxoList = effectiveCoinMode === 'manual'
+  const initialUtxosLoading = utxosLoading && allCoins.length === 0
 
   const handleCoinModeChange = (nextMode: CollateralPrepCoinMode): void => {
     setSubmitError(null)
-    if (nextMode === 'manual' && coinMode === 'auto') {
-      setManualKeys(autoSelectCollateralPrepUtxos(coins, requiredDuffs))
+    if (nextMode === 'manual') {
+      if (activeExactOutpoint == null && effectiveManualKeys == null) {
+        setManualKeys(autoSelectCollateralPrepUtxos(coins, requiredDuffs))
+      }
+      setCoinMode('manual')
+      return
     }
-    setCoinMode(nextMode)
+    setCoinMode('auto')
+    onAutoSelectCollateral?.()
   }
 
   const toggleManualCoin = (key: string, checked: boolean): void => {
-    if (coinMode !== 'manual') return
+    if (effectiveCoinMode !== 'manual') return
     setSubmitError(null)
     setManualKeys(prev => {
-      if (checked) return prev.includes(key) ? prev : [...prev, key]
-      return prev.filter(item => item !== key)
+      const current = prev ?? []
+      if (checked) return current.includes(key) ? current : [...current, key]
+      return current.filter(item => item !== key)
     })
   }
 
@@ -304,7 +317,12 @@ export default function PrepareCollateralSection({
       const createdOutpoint = resolveCreatedCollateralOutpoint(sent.txid, requiredDuffs, refreshedUtxos)
       const { txid, vout } = parseOutpoint(createdOutpoint) ?? { txid: sent.txid, vout: 0 }
       await lockCollateralOutpoint(walletId, { txid, vout }).catch(() => {})
-      const lockedRefreshedUtxos = markOutpointLockedInUtxos(refreshedUtxos, txid, vout)
+      const lockedRefreshedUtxos = ensurePreparedCollateralUtxo(refreshedUtxos, {
+        txid,
+        vout,
+        address: trimmedAddress,
+        satoshis: requiredDuffs,
+      })
       invalidateAsyncCache('receiveAddress', walletId)
       void refreshAddresses(walletId)
       void refreshBalance(walletId)
@@ -313,6 +331,8 @@ export default function PrepareCollateralSection({
       setDeriveAddressError(null)
       autoDerivedRef.current = false
       setLabel(defaultCollateralLabel(type))
+      setManualKeys(null)
+      setCoinMode('auto')
       onPrepared(createdOutpoint, lockedRefreshedUtxos)
     } catch (err) {
       setSubmitError(getErrorMessage(err))
@@ -340,41 +360,39 @@ export default function PrepareCollateralSection({
               className={'size-4 [&_svg]:size-3.5'}
             />
           </div>
-          {activeExactOutpoint == null && (
-            <div className={'flex flex-wrap items-center gap-2'}>
-              {coinMode === 'manual' && coins.length > 0 && (
-                <div className={'flex items-center gap-1.5'}>
-                  <button
-                    type={'button'}
-                    disabled={submitting}
-                    onClick={() => setManualKeys(coins.map(prepOutpointKey))}
-                    className={CHIP_ACTION}
-                  >
-                    {MASTERNODE_COLLATERAL_PREP_COPY.selectAllButton}
-                  </button>
-                  <button
-                    type={'button'}
-                    disabled={submitting || selectedKeys.length === 0}
-                    onClick={() => setManualKeys([])}
-                    className={CHIP_ACTION}
-                  >
-                    {MASTERNODE_COLLATERAL_PREP_COPY.clearSelectionButton}
-                  </button>
-                </div>
-              )}
-              <SegmentedControl
-                appearance={SegmentedControlAppearance.Pill}
-                ariaLabel={MASTERNODE_COLLATERAL_PREP_COPY.coinModeAriaLabel}
-                options={COLLATERAL_PREP_COIN_MODE_OPTIONS}
-                value={coinMode}
-                onChange={handleCoinModeChange}
-              />
-            </div>
-          )}
+          <div className={'flex flex-wrap items-center gap-2'}>
+            {effectiveCoinMode === 'manual' && activeExactOutpoint == null && coins.length > 0 && (
+              <div className={'flex items-center gap-1.5'}>
+                <button
+                  type={'button'}
+                  disabled={submitting}
+                  onClick={() => setManualKeys(coins.map(prepOutpointKey))}
+                  className={CHIP_ACTION}
+                >
+                  {MASTERNODE_COLLATERAL_PREP_COPY.selectAllButton}
+                </button>
+                <button
+                  type={'button'}
+                  disabled={submitting || selectedKeys.length === 0}
+                  onClick={() => setManualKeys([])}
+                  className={CHIP_ACTION}
+                >
+                  {MASTERNODE_COLLATERAL_PREP_COPY.clearSelectionButton}
+                </button>
+              </div>
+            )}
+            <SegmentedControl
+              appearance={SegmentedControlAppearance.Pill}
+              ariaLabel={MASTERNODE_COLLATERAL_PREP_COPY.coinModeAriaLabel}
+              options={COLLATERAL_PREP_COIN_MODE_OPTIONS}
+              value={effectiveCoinMode}
+              onChange={handleCoinModeChange}
+            />
+          </div>
         </div>
 
-        {utxosLoading && allCoins.length === 0 ? (
-          showUtxoList && <ListSkeleton rows={2} rowClassName={'h-14 rounded-[.875rem]'} />
+        {initialUtxosLoading ? (
+          <ListSkeleton rows={showUtxoList ? 2 : 1} rowClassName={'h-14 rounded-[.875rem]'} />
         ) : utxosError != null && allCoins.length === 0 ? (
           <Alert
             tone={AlertTone.Warning}
@@ -430,7 +448,12 @@ export default function PrepareCollateralSection({
                         setSubmitError(null)
                         if (exact) {
                           if (!nextChecked) {
-                            onStartCombineMode()
+                            if (activeExactOutpoint == null) {
+                              toggleManualCoin(key, false)
+                              return
+                            }
+                            onStartCombineMode({ skipAutoUnlock: coin.isLocked })
+                            setManualKeys(prev => (prev == null ? prev : prev.filter(item => item !== key)))
                             if (coin.isLocked) {
                               void unlockCollateralOutpoint(walletId, {
                                 txid: coin.txid,
@@ -467,7 +490,7 @@ export default function PrepareCollateralSection({
                             </span>
                           )}
                           {exact && coin.isLocked && (
-                            <LockIcon size={10} color={'currentColor'} className={'shrink-0 opacity-65'} />
+                            <LockIcon size={10} color={'currentColor'} className={'shrink-0 dash-text-default opacity-65'} />
                           )}
                           {confirming && (
                             <CustomBadge
@@ -516,7 +539,7 @@ export default function PrepareCollateralSection({
         )}
       </div>
 
-      {activeExactOutpoint != null ? (
+      {initialUtxosLoading ? null : activeExactOutpoint != null ? (
         <>
           <Alert
             tone={AlertTone.Success}
@@ -535,21 +558,6 @@ export default function PrepareCollateralSection({
               title={REGISTER_MASTERNODE_COPY.confirmingCollateralTitle}
               description={REGISTER_MASTERNODE_COPY.confirmingCollateralDescription}
             />
-          )}
-          {hasCombineCandidates && (
-            <div className={'flex items-center justify-start'}>
-              <button
-                type={'button'}
-                disabled={submitting}
-                onClick={() => {
-                  setSubmitError(null)
-                  onStartCombineMode()
-                }}
-                className={CHIP_ACTION}
-              >
-                {MASTERNODE_COLLATERAL_PREP_COPY.combineOtherCoinsButton}
-              </button>
-            </div>
           )}
         </>
       ) : (

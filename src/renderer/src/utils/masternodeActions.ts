@@ -6,7 +6,10 @@ import type {
   Network,
   SelectableUtxo,
 } from '@renderer/api/types'
-import { COMBINE_COLLATERAL_SELECTION } from '@renderer/constants/masternodeRegistration'
+import {
+  COMBINE_COLLATERAL_SELECTION,
+  KEY_PREVIEW_PLACEHOLDER_PLATFORM_NODE_ID,
+} from '@renderer/constants/masternodeRegistration'
 import {
   EVO_MASTERNODE_TYPE,
   MAINNET_CORE_PORT,
@@ -31,6 +34,8 @@ import type {
   BuildKeyPreviewRegistrationInput,
   RegisterWizardDraft,
   RegisterWizardValidation,
+  RegistrationBroadcastGate,
+  RegistrationBroadcastGateInput,
   RegistrationCollateralSource,
   ResolvedRegistrationCollateralSource,
 } from '@renderer/types/MasternodeRegistrationWizard'
@@ -59,12 +64,55 @@ function isCollateralFlagged(utxo: SelectableUtxo): boolean {
   return 'collateral' in utxo && (utxo as ListedUtxo).collateral
 }
 
-export function isConfirmingUtxo(utxo: Pick<SelectableUtxo, 'height'>): boolean {
-  return utxo.height <= 0
+export function isConfirmingUtxo(
+  utxo: Pick<SelectableUtxo, 'height'> & Partial<Pick<SelectableUtxo, 'confirmations'>>,
+): boolean {
+  return utxo.height <= 0 || (utxo.confirmations != null && utxo.confirmations <= 0)
 }
 
 export function isCollateralConfirmationError(message: string | null | undefined): boolean {
   return message != null && /collateral needs a confirmation first/i.test(message)
+}
+
+export function shouldRetryKeyPreviewWithPlaceholderNodeId(
+  dto: Pick<MasternodeRegistrationDto, 'type' | 'platformNodeId'>,
+  message: string,
+): boolean {
+  return dto.type === EVO_MASTERNODE_TYPE && dto.platformNodeId == null && /platform node key/i.test(message)
+}
+
+export function resolveRegistrationBroadcastGate({
+  selectedCoin,
+  dto,
+  preview,
+  customFeeError,
+  previewLoading,
+  previewRefreshing,
+  previewError,
+  broadcastError,
+}: RegistrationBroadcastGateInput): RegistrationBroadcastGate {
+  const collateralConfirmed = selectedCoin != null && !isConfirmingUtxo(selectedCoin)
+  const collateralConfirming = selectedCoin != null && isConfirmingUtxo(selectedCoin)
+  const manualCollateralUnverified = selectedCoin == null && dto != null && preview != null
+  const collateralErrorWaiting = isCollateralConfirmationError(previewError) || isCollateralConfirmationError(broadcastError)
+  const awaitingCollateralConfirmation = collateralConfirming || collateralErrorWaiting || manualCollateralUnverified
+  const showAuthorizeCard = collateralConfirmed
+    && preview != null
+    && customFeeError == null
+    && !previewLoading
+    && previewError == null
+    && !awaitingCollateralConfirmation
+  const showAuthorize = showAuthorizeCard && dto != null
+  return {
+    collateralConfirmed,
+    collateralConfirming,
+    manualCollateralUnverified,
+    collateralErrorWaiting,
+    awaitingCollateralConfirmation,
+    showAuthorizeCard,
+    showAuthorize,
+    canBroadcast: showAuthorize && !previewRefreshing,
+  }
 }
 
 export function eligibleCollateralUtxos(utxos: SelectableUtxo[], type: 'Regular' | 'Evo'): SelectableUtxo[] {
@@ -82,7 +130,7 @@ export function parseOutpoint(outpoint: string): { txid: string; vout: number } 
   const [txid, voutText] = parts
   const vout = Number(voutText)
   if (!/^[0-9a-fA-F]{64}$/.test(txid) || !Number.isInteger(vout) || vout < 0) return null
-  return { txid, vout }
+  return { txid: txid.toLowerCase(), vout }
 }
 
 export function parseOperatorRewardBps(input: string): number | null {
@@ -171,10 +219,19 @@ function validateEvoPlatformFields(
   platformHttpPortText: string,
   corePort: number | null,
   network: Network | null,
-): { nodeId: string; p2pPort: number; httpPort: number; error: string | null } {
-  const nodeId = platformNodeId.trim()
-  if (!NODE_ID_PATTERN.test(nodeId) || /^0+$/.test(nodeId)) {
-    return { nodeId: '', p2pPort: 0, httpPort: 0, error: 'Platform Node ID must be 40 hex characters (not all zeros)' }
+  allowEmptyNodeId = false,
+): { nodeId: string | null; p2pPort: number; httpPort: number; error: string | null } {
+  const trimmedNodeId = platformNodeId.trim()
+  let nodeId: string | null
+  if (trimmedNodeId === '') {
+    if (!allowEmptyNodeId) {
+      return { nodeId: null, p2pPort: 0, httpPort: 0, error: 'Platform Node ID must be 40 hex characters (not all zeros)' }
+    }
+    nodeId = null
+  } else if (!NODE_ID_PATTERN.test(trimmedNodeId) || /^0+$/.test(trimmedNodeId)) {
+    return { nodeId: null, p2pPort: 0, httpPort: 0, error: 'Platform Node ID must be 40 hex characters (not all zeros)' }
+  } else {
+    nodeId = trimmedNodeId.toLowerCase()
   }
   const p2pPort = Number(platformP2PPortText.trim())
   const httpPort = Number(platformHttpPortText.trim())
@@ -238,7 +295,7 @@ export function buildMasternodeRegistration(form: RegisterMasternodeFormInput): 
     }
   }
 
-  const evo = validateEvoPlatformFields(form.platformNodeId, form.platformP2PPort, form.platformHttpPort, corePort, form.network)
+  const evo = validateEvoPlatformFields(form.platformNodeId, form.platformP2PPort, form.platformHttpPort, corePort, form.network, true)
   if (evo.error != null) return { dto: null, error: evo.error }
 
   return {
@@ -454,6 +511,15 @@ export function resolveCollateralSource(
   return source === 'manual' ? 'manual' : 'prepare'
 }
 
+export function resolveSelectedCollateralCoin<T extends Pick<SelectableUtxo, 'txid' | 'vout'>>(
+  selection: string,
+  collateralCoins: T[],
+): T | null {
+  if (selection === COMBINE_COLLATERAL_SELECTION) return null
+  if (selection === '') return collateralCoins[0] ?? null
+  return collateralCoins.find(coin => `${coin.txid}:${coin.vout}` === selection) ?? null
+}
+
 export function validateRegistrationWizard(
   draft: RegisterWizardDraft,
   collateralCoins: SelectableUtxo[],
@@ -472,7 +538,7 @@ export function validateRegistrationWizard(
     if (draft.selectedCollateral === COMBINE_COLLATERAL_SELECTION) {
       step1Error = 'Select an exact collateral UTXO, create an internal collateral transfer, or enter a manual outpoint'
     } else {
-      const active = collateralCoins.find(coin => `${coin.txid}:${coin.vout}` === draft.selectedCollateral) ?? collateralCoins[0] ?? null
+      const active = resolveSelectedCollateralCoin(draft.selectedCollateral, collateralCoins)
       if (active != null) {
         selectedCoin = active
         collateralOutpoint = `${active.txid}:${active.vout}`
@@ -486,7 +552,7 @@ export function validateRegistrationWizard(
       step1Error = 'Enter a 64-character collateral txid and non-negative output index'
     } else {
       collateralOutpoint = `${parsed.txid}:${parsed.vout}`
-      selectedCoin = walletUtxos.find(coin => coin.txid === parsed.txid && coin.vout === parsed.vout) ?? null
+      selectedCoin = walletUtxos.find(coin => coin.txid.toLowerCase() === parsed.txid && coin.vout === parsed.vout) ?? null
       manualOutpointMissingFromWallet = selectedCoin == null
     }
   }
@@ -532,7 +598,7 @@ export function validateRegistrationWizard(
     else corePort = endpoint.port
   }
   if (step3Error == null && draft.type === EVO_MASTERNODE_TYPE) {
-    const evo = validateEvoPlatformFields(draft.platformNodeId, draft.platformP2PPort, draft.platformHttpPort, corePort, network)
+    const evo = validateEvoPlatformFields(draft.platformNodeId, draft.platformP2PPort, draft.platformHttpPort, corePort, network, true)
     if (evo.error != null) step3Error = evo.error
   }
 
@@ -639,39 +705,35 @@ export function buildKeyPreviewRegistrationDto({
     }
   }
 
-  const evo = validateEvoPlatformFields(
-    draft.platformNodeId,
+  const evoPorts = validateEvoPlatformFields(
+    KEY_PREVIEW_PLACEHOLDER_PLATFORM_NODE_ID,
     draft.platformP2PPort,
     draft.platformHttpPort,
     corePort,
     network,
+    true,
   )
-  if (evo.error == null) {
-    return {
-      ...base,
-      platformNodeId: evo.nodeId,
-      platformP2PPort: evo.p2pPort,
-      platformHttpPort: evo.httpPort,
-    }
-  }
-
   const isMainnet = network === 'mainnet'
-  const platformP2PPort = isMainnet
-    ? MAINNET_PLATFORM_P2P_PORT
-    : safePreviewPlatformPort(
-        TESTNET_DEFAULT_PLATFORM_P2P_PORT,
-        new Set(corePort == null ? [] : [corePort]),
-      )
-  const platformHttpPort = isMainnet
-    ? MAINNET_PLATFORM_HTTP_PORT
-    : safePreviewPlatformPort(
-        TESTNET_DEFAULT_PLATFORM_HTTP_PORT,
-        new Set(corePort == null ? [platformP2PPort] : [corePort, platformP2PPort]),
-      )
+  const platformP2PPort = evoPorts.error == null
+    ? evoPorts.p2pPort
+    : isMainnet
+      ? MAINNET_PLATFORM_P2P_PORT
+      : safePreviewPlatformPort(
+          TESTNET_DEFAULT_PLATFORM_P2P_PORT,
+          new Set(corePort == null ? [] : [corePort]),
+        )
+  const platformHttpPort = evoPorts.error == null
+    ? evoPorts.httpPort
+    : isMainnet
+      ? MAINNET_PLATFORM_HTTP_PORT
+      : safePreviewPlatformPort(
+          TESTNET_DEFAULT_PLATFORM_HTTP_PORT,
+          new Set(corePort == null ? [platformP2PPort] : [corePort, platformP2PPort]),
+        )
 
   return {
     ...base,
-    platformNodeId: '1'.repeat(40),
+    platformNodeId: null,
     platformP2PPort,
     platformHttpPort,
   }

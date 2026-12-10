@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { PrivateKey } from 'dash-core-sdk'
-import type { ConnectionType, MasternodeDto, MasternodeKeyRole, OwnedMasternodeShareDto } from '@renderer/api/types'
+import type { ConnectionType, MasternodeDto, MasternodeKeyRole, MasternodeRegistrationDto, MasternodeRegistrationPreviewDto, OwnedMasternodeShareDto, SelectableUtxo } from '@renderer/api/types'
 import { DUFFS_PER_DASH } from '@renderer/constants/balance'
 import {
   MANAGE_KEYS_COPY,
@@ -14,7 +14,7 @@ import {
   REMOVE_IMPORTED_KEYS_COPY,
   UNMATCHED_IMPORTED_KEYS_COPY,
 } from '@renderer/constants/masternodeNodes'
-import { COMBINE_COLLATERAL_SELECTION } from '@renderer/constants/masternodeRegistration'
+import { COMBINE_COLLATERAL_SELECTION, KEY_PREVIEW_PLACEHOLDER_PLATFORM_NODE_ID } from '@renderer/constants/masternodeRegistration'
 import {
   EVO_MASTERNODE_TYPE,
   MASTERNODES_HEADER_COPY,
@@ -42,10 +42,14 @@ import {
   parseOperatorRewardBps,
   resolveCollateralSource,
   resolveRegistrarUpdateDraft,
+  resolveRegistrationBroadcastGate,
+  resolveSelectedCollateralCoin,
+  shouldRetryKeyPreviewWithPlaceholderNodeId,
   splitIpPortInput,
   validateRegistrationWizard,
   validateServiceEndpoint,
 } from '@renderer/utils/masternodeActions'
+import { createInitialRegisterDraft } from '@renderer/utils/masternodeRegistrationDraft'
 import {
   calculateShareSummary,
   canRevokeNode,
@@ -835,6 +839,10 @@ describe('Masternode action builders', () => {
     expect(regular.map(coin => coin.vout)).toEqual([0, 2])
     expect(isConfirmingUtxo(regular[0]!)).toBe(false)
     expect(isConfirmingUtxo(regular[1]!)).toBe(true)
+    expect(isConfirmingUtxo({ height: 150, confirmations: 0 })).toBe(true)
+    expect(isConfirmingUtxo({ height: 0, confirmations: 1 })).toBe(true)
+    expect(isConfirmingUtxo({ height: 150, confirmations: 1 })).toBe(false)
+    expect(isConfirmingUtxo({ height: 150 })).toBe(false)
     expect(eligibleCollateralUtxos(coins, 'Evo').map(coin => coin.vout)).toEqual([3])
   })
 
@@ -930,6 +938,46 @@ describe('Masternode action builders', () => {
     })
     expect(invalidOpPayout.dto).toBeNull()
     expect(invalidOpPayout.error).toContain('operator payout address')
+
+    const regEmptyNodeId = buildMasternodeRegistration({
+      type: 'Evo',
+      collateralOutpoint: `${txid}:0`,
+      payoutAddress: 'Xpayee',
+      serviceAddress: '',
+      operatorRewardPercent: '0',
+      platformNodeId: '',
+      platformP2PPort: '36656',
+      platformHttpPort: '1443',
+      network: 'testnet',
+    })
+    expect(regEmptyNodeId.error).toBeNull()
+    expect(regEmptyNodeId.dto?.platformNodeId).toBeNull()
+
+    const regInvalidNodeId = buildMasternodeRegistration({
+      type: 'Evo',
+      collateralOutpoint: `${txid}:0`,
+      payoutAddress: 'Xpayee',
+      serviceAddress: '',
+      operatorRewardPercent: '0',
+      platformNodeId: '1234',
+      platformP2PPort: '36656',
+      platformHttpPort: '1443',
+      network: 'testnet',
+    })
+    expect(regInvalidNodeId.dto).toBeNull()
+    expect(regInvalidNodeId.error).toContain('Platform Node ID')
+
+    const updSrvEmptyNodeId = buildServiceUpdate({
+      type: 'Evo',
+      serviceAddress: '45.67.89.10:19999',
+      operatorPayoutAddress: '',
+      platformNodeId: '',
+      platformP2PPort: '26656',
+      platformHttpPort: '1443',
+      network: 'testnet',
+    })
+    expect(updSrvEmptyNodeId.dto).toBeNull()
+    expect(updSrvEmptyNodeId.error).toContain('Platform Node ID')
   })
 
   it('validates multi-step registration wizard fields, DIP-3 key collisions, and pending list status', () => {
@@ -1088,6 +1136,17 @@ describe('Masternode action builders', () => {
     expect(manualMissing.step1Error).toBeNull()
     expect(manualMissing.manualOutpointMissingFromWallet).toBe(true)
     expect(manualMissing.dto?.collateral).toEqual({ txid: 'b'.repeat(64), vout: 1 })
+
+    const manualUpperMatch = validateRegistrationWizard(
+      { ...baseDraft, collateralSource: 'manual', manualTxid: txid.toUpperCase(), manualVout: '0' },
+      [collateralCoin],
+      [collateralCoin],
+      'testnet',
+    )
+    expect(manualUpperMatch.step1Error).toBeNull()
+    expect(manualUpperMatch.manualOutpointMissingFromWallet).toBe(false)
+    expect(manualUpperMatch.selectedCoin).toEqual(collateralCoin)
+    expect(manualUpperMatch.dto?.collateral).toEqual({ txid, vout: 0 })
 
     const pendingNode = makeNode({
       proTxHash: '00'.repeat(32),
@@ -1730,5 +1789,130 @@ describe('nodeDetailCollateralDisplay', () => {
       primary: NODE_DETAIL_COPY.pendingIndex,
       outpoint: null,
     })
+  })
+})
+
+describe('registration collateral selection and broadcast gate', () => {
+  const coin = (txid: string, overrides: Partial<SelectableUtxo> = {}): SelectableUtxo => ({
+    txid,
+    vout: 0,
+    address: 'yCollateral',
+    satoshis: 100_000_000_000n,
+    height: 150,
+    timestamp: null,
+    confirmations: 6,
+    isLocked: false,
+    ...overrides,
+  })
+  const dto: MasternodeRegistrationDto = {
+    type: 'Regular',
+    collateral: { txid: 'a'.repeat(64), vout: 0 },
+    serviceAddress: null,
+    payoutAddress: 'yPayout',
+    operatorReward: 0,
+    ownerAddress: null,
+    votingAddress: null,
+    operatorPublicKey: null,
+    platformNodeId: null,
+    platformP2PPort: null,
+    platformHttpPort: null,
+  }
+  const preview = { feeDuffs: 250n } as MasternodeRegistrationPreviewDto
+  const gateInput = {
+    selectedCoin: coin('a'.repeat(64)),
+    dto,
+    preview,
+    customFeeError: null,
+    previewLoading: false,
+    previewRefreshing: false,
+    previewError: null,
+    broadcastError: null,
+  }
+
+  it('falls back to the first collateral coin only when no explicit outpoint is selected', () => {
+    const first = coin('a'.repeat(64))
+    const second = coin('b'.repeat(64))
+    const missing = `${'c'.repeat(64)}:0`
+
+    expect(resolveSelectedCollateralCoin('', [first, second])).toBe(first)
+    expect(resolveSelectedCollateralCoin(`${second.txid}:0`, [first, second])).toBe(second)
+    expect(resolveSelectedCollateralCoin(missing, [first, second])).toBeNull()
+    expect(resolveSelectedCollateralCoin(COMBINE_COLLATERAL_SELECTION, [first, second])).toBeNull()
+    expect(resolveSelectedCollateralCoin('', [])).toBeNull()
+
+    const draft = { ...createInitialRegisterDraft('testnet'), collateralSource: 'prepare' as const }
+    const implicit = validateRegistrationWizard({ ...draft, selectedCollateral: '' }, [first, second], [first, second], 'testnet')
+    expect(implicit.step1Error).toBeNull()
+    expect(implicit.selectedCoin).toBe(first)
+
+    const explicitMissing = validateRegistrationWizard({ ...draft, selectedCollateral: missing }, [first, second], [first, second], 'testnet')
+    expect(explicitMissing.step1Error).toBe('Create an internal collateral transfer or enter a manual outpoint')
+    expect(explicitMissing.selectedCoin).toBeNull()
+    expect(explicitMissing.dto).toBeNull()
+  })
+
+  it('unlocks broadcast only for a confirmed wallet collateral with a clean preview', () => {
+    expect(resolveRegistrationBroadcastGate(gateInput)).toEqual({
+      collateralConfirmed: true,
+      collateralConfirming: false,
+      manualCollateralUnverified: false,
+      collateralErrorWaiting: false,
+      awaitingCollateralConfirmation: false,
+      showAuthorizeCard: true,
+      showAuthorize: true,
+      canBroadcast: true,
+    })
+
+    const refreshing = resolveRegistrationBroadcastGate({ ...gateInput, previewRefreshing: true })
+    expect(refreshing.showAuthorizeCard).toBe(true)
+    expect(refreshing.canBroadcast).toBe(false)
+
+    const withoutDto = resolveRegistrationBroadcastGate({ ...gateInput, dto: null })
+    expect(withoutDto.showAuthorizeCard).toBe(true)
+    expect(withoutDto.showAuthorize).toBe(false)
+    expect(withoutDto.canBroadcast).toBe(false)
+
+    expect(resolveRegistrationBroadcastGate({ ...gateInput, customFeeError: 'Insufficient' }).canBroadcast).toBe(false)
+    expect(resolveRegistrationBroadcastGate({ ...gateInput, previewLoading: true }).showAuthorizeCard).toBe(false)
+    expect(resolveRegistrationBroadcastGate({ ...gateInput, preview: null }).showAuthorizeCard).toBe(false)
+  })
+
+  it('keeps broadcast locked while collateral is pending, unverified, or rejected as unconfirmed', () => {
+    for (const pendingCoin of [coin('a'.repeat(64), { height: 0, confirmations: 0 }), coin('a'.repeat(64), { height: 150, confirmations: 0 })]) {
+      const gate = resolveRegistrationBroadcastGate({ ...gateInput, selectedCoin: pendingCoin })
+      expect(gate.collateralConfirmed).toBe(false)
+      expect(gate.collateralConfirming).toBe(true)
+      expect(gate.awaitingCollateralConfirmation).toBe(true)
+      expect(gate.showAuthorizeCard).toBe(false)
+      expect(gate.canBroadcast).toBe(false)
+    }
+
+    const unverified = resolveRegistrationBroadcastGate({ ...gateInput, selectedCoin: null })
+    expect(unverified.manualCollateralUnverified).toBe(true)
+    expect(unverified.collateralConfirming).toBe(false)
+    expect(unverified.awaitingCollateralConfirmation).toBe(true)
+    expect(unverified.canBroadcast).toBe(false)
+    expect(resolveRegistrationBroadcastGate({ ...gateInput, selectedCoin: null, preview: null }).manualCollateralUnverified).toBe(false)
+
+    const previewRejected = resolveRegistrationBroadcastGate({ ...gateInput, previewError: 'Collateral needs a confirmation first' })
+    expect(previewRejected.collateralErrorWaiting).toBe(true)
+    expect(previewRejected.canBroadcast).toBe(false)
+
+    const broadcastRejected = resolveRegistrationBroadcastGate({ ...gateInput, broadcastError: 'collateral needs a confirmation first' })
+    expect(broadcastRejected.collateralErrorWaiting).toBe(true)
+    expect(broadcastRejected.showAuthorizeCard).toBe(false)
+
+    const otherBroadcastError = resolveRegistrationBroadcastGate({ ...gateInput, broadcastError: 'Peer disconnected' })
+    expect(otherBroadcastError.collateralErrorWaiting).toBe(false)
+    expect(otherBroadcastError.canBroadcast).toBe(true)
+  })
+
+  it('retries the key preview with a placeholder node ID only for Evo wallet-derivation failures', () => {
+    const keyError = 'No unused platform node key in this wallet: re-enter the wallet password to derive more'
+    expect(KEY_PREVIEW_PLACEHOLDER_PLATFORM_NODE_ID).toBe('1'.repeat(40))
+    expect(shouldRetryKeyPreviewWithPlaceholderNodeId({ type: 'Evo', platformNodeId: null }, keyError)).toBe(true)
+    expect(shouldRetryKeyPreviewWithPlaceholderNodeId({ type: 'Evo', platformNodeId: 'ab'.repeat(20) }, keyError)).toBe(false)
+    expect(shouldRetryKeyPreviewWithPlaceholderNodeId({ type: 'Regular', platformNodeId: null }, keyError)).toBe(false)
+    expect(shouldRetryKeyPreviewWithPlaceholderNodeId({ type: 'Evo', platformNodeId: null }, 'Collateral not found')).toBe(false)
   })
 })
