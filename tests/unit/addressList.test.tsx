@@ -15,6 +15,7 @@ const harness = vi.hoisted(() => ({
   platformAddresses: [] as PlatformAddressDto[],
   labelsByAddress: new Map<string, string>(),
   shieldedAddresses: null as string[] | null,
+  shieldedChecking: false,
 }))
 
 vi.mock('react', async importOriginal => ({
@@ -54,7 +55,7 @@ vi.mock('@renderer/hooks/useReceiveRequests', () => ({
 }))
 
 vi.mock('@renderer/hooks/useShieldedAddresses', () => ({
-  useShieldedAddresses: () => ({ addresses: harness.shieldedAddresses, loading: false }),
+  useShieldedAddresses: () => ({ addresses: harness.shieldedAddresses, loading: harness.shieldedChecking }),
   setShieldedAddresses: vi.fn(),
   startShieldedSyncWithAddressPool: vi.fn(),
   topUpShieldedAddresses: vi.fn(),
@@ -74,6 +75,7 @@ vi.mock('@renderer/api', () => ({
     verifyWalletPassword: vi.fn(),
     getShieldedAddresses: vi.fn(),
     addShieldedAddress: vi.fn(),
+    startShieldedSync: vi.fn().mockResolvedValue(undefined),
   },
 }))
 
@@ -221,6 +223,7 @@ beforeEach(() => {
     ['utest1shieldedalpha', 'Private Vault'],
   ])
   harness.shieldedAddresses = ['utest1shieldedalpha', 'utest1shieldedbeta']
+  harness.shieldedChecking = false
 })
 
 afterEach(() => {
@@ -297,7 +300,15 @@ describe('AddressList search filter', () => {
 })
 
 describe('ShieldedAddressTab search filter', () => {
-  it('omits SearchField while locked and filters unlocked Shielded addresses by label and address', () => {
+  it('omits SearchField while checking or locked and filters unlocked Shielded addresses by label and address', () => {
+    harness.shieldedChecking = true
+    harness.shieldedAddresses = null
+    const checkingNodes = renderShieldedTab('vault')
+    expect(checkingNodes.some(node => node.type === 'list-skeleton')).toBe(true)
+    expect(checkingNodes.some(node => node.type === 'search-field')).toBe(false)
+
+    harness.states = []
+    harness.shieldedChecking = false
     harness.shieldedAddresses = null
     const lockedNodes = renderShieldedTab('vault')
     expect(lockedNodes.some(node => node.type === 'password-field')).toBe(true)

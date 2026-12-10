@@ -48,12 +48,12 @@ function modalProps(): CoinControlModalProps {
   return {
     isOpen: true, operation: TransferOperation.CoreSend,
     selection: {kind: 'coreOutpoints', outpoints: ['coin:0']},
-    coreAddresses: [], coreAddressesLoading: false, coreAddressesError: null,
+    coreAddresses: [],
     utxos: [{txid: 'coin', vout: 0, address: 'address', satoshis: 100_000n, height: 10, timestamp: null, confirmations: 1, isLocked: false}],
     utxosLoading: false, utxosLocalSnapshot: false, utxosError: null, coreSyncIncomplete: false,
     platformAddresses: [], platformAddressesLoading: false, platformAddressesError: null,
     shieldedNotes: [], identityLabel: null, identityId: null, platformAddress: undefined,
-    onRetryCoreAddresses: vi.fn(), onRetryPlatformAddresses: vi.fn(), onRetryUtxos: vi.fn(),
+    onRetryPlatformAddresses: vi.fn(), onRetryUtxos: vi.fn(),
     onApply: vi.fn(), onClose: vi.fn(),
   }
 }
@@ -78,9 +78,6 @@ describe('Platform coin control', () => {
 
   it('selects multiple whole address balances for Shield without offering amount caps or a fee payer', () => {
     const props = platformModalProps()
-    const manual = render(props).find(node => node.type === 'button'
-      && elements(node).some(child => child.props.children === 'Manual'))!
-    ;(manual.props.onClick as () => void)()
 
     const first = render(props).find(node => node.key === 'platform-a')!
     ;(first.props.onChange as (checked: boolean) => void)(true)
@@ -193,14 +190,47 @@ describe('Platform coin control', () => {
     expect(moved.map(chip => chip.props.tabIndex)).toEqual([-1, 0])
   })
 
-  it('shows the design copy and address chips on the Automatic tab', () => {
+  it('opens directly into the manual inputs view for automatic selection without mode tabs', () => {
     const nodes = render(platformModalProps(TransferOperation.AddressFundsTransfer))
-    expect(nodes.find(node => typeof node.props.showAddresses === 'boolean')!.props.showAddresses).toBe(true)
-    expect(nodes.some(node => node.props.children === 'Let The Wallet Choose')).toBe(true)
-    expect(nodes.some(node => node.props.children === 'The wallet will select enough available inputs for the amount and fee')).toBe(true)
-    const manual = nodes.find(node => node.type === 'button' && node.props.children === 'Switch to Manual')!
-    expect(manual.props.size).toBe('compact')
-    expect(manual.props.className).toContain('normal-case')
+    expect(nodes.some(node => node.type === 'button' && elements(node).some(child => child.props.children === 'Automatic' || child.props.children === 'Manual'))).toBe(false)
+    expect(nodes.some(node => node.props.children === 'Let The Wallet Choose')).toBe(false)
+    expect(nodes.some(node => node.type === 'button' && node.props.children === 'Switch to Manual')).toBe(false)
+    expect(nodes.some(node => node.props.children === 'Selected:')).toBe(true)
+    expect(nodes.some(node => Array.isArray(node.props.children) && node.props.children[0] === 0)).toBe(true)
+    expect(nodes.some(node => isValidElement<{children?: ReactNode}>(node.props.label)
+      && node.props.label.props.children === 'Filter Dust')).toBe(true)
+    expect(nodes.find(node => node.key === 'platform-a')!.props.checked).toBe(false)
+    expect(nodes.find(node => node.key === 'platform-b')!.props.checked).toBe(false)
+  })
+
+  it('clears selection when Reset is clicked and applies automatic coin control', () => {
+    const props = platformModalProps(TransferOperation.AddressFundsTransfer)
+    props.selection = {
+      kind: 'platformInputs', inputs: [{address: 'platform-a', credits: 1_000_000n}], feeAddress: 'platform-a',
+    }
+    const nodes = render(props)
+    const reset = nodes.find(node => node.type === 'button' && React.Children.toArray(node.props.children as ReactNode).includes('Reset'))!
+    ;(reset.props.onClick as () => void)()
+
+    const cleared = render(props)
+    expect(cleared.find(node => node.key === 'platform-a')!.props.checked).toBe(false)
+    const apply = applyButton(cleared)
+    expect(apply.props.disabled).toBe(false)
+    ;(apply.props.onClick as () => void)()
+    expect(props.onApply).toHaveBeenCalledWith({kind: 'automatic'})
+  })
+
+  it('resets to automatic when the last selected input is unchecked', () => {
+    const props = modalProps()
+    const row = render(props).find(node => node.key === 'coin:0')!
+    ;(row.props.onChange as (checked: boolean) => void)(false)
+
+    const unchecked = render(props)
+    expect(unchecked.find(node => node.key === 'coin:0')!.props.checked).toBe(false)
+    const apply = applyButton(unchecked)
+    expect(apply.props.disabled).toBe(false)
+    ;(apply.props.onClick as () => void)()
+    expect(props.onApply).toHaveBeenCalledWith({kind: 'automatic'})
   })
 
   it('capitalises the selected unit in the counter', () => {

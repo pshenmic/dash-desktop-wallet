@@ -57,9 +57,6 @@ export interface CoinControlModalProps {
   operation: TransferOperation | null
   selection: CoinControlSelection
   coreAddresses: WalletAddressDto[]
-  coreAddressesLoading: boolean
-  coreAddressesError: string | null
-  onRetryCoreAddresses: () => void
   utxos: SelectableUtxo[]
   utxosLoading: boolean
   utxosLocalSnapshot: boolean
@@ -81,11 +78,6 @@ export interface CoinControlModalProps {
 
 export interface CoinControlEmptyProps {
   text: string
-}
-
-export interface CoinControlAutomaticIllustrationProps {
-  showAddresses: boolean
-  children: ReactNode
 }
 
 export interface CoinControlAmountInputProps {

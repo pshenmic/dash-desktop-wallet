@@ -14,8 +14,34 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  check-version:
+    name: Version not already released
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+    - name: Check package.json version against existing tags
+      run: |
+        set -euo pipefail
+        version=$(node -p "require('./package.json').version")
+        echo "package.json version: $version"
+        if ! git rev-parse -q --verify "refs/tags/$version" >/dev/null; then
+          echo "No tag $version yet — ok"
+          exit 0
+        fi
+        # The release bump commit is tagged with its own version; that tag is
+        # this version's release, not a collision.
+        if [ "$(git rev-list -n 1 "refs/tags/$version")" = "$(git rev-parse HEAD)" ]; then
+          echo "Tag $version points at this commit — ok"
+          exit 0
+        fi
+        echo "::error title=Version already released::package.json version $version matches the existing tag $version — bump the version in this PR"
+        exit 1
+
   build:
     name: ${{ matrix.name }}
+    needs: check-version
     runs-on: ${{ matrix.os }}
     strategy:
       # One platform failing should not hide whether the others package.
