@@ -67,6 +67,8 @@ function makePreview(overrides: Partial<MasternodeRegistrationPreviewDto> = {}):
   return {
     type: 'Regular',
     collateral: { txid: 'a'.repeat(64), vout: 0 },
+    internalCollateral: false,
+    collateralAddress: null,
     ownerAddress: makeDashAddress(140, 10),
     votingAddress: makeDashAddress(140, 11),
     operatorPublicKey: 'ab'.repeat(48),

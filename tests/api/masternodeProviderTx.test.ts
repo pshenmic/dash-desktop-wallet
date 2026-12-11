@@ -1,6 +1,6 @@
 import {beforeEach, describe, expect, it} from 'vitest'
 import {hexToBytes} from '@noble/hashes/utils.js'
-import {bls, Output, recoverHashSigner, recoverMessageSigner, Script, Transaction, utils as sdkUtils} from 'dash-core-sdk'
+import {bls, Input, Output, recoverHashSigner, recoverMessageSigner, Script, Transaction, TransactionType, utils as sdkUtils} from 'dash-core-sdk'
 import {ProRegTX} from 'dash-core-sdk/src/types/ExtraPayload/ProRegTX.js'
 import {ProUpRegTx} from 'dash-core-sdk/src/types/ExtraPayload/ProUpRegTx.js'
 import {ProUpRevTx} from 'dash-core-sdk/src/types/ExtraPayload/ProUpRevTx.js'
@@ -12,6 +12,9 @@ import {ADDRESS_PREFIX} from '../../src/main/src/constants/addresses'
 import {MasternodeDAO} from '../../src/main/src/database/MasternodeDAO'
 import {MasternodeIdentityDAO} from '../../src/main/src/database/MasternodeIdentityDAO'
 import {Preferences} from '../../src/main/src/preferences'
+import {SEQUENCE_FINAL} from '../../src/main/src/constants/chain'
+import {MIN_RELAY_FEE_DUFFS} from '../../src/main/src/constants/fee/core'
+import {coreFeeDuffsFor} from '../../src/main/src/utils/coreFeeRate'
 import {WalletProviderFactory} from '../../src/main/src/providers/WalletProviderFactory'
 import {CoreTransactionService} from '../../src/main/src/services/core/CoreTransactionService'
 import {MasternodeService} from '../../src/main/src/services/core/MasternodeService'
@@ -114,6 +117,17 @@ describe('MasternodeService provider transactions', () => {
     return {tx, payload: tx.extraPayload as ProRegTX, fee: result.fee}
   }
 
+  async function recordPending(unsignedHex: string, isLocal = true): Promise<string> {
+    const tx = Transaction.fromHex(unsignedHex)
+    await wired.transactionDAO.recordPendingTx(walletId, {
+      txid: tx.hash(),
+      raw: tx.bytes(),
+      inputs: [],
+      outputs: [],
+    }, isLocal)
+    return tx.hash()
+  }
+
   beforeEach(async () => {
     wired = await harness()
     walletId = await wired.createWalletHandler.handle(null as never, VALID_SEEDPHRASE, 'testnet', PASSWORD)
@@ -146,7 +160,7 @@ describe('MasternodeService provider transactions', () => {
       },
     } as unknown as WalletSyncService
     masternodes = new MasternodeService(
-      wired.walletDAO, wired.masternodeKeyDAO, new MasternodeDAO(wired.knex), new MasternodeIdentityDAO(wired.knex),
+      wired.walletDAO, wired.masternodeKeyDAO, new MasternodeDAO(wired.knex), new MasternodeIdentityDAO(wired.knex), wired.transactionDAO,
       {forWallet: () => provider} as unknown as WalletProviderFactory,
       wired.addressDAO, new CoreTransactionService(), walletSync, Preferences.default(),
     )
@@ -417,6 +431,20 @@ describe('MasternodeService provider transactions', () => {
 
       await expect(masternodes.previewRegistration(walletId, registration())).rejects.toThrow('No spendable funds')
     })
+
+    it('draws the fee from the source the caller names', async () => {
+      utxos = [
+        utxo(owned[0], 1_000n * DASH, 'cc'.repeat(32)),
+        utxo(owned[1], 5n * DASH, 'aa'.repeat(32)),
+        utxo(owned[2], 100n * DASH, 'ee'.repeat(32)),
+      ]
+
+      const preview = await masternodes.previewRegistration(walletId, registration({
+        fundingSource: {kind: 'address', address: owned[1]},
+      }))
+
+      expect(preview.inputs.map(({reference}) => reference)).toEqual([`${'aa'.repeat(32)}:0`])
+    })
   })
 
   describe('signAndBroadcastRegistration', () => {
@@ -466,6 +494,343 @@ describe('MasternodeService provider transactions', () => {
     it('refuses a transaction that is not a registration', async () => {
       await expect(masternodes.signAndBroadcastRegistration(walletId, 'not hex', PASSWORD)).rejects.toThrow('Not a transaction')
       await expect(masternodes.signAndBroadcastRegistration(walletId, new Transaction().hex(), PASSWORD)).rejects.toThrow('Not a registration')
+    })
+
+    // A custom-fee preview can quote below the relay floor; signing has to
+    // refuse it rather than broadcast a transaction peers will not relay.
+    it('refuses a fee below the relay minimum', async () => {
+      const preview = await masternodes.previewRegistration(walletId, registration())
+      const payload = Transaction.fromHex(preview.unsignedHex).extraPayload as ProRegTX
+      const quoted = coreFeeDuffsFor(
+        Preferences.default().general.coreFeeMultiplier, 1, 1, false, payload.signedSize())
+      expect(quoted).toBeLessThan(MIN_RELAY_FEE_DUFFS)
+
+      utxos[1] = utxo(owned[1], quoted, 'aa'.repeat(32))
+      const tx = new Transaction(
+        undefined, undefined, undefined, 3, TransactionType.TRANSACTION_PROVIDER_REGISTER, payload)
+      tx.addInput(new Input('aa'.repeat(32), 0, p2pkhScript(owned[1]), SEQUENCE_FINAL))
+      payload.inputsHash = tx.providerInputsHash()
+
+      await expect(masternodes.signAndBroadcastRegistration(walletId, tx.hex(), PASSWORD))
+        .rejects.toThrow('fee does not match')
+      expect(broadcast).toEqual([])
+    })
+  })
+
+  describe('internal collateral', () => {
+    const COLLATERAL = 'cc'.repeat(32)
+    const funding = (satoshis = 1_500n * DASH): UTXO => utxo(owned[0], satoshis, COLLATERAL)
+    const selfCollateral = (fields: Partial<MasternodeRegistration> = {}): MasternodeRegistration =>
+      registration({collateral: null, ...fields})
+
+    it('previews and signs a registration that pays its own collateral', async () => {
+      utxos = [funding()]
+      const preview = await masternodes.previewRegistration(walletId, selfCollateral())
+
+      expect(preview).toMatchObject({
+        collateral: {txid: '0'.repeat(64), vout: 0},
+        internalCollateral: true,
+        ownerAddress: key('owner', 0),
+        votingAddress: key('voting', 0),
+        operatorPublicKey: key('operator', 0),
+      })
+      expect(preview.collateralAddress).not.toBeNull()
+      expect(preview.collateralAddress).not.toBe(owned[2])
+      expect(preview.outputs[0]).toMatchObject({
+        role: 'recipient',
+        address: preview.collateralAddress,
+        amount: 1_000n * DASH,
+        unit: 'duffs',
+      })
+      expect(preview.outputs[1]).toMatchObject({role: 'change', amount: 500n * DASH - preview.feeDuffs})
+      expect(preview.inputs.map(({reference}) => reference)).toEqual([`${'cc'.repeat(32)}:0`])
+      expect(broadcast).toEqual([])
+
+      const result = await masternodes.signAndBroadcastRegistration(walletId, preview.unsignedHex, PASSWORD)
+      const tx = Transaction.fromHex(broadcast.at(-1)!)
+      const payload = tx.extraPayload as ProRegTX
+
+      expect(result.proTxHash).toBe(tx.hash())
+      expect(result.fee).toBe(preview.feeDuffs)
+      expect(payload.hasExternalCollateral()).toBe(false)
+      expect(payload.payloadSig).toBe('')
+      expect(payload.collateralOutpoint).toMatchObject({txId: '0'.repeat(64), vOut: 0})
+      expect(payload.inputsHash).toBe(tx.providerInputsHash())
+      expect(tx.outputs[0].satoshis).toBe(1_000n * DASH)
+      expect(tx.outputs[0].script.getAddress('testnet')).toBe(preview.collateralAddress)
+      expect(tx.outputs[1].satoshis).toBe(500n * DASH - result.fee)
+    })
+
+    it('uses the type\'s collateral amount and keeps the Evo platform fields', async () => {
+      utxos = [funding(5_000n * DASH)]
+      const preview = await masternodes.previewRegistration(walletId, selfCollateral({
+        ...EVO_FIELDS,
+        platformNodeId: NODE_ID,
+        serviceAddress: '45.33.12.8:19999',
+      }))
+
+      expect(preview.outputs[0]).toMatchObject({amount: 4_000n * DASH})
+      const result = await masternodes.signAndBroadcastRegistration(walletId, preview.unsignedHex, PASSWORD)
+      const tx = Transaction.fromHex(broadcast.at(-1)!)
+      const payload = tx.extraPayload as ProRegTX
+
+      expect(result.proTxHash).toBe(tx.hash())
+      expect(payload.type).toBe(1)
+      expect(payload.platformNodeID).toBe(NODE_ID)
+      expect(tx.outputs[0].satoshis).toBe(4_000n * DASH)
+    })
+
+    it('combines coins to cover the collateral and its fee', async () => {
+      utxos = [
+        funding(600n * DASH),
+        utxo(owned[1], 500n * DASH, 'dd'.repeat(32)),
+      ]
+
+      const preview = await masternodes.previewRegistration(walletId, selfCollateral())
+
+      expect(preview.inputs.map(({reference}) => reference))
+        .toEqual([`${'cc'.repeat(32)}:0`, `${'dd'.repeat(32)}:0`])
+      expect(preview.outputs[0]).toMatchObject({amount: 1_000n * DASH})
+      expect(preview.outputs[1]).toMatchObject({role: 'change'})
+    })
+
+    it('funds from the address the caller names', async () => {
+      utxos = [
+        funding(),
+        utxo(owned[2], 5_000n * DASH, 'ee'.repeat(32)),
+      ]
+
+      const preview = await masternodes.previewRegistration(walletId, selfCollateral({
+        fundingSource: {kind: 'address', address: owned[0]},
+      }))
+
+      expect(preview.inputs.map(({reference}) => reference)).toEqual([`${'cc'.repeat(32)}:0`])
+      await masternodes.signAndBroadcastRegistration(walletId, preview.unsignedHex, PASSWORD)
+      expect(Transaction.fromHex(broadcast.at(-1)!).inputs.map(({txId}) => txId))
+        .toEqual(['cc'.repeat(32)])
+    })
+
+    it('spends the outpoints the caller names', async () => {
+      utxos = [
+        funding(600n * DASH),
+        utxo(owned[1], 500n * DASH, 'dd'.repeat(32)),
+        utxo(owned[2], 5_000n * DASH, 'ee'.repeat(32)),
+      ]
+
+      const preview = await masternodes.previewRegistration(walletId, selfCollateral({
+        fundingSource: {kind: 'outpoints', outpoints: [
+          {txid: 'cc'.repeat(32), vout: 0},
+          {txid: 'dd'.repeat(32), vout: 0},
+        ]},
+      }))
+
+      expect(preview.inputs.map(({reference}) => reference))
+        .toEqual([`${'cc'.repeat(32)}:0`, `${'dd'.repeat(32)}:0`])
+    })
+
+    it('refuses an unknown funding source', async () => {
+      utxos = [funding()]
+      await expect(masternodes.previewRegistration(walletId, selfCollateral({
+        fundingSource: {kind: 'bogus'} as never,
+      }))).rejects.toThrow('Unknown funding source')
+    })
+
+    it('refuses a collateral output that is not the exact amount', async () => {
+      utxos = [funding()]
+      const preview = await masternodes.previewRegistration(walletId, selfCollateral())
+      const tampered = Transaction.fromHex(preview.unsignedHex)
+      tampered.outputs[0].satoshis = 999n * DASH
+
+      await expect(masternodes.signAndBroadcastRegistration(walletId, tampered.hex(), PASSWORD))
+        .rejects.toThrow('collateral output must be exactly')
+      expect(broadcast).toEqual([])
+    })
+
+    it('refuses a collateral output that does not pay this wallet', async () => {
+      utxos = [funding()]
+      const preview = await masternodes.previewRegistration(walletId, selfCollateral())
+      const tampered = Transaction.fromHex(preview.unsignedHex)
+      tampered.outputs[0].script = p2pkhScript(key('owner', 7))
+
+      await expect(masternodes.signAndBroadcastRegistration(walletId, tampered.hex(), PASSWORD))
+        .rejects.toThrow('does not pay an address of this wallet')
+      expect(broadcast).toEqual([])
+    })
+
+    it('refuses a collateral output that pays the payout address', async () => {
+      utxos = [funding()]
+      const preview = await masternodes.previewRegistration(walletId, selfCollateral())
+      const tampered = Transaction.fromHex(preview.unsignedHex)
+      tampered.outputs[0].script = p2pkhScript(owned[2])
+
+      await expect(masternodes.signAndBroadcastRegistration(walletId, tampered.hex(), PASSWORD))
+        .rejects.toThrow('collateral address may not be the owner, voting or payout address')
+      expect(broadcast).toEqual([])
+    })
+
+    // The provider need not return the unconfirmed collateral output, but the
+    // pending row still has to keep its keys and outpoint claimed.
+    it('keeps an unconfirmed internal collateral claimed', async () => {
+      utxos = [funding()]
+      const first = await masternodes.previewRegistration(walletId, selfCollateral())
+      const result = await masternodes.signAndBroadcastRegistration(walletId, first.unsignedHex, PASSWORD)
+      await recordPending(broadcast.at(-1)!)
+
+      utxos = [utxo(owned[1], 1_500n * DASH, 'dd'.repeat(32))]
+      const second = await masternodes.previewRegistration(walletId, selfCollateral({
+        serviceAddress: '45.33.12.9:19999',
+      }))
+      expect(second).toMatchObject({ownerKeyIndex: 1, votingKeyIndex: 1, operatorKeyIndex: 1})
+
+      await expect(masternodes.previewRegistration(walletId, selfCollateral()))
+        .rejects.toThrow('pending registration already uses this service address')
+
+      utxos = [
+        utxo(owned[0], 1_000n * DASH, result.proTxHash),
+        utxo(owned[1], DASH, 'aa'.repeat(32)),
+      ]
+      await expect(masternodes.previewRegistration(walletId, registration({
+        collateral: {txid: result.proTxHash, vout: 0},
+        serviceAddress: '45.33.12.9:19999',
+      }))).rejects.toThrow('pending registration already uses this collateral')
+    })
+  })
+
+  describe('pending registrations', () => {
+    const CC = 'cc'.repeat(32)
+    const DD = 'dd'.repeat(32)
+    const AA = 'aa'.repeat(32)
+    const BB = 'bb'.repeat(32)
+    const SERVICE = '45.33.12.8:19999'
+    const NEW_SERVICE = '45.33.12.9:19999'
+    const collateral = (address: string, txid: string, duffs = 1_000n * DASH) => utxo(address, duffs, txid)
+    const fee = (txid = AA) => utxo(owned[1], DASH, txid)
+    // CC is the registration's collateral; DD backs the pending node.
+    const live = (duffs = 1_000n * DASH) => [collateral(owned[0], CC, duffs), collateral(owned[2], DD, duffs), fee(BB)]
+    const newOnDd = () => [collateral(owned[2], DD), fee(BB)]
+
+    // A locally broadcast registration still in the mempool claims its one key
+    // index, service address and collateral just like a listed node does.
+    async function recordPendingPreview(
+      serviceAddress = SERVICE,
+      options: {isLocal?: boolean; operatorPublicKey?: string | null; evo?: boolean} = {},
+    ): Promise<string> {
+      const {isLocal = true, operatorPublicKey = null, evo = false} = options
+      utxos = [collateral(owned[2], DD, evo ? 4_000n * DASH : 1_000n * DASH), fee()]
+      const pending = await masternodes.previewRegistration(walletId, registration({
+        ...(evo ? EVO_FIELDS : {}),
+        collateral: {txid: DD, vout: 0},
+        serviceAddress,
+        operatorPublicKey,
+        platformNodeId: evo ? NODE_ID : null,
+      }))
+      return recordPending(pending.unsignedHex, isLocal)
+    }
+
+    it('skips keys a pending registration took', async () => {
+      await recordPendingPreview()
+      utxos = live()
+
+      const preview = await masternodes.previewRegistration(walletId, registration())
+      expect(preview).toMatchObject({ownerKeyIndex: 1, votingKeyIndex: 1, operatorKeyIndex: 1})
+      expect(preview.inputs.map(({reference}) => reference)).toEqual([`${BB}:0`])
+
+      const result = await masternodes.signAndBroadcastRegistration(walletId, preview.unsignedHex, PASSWORD)
+      expect(result.proTxHash).toBe(Transaction.fromHex(broadcast.at(-1)!).hash())
+    })
+
+    // A supplied operator key costs the pending node no wallet index there, but
+    // its owner and voting keys still take the index the wallet would reuse.
+    it('skips an index a pending registration took on owner and voting', async () => {
+      await recordPendingPreview(SERVICE, {operatorPublicKey: key('operator', 7)})
+      utxos = live()
+
+      const preview = await masternodes.previewRegistration(walletId, registration())
+      expect(preview).toMatchObject({ownerKeyIndex: 1, votingKeyIndex: 1, operatorKeyIndex: 1})
+
+      const supplied = await masternodes.previewRegistration(walletId, registration({operatorPublicKey: key('operator', 9)}))
+      expect(supplied).toMatchObject({ownerKeyIndex: 1, votingKeyIndex: 1, operatorKeyIndex: null})
+    })
+
+    it('refuses a service address or collateral a pending registration holds', async () => {
+      await recordPendingPreview()
+      utxos = live()
+
+      await expect(masternodes.previewRegistration(walletId, registration({serviceAddress: SERVICE})))
+        .rejects.toThrow('pending registration already uses this service address')
+      await expect(masternodes.previewRegistration(walletId, registration({serviceAddress: ` ${SERVICE} `})))
+        .rejects.toThrow('pending registration already uses this service address')
+
+      utxos = newOnDd()
+      await expect(masternodes.previewRegistration(walletId, registration({
+        collateral: {txid: DD, vout: 0},
+        serviceAddress: NEW_SERVICE,
+      }))).rejects.toThrow('pending registration already uses this collateral')
+    })
+
+    it('refuses to sign a preview that became a pending registration', async () => {
+      const preview = await masternodes.previewRegistration(walletId, registration())
+      await recordPending(preview.unsignedHex)
+
+      await expect(masternodes.signAndBroadcastRegistration(walletId, preview.unsignedHex, PASSWORD))
+        .rejects.toThrow('pending registration already uses this collateral')
+      expect(broadcast).toEqual([])
+    })
+
+    // A moved collateral spends the old outpoint, so the old registration can
+    // never be mined and its keys are free again.
+    it('ignores a pending registration whose collateral was spent', async () => {
+      await recordPendingPreview()
+      utxos = [collateral(owned[0], CC), fee(BB)]
+
+      const preview = await masternodes.previewRegistration(walletId, registration())
+      expect(preview).toMatchObject({ownerKeyIndex: 0, votingKeyIndex: 0, operatorKeyIndex: 0})
+    })
+
+    // Another peer's tx can pay this wallet without being ours to rely on.
+    it('ignores a pending registration this wallet did not broadcast', async () => {
+      await recordPendingPreview(NEW_SERVICE, {isLocal: false})
+      utxos = newOnDd()
+
+      const preview = await masternodes.previewRegistration(walletId, registration({
+        collateral: {txid: DD, vout: 0},
+        serviceAddress: NEW_SERVICE,
+      }))
+      expect(preview).toMatchObject({ownerKeyIndex: 0, votingKeyIndex: 0, operatorKeyIndex: 0})
+    })
+
+    // Production stores the signed bytes, not the preview, so parse those.
+    it('claims keys from the signed broadcast', async () => {
+      const first = await masternodes.previewRegistration(walletId, registration())
+      await masternodes.signAndBroadcastRegistration(walletId, first.unsignedHex, PASSWORD)
+      await recordPending(broadcast.at(-1)!)
+      utxos = live()
+
+      const second = await masternodes.previewRegistration(walletId, registration({
+        collateral: {txid: DD, vout: 0},
+        serviceAddress: NEW_SERVICE,
+      }))
+      expect(second).toMatchObject({ownerKeyIndex: 1, votingKeyIndex: 1, operatorKeyIndex: 1})
+      expect(second.inputs.map(({reference}) => reference)).toEqual([`${BB}:0`])
+    })
+
+    it('refuses a supplied operator key a pending registration holds', async () => {
+      await recordPendingPreview(SERVICE, {operatorPublicKey: key('operator', 7)})
+      utxos = live()
+
+      await expect(masternodes.previewRegistration(walletId, registration({operatorPublicKey: key('operator', 7)})))
+        .rejects.toThrow('pending registration already uses this operator key')
+    })
+
+    it('refuses a platform node id a pending registration holds', async () => {
+      await recordPendingPreview(SERVICE, {evo: true})
+      utxos = live(4_000n * DASH)
+
+      await expect(masternodes.previewRegistration(walletId, registration({
+        ...EVO_FIELDS,
+        platformNodeId: NODE_ID,
+        serviceAddress: NEW_SERVICE,
+      }))).rejects.toThrow('pending registration already uses this platform node id')
     })
   })
   describe('updateRegistrar', () => {

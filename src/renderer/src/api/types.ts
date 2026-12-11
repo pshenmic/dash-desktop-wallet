@@ -400,10 +400,12 @@ export interface MasternodePlatformFieldsDto {
 }
 
 // operatorReward is in hundredths of a percent. A null serviceAddress registers
-// without one; a null key takes the wallet's next unused key on its chain.
+// without one; a null collateral creates it in the registration; a null key
+// takes the wallet's next unused key on its chain.
 export interface MasternodeRegistrationDto extends MasternodePlatformFieldsDto {
   type: 'Regular' | 'Evo'
-  collateral: { txid: string; vout: number }
+  collateral: { txid: string; vout: number } | null
+  fundingSource?: CoreSpendSource | null
   serviceAddress: string | null
   payoutAddress: string
   operatorReward: number
@@ -416,6 +418,8 @@ export interface MasternodeRegistrationDto extends MasternodePlatformFieldsDto {
 export interface MasternodeRegistrationPreviewDto {
   type: 'Regular' | 'Evo'
   collateral: { txid: string; vout: number }
+  internalCollateral: boolean
+  collateralAddress: string | null
   ownerAddress: string
   votingAddress: string
   operatorPublicKey: string

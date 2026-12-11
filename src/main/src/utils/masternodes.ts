@@ -1,7 +1,8 @@
 import {bytesToHex, hexToBytes} from '@noble/hashes/utils.js'
-import {bls} from 'dash-core-sdk'
+import {bls, Transaction, TransactionType} from 'dash-core-sdk'
+import {ProRegTX} from 'dash-core-sdk/src/types/ExtraPayload/ProRegTX.js'
 import {MASTERNODE_KEY_CHAINS} from '../constants/addresses'
-import {DUFFS_PER_DASH, MASTERNODE_COLLATERAL_DUFFS, UNKNOWN_MASTERNODE_STATUS, UNKNOWN_MASTERNODE_TYPE} from '../constants/chain'
+import {DUFFS_PER_DASH, MASTERNODE_COLLATERAL_DUFFS, MASTERNODE_TYPE_CODE, UNKNOWN_MASTERNODE_STATUS, UNKNOWN_MASTERNODE_TYPE} from '../constants/chain'
 import {DerivedAddress} from '../types/AddressWindow'
 import {DashscanMasternode} from '../types/Dashscan'
 import {CoreSpendSource, ListedUtxo, SelectableUtxo} from '../types/CoinSelection'
@@ -12,13 +13,19 @@ import {
   MasternodeCollateral,
   MasternodeKeyChain,
   MasternodeKeyFilter,
+  MasternodeKeyFields,
   MasternodeRegistration,
+  MasternodeRegistrationClaim,
   MasternodeShare,
   NetworkMasternode,
   OwnedCollateral,
   OwnedMasternodeShare,
+  ParsedMasternodeRegistration,
+  PendingMasternodeRegistration,
 } from '../types/Masternode'
+import {Network} from '../types/Network'
 import {UTXO} from '../types/UTXO'
+import {requireBasicOperatorKey} from './masternodeKeys'
 
 export function networkMasternode(row: DashscanMasternode): NetworkMasternode {
   const [collateralTxid, collateralVout] = row.outpoint?.split('-') ?? []
@@ -63,7 +70,7 @@ export function masternodeFilterValues(chain: MasternodeKeyFilter, address: stri
 
 // The values a filter searches the node by. The owner chain also searches the
 // share table: a shared registration has no top-level owner key.
-export function nodeKeyValues(filter: MasternodeKeyFilter, node: NetworkMasternode): string[] {
+export function nodeKeyValues(filter: MasternodeKeyFilter, node: MasternodeKeyFields): string[] {
   switch (filter) {
     case 'owner':
       return [node.ownerAddress, ...(node.shares ?? []).map(({ownerAddress}) => ownerAddress)]
@@ -92,6 +99,87 @@ export function matchMasternodeKeys(chain: MasternodeKeyFilter, derived: Derived
     }
   }
   return matches
+}
+
+// A registration read back from a ProRegTx, whether it is about to be signed or
+// already broadcast but unconfirmed.
+export function registrationFromPayload(payload: ProRegTX, network: Network): ParsedMasternodeRegistration {
+  const payoutAddress = payload.getPayoutAddress(network)
+  if (payoutAddress == null) throw new Error('The registration has no payout address')
+  return {
+    type: payload.type === MASTERNODE_TYPE_CODE.Evo ? 'Evo' : 'Regular',
+    collateral: {txid: payload.collateralOutpoint.txId, vout: payload.collateralOutpoint.vOut},
+    internalCollateral: !payload.hasExternalCollateral(),
+    serviceAddress: payload.ipAddress == null ? null : `${payload.ipAddress}:${payload.port}`,
+    payoutAddress,
+    operatorReward: payload.operatorReward,
+    ownerAddress: payload.getOwnerAddress(network),
+    votingAddress: payload.getVotingAddress(network),
+    operatorPublicKey: requireBasicOperatorKey(payload.pubKeyOperator),
+    platformNodeId: payload.platformNodeID ?? null,
+    platformP2PPort: payload.platformP2PPort ?? null,
+    platformHttpPort: payload.platformHTTPPort ?? null,
+  }
+}
+
+// Locally broadcast registrations that have not confirmed yet, with the rows
+// that could not be read counted rather than silently dropped.
+export function pendingRegistrations(
+  rawTxs: Uint8Array[],
+  network: Network,
+): {registrations: PendingMasternodeRegistration[]; skipped: number} {
+  const registrations: PendingMasternodeRegistration[] = []
+  let skipped = 0
+  for (const raw of rawTxs) {
+    try {
+      const tx = Transaction.fromBytes(new Uint8Array(raw))
+      if (tx.type !== TransactionType.TRANSACTION_PROVIDER_REGISTER) continue
+      const payload = tx.extraPayload
+      if (!(payload instanceof ProRegTX)) {
+        skipped++
+        continue
+      }
+      const txid = tx.hash()
+      const registration = registrationFromPayload(payload, network)
+      // The payload names its own output with a zero txid; the final outpoint is
+      // the hash of the signed transaction that carries it.
+      registrations.push({
+        proTxHash: txid,
+        ...registration,
+        collateral: registration.internalCollateral
+          ? {txid, vout: registration.collateral.vout}
+          : registration.collateral,
+      })
+    } catch {
+      skipped++
+    }
+  }
+  return {registrations, skipped}
+}
+
+// What Core's mempool calls `protx-dup`: a value another pending registration
+// already claims. Voting and payout keys are not unique and are left out.
+export function pendingRegistrationConflict(
+  registration: MasternodeRegistrationClaim,
+  pending: ParsedMasternodeRegistration[],
+): 'collateral' | 'service address' | 'platform node id' | 'owner key' | 'operator key' | null {
+  const operator = masternodeFilterValues('operator', registration.operatorPublicKey)
+  const platformNodeId = registration.platformNodeId?.toLowerCase() ?? null
+  for (const node of pending) {
+    if (registration.collateral != null &&
+        node.collateral.txid === registration.collateral.txid && node.collateral.vout === registration.collateral.vout) {
+      return 'collateral'
+    }
+    if (registration.serviceAddress != null && node.serviceAddress === registration.serviceAddress) {
+      return 'service address'
+    }
+    if (platformNodeId != null && node.platformNodeId?.toLowerCase() === platformNodeId) {
+      return 'platform node id'
+    }
+    if (node.ownerAddress === registration.ownerAddress) return 'owner key'
+    if (nodeKeyValues('operator', node).some(value => operator.includes(value))) return 'operator key'
+  }
+  return null
 }
 
 // The iOS wallet's rule: the lowest index no listed node carries on any of `chains`.
@@ -123,7 +211,7 @@ export function existingMasternodes(
 export function requireCollateral(
   utxos: UTXO[],
   collaterals: MasternodeCollateral[],
-  {type, collateral: {txid, vout}}: Pick<MasternodeRegistration, 'type' | 'collateral'>,
+  {type, collateral: {txid, vout}}: {type: MasternodeRegistration['type']; collateral: {txid: string; vout: number}},
 ): UTXO {
   const coin = utxos.find(({txId, vOut}) => txId === txid && vOut === vout)
   if (coin == null) throw new Error('The collateral is not an unspent coin of this wallet')
