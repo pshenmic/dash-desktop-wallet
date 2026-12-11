@@ -238,6 +238,14 @@ export class TransactionDAO {
         .onConflict(['wallet_id', 'txid'])
         .ignore()
 
+      // A peer can announce the tx back before the broadcast result reaches us,
+      // writing the same txid as incoming. Ours must still be rebroadcast.
+      if (isLocal) {
+        await trx('transactions')
+          .where({wallet_id: walletId, txid: tx.txid})
+          .update({is_local: true})
+      }
+
       const outputRows = tx.outputs.map(o => ({
         wallet_id: walletId,
         txid: tx.txid,
@@ -310,13 +318,12 @@ export class TransactionDAO {
   // Unconfirmed (block_height = 0) txs — for rebroadcast and isdlock watching.
   getPendingTxs = async (walletId: string, sinceMs: number): Promise<PendingTx[]> => {
     const rows = await this.knex('transactions')
-      .select('txid', 'raw', 'first_seen_at', 'instant_locked', 'is_local')
+      .select('txid', 'raw', 'instant_locked', 'is_local')
       .where({wallet_id: walletId, block_height: 0})
       .andWhere('first_seen_at', '>=', sinceMs)
     return rows.map(r => ({
       txid: r.txid,
       raw: r.raw,
-      firstSeenAt: r.first_seen_at ?? 0,
       instantLocked: Boolean(r.instant_locked),
       isLocal: Boolean(r.is_local),
     }))

@@ -12,7 +12,7 @@ import {ADDRESS_PREFIX} from '../../src/main/src/constants/addresses'
 import {MasternodeDAO} from '../../src/main/src/database/MasternodeDAO'
 import {MasternodeIdentityDAO} from '../../src/main/src/database/MasternodeIdentityDAO'
 import {Preferences} from '../../src/main/src/preferences'
-import {PENDING_REGISTRATION_TTL_MS, SEQUENCE_FINAL} from '../../src/main/src/constants/chain'
+import {SEQUENCE_FINAL} from '../../src/main/src/constants/chain'
 import {MIN_RELAY_FEE_DUFFS} from '../../src/main/src/constants/fee/core'
 import {coreFeeDuffsFor} from '../../src/main/src/utils/coreFeeRate'
 import {WalletProviderFactory} from '../../src/main/src/providers/WalletProviderFactory'
@@ -790,21 +790,6 @@ describe('MasternodeService provider transactions', () => {
     // Another peer's tx can pay this wallet without being ours to rely on.
     it('ignores a pending registration this wallet did not broadcast', async () => {
       await recordPendingPreview(NEW_SERVICE, {isLocal: false})
-      utxos = newOnDd()
-
-      const preview = await masternodes.previewRegistration(walletId, registration({
-        collateral: {txid: DD, vout: 0},
-        serviceAddress: NEW_SERVICE,
-      }))
-      expect(preview).toMatchObject({ownerKeyIndex: 0, votingKeyIndex: 0, operatorKeyIndex: 0})
-    })
-
-    // rpc mode leaves a confirmed local row at height 0; the TTL is what keeps
-    // it from claiming the keys forever.
-    it('stops claiming keys after the pending TTL', async () => {
-      const txid = await recordPendingPreview(NEW_SERVICE)
-      await wired.knex('transactions').where({wallet_id: walletId, txid})
-        .update({first_seen_at: Date.now() - PENDING_REGISTRATION_TTL_MS - 1_000})
       utxos = newOnDd()
 
       const preview = await masternodes.previewRegistration(walletId, registration({

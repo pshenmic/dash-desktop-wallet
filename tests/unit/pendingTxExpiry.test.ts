@@ -47,6 +47,17 @@ describe('pending transactions the rebroadcast loop and lock watch pick up', () 
     expect(await pendingTxids()).toEqual([])
   })
 
+  // The lock pool can announce our own tx back before the broadcast result
+  // writes the row, recording it as incoming first. It is still ours to re-push.
+  it('marks a row local when the incoming record landed first', async () => {
+    const raced = {...send, txid: 'c'.repeat(64)}
+    await transactionDAO.recordPendingTx(WALLET, raced, false)
+    await transactionDAO.recordPendingTx(WALLET, raced, true)
+
+    const pending = (await transactionDAO.getPendingTxs(WALLET, 0)).find(row => row.txid === raced.txid)
+    expect(pending?.isLocal).toBe(true)
+  })
+
   it('keeps the expired row unconfirmed so a block can still settle it', async () => {
     await knex('transactions')
       .where({wallet_id: WALLET, txid: TXID})

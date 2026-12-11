@@ -10,7 +10,7 @@ import {TransactionDAO} from '../../database/TransactionDAO'
 import {WalletProvider} from '../../providers/WalletProvider'
 import {WalletProviderFactory} from '../../providers/WalletProviderFactory'
 import {MASTERNODE_KEY_CHAINS, MASTERNODE_KEY_MAX_INDEX, MASTERNODE_KEY_WINDOW, MASTERNODE_WALKED_CHAINS, HD_VERSIONS} from '../../constants/addresses'
-import {DUFFS_PER_DASH, DUST_THRESHOLD_DUFFS, MASTERNODE_COLLATERAL_DUFFS, MASTERNODE_TYPE_CODE, PENDING_REGISTRATION_TTL_MS, PROTX_VERSION, REVOCATION_REASON_CODE, SHARED_REGISTRATION_NO_PENALTY_WARNING} from '../../constants/chain'
+import {DUFFS_PER_DASH, DUST_THRESHOLD_DUFFS, MASTERNODE_COLLATERAL_DUFFS, MASTERNODE_TYPE_CODE, PROTX_VERSION, REVOCATION_REASON_CODE, SHARED_REGISTRATION_NO_PENALTY_WARNING} from '../../constants/chain'
 import {MIN_RELAY_FEE_DUFFS} from '../../constants/fee/core'
 import {Preferences} from '../../preferences'
 import {
@@ -1117,7 +1117,7 @@ export class MasternodeService {
       provider.getWalletUtxos(),
       this.masternodeKeyDAO.getImportedKeys(walletId),
       this.masternodeDAO.getCollaterals(walletId),
-      this.transactionDAO.getPendingTxs(walletId, Date.now() - PENDING_REGISTRATION_TTL_MS),
+      this.transactionDAO.getPendingTxs(walletId, 0),
     ])
     const {registrations, skipped} = pendingRegistrations(
       pendingTxs.filter(({isLocal}) => isLocal).map(({raw}) => raw), wallet.network)
