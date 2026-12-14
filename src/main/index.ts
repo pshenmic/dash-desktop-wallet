@@ -6,8 +6,10 @@ import os from 'os'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/logo.png?asset'
 import { WalletBackend } from './src/WalletBackend'
+import { initAppMenu } from './src/appMenu'
 import { initLogTransport } from './src/logTransport'
 import { GPU_INFO_TIMEOUT_MS, LegacyUserDataFolderName, UNRECOGNIZED_HARDWARE, WINDOW_MIN_HEIGHT, WINDOW_MIN_WIDTH, WindowStateFilename } from './src/constants/app'
+import { SYSTEM_TITLE_BAR_SWITCH, TITLE_BAR_HEIGHT, TITLE_BAR_OVERLAY_COLORS } from './src/constants/menu'
 import { dataPath, homeFolderPath, legacyHomeFolderPath } from './src/utils/dataPath'
 import { migrateFolder } from './src/utils/folderMigration'
 import { computeDefaultWindowSize, restoreWindowState } from './src/utils/windowBounds'
@@ -59,6 +61,7 @@ reportFolderMigration('home folder', homeFolderMigration)
 reportFolderMigration('userData', userDataMigration)
 
 const backend = new WalletBackend()
+const customTitleBar = process.platform !== 'darwin' && !(app.commandLine?.hasSwitch(SYSTEM_TITLE_BAR_SWITCH) ?? false)
 
 let mainWindow: BrowserWindow | null = null;
 
@@ -88,6 +91,9 @@ const saveWindowState = (window: BrowserWindow): void => {
 const createWindow = (): void => {
   const saved = readWindowState()
   const defaultSize = computeDefaultWindowSize(screen.getPrimaryDisplay().workAreaSize)
+  const initialOverlay = nativeTheme.shouldUseDarkColors
+    ? TITLE_BAR_OVERLAY_COLORS.dark
+    : TITLE_BAR_OVERLAY_COLORS.light
   mainWindow = new BrowserWindow({
     width: saved?.width ?? defaultSize.width,
     height: saved?.height ?? defaultSize.height,
@@ -95,7 +101,18 @@ const createWindow = (): void => {
     minWidth: WINDOW_MIN_WIDTH,
     minHeight: WINDOW_MIN_HEIGHT,
     show: false,
-    autoHideMenuBar: true,
+    autoHideMenuBar: false,
+    ...(customTitleBar
+      ? {
+          titleBarStyle: 'hidden',
+          titleBarOverlay: {
+            color: initialOverlay.color,
+            symbolColor: initialOverlay.symbolColor,
+            height: TITLE_BAR_HEIGHT,
+          },
+          backgroundColor: initialOverlay.color,
+        }
+      : {}),
     icon: icon,
     title: `Dash Desktop Wallet (${packageJSON.version})`,
     webPreferences: {
@@ -226,8 +243,11 @@ app.whenReady().then(() => {
     electronApp.setAppUserModelId('org.pshenmic.dashdesktop')
   }
 
+  initAppMenu({ getMainWindow: () => mainWindow, customTitleBar })
+
   app.on('browser-window-created', (_, window) => {
-    optimizer.watchWindowShortcuts(window)
+    // Allow Ctrl/Cmd+- through so the application menu accelerator handles zoom-out.
+    optimizer.watchWindowShortcuts(window, { zoom: true })
   })
 
   backend.start()
