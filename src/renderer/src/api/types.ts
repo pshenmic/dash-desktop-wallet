@@ -627,6 +627,7 @@ export interface AmountValidationParams {
   feeCredits: bigint | null
   maxPerTx: bigint | null
   noteLimit: number | null
+  fiatHint?: ((duffs: bigint) => string) | null
 }
 
 // getStatus

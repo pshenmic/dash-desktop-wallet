@@ -20,6 +20,8 @@ export interface AllocationAmountRowProps {
   invalid?: boolean
   disabled?: boolean
   centered?: boolean
+  allowFiatSwitch?: boolean
+  maxDuffsCap?: bigint | null
   slider?: AllocationSlider
 }
 
