@@ -17,6 +17,7 @@ export function toReceiveRequest(request: PaymentRequestDto): ReceiveRequestDto 
     address: request.address,
     label: request.label,
     amountDuffs: request.amountDuffs,
+    lockIncoming: request.lockIncoming ?? false,
     createdAt: request.createdAt,
   }
 }
@@ -75,12 +76,20 @@ export function receiveShieldedAddresses(
   return addresses.filter((address) => (balances.get(address) ?? 0n) === 0n)
 }
 
+export function unclaimedReceiveShieldedAddresses(
+  addresses: string[],
+  balances: Map<string, bigint>,
+  claimedAddresses: ReadonlySet<string>,
+): string[] {
+  return receiveShieldedAddresses(addresses, balances).filter((address) => !claimedAddresses.has(address))
+}
+
 export function nextReceiveShieldedAddress(
   addresses: string[],
   balances: Map<string, bigint>,
   claimedAddresses: ReadonlySet<string>,
 ): string | undefined {
-  return receiveShieldedAddresses(addresses, balances).find((address) => !claimedAddresses.has(address))
+  return unclaimedReceiveShieldedAddresses(addresses, balances, claimedAddresses)[0]
 }
 
 export function claimedReceiveAddresses(

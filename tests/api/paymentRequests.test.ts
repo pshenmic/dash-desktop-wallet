@@ -5,6 +5,7 @@ import {DashPayCache} from '../../src/main/src/database/DashPayCache'
 import {PlatformAddressDAO} from '../../src/main/src/database/PlatformAddressDAO'
 import {ShieldedAddressDAO} from '../../src/main/src/database/ShieldedAddressDAO'
 import {PaymentRequestDAO} from '../../src/main/src/database/PaymentRequestDAO'
+import type {AppliedBlock, AppliedTx} from '../../src/main/p2p/types/walletSync'
 import {PaymentRequestService} from '../../src/main/src/services/wallet/PaymentRequestService'
 import {CreatePaymentRequestHandler} from '../../src/main/src/api/paymentRequests/createPaymentRequest'
 import {GetPaymentRequestsHandler} from '../../src/main/src/api/paymentRequests/getPaymentRequests'
@@ -95,6 +96,12 @@ describe('payment requests', () => {
 
     const [request] = await list.handle(null as never, WALLET)
     await expect(remove.handle(null as never, OTHER, request.id)).rejects.toThrow('Payment request not found')
+  })
+
+  it('stores the lock-incoming flag and answers it back', async () => {
+    await create.handle(null as never, WALLET, ADDRESS, null, null, null, true)
+
+    expect((await list.handle(null as never, WALLET))[0].lockIncoming).toBe(true)
   })
 
   it('refuses an empty address and a non-positive amount', async () => {
@@ -188,5 +195,109 @@ describe('reserved addresses read as used', () => {
     await requests.deleteRequest(WALLET, request.id)
 
     expect((await addressDAO.getAddressesByWalletId(WALLET)).receiving[0].isUsed).toBe(false)
+  })
+})
+
+describe('lock incoming funds', () => {
+  function incoming(txid: string, address: string): AppliedTx {
+    return {
+      txid,
+      raw: new Uint8Array([1]),
+      inputs: [],
+      outputs: [{vout: 0, address, satoshis: '1000', isMine: true}],
+    }
+  }
+
+  async function walletWithRequest(lockIncoming: boolean): Promise<{wired: Awaited<ReturnType<typeof harness>>; walletId: string; address: string}> {
+    const wired = await harness()
+    const walletId = await wired.createWalletHandler.handle(null as never, VALID_SEEDPHRASE, 'testnet', PASSWORD)
+    const address = (await wired.addressDAO.getAddressesByWalletId(walletId)).receiving[0].address
+    await wired.paymentRequestDAO.insertRequest(walletId, address, null, null, null, Date.now(), lockIncoming)
+    return {wired, walletId, address}
+  }
+
+  it('locks a coin that arrives in the mempool on a locking request', async () => {
+    const {wired, walletId, address} = await walletWithRequest(true)
+    const tx = incoming('ab'.repeat(32), address)
+    const sync = wired.walletSyncService as unknown as {
+      recordIncomingTx(walletId: string, tx: AppliedTx): Promise<void>
+    }
+
+    await sync.recordIncomingTx(walletId, tx)
+
+    expect(await wired.transactionDAO.getLockedOutpoints(walletId)).toEqual([{txid: tx.txid, vout: 0}])
+  })
+
+  it('locks a coin seen first in a block on a locking request', async () => {
+    const {wired, walletId, address} = await walletWithRequest(true)
+    const tx = incoming('cd'.repeat(32), address)
+    const block: AppliedBlock = {
+      walletId,
+      height: 100,
+      blockHash: 'ef'.repeat(32),
+      blockTime: 1_700_000_000,
+      txs: [tx],
+      spends: [],
+    }
+    const sync = wired.walletSyncService as unknown as {
+      writeAppliedBlock(block: AppliedBlock): Promise<void>
+    }
+
+    await sync.writeAppliedBlock(block)
+
+    expect(await wired.transactionDAO.getLockedOutpoints(walletId)).toEqual([{txid: tx.txid, vout: 0}])
+  })
+
+  it('locks coins already on the address when the request is created', async () => {
+    const wired = await harness()
+    const walletId = await wired.createWalletHandler.handle(null as never, VALID_SEEDPHRASE, 'testnet', PASSWORD)
+    const address = (await wired.addressDAO.getAddressesByWalletId(walletId)).receiving[0].address
+    const tx = incoming('56'.repeat(32), address)
+    await wired.transactionDAO.recordPendingTx(walletId, tx, false)
+    const service = new PaymentRequestService(wired.paymentRequestDAO, wired.walletService.lockAddressUtxos)
+    const create = new CreatePaymentRequestHandler(service)
+
+    await create.handle(null as never, walletId, address, null, null, null, true)
+
+    expect(await wired.transactionDAO.getLockedOutpoints(walletId)).toEqual([{txid: tx.txid, vout: 0}])
+  })
+
+  it('leaves coins already on the address alone without the flag', async () => {
+    const wired = await harness()
+    const walletId = await wired.createWalletHandler.handle(null as never, VALID_SEEDPHRASE, 'testnet', PASSWORD)
+    const address = (await wired.addressDAO.getAddressesByWalletId(walletId)).receiving[0].address
+    const tx = incoming('78'.repeat(32), address)
+    await wired.transactionDAO.recordPendingTx(walletId, tx, false)
+    const service = new PaymentRequestService(wired.paymentRequestDAO, wired.walletService.lockAddressUtxos)
+    const create = new CreatePaymentRequestHandler(service)
+
+    await create.handle(null as never, walletId, address, null, null, null, false)
+
+    expect(await wired.transactionDAO.getLockedOutpoints(walletId)).toEqual([])
+  })
+
+  it('leaves coins unlocked without the flag', async () => {
+    const {wired, walletId, address} = await walletWithRequest(false)
+    const tx = incoming('12'.repeat(32), address)
+    const sync = wired.walletSyncService as unknown as {
+      recordIncomingTx(walletId: string, tx: AppliedTx): Promise<void>
+    }
+
+    await sync.recordIncomingTx(walletId, tx)
+
+    expect(await wired.transactionDAO.getLockedOutpoints(walletId)).toEqual([])
+  })
+
+  it('leaves a lock on another address alone', async () => {
+    const {wired, walletId} = await walletWithRequest(true)
+    const other = (await wired.addressDAO.getAddressesByWalletId(walletId)).receiving[1].address
+    const tx = incoming('34'.repeat(32), other)
+    const sync = wired.walletSyncService as unknown as {
+      recordIncomingTx(walletId: string, tx: AppliedTx): Promise<void>
+    }
+
+    await sync.recordIncomingTx(walletId, tx)
+
+    expect(await wired.transactionDAO.getLockedOutpoints(walletId)).toEqual([])
   })
 })

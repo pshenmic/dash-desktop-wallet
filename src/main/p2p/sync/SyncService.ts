@@ -25,9 +25,11 @@ import {dialProbe} from '../net/peerProbe'
 import {HeaderSyncWorker} from './workers/HeaderSyncWorker'
 import {CFilterSyncWorker} from './workers/CFilterSyncWorker'
 import {MasternodeList} from './masternodeList'
+import {Governance} from './governance'
 import type {ChainLock, HeaderSyncWorkerStatus} from '../types/headerSync'
 import type {CFilterSyncWorkerStatus} from '../types/cfilterSync'
-import {P2PAddWatchAddressesMessage, P2PBroadcastMessage, P2PListenMessage, P2PReseedUtxosMessage, P2PStartMessage, P2PWatchTxsMessage} from '../types/messages'
+import {P2PAddWatchAddressesMessage, P2PBroadcastMessage, P2PListenMessage, P2PRelayVoteMessage, P2PReseedUtxosMessage, P2PStartMessage, P2PWatchProvidersMessage, P2PWatchTxsMessage} from '../types/messages'
+import type {PayoutUpdate} from '../types/masternodeList'
 import {Network} from '../../src/types/Network'
 import {BroadcastResult} from '../types/broadcast'
 import {AppliedBlock, AppliedTx, GapExhausted, WalletSyncStatus, WatchAddress} from '../types/walletSync'
@@ -73,6 +75,8 @@ export class SyncService {
   private activeSeedUtxos: P2PStartMessage['seedUtxos'] = []
   private activeUnconfirmedInputOutpoints: P2PStartMessage['unconfirmedInputOutpoints'] = []
   private activeCFilterCursor: number | null = null
+  // Display-order proTxHashes whose ProUpRegTx the scan matches, for payouts.
+  private activeWatchedProviders: string[] = []
   private cfilterStarted = false
   // Display order, not wire order. While non-empty the watcher fetches isdlock
   // objects to match against it.
@@ -91,6 +95,7 @@ export class SyncService {
   private mempoolStats = {announced: 0, fetched: 0, matched: 0}
   private mempoolReportTimer: ReturnType<typeof setInterval> | null = null
   private readonly masternodeList: MasternodeList
+  private readonly governance: Governance
 
   private status: WalletSyncStatus = {
     phase: 'idle',
@@ -115,6 +120,7 @@ export class SyncService {
 
   constructor(private readonly events: SyncServiceEvents) {
     this.masternodeList = new MasternodeList({pool: () => this.lockPool, chain: () => this.chainStore, events})
+    this.governance = new Governance({pool: () => this.lockPool, chain: () => this.chainStore, events})
   }
 
   getStatus = (): WalletSyncStatus => this.status
@@ -125,6 +131,28 @@ export class SyncService {
     ...this.lockPool?.peerInfo() ?? [],
     ...this.bulkPool?.peerInfo() ?? [],
   ]
+
+  refreshMasternodes = (): void => {
+    this.masternodeList.refresh()
+  }
+
+  // Proposals come from chain.db, so only p2p mode answers; votes go out in both.
+  syncProposals = (): void => {
+    this.governance.syncProposals()
+  }
+
+  syncProposalVotes = (proposalHash: string): void => {
+    this.governance.syncVotes(proposalHash).catch(err => log.warn(`votes on ${proposalHash} failed:`, err))
+  }
+
+  // Main waits on the answer, so a throw has to become one.
+  relayVote = (cmd: P2PRelayVoteMessage): void => {
+    try {
+      this.governance.voteRelay.relay(cmd.requestId, cmd.vote)
+    } catch (err) {
+      this.events.voteRelayed(cmd.requestId, 0, 0, err instanceof Error ? err.message : String(err))
+    }
+  }
 
   // A ready peer answered its handshake already; anything else is claimed for
   // the dial, since Core drops both connections on a second one from this host.
@@ -227,6 +255,7 @@ export class SyncService {
     this.watchedTxids = new Set()
     this.chainLock = null
     this.masternodeList.resetPool()
+    this.governance.resetPool()
 
     const pinned = overrides?.mode === 'static' ? overrides.staticPeers : []
     this.pinnedOnly = pinned.length > 0
@@ -262,7 +291,13 @@ export class SyncService {
     this.lockPool.on('peerclsig', this.onClsig)
     this.lockPool.on('peergetheaders', this.masternodeList.onPeerTip)
     this.lockPool.on('peermnlistdiff', this.masternodeList.onDiff)
+    this.lockPool.on('peerblock', this.masternodeList.registry.onBlock)
     this.lockPool.on('peeraddr', this.feedBulkPool)
+    this.lockPool.on('peerinv', this.governance.onInv)
+    this.lockPool.on('peergovobj', this.governance.onObject)
+    this.lockPool.on('peergovobjvote', this.governance.onVote)
+    this.lockPool.on('peergetdata', this.governance.voteRelay.onGetData)
+    this.lockPool.on('peerready', this.governance.onPeerReady)
     // Nothing else emits status while the bulk layer is down, so lock-pool
     // churn is a lazy-mode wallet's only signal.
     this.lockPool.on('peerready', this.onLockPeerChange)
@@ -318,6 +353,7 @@ export class SyncService {
     this.activeSeedUtxos = cmd.seedUtxos
     this.activeUnconfirmedInputOutpoints = cmd.unconfirmedInputOutpoints
     this.activeCFilterCursor = cmd.cfilterCursor
+    this.activeWatchedProviders = cmd.watchedProviders
     this.cfilterStarted = false
     this.setLockAddresses(cmd.walletId, this.activeWatchAddresses)
 
@@ -353,6 +389,8 @@ export class SyncService {
       this.events.error(labelled)
       return
     }
+
+    this.governance.open().catch(err => log.warn('governance load failed:', err))
 
     // Resume from persisted tip, or genesis on a fresh chain.db.
     let resumeHeight = persisted.tipHeight
@@ -434,6 +472,7 @@ export class SyncService {
     this.activeSeedUtxos = []
     this.activeUnconfirmedInputOutpoints = []
     this.activeCFilterCursor = null
+    this.activeWatchedProviders = []
     this.emit({
       phase: 'stopped',
       network: null,
@@ -509,6 +548,16 @@ export class SyncService {
       this.setLockAddresses(cmd.walletId, this.activeWatchAddresses)
     }
     this.cfilterSyncWorker?.addWatchAddresses(cmd.addresses, cmd.rewindToHeight)
+  }
+
+  watchProviders = (cmd: P2PWatchProvidersMessage): void => {
+    if (!this.activeWalletId || cmd.walletId !== this.activeWalletId) return
+    this.activeWatchedProviders = [...new Set([...this.activeWatchedProviders, ...cmd.proTxHashes])]
+    // A worker not started yet resumes from the start command's cursor instead.
+    if (this.cfilterSyncWorker == null && cmd.rewindToHeight != null && this.activeCFilterCursor != null) {
+      this.activeCFilterCursor = Math.min(this.activeCFilterCursor, cmd.rewindToHeight - 1)
+    }
+    this.cfilterSyncWorker?.watchProviders(cmd.proTxHashes, cmd.rewindToHeight)
   }
 
   reseedUtxos = (cmd: P2PReseedUtxosMessage): void => {
@@ -708,6 +757,7 @@ export class SyncService {
     }
     this.syncPool = null
     this.masternodeList.closeChain()
+    this.governance.closeChain()
     if (this.chainStore) {
       await this.chainStore.close().catch(() => { /* ignore */ })
       this.chainStore = null
@@ -804,9 +854,13 @@ export class SyncService {
       seedUtxos: this.activeSeedUtxos,
       unconfirmedInputOutpoints: this.activeUnconfirmedInputOutpoints,
       cfilterCursor: this.activeCFilterCursor,
+      watchedProviders: this.activeWatchedProviders,
+      foreignBlock: hashWire => this.masternodeList.registry.owns(hashWire),
     })
     this.cfilterSyncWorker.on('status', (s: CFilterSyncWorkerStatus) => this.onCFilterStatus(s))
     this.cfilterSyncWorker.on('blockApplied', (block: AppliedBlock) => this.events.blockApplied(block))
+    this.cfilterSyncWorker.on('payoutUpdates', (updates: PayoutUpdate[]) =>
+      this.masternodeList.registry.applyPayouts(updates).catch(err => log.warn('payout update failed:', err)))
     this.cfilterSyncWorker.on('cursorAdvanced', (msg: {walletId: string; height: number}) =>
       this.events.cursorAdvanced(msg.walletId, msg.height)
     )

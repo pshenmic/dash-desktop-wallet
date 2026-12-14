@@ -16,6 +16,28 @@ before the table existed. Nothing writes it, and it can be dropped once every
 wallet has grown rows. `wallet.shielded_address_count` is fully dead — nothing
 reads or writes it — and can be dropped whenever.
 
+## Platform (Evo) node IDs are DIP-28 P2P key hashes
+
+DIP-28 defines `platformNodeID` as `SHA256(pubkey)[0:20]` of the node's Ed25519
+P2P key, from DIP-9 provider subpath `m/9'/coinType'/3'/4'/index'`. The wallet
+derives these keys itself: SLIP-10 is hardened-only, so it stores a batch of
+public keys plus each private half encrypted under the seed in
+`platform_node_keys`, keeping 100 ahead at wallet creation and topping up on a
+password check when fewer than 10 are unused.
+
+A registration may still carry an externally generated ID. When it does not,
+the wallet takes the first locally unused key whose node ID is absent from the
+current masternode list and from the wallet's own registration history (raw
+special transactions in p2p, the `extraPayload` of the xpub history in rpc).
+The selected key is marked used on broadcast, so a second node in the same
+wallet gets the next one. A source that cannot answer fails closed rather than risk a
+collision. The ID is then stored with the node's registration facts in
+`masternodes.platform_node_id`, next to `type` and `shares`, so a stored row
+still shows it while the network list is unreachable.
+
+The ID is in Tenderdash display order, **not** HASH160; ProRegTx serializes it
+reversed as Core's `uint160` (the SDK does the reversal).
+
 ## Address windows (`utils/addressWindow.ts`)
 
 All four key classes run the same gap walk. `runAddressWindow` knows nothing

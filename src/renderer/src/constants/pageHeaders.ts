@@ -28,6 +28,10 @@ export const PAGE_HEADERS = {
       tail: ' Pick where the funds come from and where they go.',
     },
   },
+  sign: {
+    title: 'Sign',
+    subtitle: 'Inspect a raw Dash Core transaction and sign inputs with any key in this wallet.',
+  },
   recipients: {
     title: 'Recipients',
     subtitle: {
@@ -69,6 +73,23 @@ export const PAGE_HEADERS = {
   dashpayContact: {
     back: CONTACTS_BACK_LABEL,
   },
+  masternodes: {
+    title: 'Masternodes',
+    subtitle: 'Manage your solo and shared masternodes.',
+  },
+  masternodeDetail: {
+    back: 'Back to masternodes',
+  },
+  dao: {
+    title: 'DAO',
+    subtitle: 'Vote on Dash treasury proposals and contested resources.',
+  },
+  proposalDetail: {
+    back: 'Back to Proposals',
+  },
+  nameContest: {
+    back: 'Back to Contested Resources',
+  },
   registerUsername: {
     title: 'Register username',
     subtitle: 'Claim a .dash name for this identity.',
@@ -86,6 +107,7 @@ export const PAGE_HEADERS = {
   },
   identity: {
     subtitle: 'Balance, usernames and keys of this identity.',
+    masternodeSubtitle: 'Balance, linked masternode and keys of this identity.',
     back: 'Back to identities',
   },
   shielded: {

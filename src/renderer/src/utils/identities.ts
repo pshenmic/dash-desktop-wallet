@@ -17,8 +17,16 @@ export function isIdentityKeyActive(key: Pick<IdentityKeyDto, 'disabledAt'>): bo
   return key.disabledAt == null
 }
 
-export function activeKeysCount(keys: IdentityKeyDto[]): number {
-  return keys.filter(isIdentityKeyActive).length
+export function isIdentityKeyExpired(key: Pick<IdentityKeyDto, 'disabledAt' | 'expiresAt'>, now: number = Date.now()): boolean {
+  return key.disabledAt == null && key.expiresAt != null && key.expiresAt <= now
+}
+
+export function isIdentityKeyUsable(key: Pick<IdentityKeyDto, 'disabledAt' | 'expiresAt'>, now: number = Date.now()): boolean {
+  return isIdentityKeyActive(key) && !isIdentityKeyExpired(key, now)
+}
+
+export function activeKeysCount(keys: IdentityKeyDto[], now: number = Date.now()): number {
+  return keys.filter(key => isIdentityKeyUsable(key, now)).length
 }
 
 export function identityVotingNames(identity: Pick<IdentityApiDto, 'identifier' | 'usernames'>, usernames: UsernameDto[]): string[] {

@@ -1,10 +1,25 @@
 import {AddressWindowPolicy} from '../types/AddressWindow'
+import {MasternodeKeyChain, MasternodeKeyFilter, MasternodeKeyRole} from '../types/Masternode'
 
 // BIP-44 coin type and the account level of every derivation path in the app.
 // Defining these more than once forks the key tree on whichever copy is missed.
 export const COIN_TYPE: Record<'mainnet' | 'testnet', number> = {mainnet: 5, testnet: 1}
 export const PLATFORM_ACCOUNT = 0
 export const SHIELDED_ACCOUNT = 0
+
+// DIP-3 provider keys live at m/9'/coinType'/3'/<role>'. DIP-9 reserves 0';
+// DashSync pays a collateral its ProRegTx creates there.
+export const MASTERNODE_FEATURE = 3
+export const MASTERNODE_KEY_ROLE: Record<MasternodeKeyRole, number> = {collateral: 0, voting: 1, owner: 2, operator: 3, platformNode: 4}
+export const MASTERNODE_KEY_CHAINS: MasternodeKeyChain[] = ['owner', 'voting', 'operator']
+export const MASTERNODE_WALKED_CHAINS: MasternodeKeyFilter[] = [...MASTERNODE_KEY_CHAINS, 'collateral']
+// HMAC key of the SLIP-10 ed25519 master.
+export const ED25519_SEED_KEY = 'ed25519 seed'
+// SLIP-10 ed25519 is hardened-only, so platform node keys need the seed. A
+// batch ahead keeps registration passwordless; the pool grows on the next
+// password check when fewer than the gap are unused.
+export const MASTERNODE_PLATFORM_KEY_BATCH = 100
+export const MASTERNODE_PLATFORM_KEY_GAP = 10
 
 export const ADDRESS_PREFIX: Record<'mainnet' | 'testnet', {p2pkh: number; p2sh: number}> = {
   mainnet: {p2pkh: 76, p2sh: 16},
@@ -54,8 +69,8 @@ export const SHIELDED_ADDRESS_WINDOW: AddressWindowPolicy = {
 // DashPay (DIP-15), two chains per contact: DIP-15's own gap, which key-wallet
 // uses for both. Only one payer ever uses a chain, so a short gap covers it.
 export const DASHPAY_ADDRESS_WINDOW: AddressWindowPolicy = {
-  gapLimit: 10,
-  batch: 10,
+  gapLimit: 50,
+  batch: 20,
   maxRounds: 50,
 }
 
@@ -65,6 +80,18 @@ export const DASHPAY_RESCAN_MARGIN_BLOCKS = 24
 // Contact-request fetches a sync start tries before scanning without our DashPay chains.
 export const DASHPAY_START_ATTEMPTS = 3
 export const DASHPAY_START_RETRY_MS = 2_000
+
+// Masternode keys (DIP-3), one walk per owner, voting and operator chain. A
+// wallet runs few nodes, and every round is one Dashscan filter request.
+export const MASTERNODE_KEY_WINDOW: AddressWindowPolicy = {
+  gapLimit: 50,
+  batch: 20,
+  maxRounds: 50,
+}
+// The deepest index a walk can open: the first window plus one gap per widening
+// round. A consent scan must reach as far as discovery did, or it misses a share
+// owner key past the first window.
+export const MASTERNODE_KEY_MAX_INDEX = MASTERNODE_KEY_WINDOW.gapLimit * (MASTERNODE_KEY_WINDOW.maxRounds + 1) - 1
 
 // The p2p child tracks the gap of the two BIP-44 chains by index; a DashPay
 // address sits below both frontiers, so it never moves either.

@@ -104,6 +104,7 @@ export interface WalletUtxosRequest {
   syncIncomplete: boolean
   localSnapshot: boolean
   connectionType: ConnectionType
+  walletDataRevision: number
   refreshKey: number
   reload: number
 }

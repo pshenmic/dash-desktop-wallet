@@ -11,5 +11,10 @@ export interface TransferWizardProps {
   onSubmit: () => void
   submitLabel?: string
   submitDisabled?: boolean
+  submitBusy?: boolean
+  currentStep?: number
+  allowStepClick?: boolean
+  footerNotice?: ReactNode
+  fullWidth?: boolean
   onStepChange?: (index: number) => void
 }

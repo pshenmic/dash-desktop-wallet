@@ -165,6 +165,19 @@ describe('PlatformWorkerService correlation', () => {
     await failures
   })
 
+  it('forwards a DAPI list only when it changes', () => {
+    const sentDapiLists = (): unknown[] => child.postMessage.mock.calls
+      .map(([msg]) => msg as {type: string})
+      .filter(msg => msg.type === 'setEvonodeDapiUrls')
+
+    service.setEvonodeDapiUrls('testnet', ['https://a:443'])
+    service.setEvonodeDapiUrls('testnet', ['https://a:443'])
+    expect(sentDapiLists()).toHaveLength(1)
+
+    service.setEvonodeDapiUrls('testnet', ['https://a:443', 'https://b:443'])
+    expect(sentDapiLists()).toHaveLength(2)
+  })
+
   // Only a running worker can pin evonodes, so a request held for one must not
   // wait on a worker that no longer exists.
   it('forks a new worker for a request made after the old one exited', async () => {

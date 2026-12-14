@@ -30,6 +30,8 @@ export {
   TurnOffIcon,
   FilterIcon,
   EditIcon,
+  PencilIcon,
+  AddressBookIcon,
   DeleteIcon,
   DocumentIcon,
   ChevronIcon,
@@ -58,4 +60,7 @@ export {
   SendIcon,
   ReceiveIcon,
   NotificationIcon,
+  ServerIcon,
+  EvoServerIcon,
+  PercentIcon,
 } from './icons'

@@ -1,4 +1,5 @@
 import {Wallet} from '../types/Wallet'
+import {MasternodeKeys} from '../types/Masternode'
 import {WALLET_SCOPED_TABLES} from '../constants/database'
 
 function fromRow({wallet_id, label, network, encrypted_mnemonic, selected, platform_xpub, core_xpub, dashpay_xpub}): Wallet {
@@ -128,6 +129,43 @@ export class WalletDAO {
   setCoreXpub = async (walletId: string, coreXpub: string): Promise<void> => {
     await this.knex('wallet')
       .update({core_xpub: coreXpub})
+      .where('wallet_id', walletId)
+  }
+
+  // The five columns are written together, so one tells whether the wallet has them.
+  hasMasternodeKeys = async (walletId: string): Promise<boolean> => {
+    const row = await this.knex('wallet')
+      .select('masternode_collateral_xpub')
+      .where('wallet_id', walletId)
+      .first()
+    return row?.masternode_collateral_xpub != null
+  }
+
+  getMasternodeKeys = async (walletId: string): Promise<MasternodeKeys | null> => {
+    const row = await this.knex('wallet')
+      .select('masternode_collateral_xpub', 'masternode_voting_xpub', 'masternode_owner_xpub', 'masternode_operator_public_key', 'masternode_operator_chain_code')
+      .where('wallet_id', walletId)
+      .first()
+    if (row?.masternode_collateral_xpub == null) return null
+
+    return {
+      collateralXpub: row.masternode_collateral_xpub,
+      votingXpub: row.masternode_voting_xpub,
+      ownerXpub: row.masternode_owner_xpub,
+      operatorPublicKey: row.masternode_operator_public_key,
+      operatorChainCode: row.masternode_operator_chain_code,
+    }
+  }
+
+  saveMasternodeKeys = async (walletId: string, keys: MasternodeKeys): Promise<void> => {
+    await this.knex('wallet')
+      .update({
+        masternode_collateral_xpub: keys.collateralXpub,
+        masternode_voting_xpub: keys.votingXpub,
+        masternode_owner_xpub: keys.ownerXpub,
+        masternode_operator_public_key: Buffer.from(keys.operatorPublicKey),
+        masternode_operator_chain_code: Buffer.from(keys.operatorChainCode),
+      })
       .where('wallet_id', walletId)
   }
 
