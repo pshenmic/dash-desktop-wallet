@@ -335,7 +335,13 @@ export class SyncService {
   private feedBulkPool = (): void => {
     if (!this.bulkPool || !this.lockPool) return
     if (this.bulkPool.network !== this.lockPool.network) return
-    this.bulkPool.addAddresses(this.lockPool.takeAddresses())
+    // An empty bulk pool has no slots to fill from the surplus above the lock
+    // reserve yet; split the spare book so it starts dialling while the lock
+    // pool keeps half to redial with.
+    const reserve = this.bulkPool.knownAddresses === 0
+      ? Math.floor(this.lockPool.spareAddresses / 2)
+      : undefined
+    this.bulkPool.addAddresses(this.lockPool.takeAddresses(reserve))
   }
 
   private startInner = async (cmd: P2PStartMessage): Promise<void> => {
