@@ -110,6 +110,11 @@ const noopEvents = {
   chainLocked: () => undefined,
   evonodeDapiUrls: () => undefined,
   platformQuorums: () => undefined,
+  masternodeList: () => undefined,
+  listedMasternodes: () => undefined,
+  proposals: () => undefined,
+  proposalVotes: () => undefined,
+  voteRelayed: () => undefined,
 }
 
 const start = (service: SyncService, peerOverrides: PeerOverrides): Promise<void> => service.start({
@@ -122,6 +127,7 @@ const start = (service: SyncService, peerOverrides: PeerOverrides): Promise<void
   seedUtxos: [],
   unconfirmedInputOutpoints: [],
   cfilterCursor: null,
+  watchedProviders: [],
   peerOverrides,
 })
 

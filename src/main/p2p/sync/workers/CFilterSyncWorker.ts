@@ -79,6 +79,7 @@ export class CFilterSyncWorker extends Worker {
   private readonly unconfirmedInputOutpoints: UnconfirmedInputOutpoint[]
   private readonly initialCfilterCursor: number | null
   private readonly birthdayHeight: number
+  private readonly foreignBlock: (hashWire: Uint8Array) => boolean
 
   // ── chain state (mutable: extended on tip-follow) ────────────────────────
   private chainTipHeight: number
@@ -168,6 +169,8 @@ export class CFilterSyncWorker extends Worker {
     this.unconfirmedInputOutpoints = opts.unconfirmedInputOutpoints
     this.initialCfilterCursor = opts.cfilterCursor
     this.watchSet = new WatchSet(opts.network, opts.gapLimit, opts.watchAddresses)
+    this.watchSet.watchProviders(opts.watchedProviders)
+    this.foreignBlock = opts.foreignBlock
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     this.M = this.peerPool.messages as any
@@ -306,23 +309,45 @@ export class CFilterSyncWorker extends Worker {
     if (added === 0) return
 
     if (rewindToHeight != null) {
-      // Only ever down: a cursor still below the target reaches these addresses anyway.
-      const target = Math.min(this.cfilter.cursor, Math.max(this.birthdayHeight, rewindToHeight))
-      log.info(`addWatchAddresses +${added} (total ${this.watchSet.size}); rewinding cursor to h=${target}`)
-      this.clearInflightBatches()
-      this.matchedBlocks.clear()
-      this.cfilter.cursor = target
-      this.emit('cursorReset', {walletId: this.walletId, height: target})
+      this.rewindCursor(rewindToHeight, `addWatchAddresses +${added} (total ${this.watchSet.size})`)
     } else {
       log.info(`addWatchAddresses +${added} (total ${this.watchSet.size}); forward-only (no rewind)`)
     }
+    this.resumeScan()
+  }
 
+  // Rewinds even for a node already watched: it may have been watched before its
+  // registration was indexed, with no height to rewind to.
+  watchProviders = (proTxHashes: string[], rewindToHeight?: number): void => {
+    if (this.stopped || (this.watchSet.watchProviders(proTxHashes) === 0 && rewindToHeight == null)) return
+    if (rewindToHeight != null) this.rewindCursor(rewindToHeight, `watching ${proTxHashes.length} masternode(s)`)
+    this.resumeScan()
+  }
+
+  // Only ever down: a cursor still below the target reaches the new items anyway.
+  private rewindCursor(height: number, reason: string): void {
+    const target = Math.min(this.cfilter.cursor, Math.max(this.birthdayHeight, height))
+    log.info(`${reason}; rewinding cursor to h=${target}`)
+    this.clearInflightBatches()
+    this.matchedBlocks.clear()
+    this.cfilter.cursor = target
+    // The walk began at the old cursor's checkpoint and the scan holds at a height
+    // with no filter header, so a cursor below that takes the walk down with it.
+    if (this.anchorHeight > 0 && this.anchorHeight >= target) {
+      this.anchorWalk(target)
+      log.info(`cursor is below the filter headers held; walking them again from h=${this.cfHeaders.walkStart}`)
+    }
+    this.emit('cursorReset', {walletId: this.walletId, height: target})
+  }
+
+  private resumeScan(): void {
     if (this.phase === 'cfheaders' || this.phase === 'cfcheckpt' || this.phase === 'connecting') return
     if (this.heightToFilterHeader.size === 0) {
       this.requestCheckpoints()
       return
     }
     this.emitStatus('cfilters')
+    this.walkCFHeadersNext()
     this.pumpCFilters()
   }
 
@@ -456,6 +481,9 @@ export class CFilterSyncWorker extends Worker {
     }
     const blockHashHex = block.hash()
     const blockHashWire = displayHexToWire(blockHashHex)
+    // Our own request first: the registry may have fetched this very block before
+    // (a ProRegTx paying this wallet), and its claim must not swallow ours.
+    if (!this.blockFetcher.owns(blockHashWire) && this.foreignBlock(blockHashWire)) return
 
     // block.hash() covers the 80-byte header and nothing else, so matching the
     // hash we asked for proves only that the header is ours. The transaction
@@ -521,7 +549,14 @@ export class CFilterSyncWorker extends Worker {
       })
     }
 
-    const start = Math.max(this.birthdayHeight, this.cfilter.cursor)
+    this.anchorWalk(Math.max(this.birthdayHeight, this.cfilter.cursor))
+    log.info(`received ${headers.length} checkpoints; anchor at h=${this.anchorHeight}; cached headers=${this.heightToFilterHeader.size}`)
+    this.walkCFHeadersNext()
+  }
+
+  // Starts the filter-header walk at the checkpoint below `start`, the lowest
+  // height the scan will ask a filter for.
+  private anchorWalk(start: number): void {
     const anchorCkpt = Math.floor((start - 1) / 1000) * 1000
     if (anchorCkpt > 0 && this.checkpoints.has(anchorCkpt)) {
       this.anchorHeight = anchorCkpt
@@ -529,9 +564,7 @@ export class CFilterSyncWorker extends Worker {
     } else {
       this.anchorHeight = 0
     }
-    log.info(`received ${headers.length} checkpoints; anchor at h=${this.anchorHeight}; cached headers=${this.heightToFilterHeader.size}`)
     this.cfHeaders.walkStart = Math.max(this.anchorHeight + 1, this.birthdayHeight)
-    this.walkCFHeadersNext()
   }
 
   // ── cfheaders walk ────────────────────────────────────────────────────────
@@ -998,6 +1031,8 @@ export class CFilterSyncWorker extends Worker {
     if (this.stopped) return
     const match = this.watchSet.applyBlock(block, height)
     if (match == null) return
+    if (match.payouts.length > 0) this.emit('payoutUpdates', match.payouts)
+    if (match.txs.length === 0 && match.spends.length === 0) return
     this.emit('blockApplied', {
       walletId: this.walletId,
       height,

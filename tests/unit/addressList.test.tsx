@@ -54,6 +54,13 @@ vi.mock('@renderer/hooks/useReceiveRequests', () => ({
   useReceiveRequests: () => ({ labelsByAddress: harness.labelsByAddress }),
 }))
 
+vi.mock('@renderer/hooks/useShieldedAddresses', () => ({
+  useShieldedAddresses: () => ({ addresses: harness.shieldedAddresses, loading: harness.shieldedChecking }),
+  setShieldedAddresses: vi.fn(),
+  startShieldedSyncWithAddressPool: vi.fn(),
+  topUpShieldedAddresses: vi.fn(),
+}))
+
 vi.mock('@renderer/hooks/useShielded', () => ({
   useShieldedSyncState: () => ({ phase: ShieldedSyncPhase.Idle, notes: [], fetched: 0, total: 0, error: null }),
 }))
@@ -64,6 +71,7 @@ vi.mock('@renderer/hooks/useBalanceVisibility', () => ({
 
 vi.mock('@renderer/api', () => ({
   API: {
+    setAddressLabel: vi.fn(),
     verifyWalletPassword: vi.fn(),
     getShieldedAddresses: vi.fn(),
     addShieldedAddress: vi.fn(),
@@ -191,9 +199,6 @@ function renderAddressList(overrides: Partial<React.ComponentProps<typeof Addres
 
 function renderShieldedTab(query: string, onQueryChange = vi.fn()) {
   harness.stateIndex = 0
-  if (harness.states.length === 0) {
-    harness.states = [harness.shieldedAddresses, harness.shieldedChecking]
-  }
   return collectNodes(ShieldedAddressTab({ walletId: 'wallet-1', query, onQueryChange }))
 }
 
@@ -202,20 +207,18 @@ beforeEach(() => {
   harness.states = []
   harness.searchParams = new URLSearchParams()
   harness.receiving = [
-    coreAddress('yRecvCold111', null),
+    coreAddress('yRecvCold111', 'Cold Storage'),
     coreAddress('yRecvInvoice222', null),
   ]
   harness.change = [
-    coreAddress('yChangeVault333', null, 1),
+    coreAddress('yChangeVault333', 'Change Vault', 1),
   ]
   harness.platformAddresses = [
     platformAddress('tdash1platalpha'),
     platformAddress('tdash1platbeta'),
   ]
   harness.labelsByAddress = new Map([
-    ['yRecvCold111', 'Cold Storage'],
     ['yRecvInvoice222', 'Invoice #42'],
-    ['yChangeVault333', 'Change Vault'],
     ['tdash1platalpha', 'Platform Savings'],
     ['utest1shieldedalpha', 'Private Vault'],
   ])
@@ -228,7 +231,7 @@ afterEach(() => {
 })
 
 describe('AddressList search filter', () => {
-  it('renders SearchField and filters Receiving addresses by label and address', () => {
+  it('renders SearchField and filters Receiving addresses by label, Receive label, and address', () => {
     let nodes = renderAddressList()
     const search = nodes.find(node => node.type === 'search-field')!
     expect(search.props.placeholder).toBe(ADDRESSES_SEARCH_COPY.placeholder)
@@ -299,6 +302,7 @@ describe('AddressList search filter', () => {
 describe('ShieldedAddressTab search filter', () => {
   it('omits SearchField while checking or locked and filters unlocked Shielded addresses by label and address', () => {
     harness.shieldedChecking = true
+    harness.shieldedAddresses = null
     const checkingNodes = renderShieldedTab('vault')
     expect(checkingNodes.some(node => node.type === 'list-skeleton')).toBe(true)
     expect(checkingNodes.some(node => node.type === 'search-field')).toBe(false)

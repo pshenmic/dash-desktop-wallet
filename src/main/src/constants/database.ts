@@ -18,6 +18,10 @@ export const WALLET_SCOPED_TABLES = [
   'platform_addresses',
   'platform_transaction_parts',
   'platform_transactions',
+  'masternodes',
+  'masternode_identities',
+  'masternode_imported_keys',
+  'platform_node_keys',
 ] as const
 
 // Batched statements stay under both SQLite ceilings: knex builds a multi-row

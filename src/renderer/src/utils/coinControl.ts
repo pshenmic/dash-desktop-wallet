@@ -285,5 +285,14 @@ export function toShieldedSpendSource(
   }
 }
 
+export function pruneUnavailableCoreOutpoints(
+  outpoints: string[],
+  utxos: SelectableUtxo[],
+): string[] {
+  const available = new Set(utxos.filter(utxo => !utxo.isLocked).map(outpointKey))
+  const pruned = outpoints.filter(outpoint => available.has(outpoint))
+  return pruned.length === outpoints.length ? outpoints : pruned
+}
+
 export const outpointKey = (outpoint: {txid: string; vout: number}): string =>
   `${outpoint.txid}:${outpoint.vout}`

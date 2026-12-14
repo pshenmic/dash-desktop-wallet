@@ -21,8 +21,9 @@ import RetryButton from '@renderer/components/ui/RetryButton'
 import { NoResultsTone } from '@renderer/enums/NoResultsTone'
 import type { AddressTabContentProps } from '@renderer/types/Addresses'
 import type { AddressListProps } from '@renderer/types/ExportKey'
+import { API } from '@renderer/api'
 import { WalletAddressDto } from '@renderer/api/types'
-import { matchesAddressQuery } from '@renderer/utils/addressSearch'
+import { matchesAddressQuery, resolveAddressLabel } from '@renderer/utils/addressLabels'
 
 function TabContent<T>({
   items,
@@ -117,13 +118,13 @@ export default function AddressList({ coreGated = false, onExportKey }: AddressL
 
   const visibleReceiving = useMemo(
     () => receiving.filter(item =>
-      matchesAddressQuery(item.address, labelsByAddress.get(item.address), query),
+      matchesAddressQuery(item.address, resolveAddressLabel(item.label, labelsByAddress.get(item.address)).label, query),
     ),
     [receiving, labelsByAddress, query],
   )
   const visibleChange = useMemo(
     () => change.filter(item =>
-      matchesAddressQuery(item.address, labelsByAddress.get(item.address), query),
+      matchesAddressQuery(item.address, resolveAddressLabel(item.label, labelsByAddress.get(item.address)).label, query),
     ),
     [change, labelsByAddress, query],
   )
@@ -134,14 +135,25 @@ export default function AddressList({ coreGated = false, onExportKey }: AddressL
     [platformAddresses, labelsByAddress, query],
   )
 
-  const renderAddress = (item: WalletAddressDto): React.JSX.Element => (
-    <AddressCard
-      key={item.address}
-      {...item}
-      label={labelsByAddress.get(item.address) ?? null}
-      onExportKey={onExportKey ? () => onExportKey({ address: item.address, path: item.derivationPath }) : undefined}
-    />
-  )
+  const handleSaveLabel = (address: string) => async (nextLabel: string): Promise<void> => {
+    if (!walletId) return
+    await API.setAddressLabel(walletId, address, nextLabel)
+    await refreshAddresses(walletId)
+  }
+
+  const renderAddress = (item: WalletAddressDto): React.JSX.Element => {
+    const resolved = resolveAddressLabel(item.label, labelsByAddress.get(item.address))
+    return (
+      <AddressCard
+        key={item.address}
+        {...item}
+        label={resolved.label}
+        labelLocked={resolved.lockedByReceive}
+        onSaveLabel={walletId && !resolved.lockedByReceive ? handleSaveLabel(item.address) : undefined}
+        onExportKey={onExportKey ? () => onExportKey({ address: item.address, path: item.derivationPath }) : undefined}
+      />
+    )
+  }
 
   const tabItems = [
     {

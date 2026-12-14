@@ -18,7 +18,7 @@ vi.mock('react-dom', () => ({createPortal: (element: ReactNode) => element}))
 vi.mock('dash-ui-kit/react', () => ({DashLogo: 'svg', useTheme: () => ({theme: 'light'})}))
 vi.mock('@renderer/contexts/ConnectionModeContext', () => ({useConnectionModeContext: () => ({showSyncWarning: true})}))
 vi.mock('@renderer/hooks/useFiat', () => ({useFiat: () => ({rateReady: false, format: () => '$0.00'})}))
-vi.mock('@renderer/components/dash-ui-kit-extended', () => ({Button: 'button', ArrowIcon: 'svg', CreditsIcon: 'svg', CrossIcon: 'svg', HighlightedIdentifier: 'span', ShieldSmallIcon: 'svg', Text: 'span', Tooltip: 'span'}))
+vi.mock('@renderer/components/dash-ui-kit-extended', () => ({Button: 'button', ArrowIcon: 'svg', CreditsIcon: 'svg', CrossIcon: 'svg', HighlightedIdentifier: 'span', ShieldSmallIcon: 'svg', Text: 'span', Tooltip: 'span', TooltipBubble: 'span'}))
 vi.mock('@renderer/components/dash-ui-kit-extended/icons', () => ({FilterIcon: 'svg', LockIcon: 'svg', QrCodeIcon: 'svg', RefreshIcon: 'svg'}))
 vi.mock('@renderer/components/modal/AddressQrModal', () => ({default: 'dialog'}))
 vi.mock('@renderer/components/ui/Checkbox', () => ({default: 'input'}))
@@ -452,5 +452,50 @@ describe('coin control UTXO refresh', () => {
     expect(nowLockedRow.props.disabled).toBe(true)
     const unlockButton = afterLock.find(node => node.type === 'button' && node.props['aria-label'] === 'Unlock UTXO coin:0')!
     expect(unlockButton.props['aria-pressed']).toBe(true)
+  })
+
+  it.each([
+    {
+      label: 'spent outpoint',
+      selection: {kind: 'coreOutpoints' as const, outpoints: ['spent:0']},
+      utxos: [{...modalProps().utxos[0], txid: 'fresh', isLocked: false}],
+    },
+    {
+      label: 'locked outpoint',
+      selection: {kind: 'coreOutpoints' as const, outpoints: ['locked:0']},
+      utxos: [
+        {...modalProps().utxos[0], txid: 'locked', isLocked: true},
+        {...modalProps().utxos[0], txid: 'fresh', isLocked: false},
+      ],
+    },
+  ])('prunes $label from the draft so selecting a valid UTXO enables Apply', ({selection, utxos}) => {
+    const props = {...modalProps(), selection, utxos}
+    const initial = render(props)
+    expect(applyButton(initial).props.disabled).toBe(true)
+
+    const freshRow = initial.find(node => node.key === 'fresh:0')!
+    expect(freshRow.props.checked).toBe(false)
+    ;(freshRow.props.onChange as (checked: boolean) => void)(true)
+
+    const updated = render(props)
+    expect(updated.find(node => node.key === 'fresh:0')!.props.checked).toBe(true)
+    const apply = applyButton(updated)
+    expect(apply.props.disabled).toBe(false)
+    ;(apply.props.onClick as () => void)()
+    expect(props.onApply).toHaveBeenCalledWith({kind: 'coreOutpoints', outpoints: ['fresh:0']})
+  })
+
+  it('prunes spent outpoints while keeping remaining valid outpoints applyable', () => {
+    const props = {
+      ...modalProps(),
+      selection: {kind: 'coreOutpoints' as const, outpoints: ['spent:0', 'coin:0']},
+      utxos: [modalProps().utxos[0]],
+    }
+    const nodes = render(props)
+    expect(nodes.find(node => node.key === 'coin:0')!.props.checked).toBe(true)
+    const apply = applyButton(nodes)
+    expect(apply.props.disabled).toBe(false)
+    ;(apply.props.onClick as () => void)()
+    expect(props.onApply).toHaveBeenCalledWith({kind: 'coreOutpoints', outpoints: ['coin:0']})
   })
 })

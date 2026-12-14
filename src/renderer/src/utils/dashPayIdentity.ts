@@ -7,15 +7,15 @@ import { dashPayMissingKeys, dashPayReadiness } from './dashPayReadiness'
 import { matchesIdentityQuery } from './dpnsLabel'
 import { withParams } from './searchParams'
 
-export function resolveActiveIdentity({ identities, requested, stored }: ActiveIdentityInput): ActiveIdentityResolution {
+export function resolveActiveIdentity({ identities, requested, stored, now = Date.now() }: ActiveIdentityInput): ActiveIdentityResolution {
   const ordered = [...identities].sort((a, b) => a.identityIndex - b.identityIndex)
   const requestedIdentity = ordered.find(identity => identity.identifier === requested)
   if (requestedIdentity != null) return { identity: requestedIdentity, source: ActiveIdentitySource.Requested }
   const storedIdentity = ordered.find(identity => identity.identifier === stored)
   if (storedIdentity != null) return { identity: storedIdentity, source: ActiveIdentitySource.Stored }
-  const fallback = ordered.find(identity => dashPayReadiness(identity).readiness === DashPayReadiness.Ready)
+  const fallback = ordered.find(identity => dashPayReadiness(identity, now).readiness === DashPayReadiness.Ready)
     ?? ordered.find(identity => identity.usernames.length > 0)
-    ?? ordered.find(identity => dashPayMissingKeys(identity.keys).length === 0)
+    ?? ordered.find(identity => dashPayMissingKeys(identity.keys, now).length === 0)
     ?? ordered[0]
   if (fallback == null) return { identity: null, source: ActiveIdentitySource.None }
   return { identity: fallback, source: ActiveIdentitySource.Fallback }

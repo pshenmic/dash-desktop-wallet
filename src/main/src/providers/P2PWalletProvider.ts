@@ -12,6 +12,12 @@ import {confirmationsAt} from '../utils/confirmations'
 import {dedupeTransactions} from '../utils/dedupeTransactions'
 import {AddressUsage} from '../types/AddressDiscovery'
 import {ConnectionStatus} from '../types/ConnectionStatus'
+import {Masternode, MasternodeKeyFilter, NetworkMasternode} from '../types/Masternode'
+import {Network} from '../types/Network'
+import {nodeKeyValues} from '../utils/masternodes'
+import {registeredPlatformNodeIds} from '../utils/platformNodeKeys'
+import {GovernanceVote, Proposal, ProposalTally} from '../types/Governance'
+import {isStaleProposal, proposalTally} from '../utils/governance'
 import {Logger} from '../utils/logger'
 
 const log = new Logger('prevout')
@@ -27,6 +33,7 @@ export class P2PWalletProvider implements WalletProvider {
     private readonly walletSyncService: WalletSyncService,
     private readonly addressDAO: AddressDAO,
     private readonly prevOutService: CorePrevOutService,
+    private readonly network: Network,
   ) {}
 
   async getWalletTransactions(): Promise<Transaction[]> {
@@ -130,6 +137,66 @@ export class P2PWalletProvider implements WalletProvider {
   // cannot answer for indexes beyond the current window.
   async scanAddressUsage(): Promise<AddressUsage[] | null> {
     return null
+  }
+
+  // Answers from the proven list the p2p index last sent. A collateral created
+  // outside its ProRegTx has no address there, so ours is filled in from the coin.
+  async getMasternodes(filter: MasternodeKeyFilter, values: string[]): Promise<NetworkMasternode[] | null> {
+    const list = this.walletSyncService.getMasternodeList(this.network)
+    if (list == null) return null
+    const wanted = new Set(values)
+    const coins = filter === 'collateral'
+      ? new Map((await this.getWalletUtxos()).map(({txId, vOut, address}) => [`${txId}:${vOut}`, address]))
+      : new Map<string, string>()
+    return list
+      .map(node => node.collateralAddress != null ? node
+        : {...node, collateralAddress: coins.get(`${node.collateralTxid}:${node.collateralVout}`) ?? null})
+      .filter(node => nodeKeyValues(filter, node).some(key => wanted.has(key)))
+  }
+
+  // The SML only carries nodes that still exist, so the wallet's own special-
+  // transaction history is what remembers a revoked or dissolved one. Both are
+  // chain data; neither is the local key table.
+  async getRegisteredPlatformNodeIds(): Promise<Set<string> | null> {
+    const status = this.walletSyncService.getStatus()
+    if (status.phase !== 'synced' || status.walletId !== this.walletId) return null
+    const list = this.walletSyncService.getMasternodeList(this.network)
+    if (list == null) return null
+
+    const ids = new Set(list.flatMap(({platformNodeId}) => platformNodeId == null ? [] : [platformNodeId]))
+    for (const id of registeredPlatformNodeIds(await this.transactionDAO.getRawSpecialTransactions(this.walletId))) {
+      ids.add(id)
+    }
+    return ids
+  }
+
+  // A fresh node not indexed yet has no height to rewind to, so it stays fresh.
+  async watchMasternodes(owned: Masternode[], fresh: Masternode[]): Promise<string[]> {
+    const rewound = fresh.filter(({registeredHeight}) => registeredHeight != null)
+    await this.walletSyncService.watchProviders(this.walletId, owned.map(({proTxHash}) => proTxHash),
+      rewound.length > 0 ? Math.min(...rewound.map(({registeredHeight}) => registeredHeight!)) : undefined)
+    return rewound.map(({proTxHash}) => proTxHash)
+  }
+
+  // chain.db drops stale proposals as it opens; one that went stale since is dropped here.
+  async getProposals(): Promise<Proposal[] | null> {
+    const now = Math.floor(Date.now() / 1000)
+    return this.walletSyncService.getProposals(this.network)?.filter(proposal => !isStaleProposal(proposal, now, this.network)) ?? null
+  }
+
+  // Each vote is checked against the proven list's current voting key.
+  async getProposalTally(proposalHash: string): Promise<ProposalTally | null> {
+    const votes = await this.getProposalVotes(proposalHash)
+    const masternodes = this.walletSyncService.getMasternodeList(this.network)
+    return votes == null || masternodes == null ? null : proposalTally(votes, masternodes)
+  }
+
+  async getProposalVotes(proposalHash: string): Promise<GovernanceVote[] | null> {
+    return this.walletSyncService.getProposalVotes(this.network, proposalHash)
+  }
+
+  async refreshGovernance(proposalHash?: string): Promise<void> {
+    this.walletSyncService.refreshGovernance(proposalHash)
   }
 
   private p2pkhScript(address: string): Script {

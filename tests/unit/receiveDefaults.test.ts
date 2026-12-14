@@ -14,6 +14,7 @@ import {
   receiveRequestKind,
   receiveShieldedAddresses,
   toReceiveRequest,
+  unclaimedReceiveShieldedAddresses,
 } from '../../src/renderer/src/utils/receiveDefaults'
 import type { WalletAddressDto } from '../../src/renderer/src/api/types'
 
@@ -193,6 +194,13 @@ describe('nextReceivePlatformAddress', () => {
   })
 })
 
+describe('unclaimedReceiveShieldedAddresses', () => {
+  it('filters out both funded addresses and addresses claimed by payment requests', () => {
+    const balances = new Map<string, bigint>([['s1', 10n], ['s2', 0n]])
+    expect(unclaimedReceiveShieldedAddresses(['s1', 's2', 's3', 's4'], balances, new Set(['s2']))).toEqual(['s3', 's4'])
+  })
+})
+
 describe('nextReceiveShieldedAddress', () => {
   it('picks the first unfunded shielded address that has not been claimed', () => {
     const balances = new Map<string, bigint>([['s1', 10n]])
@@ -242,6 +250,7 @@ describe('receiveRequestKind and toReceiveRequest', () => {
         amountDuffs: 250_000_000n,
         label: 'Invoice #7',
         message: null,
+        lockIncoming: false,
         createdAt: 1_700_000_000_000,
       }),
     ).toEqual({
@@ -251,6 +260,7 @@ describe('receiveRequestKind and toReceiveRequest', () => {
       address: platform,
       amountDuffs: 250_000_000n,
       label: 'Invoice #7',
+      lockIncoming: false,
       createdAt: 1_700_000_000_000,
     })
   })

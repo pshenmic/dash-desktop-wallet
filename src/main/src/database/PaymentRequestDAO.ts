@@ -2,7 +2,7 @@ import type {Knex} from 'knex'
 import {PaymentRequest} from '../types/PaymentRequest'
 import {isConstraintViolation} from './errors'
 
-function fromRow({id, wallet_id, address, amount_duffs, label, message, created_at}): PaymentRequest {
+function fromRow({id, wallet_id, address, amount_duffs, label, message, lock_incoming, created_at}): PaymentRequest {
   return {
     id,
     walletId: wallet_id,
@@ -10,6 +10,7 @@ function fromRow({id, wallet_id, address, amount_duffs, label, message, created_
     amountDuffs: amount_duffs == null ? null : BigInt(amount_duffs),
     label,
     message,
+    lockIncoming: Boolean(lock_incoming),
     createdAt: created_at,
   }
 }
@@ -23,13 +24,21 @@ export class PaymentRequestDAO {
 
   getRequests = async (walletId: string): Promise<PaymentRequest[]> => {
     const rows = await this.knex('payment_requests')
-      .select('id', 'wallet_id', 'address', 'amount_duffs', 'label', 'message', 'created_at')
+      .select('id', 'wallet_id', 'address', 'amount_duffs', 'label', 'message', 'lock_incoming', 'created_at')
       .where('wallet_id', walletId)
       .orderBy('created_at', 'desc')
     return rows.map(fromRow)
   }
 
-  insertRequest = async (walletId: string, address: string, amountDuffs: bigint | null, label: string | null, message: string | null, createdAt: number): Promise<void> => {
+  // The addresses whose incoming coins must be locked as they arrive.
+  getLockIncomingAddresses = async (walletId: string): Promise<Set<string>> => {
+    const rows = await this.knex('payment_requests')
+      .select('address')
+      .where({wallet_id: walletId, lock_incoming: true})
+    return new Set(rows.map(({address}) => address as string))
+  }
+
+  insertRequest = async (walletId: string, address: string, amountDuffs: bigint | null, label: string | null, message: string | null, createdAt: number, lockIncoming = false): Promise<void> => {
     try {
       await this.knex('payment_requests').insert({
         wallet_id: walletId,
@@ -37,6 +46,7 @@ export class PaymentRequestDAO {
         amount_duffs: amountDuffs?.toString() ?? null,
         label,
         message,
+        lock_incoming: lockIncoming,
         created_at: createdAt,
       })
     } catch (error) {
