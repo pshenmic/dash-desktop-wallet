@@ -3,7 +3,8 @@ import path from 'path'
 import fs from 'fs'
 import {CORE_ADDRESS_WINDOW, DASHPAY_WATCH_INDEX} from '../../constants/addresses'
 import {ChainStorageFilename} from '../../constants/app'
-import {LOCK_WATCH_SWEEP_INTERVAL_MS, LOCK_WATCH_TTL_MS, PEER_INFO_TIMEOUT_MS, PEER_PROBE_REPLY_TIMEOUT_MS} from '../../constants/chain'
+import {LOCK_WATCH_SWEEP_INTERVAL_MS, LOCK_WATCH_TTL_MS, PEER_INFO_TIMEOUT_MS, PEER_PROBE_REPLY_TIMEOUT_MS, PENDING_TX_TTL_MS, REBROADCAST_INTERVAL_MS, VOTE_OUTCOME_CODE} from '../../constants/chain'
+import {DASHSCAN_LOCK_POLL_MS, DASHSCAN_MASTERNODE_REFRESH_MS, DASHSCAN_SSE_WAIT_MS} from '../../constants/dashscan'
 import {dataPath} from '../../utils/dataPath'
 import {Address} from '../../types/Address'
 import {GroupedAddresses} from '../../types/GroupedAddresses'
@@ -12,7 +13,6 @@ import {logChildOutput} from '../../logTransport'
 import {currentLogLevel} from '../../utils/logger'
 import {WalletDAO} from '../../database/WalletDAO'
 import {CHILD_OUTPUT_TAIL_LIMIT} from '../../constants/app'
-import {PENDING_TX_TTL_MS, REBROADCAST_INTERVAL_MS} from '../../constants/chain'
 import {PERSIST_ATTEMPTS, PERSIST_RETRY_MS} from '../../constants/database'
 import {AddressDAO} from '../../database/AddressDAO'
 import {PaymentRequestDAO} from '../../database/PaymentRequestDAO'
@@ -27,9 +27,12 @@ import {peerOverridesKey} from '../../../p2p/net/peerOverrides'
 import {ScanCursorGate} from '../../utils/scanCursorGate'
 import {Preferences} from '../../preferences'
 import {Network} from '../../types/Network'
-import {GovernanceVote, Proposal, VoteRelay} from '../../types/Governance'
+import {GovernanceVote, Proposal, VoteOutcome, VoteRelay} from '../../types/Governance'
 import {ListedMasternodes, NetworkMasternode} from '../../types/Masternode'
-import {Transaction as SDKTransaction} from 'dash-core-sdk'
+import {GovernanceVote as SDKGovernanceVote, Transaction as SDKTransaction, VoteSignal} from 'dash-core-sdk'
+import {dashscanEvonodeDapiUrls, dashscanV24Active} from '../../utils/masternodes'
+import {JsonRequestError} from '../../types/JsonRequest'
+import {DashscanClient} from './DashscanClient'
 import {Logger} from '../../utils/logger'
 
 const log = new Logger('walletSync')
@@ -126,6 +129,19 @@ export class WalletSyncService {
   private armedLockTxids = new Map<string, number>()
   private lockListenNetwork: 'mainnet' | 'testnet' | null = null
   private lockListenWalletId: string | undefined = undefined
+  // The rpc session: one API client and the two polls that replace the pool's
+  // push streams.
+  private rpcNetwork: Network | null = null
+  private rpcClient: DashscanClient | null = null
+  private rpcClientNetwork: Network | null = null
+  private rpcMasternodeTimer: ReturnType<typeof setInterval> | null = null
+  private rpcLockTimer: ReturnType<typeof setInterval> | null = null
+  private rpcMasternodesInflight = false
+  private rpcLockPollInflight = false
+  private rpcRebroadcastInflight = false
+  private rpcDapiUrlsKey: string | null = null
+  private readonly rpcLockedOutpoints = new Set<string>()
+  private readonly rpcInstantLockWaits = new Map<string, Promise<string | null>>()
   // The peer settings the child is already running, per network, so an edit it
   // cannot read costs no rebuild.
   private sentPeerOverrides = new Map<Network, string>()
@@ -149,12 +165,56 @@ export class WalletSyncService {
     transactionDAO: TransactionDAO,
     preferences: Preferences,
     paymentRequestDAO?: PaymentRequestDAO,
+    private readonly dashscanFactory: (network: Network) => DashscanClient = network => new DashscanClient(network),
   ) {
     this.walletDAO = walletDAO
     this.addressDAO = addressDAO
     this.transactionDAO = transactionDAO
     this.preferences = preferences
     this.paymentRequestDAO = paymentRequestDAO
+  }
+
+  private isRpcMode(): boolean {
+    return this.preferences.general.connectionType === 'rpc'
+  }
+
+  private dashscan(network: Network): DashscanClient {
+    if (this.rpcClient == null || this.rpcClientNetwork !== network) {
+      this.rpcClient = this.dashscanFactory(network)
+      this.rpcClientNetwork = network
+    }
+    return this.rpcClient
+  }
+
+  // The transport only needs a network; the selected wallet answers when no
+  // listen has run yet.
+  private async transportNetwork(): Promise<Network> {
+    if (this.lockListenNetwork != null) return this.lockListenNetwork
+    const wallet = await this.walletDAO.getSelectedWallet()
+    if (wallet == null) throw new Error('No wallet selected')
+    return wallet.network
+  }
+
+  // One SSE per txid, shared by the pre-broadcast open and a later waiter.
+  private startRpcInstantLockWait = (
+    network: Network,
+    txid: string,
+    timeoutMs: number,
+    checkFirst: boolean,
+  ): Promise<string | null> => {
+    const existing = this.rpcInstantLockWaits.get(txid)
+    if (existing != null) return existing
+
+    const wait = this.dashscan(network).waitForInstantLock(txid, timeoutMs, checkFirst)
+      .then(hex => {
+        if (hex != null) this.recordInstantLock(txid, hex)
+        return hex
+      })
+      .finally(() => {
+        this.rpcInstantLockWaits.delete(txid)
+      })
+    this.rpcInstantLockWaits.set(txid, wait)
+    return wait
   }
 
   private ensureChild(): UtilityProcess {
@@ -391,6 +451,10 @@ export class WalletSyncService {
   // 'stopped', because the utility process had not yet emitted 'connecting'.
   // Phase progression streams via getStatus instead.
   startSync = async (walletId: string): Promise<void> => {
+    if (this.isRpcMode()) {
+      log.info('startSync ignored in rpc mode')
+      return
+    }
     const wallet = await this.walletDAO.getWalletById(walletId)
     if (!wallet) {
       throw new Error(`Wallet ${walletId} not found`)
@@ -468,8 +532,14 @@ export class WalletSyncService {
     this.deletedWalletIds.add(walletId)
     this.watchedProviderCommands.delete(walletId)
     if (this.activeWalletId === walletId) this.stopSync()
-    if (this.lockListenWalletId === walletId && this.lockListenNetwork && this.child) {
-      await this.sendLockListen(this.lockListenNetwork)
+    if (this.lockListenWalletId === walletId) {
+      if (this.isRpcMode()) {
+        this.stopRpcSession()
+        this.stopRebroadcastLoop()
+        this.lockListenWalletId = undefined
+      } else if (this.lockListenNetwork && this.child) {
+        await this.sendLockListen(this.lockListenNetwork)
+      }
     }
     await this.persistQueue
   }
@@ -545,6 +615,10 @@ export class WalletSyncService {
   getListedMasternodes = (network: Network): ListedMasternodes | null => this.listedMasternodes.get(network) ?? null
 
   refreshListedMasternodes(): void {
+    if (this.isRpcMode()) {
+      void this.refreshRpcMasternodes()
+      return
+    }
     if (this.child) this.send({type: 'refreshMasternodes'})
   }
 
@@ -563,14 +637,41 @@ export class WalletSyncService {
     if (proposalHash != null) this.send({type: 'syncProposalVotes', proposalHash})
   }
 
-  // Over the lock pool, in both modes.
-  relayVote = async (vote: Uint8Array): Promise<VoteRelay> => {
+  // Over the lock pool in p2p, and over Dashscan's Core node in rpc.
+  relayVote = async (voteBytes: Uint8Array): Promise<VoteRelay> => {
+    if (this.isRpcMode()) {
+      const vote = SDKGovernanceVote.fromBytes(voteBytes)
+      if (vote.signal !== VoteSignal.FUNDING) throw new Error('Only funding votes can be relayed here')
+      const outcome = (Object.keys(VOTE_OUTCOME_CODE) as VoteOutcome[])
+        .find(name => VOTE_OUTCOME_CODE[name] === vote.outcome)
+      if (outcome == null) throw new Error(`Unknown vote outcome: ${vote.outcome}`)
+      const network = await this.transportNetwork()
+      try {
+        await this.dashscan(network).relayVote(vote.parentHash, {
+          collateralTxId: vote.masternodeOutpoint.txId,
+          collateralIndex: vote.masternodeOutpoint.vOut,
+          outcome,
+          time: vote.time,
+          signature: Buffer.from(vote.signature, 'hex').toString('base64'),
+        })
+        return {peers: 1, accepted: 1}
+      } catch (err) {
+        // Core drops a vote it refuses and p2p reports accepted 0; one node's
+        // refusal must not fail the other nodes in the batch.
+        if (((err as JsonRequestError).status ?? 500) < 500) {
+          locks.warn(`vote ${vote.hash} rejected by Dashscan:`, err)
+          return {peers: 0, accepted: 0}
+        }
+        throw err
+      }
+    }
+
     if (this.lockListenNetwork) await this.startLockListen(this.lockListenNetwork, this.lockListenWalletId)
     if (!this.child) throw new Error('relayVote: p2p transport not started — no wallet selected')
     const requestId = randomUUID()
     return new Promise<VoteRelay>((resolve, reject) => {
       this.pendingVoteRelays.set(requestId, {resolve, reject})
-      this.send({type: 'relayVote', requestId, vote})
+      this.send({type: 'relayVote', requestId, vote: voteBytes})
     })
   }
 
@@ -651,11 +752,30 @@ export class WalletSyncService {
       log.error('refreshWatchedTxids failed:', err))
   }
 
-  // Runs in both connection modes: an rpc-mode wallet still needs InstantSend
-  // locks for asset-lock funding, and nothing else listens for them.
+  // Runs in both connection modes: p2p starts the lock pool, rpc starts the
+  // Dashscan polls that replace its push streams.
   startLockListen = async (network: 'mainnet' | 'testnet', walletId?: string): Promise<void> => {
+    if (this.isRpcMode()) {
+      this.startRpcSession(network, walletId)
+      return
+    }
+    this.stopRpcSession()
     if (this.lockListenNetwork === network && this.lockListenWalletId === walletId && this.child) return
     await this.sendLockListen(network, walletId)
+  }
+
+  // A connection-type change replaces the transport; a failure must not make the
+  // renderer think the applied preference did not land.
+  reloadConnectionType = async (): Promise<void> => {
+    try {
+      await this.shutdown()
+      const selected = await this.walletDAO.getSelectedWallet()
+      if (selected == null) return
+      await this.startLockListen(selected.network, selected.walletId)
+      if (!this.isRpcMode()) await this.startSync(selected.walletId)
+    } catch (err) {
+      log.error('connection-type transport restart failed:', err)
+    }
   }
 
   // The pools are built from the peer preferences when they start, so an edit
@@ -724,6 +844,109 @@ export class WalletSyncService {
     this.startRebroadcastLoop()
   }
 
+  // rpc mode has no push streams, so the two things the lock pool used to push
+  // are polled here: the masternode list it learned from peers, and the coins a
+  // payment request reserves as they arrive.
+  private startRpcSession = (network: Network, walletId?: string): void => {
+    if (this.rpcNetwork === network && this.lockListenWalletId === walletId && this.rpcMasternodeTimer != null) return
+    this.stopRpcSession()
+    this.lockListenNetwork = network
+    this.lockListenWalletId = walletId
+    this.rpcNetwork = network
+    locks.info(`listen on ${network} over Dashscan (wallet=${walletId ?? 'none'})`)
+    this.startRebroadcastLoop()
+    void this.refreshRpcMasternodes()
+    this.rpcMasternodeTimer = setInterval(() => {
+      void this.refreshRpcMasternodes()
+    }, DASHSCAN_MASTERNODE_REFRESH_MS)
+    this.rpcMasternodeTimer.unref?.()
+    this.rpcLockTimer = setInterval(() => {
+      void this.pollIncomingLocks(network, walletId)
+    }, DASHSCAN_LOCK_POLL_MS)
+    this.rpcLockTimer.unref?.()
+    void this.pollIncomingLocks(network, walletId)
+  }
+
+  private stopRpcSession = (): void => {
+    if (this.rpcMasternodeTimer != null) clearInterval(this.rpcMasternodeTimer)
+    if (this.rpcLockTimer != null) clearInterval(this.rpcLockTimer)
+    this.rpcMasternodeTimer = null
+    this.rpcLockTimer = null
+    this.rpcMasternodesInflight = false
+    this.rpcLockPollInflight = false
+    this.rpcNetwork = null
+    this.rpcClient = null
+    this.rpcClientNetwork = null
+    this.rpcDapiUrlsKey = null
+    this.rpcLockedOutpoints.clear()
+    this.rpcInstantLockWaits.clear()
+  }
+
+  private refreshRpcMasternodes = async (): Promise<void> => {
+    if (this.rpcMasternodesInflight) return
+    const network = this.rpcNetwork
+    if (network == null) return
+    this.rpcMasternodesInflight = true
+    try {
+      const [rows, deployments] = await Promise.all([
+        this.dashscan(network).masternodes(),
+        this.dashscan(network).deployments().catch(err => {
+          locks.warn('deployments unavailable:', err)
+          return null
+        }),
+      ])
+      if (this.rpcNetwork !== network || rows.length === 0) return
+      const existing = this.listedMasternodes.get(network)
+      // No deployment answer means no trustworthy ProUpServ version; keep the
+      // previous list or leave this one unset rather than guess.
+      if ((deployments == null || deployments.length === 0) && existing == null) return
+      const proTxHashes = new Set(rows.map(({proTxHash}) => proTxHash))
+      const v24Active = deployments == null || deployments.length === 0
+        ? existing?.v24Active ?? false
+        : dashscanV24Active(deployments)
+      const changed = existing == null || existing.v24Active !== v24Active
+        || proTxHashes.size !== existing.proTxHashes.size
+        || [...proTxHashes].some(hash => !existing.proTxHashes.has(hash))
+      this.listedMasternodes.set(network, {proTxHashes, askedAt: Date.now(), v24Active})
+      if (changed) this.onListedMasternodes?.(network)
+
+      const urls = dashscanEvonodeDapiUrls(rows)
+      const key = urls.join(',')
+      if (key !== this.rpcDapiUrlsKey) {
+        this.rpcDapiUrlsKey = key
+        this.onEvonodeDapiUrls?.(network, urls)
+      }
+    } catch (err) {
+      locks.warn(`masternode list refresh on ${network} failed:`, err)
+    } finally {
+      this.rpcMasternodesInflight = false
+    }
+  }
+
+  private pollIncomingLocks = async (network: Network, walletId?: string): Promise<void> => {
+    if (walletId == null || this.paymentRequestDAO == null || this.rpcLockPollInflight) return
+    this.rpcLockPollInflight = true
+    try {
+      const addresses = await this.paymentRequestDAO.getLockIncomingAddresses(walletId)
+      if (addresses.size === 0) return
+      const utxos = await this.dashscan(network).addressesUtxo([...addresses])
+      let changed = false
+      for (const utxo of utxos) {
+        if (utxo.prevTxHash == null || utxo.vOutIndex == null) continue
+        const outpoint = `${utxo.prevTxHash}:${utxo.vOutIndex}`
+        if (this.rpcLockedOutpoints.has(outpoint)) continue
+        await this.transactionDAO.setUtxoLocked(walletId, utxo.prevTxHash, utxo.vOutIndex, true)
+        this.rpcLockedOutpoints.add(outpoint)
+        changed = true
+      }
+      if (changed) this.markWalletDataChanged(walletId)
+    } catch (err) {
+      locks.warn('incoming lock poll failed:', err)
+    } finally {
+      this.rpcLockPollInflight = false
+    }
+  }
+
   private startLockWatchSweep(): void {
     if (this.lockWatchSweepTimer) return
     this.lockWatchSweepTimer = setInterval(() => {
@@ -757,6 +980,14 @@ export class WalletSyncService {
   waitForInstantLock = (txid: string, timeoutMs: number): Promise<string | null> => {
     const cached = this.instantLocks.get(txid)
     if (cached) return Promise.resolve(cached)
+    if (this.isRpcMode()) {
+      return this.transportNetwork()
+        .then(network => this.startRpcInstantLockWait(network, txid, timeoutMs, true))
+        .catch(err => {
+          locks.warn(`islock wait for ${txid} failed:`, err)
+          return null
+        })
+    }
     if (!this.armedLockTxids.has(txid)) this.watchForInstantLock(txid)
     return new Promise<string | null>(resolve => {
       let done = false
@@ -902,12 +1133,16 @@ export class WalletSyncService {
   }
 
   // The only way a locally-signed transaction reaches the network, in both
-  // connection modes: it goes over the lock pool, which is also the only pool
-  // that can hear the resulting isdlock. Defaults come from
-  // p2p/constants.BROADCAST_POLICY; `policy` overrides the lock knobs.
+  // connection modes. p2p goes over the lock pool; rpc hands it to Dashscan.
   // `resend` is a tx already broadcast once: peers announce a tx a single time, so
   // one they hold can show no witness, and that timeout is not a rejection.
   broadcastTransaction = async (txHex: string, policy?: BroadcastPolicyOverrides, resend = false): Promise<BroadcastResult> => {
+    if (this.isRpcMode()) {
+      const result = await this.broadcastViaDashscan(txHex, !resend)
+      await this.recordOptimisticSpend(txHex).catch(err =>
+        log.error('recordOptimisticSpend failed:', err))
+      return result
+    }
     // Re-forks the utility process if it died since the last send.
     if (this.lockListenNetwork) {
       await this.startLockListen(this.lockListenNetwork, this.lockListenWalletId)
@@ -947,6 +1182,30 @@ export class WalletSyncService {
     return result
   }
 
+  private async broadcastViaDashscan(txHex: string, watchLock: boolean): Promise<BroadcastResult> {
+    const network = await this.transportNetwork()
+    const txid = watchLock ? txidFromHex(txHex) : undefined
+    if (txid != null) {
+      // Subscribe before the tx exists; the SSE route has no getislocks catch-up.
+      void this.startRpcInstantLockWait(network, txid, DASHSCAN_SSE_WAIT_MS, false)
+    }
+    const startedAt = Date.now()
+    const broadcastTxid = await this.dashscan(network).broadcast(txHex)
+    return {
+      txid: broadcastTxid,
+      peersInvited: 1,
+      peersAcked: ['dashscan'],
+      peersDelivered: ['dashscan'],
+      peersPropagated: ['dashscan'],
+      instantLocked: false,
+      islockHex: null,
+      lockLatencyMs: null,
+      waitedForLock: false,
+      rejections: [],
+      durationMs: Date.now() - startedAt,
+    }
+  }
+
   // ── pending-tx upkeep ──────────────────────────────────────────────────────
 
   private startRebroadcastLoop(): void {
@@ -967,14 +1226,37 @@ export class WalletSyncService {
   // Guards against poor propagation and mempool eviction silently dropping a tx
   // while it waits for a block. Instant-locked txs are final and skipped.
   private async rebroadcastPending(): Promise<void> {
-    if (!this.lockListenWalletId || !this.child) return
-    const pending = await this.transactionDAO.getPendingTxs(this.lockListenWalletId, Date.now() - PENDING_TX_TTL_MS)
-    for (const p of pending) {
-      if (p.instantLocked || !p.isLocal) continue
-      const hex = Buffer.from(p.raw).toString('hex')
-      this.broadcastTransaction(hex, undefined, true).catch(() => { /* best-effort re-push */ })
+    if (!this.lockListenWalletId || this.rpcRebroadcastInflight) return
+    this.rpcRebroadcastInflight = true
+    try {
+      const pending = await this.transactionDAO.getPendingTxs(this.lockListenWalletId, Date.now() - PENDING_TX_TTL_MS)
+
+      if (this.isRpcMode()) {
+        const network = this.rpcNetwork
+        if (network == null) return
+        // No cfilter scan will move an rpc row off block_height 0, so the index
+        // is what keeps a confirmed send from being re-pushed until the TTL.
+        for (const p of pending) {
+          if (p.instantLocked || !p.isLocal) continue
+          const tx = await this.dashscan(network).transaction(p.txid).catch(() => null)
+          if (tx?.instantLock != null) this.recordInstantLock(p.txid, tx.instantLock)
+          if (tx != null && ((tx.confirmations ?? 0) > 0 || tx.chainLocked || tx.instantLock != null)) continue
+          const hex = Buffer.from(p.raw).toString('hex')
+          this.broadcastTransaction(hex, undefined, true).catch(() => { /* best-effort re-push */ })
+        }
+        return
+      }
+
+      if (!this.child) return
+      for (const p of pending) {
+        if (p.instantLocked || !p.isLocal) continue
+        const hex = Buffer.from(p.raw).toString('hex')
+        this.broadcastTransaction(hex, undefined, true).catch(() => { /* best-effort re-push */ })
+      }
+      await this.refreshWatchedTxids()
+    } finally {
+      this.rpcRebroadcastInflight = false
     }
-    await this.refreshWatchedTxids()
   }
 
   // Reinstall the worker's isdlock watch set: unconfirmed local txs from SQL,
@@ -1089,6 +1371,8 @@ export class WalletSyncService {
 
   shutdown = async (): Promise<void> => {
     this.stopLockWatchSweep()
+    this.stopRebroadcastLoop()
+    this.stopRpcSession()
     if (!this.child) return
     log.info('shutting down the utility process')
     const child = this.child

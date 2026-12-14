@@ -125,9 +125,10 @@ not undo these:
 `WalletProviderFactory.forWallet()` resolves the `connectionType` preference
 **per call, never cached on a service**. Write features against the
 `WalletProvider` interface so they work in both modes; the source decides the
-address set, not the caller. **The lock pool runs in both modes** — broadcast,
-InstantSend and ChainLock watching, and incoming mempool txs are always up. A tx
-must be armed with `watchForInstantLock` before its lock can arrive.
+address set, not the caller. **The lock pool runs in `p2p` only** — broadcast,
+InstantSend and ChainLock watching, and incoming mempool txs go over Dashscan's
+REST/SSE transport in `rpc`. A p2p tx must be armed with
+`watchForInstantLock`; rpc subscribes to the SSE before broadcasting.
 
 → `docs/wallet-data.md`
 

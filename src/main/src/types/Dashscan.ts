@@ -126,6 +126,33 @@ export interface DashscanMasternode {
   shares?: DashscanMasternodeShare[] | null
 }
 
+// /chain/deployments, the fields rpc mode reads.
+export interface DashscanDeployment {
+  id: string | null
+  active: boolean | null
+  status: string | null
+}
+
+export interface DashscanDeployments {
+  deployments: DashscanDeployment[]
+}
+
+export interface DashscanBroadcastResponse {
+  txid: string
+}
+
+export interface DashscanVoteBody {
+  collateralTxId: string
+  collateralIndex: number
+  outcome: 'yes' | 'no' | 'abstain'
+  time: number
+  signature: string
+}
+
+export interface DashscanVoteResponse {
+  result: unknown
+}
+
 // /governance/proposals, every governance object Core holds, unpaged. Counts are
 // funding votes, weighted; creationTime is an ISO date.
 export interface DashscanProposal {
