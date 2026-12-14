@@ -1757,3 +1757,29 @@ export const PercentIcon: React.FC<IconProps> = ({
     <circle cx="11.25" cy="11.25" r="1.75" stroke="currentColor" strokeWidth="1.5" />
   </svg>
 )
+
+export const CurrencySwapIcon: React.FC<IconProps> = ({
+  color = 'currentColor',
+  size = 12,
+  className = '',
+  onClick,
+}) => (
+  <svg
+    className={className}
+    onClick={onClick}
+    color={color}
+    width={size}
+    height={size}
+    viewBox="0 0 12 12"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+  >
+    <path
+      d="M2 4H10M10 4L7.75 1.75M10 4L7.75 6.25M10 8H2M2 8L4.25 5.75M2 8L4.25 10.25"
+      stroke="currentColor"
+      strokeWidth="1.3"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+)

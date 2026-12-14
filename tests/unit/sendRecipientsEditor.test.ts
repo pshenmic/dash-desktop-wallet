@@ -158,4 +158,39 @@ describe('SendRecipientsEditor', () => {
       .map(nodes => nodes.flatMap(n => typeof n.props.children === 'string' ? [n.props.children] : []).join(''))
     expect(buttonLabels.join(' ')).not.toMatch(/Apply|Reset/i)
   })
+
+  it('passes allowFiatSwitch, maxDuffsCap, and fiatHint allocation limits without changing canonical Dash amounts', () => {
+    const fiatHint = (duffs: bigint) => `~ $${(Number(duffs) / 1e8 * 30).toFixed(2)}`
+    const normalTree = SendRecipientsEditor(props({
+      recipients: [
+        { id: 'a', address: '', amount: '0.25' },
+        { id: 'b', address: '', amount: '' },
+      ],
+      errors: [{ address: null, amount: null }, { address: null, amount: null }],
+      budgetDuffs: 100_000_000n,
+      fiatHint,
+    }))
+    const rows = elements(normalTree).filter(node => node.type === 'allocation-row')
+    expect(rows[0].props.allowFiatSwitch).toBe(true)
+    expect(rows[0].props.maxDuffsCap).toBe(100_000_000n)
+    expect(rows[1].props.allowFiatSwitch).toBe(true)
+    expect(rows[1].props.maxDuffsCap).toBe(75_000_000n)
+    const hints = elements(normalTree)
+      .filter(node => node.type === 'span' && typeof node.props.children === 'string')
+      .map(node => String(node.props.children))
+    expect(hints).toContain('Share of available funds · Up to 1 Dash (~ $30.00) for this recipient')
+    expect(hints).toContain('Share of available funds · Up to 0.75 Dash (~ $22.50) for this recipient')
+
+    const estimateRow = elements(SendRecipientsEditor(props({ budgetIsEstimate: true, fiatHint }))).find(node => node.type === 'allocation-row')!
+    expect(estimateRow.props.allowFiatSwitch).toBe(true)
+    expect(estimateRow.props.maxDuffsCap).toBeNull()
+
+    const nullBudgetRow = elements(SendRecipientsEditor(props({ budgetDuffs: null, fiatHint }))).find(node => node.type === 'allocation-row')!
+    expect(nullBudgetRow.props.allowFiatSwitch).toBe(true)
+    expect(nullBudgetRow.props.maxDuffsCap).toBeNull()
+
+    const denomRow = elements(SendRecipientsEditor(props({ amountDenominations: [100_000_000n], fiatHint }))).find(node => node.type === 'allocation-row')!
+    expect(denomRow.props.allowFiatSwitch).toBe(false)
+    expect(denomRow.props.maxDuffsCap).toBe(100_000_000n)
+  })
 })

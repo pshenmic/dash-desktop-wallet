@@ -7,6 +7,7 @@ import { SEND_AMOUNT_PATTERN } from '@renderer/constants/sendRecipients'
 import { ADDRESS_INPUT, ADDRESS_INPUT_TEXT_SIZES, FIELD_SUBTLE, RECIPIENT_AUTOCOMPLETE_MIN_CHARS } from '@renderer/constants/addressField'
 import { CHIP_ACTION, SURFACE_PANEL } from '@renderer/constants/surfaces'
 import type { SendRecipientsEditorProps } from '@renderer/types/SendRecipients'
+import { formatDashAmountWithFiat } from '@renderer/utils/amountInput'
 import { creditsToDuffs, dashToDuffs, davToDash, duffsToCredits } from '@renderer/utils/balance'
 import { isValidDestinationAddress } from '@renderer/utils/destinationAddress'
 import { autocompleteContacts } from '@renderer/utils/matchingContacts'
@@ -32,6 +33,7 @@ export default function SendRecipientsEditor({
   ownOptionsError = null,
   onRetryOwnOptions,
   addressLabels,
+  fiatHint,
   headerAction,
   beforeRecipients,
   onChange,
@@ -100,7 +102,7 @@ export default function SendRecipientsEditor({
           }
           let allocationHint = 'Share of available funds'
           if (budgetIsEstimate) allocationHint += ' · Fee not included yet'
-          else if (remaining != null) allocationHint += ` · Up to ${davToDash(remaining)} Dash for this recipient`
+          else if (remaining != null) allocationHint += ` · Up to ${formatDashAmountWithFiat(remaining, fiatHint)} for this recipient`
 
           const changeAmount = (value: string): void => {
             if (SEND_AMOUNT_PATTERN.test(value)) {
@@ -178,6 +180,8 @@ export default function SendRecipientsEditor({
                   ariaLabel={`Recipient ${index + 1} amount`}
                   invalid={!!amountError}
                   disabled={budgetDuffs == null}
+                  allowFiatSwitch={amountDenominations == null}
+                  maxDuffsCap={remaining == null || budgetIsEstimate ? null : remaining}
                   slider={amountDenominations == null ? {
                     percent,
                     onPercentChange: changePercent,
