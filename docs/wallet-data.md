@@ -25,34 +25,34 @@ one tx touches several owned addresses — see `dedupeTransactions`.
 `vin[].value` / `vout[].value` are **DASH decimal strings** in both providers;
 duffs live in `inAmount` / `outAmount` / `transferAmount` as `bigint`.
 
-## The lock pool runs in BOTH modes — `connectionType` does not gate it
+## The lock pool is p2p only — rpc uses Dashscan
 
-The p2p utility process owns **two pools**, and only one of them is a mode:
+The p2p utility process owns **two pools**, and `connectionType` decides whether
+they exist:
 
-| Pool | Peers | Carries | Lifetime |
-|---|---|---|---|
-| `lockPool` | relay=**true**, network-scoped | broadcast, InstantSend (`isdlock`) and ChainLock (`clsig`) watching, incoming mempool txs | **always up**, both modes |
-| `bulkPool` | relay=false, dnsSeed=false | headers, cfilters, blocks | `p2p` mode only, via `startWalletSync` |
+| Source | Carries | Lifetime |
+|---|---|---|
+| `lockPool` (relay=**true**) | broadcast, InstantSend (`isdlock`)/ChainLock (`clsig`) watching, incoming mempool txs | `p2p` only |
+| `bulkPool` (relay=false) | headers, cfilters, blocks | `p2p` only |
+| Dashscan REST + SSE | broadcast, the sent tx's islock, lock status, pending/UTXO, masternode list | `rpc`, no p2p process |
 
 `startLockListen(network, walletId)` is called from `WalletBackend` at boot and
-`WalletService` on wallet select with **no `connectionType` check**, so the child
-process hears locks even in the default `rpc` mode.
+`WalletService` on wallet select; it starts the p2p lock pool or the Dashscan
+polls by mode. `startSync` is a no-op in `rpc`.
 
-- **Neither provider broadcasts, and locally-signed transactions never go out
-  over Dashscan.** `forWallet()` covers *reads* and third-party broadcast; asset
-  locks bypass it — `CoreLockService.broadcastAssetLock` calls
-  `walletSyncService.broadcastTransaction` directly, in both modes, because the
-  lock pool is the only pool that can hear the resulting `isdlock`.
-- **A tx must be armed before its lock can arrive.** An ISDLOCK inv requires an
-  explicit `getdata`, so `broadcastTransaction` calls `watchForInstantLock(txid)`
-  before sending. A tx nobody armed gets its lock seen and dropped.
-- **Never reach for `coreSDK.subscribeToTransactions` for a transaction this
-  wallet broadcast.** DAPI is a different network path and does not deliver that
-  lock in either mode. Use `CoreLockService.waitForInstantLock(txid, timeoutMs)`.
-  Chainlocks arrive the same way (`peerclsig` → `chainLocked` message) and have
-  their own waiter, `CoreLockService.waitForChainLock(network, minHeight,
-  timeoutMs)`, which `AssetLockService` uses as a backstop; they also feed
-  `markChainlockedUpTo`.
+- **Locally-signed transactions** go over the p2p lock pool, or to
+  `POST /transaction/broadcast` in rpc. The rpc client subscribes to
+  `GET /events/isdLock/:hash` **before** sending and falls back to
+  `GET /transaction/:hash`'s raw `instantLock`.
+- **A tx must be armed** with `watchForInstantLock` before its lock can arrive —
+  in p2p only; the rpc stream is pre-subscribed.
+- **Never use `coreSDK.subscribeToTransactions`** for a transaction this wallet
+  broadcast; DAPI does not deliver that lock in either mode. Use
+  `CoreLockService.waitForInstantLock(txid, timeoutMs)`.
+- **ChainLocks** feed the p2p waiter and `markChainlockedUpTo`; rpc reads
+  `chainLocked` for display but its asset-lock proof polls DAPI.
+- **Governance votes** relay over the p2p lock pool or Dashscan's
+  `POST /governance/proposal/:hash/vote`; proposal reads stay on the provider.
 
 ## Locked UTXOs
 
@@ -64,14 +64,19 @@ providers read the set when they assemble UTXOs and mark matching coins
 `selectTransferInputs`) skips them. Unlocking one outpoint leaves every other
 coin on the address alone.
 
-A payment request can carry `lockIncoming`: while it is set, each coin recorded
-on its address — from the lock pool's mempool `incomingTx` or an applied block —
-is locked by outpoint. Creating the request also locks the coins already on the
-address through `WalletService.lockAddressUtxos`, which reads the mode's UTXO
-provider. Deleting the request does not unlock them; spending one is an explicit
+A payment request can carry `lockIncoming`: while it is set, each coin on its
+address is locked by outpoint. In p2p the lock pool's mempool `incomingTx` or an
+applied block supplies it; in rpc `WalletSyncService` polls `/addresses/utxo`
+for those addresses and locks every unspent output. Creating the request also
+locks the coins already on the address through `WalletService.lockAddressUtxos`.
+Deleting the request does not unlock them; spending one is an explicit
 `setUtxoLocked(false)` for that outpoint.
 
-## Incoming mempool txs (lock pool)
+## Incoming mempool txs (p2p lock pool)
+
+> In rpc, Dashscan indexes the mempool and `/xpub/transactions` /
+> `/addresses/utxo` carry pending rows; the wallet writes no local pending tx
+> for display. Only `lockIncoming` is polled, as above.
 
 Payments are spotted before any block carries them: `SyncService` matches TX invs
 on the lock pool against the addresses shipped in the `listen` command and emits

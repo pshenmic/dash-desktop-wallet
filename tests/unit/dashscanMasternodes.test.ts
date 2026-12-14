@@ -2,7 +2,8 @@ import {beforeEach, describe, expect, it, vi} from 'vitest'
 import type {AddressDAO} from '../../src/main/src/database/AddressDAO'
 import type {TransactionDAO} from '../../src/main/src/database/TransactionDAO'
 import type {WalletDAO} from '../../src/main/src/database/WalletDAO'
-import type {DashscanMasternode} from '../../src/main/src/types/Dashscan'
+import type {DashscanDeployment, DashscanMasternode} from '../../src/main/src/types/Dashscan'
+import {dashscanEvonodeDapiUrls, dashscanV24Active} from '../../src/main/src/utils/masternodes'
 
 const mocks = vi.hoisted(() => ({fetch: vi.fn()}))
 
@@ -88,5 +89,44 @@ describe('Dashscan masternode list', () => {
       '9b856fb6777fd792ef13b18b3b86c53295dd6d5b',
       'current',
     ])
+  })
+})
+
+describe('dashscanEvonodeDapiUrls', () => {
+  const evo = (overrides: Partial<DashscanMasternode> = {}): DashscanMasternode => ({
+    ...row, type: 'Evo', platformHTTPPort: 443, platformNodeId: 'cd'.repeat(20), ...overrides,
+  })
+
+  it('builds a URL from an enabled evonode platform port', () => {
+    expect(dashscanEvonodeDapiUrls([evo()])).toEqual(['https://1.2.3.4:443'])
+  })
+
+  it('skips regular, banned and portless nodes, and dedupes', () => {
+    expect(dashscanEvonodeDapiUrls([
+      evo({type: 'Regular'}),
+      evo({status: 'POSE_BANNED'}),
+      evo({platformHTTPPort: null}),
+      evo({address: '[::]:0'}),
+      evo(),
+      evo(),
+    ])).toEqual(['https://1.2.3.4:443'])
+  })
+
+  it('unwraps a bracketed IPv6 host', () => {
+    expect(dashscanEvonodeDapiUrls([evo({address: '[2001:db8::1]:19999'})]))
+      .toEqual(['https://[2001:db8::1]:443'])
+  })
+})
+
+describe('dashscanV24Active', () => {
+  const deployment = (overrides: Partial<DashscanDeployment> = {}): DashscanDeployment => ({
+    id: 'v24', active: null, status: 'active', ...overrides,
+  })
+
+  it('reads the activation flag or the bip9 status', () => {
+    expect(dashscanV24Active([deployment({active: true})])).toBe(true)
+    expect(dashscanV24Active([deployment({active: false, status: 'defined'})])).toBe(false)
+    expect(dashscanV24Active([deployment({status: 'active'})])).toBe(true)
+    expect(dashscanV24Active([deployment({id: 'v20', active: true})])).toBe(false)
   })
 })
