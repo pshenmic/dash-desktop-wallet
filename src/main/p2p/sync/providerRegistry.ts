@@ -15,7 +15,8 @@ const log = new Logger('p2p')
 
 // The masternode list as the wallet sees it: each proven list joined with what
 // every node's ProRegTx committed to, which the list itself does not carry.
-// A registration is read once from the block confirmedHash points below and kept
+// A registration is read once from the block that added it (confirmedHash points
+// N blocks below it; an unconfirmed node is read from the recent block) and kept
 // in chain.db, so only nodes new since the last list cost a block.
 export class ProviderRegistry {
   private store: ChainStore | null = null
@@ -25,7 +26,7 @@ export class ProviderRegistry {
   private next: {store: ChainStore; height: number; entries: SimplifiedMNListEntry[]} | null = null
   private fetcher: BlockFetcher | null = null
   // Block hash (display) → height and the registrations it holds.
-  private wanted = new Map<string, {height: number; proTxHashes: string[]}>()
+  private wanted = new Map<string, {height: number; proTxHashes: string[]; optional?: Set<string>}>()
   // Not where confirmedHash says, so not asked again this session.
   private unresolvable = new Set<string>()
   private offering = false
@@ -50,6 +51,7 @@ export class ProviderRegistry {
 
   private async index(store: ChainStore, height: number, entries: SimplifiedMNListEntry[]): Promise<void> {
     if (!await this.load(store)) return
+    const previous = this.entries
     this.entries = entries
 
     const listed = new Set(entries.map(({proRegTxHash}) => proRegTxHash))
@@ -57,14 +59,37 @@ export class ProviderRegistry {
     for (const proTxHash of gone) this.registrations.delete(proTxHash)
     await store.writeRegistrations(new Map(), gone)
 
-    const queued = new Set([...this.wanted.values()].flatMap(({proTxHashes}) => proTxHashes))
-    // Not confirmed yet: no block to look for, and a hash the walk down the chain
-    // could never find would stop it ending early. A later list confirms it.
+    const queued = new Set([...this.wanted.values()].flatMap(({proTxHashes, optional}) =>
+      proTxHashes.filter(proTxHash => !optional?.has(proTxHash))))
+    // Core adds a node to the list in the block that registers it, with an empty
+    // confirmedHash until it matures. Read its ProRegTx from that block now: on an
+    // incremental list it is the current block, on a first list one of the recent
+    // blocks Core would still consider unconfirmed.
+    const previouslyListed = new Set(previous?.map(({proRegTxHash}) => proRegTxHash) ?? [])
+    const current = entries.filter(({proRegTxHash, confirmedHash}) => isZeroHash(confirmedHash) &&
+      (previous == null || !previouslyListed.has(proRegTxHash)) &&
+      !this.registrations.has(proRegTxHash) && !this.unresolvable.has(proRegTxHash) && !queued.has(proRegTxHash))
+    let queuing = 0
+    if (current.length > 0) {
+      const from = previous == null ? Math.max(1, height - MASTERNODE_MIN_CONFIRMATIONS[store.network]) : height
+      for (let candidate = from; candidate <= height; candidate++) {
+        const header = await store.getHeaderByHeight(candidate)
+        if (header == null) continue
+        const blockHash = hashHeaderRaw(header)
+        const block = this.wanted.get(blockHash) ?? {height: candidate, proTxHashes: []}
+        block.optional ??= new Set<string>()
+        for (const entry of current) {
+          block.proTxHashes.push(entry.proRegTxHash)
+          block.optional.add(entry.proRegTxHash)
+          queuing++
+        }
+        this.wanted.set(blockHash, block)
+      }
+    }
     const confirmed = entries.filter(({proRegTxHash, confirmedHash}) => !isZeroHash(confirmedHash) &&
       !this.registrations.has(proRegTxHash) && !this.unresolvable.has(proRegTxHash) && !queued.has(proRegTxHash))
     const confirmedWire = (entry: SimplifiedMNListEntry): string => Buffer.from(displayHexToWire(entry.confirmedHash)).toString('hex')
     const heights = await store.findHeights(new Set(confirmed.map(confirmedWire)), height)
-    let queuing = 0
     for (const entry of confirmed) {
       const confirmedAt = heights.get(confirmedWire(entry))
       const registeredAt = confirmedAt == null ? null : confirmedAt - MASTERNODE_MIN_CONFIRMATIONS[store.network]
@@ -185,8 +210,12 @@ export class ProviderRegistry {
       const tx = block.txs.find(candidate => candidate.hash() === proTxHash)
       const registration = tx == null ? null : providerRegistration(tx, proTxHash, wanted.height, store.network)
       if (registration == null) {
-        log.warn(`masternode ${proTxHash} has no ProRegTx in block ${wanted.height}`)
-        this.unresolvable.add(proTxHash)
+        if (wanted.optional?.has(proTxHash)) {
+          log.debug(`masternode ${proTxHash} is not in block ${wanted.height}; waiting for confirmation`)
+        } else {
+          log.warn(`masternode ${proTxHash} has no ProRegTx in block ${wanted.height}`)
+          this.unresolvable.add(proTxHash)
+        }
       } else {
         found.set(proTxHash, registration)
       }

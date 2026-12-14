@@ -1,6 +1,6 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {MnType, SimplifiedMNListEntry} from 'dash-core-p2p'
-import {Transaction} from 'dash-core-sdk'
+import {Input, Output, Script, Transaction} from 'dash-core-sdk'
 import {ProviderRegistry} from '../../src/main/p2p/sync/providerRegistry'
 import type {ChainStore} from '../../src/main/p2p/store/ChainStore'
 import type {PoolService} from '../../src/main/p2p/net/PoolService'
@@ -106,14 +106,32 @@ describe('provider registry', () => {
     expect(lists[1][0].ownerAddress).toBe('yLMWYiFxCpPwim9YuosKAozkqsGf283XCa')
   })
 
-  // A node registered moments ago has a zero confirmedHash until a later block's list.
-  it('indexes a node once a later list confirms it', async () => {
-    await registry.offer(store as never, TIP, [entry(EVO, '00'.repeat(32))])
-    expect(peer.sent).toEqual([])
-    expect(lists).toHaveLength(1)
-
-    await registry.offer(store as never, TIP + 1, [entry(EVO, CONFIRMED_HASH)])
+  // Core adds a node in its registration block with an empty confirmedHash.
+  it('reads a new unconfirmed node from the block that added it, without waiting for confirmedHash', async () => {
+    await registry.offer(store as never, REGISTERED - 1, [])
+    await registry.offer(store as never, REGISTERED, [entry(EVO, '00'.repeat(32))])
     expect(peer.sent).toHaveLength(1)
+
+    registry.onBlock(peer as never, {block: registrationBlock()} as never)
+    await vi.waitFor(() => expect(lists.at(-1)?.[0]).toMatchObject({
+      proTxHash: EVO, ownerAddress: 'yLMWYiFxCpPwim9YuosKAozkqsGf283XCa', registeredHeight: REGISTERED,
+    }))
+  })
+
+  it('reads a new unconfirmed node from the first full list on a recent block', async () => {
+    await registry.offer(store as never, REGISTERED, [entry(EVO, '00'.repeat(32))])
+    expect(peer.sent).toHaveLength(2)
+
+    const dummy = new Transaction()
+    dummy.addInput(new Input('01'.repeat(32), 0, new Script(), 0xffffffff))
+    dummy.addOutput(new Output(1000n, Script.fromHex(`76a914${'11'.repeat(20)}88ac`)))
+    registry.onBlock(peer as never, {
+      block: {hash: () => hashHeaderRaw(headerAt(REGISTERED - 1)), txs: [dummy], blockHeader: {merkleRoot: dummy.hash()}},
+    } as never)
+    registry.onBlock(peer as never, {block: registrationBlock()} as never)
+    await vi.waitFor(() => expect(lists.at(-1)?.[0]).toMatchObject({
+      proTxHash: EVO, ownerAddress: 'yLMWYiFxCpPwim9YuosKAozkqsGf283XCa', registeredHeight: REGISTERED,
+    }))
   })
 
   // A list arriving mid-index waits for it, and a node already queued is not asked again.
