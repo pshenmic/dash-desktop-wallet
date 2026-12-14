@@ -711,6 +711,9 @@ export class WalletSyncService {
   // the utility process, which is where the sockets and the network magic are,
   // and needs no session — a probe belongs to no pool.
   probePeer = (network: Network, peer: string): Promise<PeerProbeResult> => {
+    if (this.isRpcMode()) {
+      return Promise.resolve({ok: false, error: 'Peer probing is only available in p2p mode'})
+    }
     const requestId = randomUUID()
     return new Promise<PeerProbeResult>((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -756,6 +759,7 @@ export class WalletSyncService {
   // Dashscan polls that replace its push streams.
   startLockListen = async (network: 'mainnet' | 'testnet', walletId?: string): Promise<void> => {
     if (this.isRpcMode()) {
+      if (this.child != null) await this.shutdown()
       this.startRpcSession(network, walletId)
       return
     }
@@ -782,6 +786,7 @@ export class WalletSyncService {
   // only takes effect by rebuilding the session holding them: the sync layer
   // comes down first, because in static mode it runs on the pool being replaced.
   reloadPeerPreferences = async (): Promise<void> => {
+    if (this.isRpcMode()) return
     if (!this.child) {
       log.info('peer preferences changed — no utility process to rebuild')
       return
@@ -813,6 +818,7 @@ export class WalletSyncService {
   // list in place, so a ban costs no sync progress. A ban for a network the
   // child is not on lands when it next listens.
   reloadBannedPeers = async (): Promise<void> => {
+    if (this.isRpcMode()) return
     if (!this.child || !this.lockListenNetwork) return
     const banned = this.preferences.network[this.lockListenNetwork].bannedPeers
     locks.info(`applying ${banned.length} banned peer(s) on ${this.lockListenNetwork}`)

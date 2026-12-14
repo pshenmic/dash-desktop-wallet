@@ -159,4 +159,12 @@ describe('rpc mode over Dashscan', () => {
 
     expect(electron.fork).not.toHaveBeenCalled()
   })
+
+  it('never starts the p2p transport from peer settings', async () => {
+    await expect(service.probePeer('testnet', '10.0.0.1:19999')).resolves.toMatchObject({ok: false})
+    await service.reloadPeerPreferences()
+    await service.reloadBannedPeers()
+
+    expect(electron.fork).not.toHaveBeenCalled()
+  })
 })
