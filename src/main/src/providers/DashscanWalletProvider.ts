@@ -9,7 +9,7 @@ import {TransactionDAO} from '../database/TransactionDAO'
 import {WalletDAO} from '../database/WalletDAO'
 import {dashscanToWalletTransactions} from '../utils/dashscanTransactions'
 import {dedupeTransactions} from '../utils/dedupeTransactions'
-import {networkMasternode} from '../utils/masternodes'
+import {networkMasternode, nodeKeyValues} from '../utils/masternodes'
 import {dashscanProposal, isStaleProposal} from '../utils/governance'
 import {Proposal, ProposalTally} from '../types/Governance'
 import {MasternodeKeyFilter, NetworkMasternode} from '../types/Masternode'
@@ -51,6 +51,7 @@ const log = new Logger('dashscan')
 
 export class DashscanWalletProvider implements WalletProvider {
   private request: JsonRequest
+  private allMasternodesPromise: Promise<NetworkMasternode[]> | null = null
 
   constructor(
     private readonly network: Network,
@@ -368,8 +369,20 @@ export class DashscanWalletProvider implements WalletProvider {
     return infos.filter(info => info.txCount > 0).map(info => info.address)
   }
 
+  // The owner filter does not match comma-joined shared owners, so owner
+  // searches check the whole list locally; the provider lives for one operation.
+  private allMasternodes(): Promise<NetworkMasternode[]> {
+    return this.allMasternodesPromise ??= requestJson<DashscanPage<DashscanMasternode>>(this.request, '/masternodes')
+      .then(({resultSet}) => resultSet.map(networkMasternode))
+  }
+
   // Without a limit the endpoint answers every match in one page.
   async getMasternodes(filter: MasternodeKeyFilter, values: string[]): Promise<NetworkMasternode[]> {
+    if (filter === 'owner') {
+      const wanted = new Set(values)
+      return (await this.allMasternodes()).filter(node =>
+        nodeKeyValues('owner', node).some(key => wanted.has(key)))
+    }
     const pages = await Promise.all(this.chunkAddresses(values).map(chunk =>
       requestJson<DashscanPage<DashscanMasternode>>(this.request, `/masternodes?${DASHSCAN_MASTERNODE_FILTER[filter]}=${chunk.join(',')}`)
     ))

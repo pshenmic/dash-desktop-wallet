@@ -37,19 +37,30 @@ const answer = (resultSet: DashscanMasternode[]): void => {
 describe('Dashscan masternode list', () => {
   beforeEach(() => mocks.fetch.mockReset())
 
-  // The API matches owner_address against share owners; the wallet only has to
-  // read the shares it gets back.
-  it('searches share owners and maps the share table', async () => {
+  it('filters the full list for share owners and maps the share table', async () => {
     answer([row])
 
     const found = await provider().getMasternodes('owner', ['yowner2'])
 
-    expect(String(mocks.fetch.mock.calls[0][0])).toContain('owner_address=yowner2')
+    expect(String(mocks.fetch.mock.calls[0][0])).toMatch(/\/masternodes$/)
     expect(found.map(({proTxHash, isShared, ownerAddress}) => [proTxHash, isShared, ownerAddress]))
       .toEqual([['p', true, null]])
     expect(found[0].shares).toEqual([
       {ownerAddress: 'yowner1', amountDuffs: 20000000000n},
       {ownerAddress: 'yowner2', amountDuffs: 30000000000n},
+    ])
+  })
+
+  it('matches a comma-joined owner list before the share table is indexed', async () => {
+    answer([{...row, shares: null, ownerAddress: 'yowner1, yowner2'}])
+
+    const found = await provider().getMasternodes('owner', ['yowner2'])
+
+    expect(found.map(({proTxHash, isShared, shares}) => [proTxHash, isShared, shares])).toEqual([
+      ['p', true, [
+        {ownerAddress: 'yowner1', amountDuffs: 0n},
+        {ownerAddress: 'yowner2', amountDuffs: 0n},
+      ]],
     ])
   })
 

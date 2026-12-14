@@ -147,6 +147,7 @@ describe('MasternodeService provider transactions', () => {
     } as unknown as WalletSyncService
     masternodes = new MasternodeService(
       wired.walletDAO, wired.masternodeKeyDAO, new MasternodeDAO(wired.knex), new MasternodeIdentityDAO(wired.knex),
+      wired.transactionDAO,
       {forWallet: () => provider} as unknown as WalletProviderFactory,
       wired.addressDAO, new CoreTransactionService(), walletSync, Preferences.default(),
     )
