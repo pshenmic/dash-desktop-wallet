@@ -136,3 +136,54 @@ body::-webkit-scrollbar {
 .tooltip-pop {
   animation: tooltip-pop 0.18s cubic-bezier(0.16, 1, 0.3, 1);
 }
+
+@keyframes warmup-aurora-drift-a {
+  0%   { transform: translate3d(-6%, -4%, 0) scale(1); }
+  50%  { transform: translate3d(5%, 4%, 0) scale(1.08); }
+  100% { transform: translate3d(-2%, 6%, 0) scale(0.96); }
+}
+
+.warmup-aurora-drift-a {
+  animation: warmup-aurora-drift-a 18s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+@keyframes warmup-aurora-drift-b {
+  0%   { transform: translate3d(6%, 4%, 0) scale(1.04); }
+  50%  { transform: translate3d(-5%, -3%, 0) scale(0.95); }
+  100% { transform: translate3d(3%, -6%, 0) scale(1.08); }
+}
+
+.warmup-aurora-drift-b {
+  animation: warmup-aurora-drift-b 22s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+@keyframes warmup-aurora-pulse {
+  0%   { opacity: 0.72; transform: scale(0.96); }
+  100% { opacity: 1; transform: scale(1.06); }
+}
+
+.warmup-aurora-pulse {
+  animation: warmup-aurora-pulse 8s ease-in-out infinite alternate;
+  will-change: transform, opacity;
+}
+
+@keyframes warmup-orbit-spin {
+  0%   { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+.warmup-orbit-spin {
+  animation: warmup-orbit-spin 1.6s linear infinite;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .warmup-aurora-drift-a,
+  .warmup-aurora-drift-b,
+  .warmup-aurora-pulse,
+  .warmup-orbit-spin {
+    animation: none !important;
+  }
+}
