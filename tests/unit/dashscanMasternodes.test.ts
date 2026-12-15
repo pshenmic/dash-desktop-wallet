@@ -37,12 +37,12 @@ const answer = (resultSet: DashscanMasternode[]): void => {
 describe('Dashscan masternode list', () => {
   beforeEach(() => mocks.fetch.mockReset())
 
-  it('filters the full list for share owners and maps the share table', async () => {
+  it('queries the owner filter and maps the share table', async () => {
     answer([row])
 
     const found = await provider().getMasternodes('owner', ['yowner2'])
 
-    expect(String(mocks.fetch.mock.calls[0][0])).toMatch(/\/masternodes$/)
+    expect(String(mocks.fetch.mock.calls[0][0])).toMatch(/\/masternodes\?owner_address=yowner2$/)
     expect(found.map(({proTxHash, isShared, ownerAddress}) => [proTxHash, isShared, ownerAddress]))
       .toEqual([['p', true, null]])
     expect(found[0].shares).toEqual([
