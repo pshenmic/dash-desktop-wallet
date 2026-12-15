@@ -1,3 +1,4 @@
+import type {Knex} from 'knex'
 import {calibratePBKDF2Iterations, getKnex, migrateKnex} from './utils'
 import {dataPath, ensureDataFolder} from './utils/dataPath'
 import {applyLogLevel} from './logTransport'
@@ -212,6 +213,7 @@ export class WalletBackend {
   private walletDAO?: WalletDAO
   private addressDAO?: AddressDAO
   private identityDAO?: IdentityDAO
+  private knex?: Knex
 
   private initHandlers(): void {
     if (!this.walletService || !this.platformAddressService || !this.platformHistoryService || !this.platformTransferService || !this.feeService || !this.applicationService || !this.walletSyncService || !this.ratesService || !this.contactService || !this.shieldedService || !this.assetLockService || !this.addressDAO || !this.walletDAO || !this.identityDAO || !this.identityRegistrationService || !this.coreDiscoveryService || !this.coreLockService || !this.walletCredentialsService || !this.identityService || !this.logService || !this.platformWorkerService || !this.masternodeService || !this.paymentRequestService || !this.governanceService || !this.contestedResourceService) {
@@ -361,6 +363,7 @@ export class WalletBackend {
     applyLogLevel(preferences.general.logLevel)
 
     const knex = getKnex(dataPath(StorageFilename))
+    this.knex = knex
 
     await migrateKnex(knex)
 
@@ -534,5 +537,8 @@ export class WalletBackend {
   async shutdown(): Promise<void> {
     await this.walletSyncService?.shutdown()
     await this.platformWorkerService?.shutdown()
+    // An in-flight sqlite3 query finishing during Node environment teardown
+    // aborts the process, so close the pool only after its pending queries.
+    await this.knex?.destroy()
   }
 }
