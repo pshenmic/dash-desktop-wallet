@@ -214,6 +214,7 @@ export class WalletBackend {
   private addressDAO?: AddressDAO
   private identityDAO?: IdentityDAO
   private knex?: Knex
+  private beginWalletSession?: () => boolean
 
   private initHandlers(): void {
     if (!this.walletService || !this.platformAddressService || !this.platformHistoryService || !this.platformTransferService || !this.feeService || !this.applicationService || !this.walletSyncService || !this.ratesService || !this.contactService || !this.shieldedService || !this.assetLockService || !this.addressDAO || !this.walletDAO || !this.identityDAO || !this.identityRegistrationService || !this.coreDiscoveryService || !this.coreLockService || !this.walletCredentialsService || !this.identityService || !this.logService || !this.platformWorkerService || !this.masternodeService || !this.paymentRequestService || !this.governanceService || !this.contestedResourceService) {
@@ -223,7 +224,11 @@ export class WalletBackend {
     registerHandler('createWallet', new CreateWalletHandler(this.walletService, this.shieldedService).handle)
     registerHandler('deleteWallet', new DeleteWalletHandler(this.walletService, this.masternodeService).handle)
     registerHandler('getAllWallets', new GetAllWalletsHandler(this.walletService).handle)
-    registerHandler('selectWallet', new SelectWallet(this.walletService, this.coreDiscoveryService).handle)
+    registerHandler('selectWallet', new SelectWallet(
+      this.walletService,
+      this.coreDiscoveryService,
+      () => this.beginWalletSession?.() === true,
+    ).handle)
     registerHandler('getWalletBalance', new GetWalletBalance(this.walletService).handle)
     registerHandler('getAddresses', new GetWalletAddressesHandler(this.walletService).handle)
     registerHandler('addWalletAddress', new AddWalletAddressHandler(this.walletService).handle)
@@ -433,6 +438,7 @@ export class WalletBackend {
     // A drain outlives the 3s activity debounce that triggers it, and every
     // overlapping one would re-read the same parents from DAPI.
     let resolvingPrevOuts = false
+    let walletSessionStarted = false
     // rpc mode reads whole transactions from the indexer, which already carries
     // what every input spends, and never displays the local rows this fills in.
     const resolvePrevOuts = (walletId: string): void => {
@@ -469,6 +475,7 @@ export class WalletBackend {
     }
     // A p2p list arrives on its own schedule, with the block that changed a node, so it is matched at once.
     const rediscoverMasternodes = (network: Network): void => {
+      if (!walletSessionStarted) return
       walletDAO.getSelectedWallet()
         .then(selected => selected?.network === network ? masternodeService.rediscover(selected.walletId) : undefined)
         .catch(err => discoveryLog.error('masternode discovery failed:', err))
@@ -481,10 +488,6 @@ export class WalletBackend {
       discovery.rediscoverCoreAddresses(gap.walletId).catch(err =>
         discoveryLog.error('gap-exhausted address discovery failed:', err))
     }
-    discoverSelected().catch(err => discoveryLog.error('startup address discovery failed:', err))
-    setInterval(() => {
-      discoverSelected().catch(err => discoveryLog.error('periodic address discovery failed:', err))
-    }, DISCOVERY_INTERVAL_MS).unref()
 
     const shieldedService = this.shieldedService
     const fetchShieldedNotes = async (): Promise<void> => {
@@ -493,10 +496,6 @@ export class WalletBackend {
         await shieldedService.prefetchNotes(selected.walletId, selected.network)
       }
     }
-    fetchShieldedNotes().catch(err => shielded.error('startup note fetch failed:', err))
-    setInterval(() => {
-      fetchShieldedNotes().catch(err => shielded.error('periodic note fetch failed:', err))
-    }, SHIELDED_NOTES_CHECK_INTERVAL_MS).unref()
 
     // Refreshed here so a stalled explorer cannot hold up a read that shows L1.
     const platformHistoryService = this.platformHistoryService
@@ -506,10 +505,34 @@ export class WalletBackend {
         await platformHistoryService.refresh(selected.walletId)
       }
     }
-    refreshPlatformHistory().catch(err => platformLog.error('startup platform history refresh failed:', err))
-    setInterval(() => {
-      refreshPlatformHistory().catch(err => platformLog.error('periodic platform history refresh failed:', err))
-    }, PLATFORM_HISTORY_REFRESH_INTERVAL_MS).unref()
+
+    this.beginWalletSession = () => {
+      if (walletSessionStarted) return false
+      walletSessionStarted = true
+
+      discoverSelected().catch(err => discoveryLog.error('startup address discovery failed:', err))
+      setInterval(() => {
+        discoverSelected().catch(err => discoveryLog.error('periodic address discovery failed:', err))
+      }, DISCOVERY_INTERVAL_MS).unref()
+
+      fetchShieldedNotes().catch(err => shielded.error('startup note fetch failed:', err))
+      setInterval(() => {
+        fetchShieldedNotes().catch(err => shielded.error('periodic note fetch failed:', err))
+      }, SHIELDED_NOTES_CHECK_INTERVAL_MS).unref()
+
+      refreshPlatformHistory().catch(err => platformLog.error('startup platform history refresh failed:', err))
+      setInterval(() => {
+        refreshPlatformHistory().catch(err => platformLog.error('periodic platform history refresh failed:', err))
+      }, PLATFORM_HISTORY_REFRESH_INTERVAL_MS).unref()
+
+      return true
+    }
+
+    // Warm only the public lock transport before login; wallet-scoped work
+    // starts with the authenticated selected-wallet session.
+    walletDAO.getSelectedWallet()
+      .then(selected => selected == null ? undefined : walletSyncService.startLockListen(selected.network))
+      .catch(err => locks.error('failed to start lock listener:', err))
 
     // The worker reports the broadcast, not which wallet sent: the selected one
     // is the only wallet the periodic refresh covers either.
