@@ -108,8 +108,11 @@ Things the code cannot tell you, and that a plausible-looking change breaks:
 - **A list entry has no owner key, collateral or payout.** Those live only in the
   ProRegTx, read once from the block at `height(confirmedHash) − N` (Core's
   `nMasternodeMinimumConfirmations`: 15 mainnet, 1 testnet) and kept in chain.db
-  under `r:`. The tx is accepted only if its hash is the proTxHash; a node whose
-  ProRegTx is not there is skipped, never guessed.
+  under `r:`. An unconfirmed node has no `confirmedHash` yet: Core puts it in the
+  list from the block that registered it, so its ProRegTx is read from that block
+  immediately (current block on an incremental list; the last `N + 1` blocks on a
+  first full list). The tx is accepted only if its hash is the proTxHash; a node
+  whose ProRegTx is not there is skipped, never guessed.
 - **A shared registration carries its share table.** The index keeps each
   share's owner address and amount, and the owner search matches them too — a
   shared node has no top-level owner key. Entries indexed before the share table
