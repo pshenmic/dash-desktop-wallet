@@ -120,11 +120,16 @@ export class CoreTransactionService {
   // Unsigned and with no inputs hash yet: the shape the fee is quoted from.
   proRegPayload(registration: MasternodeRegistration, keys: ProviderKeyIds, network: Network): ProRegTX {
     const service = registration.serviceAddress == null ? null : serviceAddressParts(registration.serviceAddress, network)
+    // A null collateral points at this transaction's own first output; the
+    // payload carries a zero txid rather than a hash it cannot know yet.
+    const collateral = registration.collateral == null
+      ? new OutPoint('0'.repeat(64), 0)
+      : new OutPoint(registration.collateral.txid, registration.collateral.vout)
     return new ProRegTX(
       PROTX_VERSION,
       MASTERNODE_TYPE_CODE[registration.type],
       0,
-      new OutPoint(registration.collateral.txid, registration.collateral.vout),
+      collateral,
       service?.ip,
       service?.port,
       keys.ownerKeyId,
@@ -189,14 +194,20 @@ export class CoreTransactionService {
   // The payload commits to the inputs and the inputs' signatures to the payload,
   // so it is finished in between.
   buildProviderTx(params: BuildProviderTxParams): SDKTransaction {
-    const {payload, inputs, changeAddress, inputTotal, feeDuffs} = params
+    const {payload, inputs, changeAddress, inputTotal, feeDuffs, collateral} = params
     const type = payload instanceof ProRegTX ? TransactionType.TRANSACTION_PROVIDER_REGISTER
       : payload instanceof ProUpRegTx ? TransactionType.TRANSACTION_PROVIDER_UPDATE_REGISTRAR
       : payload instanceof ProUpServTx ? TransactionType.TRANSACTION_PROVIDER_UPDATE_SERVICE
       : TransactionType.TRANSACTION_PROVIDER_UPDATE_REVOKE
     const transaction = new SDKTransaction(undefined, undefined, undefined, 3, type, payload)
     this.addInputs(transaction, inputs)
-    this.addChange(transaction, inputTotal - feeDuffs, changeAddress)
+    if (collateral != null) {
+      if (!(payload instanceof ProRegTX) || payload.hasExternalCollateral() || payload.collateralOutpoint.vOut !== 0) {
+        throw new Error('Only a registration can pay its own collateral, as its first output')
+      }
+      transaction.addOutput(Output.createP2PKH(collateral.duffs, collateral.address))
+    }
+    this.addChange(transaction, inputTotal - (collateral?.duffs ?? 0n) - feeDuffs, changeAddress)
     payload.inputsHash = transaction.providerInputsHash()
     return transaction
   }
@@ -257,6 +268,7 @@ export class CoreTransactionService {
   // A ProRegTx's collateral signs Core's sign string as a message; every other
   // signer signs the payload hash itself, the operator with BLS.
   private async signPayload(payload: ProviderPayload, signer: ProviderTxSigner, seed: Uint8Array, network: Network): Promise<void> {
+    if (signer.kind === 'none') return
     if (signer.kind === 'operator') {
       const secretKey = bls.deriveOperatorSecretKey(seed, network, signer.index)
       if (payload instanceof ProUpServTx) payload.signWithOperatorKey(secretKey)

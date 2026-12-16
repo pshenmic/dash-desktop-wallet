@@ -90,12 +90,13 @@ Things the code cannot tell you, and that a plausible-looking change breaks:
   result the same way; the quorums ride the same diff. Only a rewind below that
   block asks for the full list again. A diff based on a list already replaced
   is dropped, since several peers answer each ask.
-- **Which nodes still exist comes from the lock pool, in both modes.** Every
-  list proven at the tip, and every full list the hourly DAPI-url refresh
-  verifies (rpc mode has no chain to follow), goes to main as its set of
-  proTxHashes (`listedMasternodes`), once, with when that list was asked for
-  (kept per block hash; 0 for one nobody asked for, which can drop no node). A
-  block that changed no node sends nothing, since main rediscovers on every list.
+- **Which nodes still exist reaches main in both modes.** In p2p, every list
+  proven at the tip, and every full list the hourly DAPI-url refresh verifies,
+  goes to main as its set of proTxHashes (`listedMasternodes`), once, with when
+  that list was asked for (kept per block hash; 0 for one nobody asked for,
+  which can drop no node). In rpc the same set comes from Dashscan's
+  `/masternodes`, which has no chain to prove it against. A block that changed no
+  node sends nothing, since main rediscovers on every list.
   The same message says whether v24 is active — Core requires coinbase payload
   version 4 exactly then — which decides an Evo service update's version: v24
   refuses one below v3 and nothing before it accepts v3. Dashscan keeps

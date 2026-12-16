@@ -43,6 +43,7 @@ async function openPolls({sdk, signal}: OperationContext): Promise<Poll[]> {
 
     for (const group of groups) {
       for (const poll of group.votePolls) {
+        if (poll.kind !== 'contestedDocumentResourceVotePoll') continue
         const entry = {
           contractId: poll.contractId.base58(),
           documentTypeName: poll.documentTypeName,

@@ -31,6 +31,7 @@ export class IdentityService {
   private dashPayCache: DashPayCache
   private platform: PlatformWorkerService
   private dashPayRefreshes = new Map<string, Promise<void>>()
+  private dashPayRequestRefreshes = new Map<string, Promise<void>>()
 
   constructor(walletDAO: WalletDAO, identityDAO: IdentityDAO, masternodeIdentityDAO: MasternodeIdentityDAO, dashPayCache: DashPayCache, platform: PlatformWorkerService) {
     this.walletDAO = walletDAO
@@ -107,7 +108,16 @@ export class IdentityService {
   }
 
   // Requests never change, so only those since the newest known are fetched.
-  async refreshDashPayRequests(walletId: string): Promise<void> {
+  refreshDashPayRequests(walletId: string): Promise<void> {
+    const running = this.dashPayRequestRefreshes.get(walletId)
+    if (running != null) return running
+
+    const refresh = this.fetchDashPayRequests(walletId).finally(() => this.dashPayRequestRefreshes.delete(walletId))
+    this.dashPayRequestRefreshes.set(walletId, refresh)
+    return refresh
+  }
+
+  private async fetchDashPayRequests(walletId: string): Promise<void> {
     const wallet = await requireWallet(this.walletDAO, walletId)
     const identifiers = (await this.identityDAO.getIdentitiesByWalletId(walletId)).map(entry => entry.identifier)
     const cache = this.dashPayCache.wallet(walletId)

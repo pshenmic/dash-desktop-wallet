@@ -146,6 +146,17 @@ describe('cfilter batch fan-out', () => {
   // The peer set churns constantly. A batch whose only peers have dropped has
   // nobody left to answer it, so it must re-race at once rather than sit idle
   // until its timer fires — that timeout per request is what stalls a sync.
+  it('includes the last responsive leader in a batch even when rotation starts elsewhere', () => {
+    setPhase('cfilters')
+    const leader = pool.peers[5]!
+    ;(worker as unknown as {leader: FakePeer | null}).leader = leader
+    worker.onChainExtended([header(TIP + 1)])
+
+    const asked = pool.peersAsked('getcfilters')
+    expect(asked).toContain(leader)
+    expect(asked).toHaveLength(CFILTER_BATCH_PEERS)
+  })
+
   it('re-races immediately when the last peer of a batch disconnects', () => {
     setPhase('cfilters')
     worker.onChainExtended([header(TIP + 1)])

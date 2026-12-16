@@ -8,7 +8,8 @@ type ImportedMasternodeKey = { role: MasternodeKeyRole; publicKey: string; hasPr
 // Mirrors MasternodeRegistration in src/main/src/types/Masternode.
 type MasternodeRegistration = {
   type: 'Regular' | 'Evo'
-  collateral: { txid: string; vout: number }
+  collateral: { txid: string; vout: number } | null
+  fundingSource?: CoreSpendSource | null
   serviceAddress: string | null
   payoutAddress: string
   operatorReward: number
