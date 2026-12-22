@@ -396,7 +396,7 @@ export class WalletBackend {
     this.coreDiscoveryService = new CoreDiscoveryService(walletDAO, addressDAO, identityDAO, dashPayCache, transactionDAO, this.walletSyncService, providers)
     this.coreLockService = new CoreLockService(walletDAO, addressDAO, this.walletSyncService, coreTransactionService, providers, preferences)
     const masternodeKeyDAO = new MasternodeKeyDAO(knex)
-    this.masternodeService = new MasternodeService(walletDAO, masternodeKeyDAO, masternodeDAO, masternodeIdentityDAO, providers, addressDAO, coreTransactionService, this.walletSyncService, preferences)
+    this.masternodeService = new MasternodeService(walletDAO, masternodeKeyDAO, masternodeDAO, masternodeIdentityDAO, transactionDAO, providers, addressDAO, coreTransactionService, this.walletSyncService, preferences)
     this.governanceService = new GovernanceService(walletDAO, providers, this.masternodeService, this.walletSyncService)
     this.contestedResourceService = new ContestedResourceService(walletDAO, this.masternodeService, this.platformWorkerService)
     this.walletSyncService.watchedProvidersOf = masternodeDAO.getFollowedProTxHashes
