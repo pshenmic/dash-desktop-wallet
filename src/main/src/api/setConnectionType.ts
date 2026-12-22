@@ -30,12 +30,20 @@ export class SetConnectionTypeHandler {
 
     if (previous !== connectionType) {
       const selected = await this.walletService.getSelectedWallet()
-      if (selected != null) {
-        this.discovery.rediscoverCoreAddresses(selected.walletId)
-          .catch(err => log.error('connection-type switch address discovery failed:', err))
-          .then(() => this.masternodes.rediscover(selected.walletId))
-          .catch(err => log.error('connection-type switch masternode discovery failed:', err))
-      }
+      if (selected != null) void this.rediscover(selected.walletId)
+    }
+  }
+
+  private async rediscover(walletId: string): Promise<void> {
+    try {
+      await this.discovery.rediscoverCoreAddresses(walletId)
+    } catch (err) {
+      log.error('connection-type switch address discovery failed:', err)
+    }
+    try {
+      await this.masternodes.rediscover(walletId)
+    } catch (err) {
+      log.error('connection-type switch masternode discovery failed:', err)
     }
   }
 }

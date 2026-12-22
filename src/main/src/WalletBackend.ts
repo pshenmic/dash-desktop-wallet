@@ -474,10 +474,16 @@ export class WalletBackend {
     this.walletSyncService.onListedMasternodes = rediscoverMasternodes
     // The scan is stopped until this answers, so it must not join a discovery
     // run that started before the block that exhausted the gap was persisted.
-    this.walletSyncService.onGapExhausted = (gap) => {
-      discovery.rediscoverCoreAddresses(gap.walletId)
-        .then(() => masternodeService.rediscover(gap.walletId))
-        .catch(err => discoveryLog.error('gap-exhausted discovery failed:', err))
+    const rediscoverAfterGap = async (walletId: string): Promise<void> => {
+      try {
+        await discovery.rediscoverCoreAddresses(walletId)
+        await masternodeService.rediscover(walletId)
+      } catch (err) {
+        discoveryLog.error('gap-exhausted discovery failed:', err)
+      }
+    }
+    this.walletSyncService.onGapExhausted = gap => {
+      void rediscoverAfterGap(gap.walletId)
     }
     discoverSelected().catch(err => discoveryLog.error('startup address discovery failed:', err))
     setInterval(() => {
