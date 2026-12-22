@@ -221,7 +221,7 @@ export class WalletBackend {
     registerHandler('createWallet', new CreateWalletHandler(this.walletService, this.shieldedService).handle)
     registerHandler('deleteWallet', new DeleteWalletHandler(this.walletService, this.masternodeService).handle)
     registerHandler('getAllWallets', new GetAllWalletsHandler(this.walletService).handle)
-    registerHandler('selectWallet', new SelectWallet(this.walletService, this.coreDiscoveryService).handle)
+    registerHandler('selectWallet', new SelectWallet(this.walletService, this.coreDiscoveryService, this.masternodeService).handle)
     registerHandler('getWalletBalance', new GetWalletBalance(this.walletService).handle)
     registerHandler('getAddresses', new GetWalletAddressesHandler(this.walletService).handle)
     registerHandler('addWalletAddress', new AddWalletAddressHandler(this.walletService).handle)
@@ -298,7 +298,7 @@ export class WalletBackend {
     registerHandler('setCoreFeeMultiplier', new SetCoreFeeMultiplierHandler(this.applicationService).handle)
     registerHandler('getCollectMetrics', new GetCollectMetricsHandler(this.applicationService).handle)
     registerHandler('setCollectMetrics', new SetCollectMetricsHandler(this.applicationService).handle)
-    registerHandler('setConnectionType', new SetConnectionTypeHandler(this.applicationService, this.walletService, this.coreDiscoveryService).handle)
+    registerHandler('setConnectionType', new SetConnectionTypeHandler(this.applicationService, this.walletService, this.coreDiscoveryService, this.masternodeService).handle)
     registerHandler('getConnectedPeers', new GetConnectedPeersHandler(this.walletSyncService).handle)
     registerHandler('setPeerMode', new SetPeerModeHandler(this.applicationService, this.walletSyncService).handle)
     registerHandler('pushStaticPeer', new PushStaticPeerHandler(this.applicationService, this.walletSyncService).handle)
@@ -475,8 +475,9 @@ export class WalletBackend {
     // The scan is stopped until this answers, so it must not join a discovery
     // run that started before the block that exhausted the gap was persisted.
     this.walletSyncService.onGapExhausted = (gap) => {
-      discovery.rediscoverCoreAddresses(gap.walletId).catch(err =>
-        discoveryLog.error('gap-exhausted address discovery failed:', err))
+      discovery.rediscoverCoreAddresses(gap.walletId)
+        .then(() => masternodeService.rediscover(gap.walletId))
+        .catch(err => discoveryLog.error('gap-exhausted discovery failed:', err))
     }
     discoverSelected().catch(err => discoveryLog.error('startup address discovery failed:', err))
     setInterval(() => {

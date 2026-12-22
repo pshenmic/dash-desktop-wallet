@@ -1061,16 +1061,17 @@ export class MasternodeService {
   // list or a request fails, so a known collateral is never forgotten by an outage.
   private async runDiscovery(walletId: string): Promise<void> {
     const wallet = await requireWallet(this.walletDAO, walletId)
-    const [keys, imported] = await Promise.all([
+    const [keys, imported, paths] = await Promise.all([
       this.walletDAO.getMasternodeKeys(walletId),
       this.masternodeKeyDAO.getImportedKeys(walletId),
+      this.getOwnedAddressPaths(walletId),
     ])
 
     const provider = this.providers.forWallet(walletId, wallet.network)
     const collateral = collateralUtxos(await provider.getWalletUtxos())
     const [found, walks, rawSpecialTxs] = await Promise.all([
       provider.getMasternodes('collateral', [...new Set(collateral.map(({address}) => address))]),
-      Promise.all(MASTERNODE_WALKED_CHAINS.map(chain => this.walkKeyChain(provider, wallet.network, keys, imported, chain))),
+      Promise.all(MASTERNODE_WALKED_CHAINS.map(chain => this.walkKeyChain(provider, wallet.network, keys, imported, chain, paths))),
       this.transactionDAO.getRawSpecialTransactions(walletId),
     ])
     if (found == null) return
@@ -1097,7 +1098,7 @@ export class MasternodeService {
     }
     for (const node of local) if (!nodes.has(node.proTxHash)) nodes.set(node.proTxHash, node)
 
-    const candidates = ownedMasternodes([...nodes.values()], matches, imported, collateral, ownerIndexes)
+    const candidates = ownedMasternodes([...nodes.values()], matches, imported, collateral, ownerIndexes, paths)
     const now = Date.now()
     for (const {proTxHash} of candidates) if (!this.firstSeen.has(proTxHash)) this.firstSeen.set(proTxHash, now)
     const {existing, unsettled} = existingMasternodes(candidates, this.walletSyncService.getListedMasternodes(wallet.network), this.firstSeen)
@@ -1121,22 +1122,23 @@ export class MasternodeService {
     log.debug(`wallet ${walletId}: ${owned.length} masternode(s)`)
   }
 
-  // One key chain's search: the imported values in one filter, then the account's
-  // own gap walk. Each chain runs beside the others, since they only share the
-  // owner chain's index map.
   private async walkKeyChain(
     provider: WalletProvider,
     network: Network,
     keys: MasternodeKeys | null,
     imported: ImportedMasternodeKey[],
     chain: MasternodeKeyFilter,
+    paths: ReadonlyMap<string, string>,
   ): Promise<{chain: MasternodeKeyFilter; nodes: NetworkMasternode[]; matches: Map<string, number>; ownerIndexes: Map<string, number>}> {
     const nodes: NetworkMasternode[] = []
     const matches = new Map<string, number>()
     const ownerIndexes = new Map<string, number>()
-    const importedValues = imported.filter(({role}) => role === chain)
+    const values = imported.filter(({role}) => role === chain)
       .flatMap(({publicKey}) => masternodeFilterValues(chain, publicKey))
-    nodes.push(...await provider.getMasternodes(chain, importedValues) ?? [])
+    if (chain === 'owner' || chain === 'voting') {
+      for (const address of paths.keys()) values.push(address)
+    }
+    nodes.push(...await provider.getMasternodes(chain, values) ?? [])
     // A wallet created before the key tables gets its keys at the next password check.
     if (keys != null) {
       await runAddressWindow(masternodeKeyDeriver(keys, network, chain), {
