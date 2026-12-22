@@ -371,6 +371,26 @@ describe('MasternodeService.discover', () => {
     expect(await storedCollaterals()).toEqual(['s:ss:3'])
   })
 
+  it('discovers ordinary wallet addresses used as share owner, solo owner or voter', async () => {
+    const {receiving, change} = await wired.addressDAO.getAddressesByWalletId(walletId)
+    const address = receiving[0].address
+    await discover(source([
+      node('s', {ownerAddress: null, isShared: true, shares: [
+        {ownerAddress: 'Xother', amountDuffs: 80000000000n},
+        {ownerAddress: address, amountDuffs: 20000000000n},
+      ]}),
+      node('a', {ownerAddress: change[0].address}),
+      node('v', {votingAddress: address}),
+      node('p', {payeeAddress: address}),
+    ]))
+
+    expect(await listed()).toEqual(['a', 's', 'v'])
+    const shared = (await owned()).find(entry => entry.proTxHash === 's')!
+    expect(shared).toMatchObject({ownerKeyIndex: null, importedRoles: []})
+    expect(shared.shares?.map(({keyIndex, imported, canSign}) => [keyIndex, imported, canSign]))
+      .toEqual([[null, false, false], [null, false, true]])
+  })
+
   it('widens the owner walk past a key held as a share', async () => {
     await discover(source([
       node('t', {ownerAddress: null, isShared: true, shares: [
