@@ -435,6 +435,7 @@ describe('RegisterWizardSteps UI', () => {
     expect(prepareAutoMarkup).not.toContain('PREP_BODY')
     expect(prepareAutoMarkup).not.toContain(REGISTER_WIZARD_COPY.manualTxidLabel)
     expect(prepareAutoMarkup).toContain(REGISTER_WIZARD_COPY.collateralFooterNote)
+    expect(prepareAutoMarkup).not.toContain('No transaction is needed for this step.')
 
     const prepareManualCoinsMarkup = renderWithTheme(
       React.createElement(RegisterStepCollateral, {
@@ -3218,11 +3219,12 @@ describe('Collateral locking hooks in PrepareCollateralSection and RegisterMaste
       Promise.resolve(makePreview({ type: dto.type, collateral: dto.collateral, unsignedHex: '03000100' })),
     )
 
+    const addWalletAddress = vi.fn().mockResolvedValue(targetAddress)
     mockWizardModules({
       utxos: () => currentUtxos,
       previewMasternodeRegistration,
       setUtxoLocked,
-      addWalletAddress: vi.fn().mockResolvedValue(targetAddress),
+      addWalletAddress,
       sendTransaction,
       getUtxos: vi.fn().mockImplementation(async () => currentUtxos),
       signAndBroadcastMasternodeRegistration,
@@ -3238,10 +3240,14 @@ describe('Collateral locking hooks in PrepareCollateralSection and RegisterMaste
 
     let { wizardEl, steps } = await settle()
     expect(steps[1].canAdvance).toBe(true)
+    expect(addWalletAddress).not.toHaveBeenCalled()
 
     ;(wizardEl.props.onStepChange as (nextStep: number) => void)(2)
     ;({ wizardEl, steps } = await settle())
+    await flushPromises()
+    ;({ wizardEl, steps } = await settle())
     expect(wizardEl.props.currentStep).toBe(1)
+    expect(addWalletAddress).toHaveBeenCalledTimes(1)
 
     const modalProps = steps[1].content.props.autoAuthorizeModal as Record<string, unknown>
     expect(modalProps.open).toBe(true)

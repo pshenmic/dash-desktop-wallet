@@ -1,13 +1,8 @@
 import { Tooltip } from '@renderer/components/dash-ui-kit-extended'
 import { MasternodeCardsViewIcon, MasternodeListViewIcon } from '@renderer/components/dash-ui-kit-extended/icons'
-import { NODE_CARD_COPY } from '@renderer/constants/masternodeNodes'
+import { MASTERNODE_VIEW_MODE_OPTIONS, NODE_CARD_COPY } from '@renderer/constants/masternodeNodes'
 import { MasternodeViewMode } from '@renderer/enums/Masternodes'
 import type { MasternodeViewSwitchProps } from '@renderer/types/MasternodeNodes'
-
-const VIEW_MODE_ITEMS = [
-  { value: MasternodeViewMode.List, label: NODE_CARD_COPY.listViewLabel, Icon: MasternodeListViewIcon },
-  { value: MasternodeViewMode.Cards, label: NODE_CARD_COPY.cardsViewLabel, Icon: MasternodeCardsViewIcon },
-] as const
 
 export default function MasternodeViewSwitch({
   value,
@@ -19,8 +14,9 @@ export default function MasternodeViewSwitch({
       aria-label={NODE_CARD_COPY.viewModeLabel}
       className={'inline-flex h-8 shrink-0 items-center gap-1 rounded-xl bg-dash-primary-dark-blue/4 p-1 dark:bg-white/6'}
     >
-      {VIEW_MODE_ITEMS.map(({ value: optionValue, label, Icon }) => {
+      {MASTERNODE_VIEW_MODE_OPTIONS.map(({ value: optionValue, label }) => {
         const active = value === optionValue
+        const Icon = optionValue === MasternodeViewMode.List ? MasternodeListViewIcon : MasternodeCardsViewIcon
         return (
           <Tooltip key={optionValue} label={label}>
             <button

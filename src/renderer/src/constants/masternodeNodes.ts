@@ -1,7 +1,7 @@
 import type { MasternodeKeyRole, RevocationReason } from '@renderer/api/types'
 import { EVO_MASTERNODE_TYPE, REGULAR_MASTERNODE_TYPE } from '@renderer/constants/masternodes'
 import { TRANSACTION_KIND_BADGES } from '@renderer/constants/transactionKindBadges'
-import { NodeSegment, PayoutChoiceKind, RegistrarKeyChoiceKind } from '@renderer/enums/Masternodes'
+import { MasternodeViewMode, NodeSegment, PayoutChoiceKind, RegistrarKeyChoiceKind } from '@renderer/enums/Masternodes'
 import type { MasternodeTypeFilter, MasternodeTypeIconSize, NodeRoleOrigin } from '@renderer/types/MasternodeNodes'
 import type { SegmentOption } from '@renderer/types/SegmentedControl'
 import type { TransactionKindBadge } from '@renderer/types/TransactionKindBadge'
@@ -38,6 +38,11 @@ export const NODE_CARD_COPY = {
   watchOnlyOriginShort: 'Watch-only',
   externalOriginShort: 'External',
 } as const
+
+export const MASTERNODE_VIEW_MODE_OPTIONS = [
+  { value: MasternodeViewMode.List, label: NODE_CARD_COPY.listViewLabel },
+  { value: MasternodeViewMode.Cards, label: NODE_CARD_COPY.cardsViewLabel },
+] as const
 
 export const NODES_TAB_COPY = {
   searchPlaceholder: 'ProTxHash, service or owner address',

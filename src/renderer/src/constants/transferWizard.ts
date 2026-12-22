@@ -7,7 +7,7 @@ export const TRANSFER_WIZARD_LABELS = {
 export const TRANSFER_WIZARD_CTA_CLASS = 'flex-1 h-[3.625rem] rounded-[.9375rem] text-base'
 
 export const TRANSFER_WIZARD_PANEL_CLASSES = {
-  shell: 'flex flex-col justify-between gap-6 rounded-3xl dash-card-base p-4 sm:p-5 min-h-[30.6875rem] shadow-[0_0_32px_0_rgba(12,28,51,0.08)]',
+  shell: 'flex flex-col justify-between gap-6 rounded-3xl dash-card-base p-4 sm:p-5! min-h-[30.6875rem] shadow-[0_0_32px_0_rgba(12,28,51,0.08)]',
   stepper: 'flex items-center gap-3 w-full',
   stepCircleActive: 'size-6 shrink-0 rounded-full flex items-center justify-center bg-dash-brand text-white dark:bg-dash-mint dark:text-dash-primary-dark-blue text-xs font-bold leading-none',
   stepCircleUpcoming: 'size-6 shrink-0 rounded-full flex items-center justify-center border border-dash-primary-dark-blue/12 dark:border-white/15 text-dash-primary-dark-blue/64 dark:text-white/60 text-xs font-semibold leading-none',

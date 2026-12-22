@@ -53,7 +53,7 @@ import {
   MASTERNODE_YOUR_ADDRESSES_HEADING,
 } from '@renderer/constants/masternodeAddresses'
 import { MASTERNODE_COLLATERAL_PREP_COPY } from '@renderer/constants/masternodeCollateralPrep'
-import { REGISTER_MASTERNODE_COPY } from '@renderer/constants/masternodeNodes'
+import { NODE_DETAIL_COPY, REGISTER_MASTERNODE_COPY } from '@renderer/constants/masternodeNodes'
 import {
   COMBINE_COLLATERAL_SELECTION,
   MASTERNODE_TYPE_CARDS,
@@ -626,112 +626,132 @@ export function RegisterStepCollateral({
 
       <WizardInfoFooter text={REGISTER_WIZARD_COPY.collateralFooterNote} />
 
-      {autoAuthorizeModal != null && autoAuthorizeModal.open && (
-        <Modal
-          open
-          onClose={autoAuthorizeModal.onClose}
-          title={REGISTER_WIZARD_COPY.autoModalTitle}
-          size={ModalSize.Md}
-          dismissible={!autoAuthorizeModal.busy}
-        >
-          <div className={'mt-3 flex flex-col gap-4'}>
-            <Text size={12} weight={'medium'} color={'brand'} opacity={60}>
-              {autoAuthorizeModal.type === EVO_MASTERNODE_TYPE
-                ? REGISTER_WIZARD_COPY.autoModalSubtitleEvo
-                : REGISTER_WIZARD_COPY.autoModalSubtitleRegular}
-            </Text>
+      {autoAuthorizeModal != null && autoAuthorizeModal.open && (() => {
+        const insufficientForFee = autoAuthorizeModal.feeDuffs != null
+          && autoAuthorizeModal.selectedTotalDuffs < autoAuthorizeModal.requiredDuffs + autoAuthorizeModal.feeDuffs
+        const shortfallDuffs = insufficientForFee && autoAuthorizeModal.feeDuffs != null
+          ? (autoAuthorizeModal.requiredDuffs + autoAuthorizeModal.feeDuffs) - autoAuthorizeModal.selectedTotalDuffs
+          : 0n
+        const feeBlocked = autoAuthorizeModal.feeEstimating
+          || autoAuthorizeModal.feeError != null
+          || autoAuthorizeModal.feeDuffs == null
+          || insufficientForFee
+        return (
+          <Modal
+            open
+            onClose={autoAuthorizeModal.onClose}
+            title={REGISTER_WIZARD_COPY.autoModalTitle}
+            size={ModalSize.Md}
+            dismissible={!autoAuthorizeModal.busy}
+          >
+            <div className={'mt-3 flex flex-col gap-4'}>
+              <Text size={12} weight={'medium'} color={'brand'} opacity={60}>
+                {autoAuthorizeModal.type === EVO_MASTERNODE_TYPE
+                  ? REGISTER_WIZARD_COPY.autoModalSubtitleEvo
+                  : REGISTER_WIZARD_COPY.autoModalSubtitleRegular}
+              </Text>
 
-            <div className={REGISTER_WIZARD_PANEL_CLASSES.reviewCard}>
-              <div className={'flex items-center justify-between gap-4'}>
-                <Text size={12} weight={'medium'} color={'brand'} opacity={60} className={'shrink-0'}>
-                  {MASTERNODE_COLLATERAL_PREP_COPY.collateralOutputLabel}
-                </Text>
-                <Text size={12} weight={'extrabold'} color={'brand'} className={'tabular-nums'}>
-                  {`${davToDash(autoAuthorizeModal.requiredDuffs)} ${DASH_UNIT}`}
-                </Text>
+              <div className={REGISTER_WIZARD_PANEL_CLASSES.reviewCard}>
+                <div className={'flex items-center justify-between gap-4'}>
+                  <Text size={12} weight={'medium'} color={'brand'} opacity={60} className={'shrink-0'}>
+                    {MASTERNODE_COLLATERAL_PREP_COPY.collateralOutputLabel}
+                  </Text>
+                  <Text size={12} weight={'extrabold'} color={'brand'} className={'tabular-nums'}>
+                    {`${davToDash(autoAuthorizeModal.requiredDuffs)} ${DASH_UNIT}`}
+                  </Text>
+                </div>
+                <div className={REGISTER_WIZARD_PANEL_CLASSES.dividerH} />
+                <div className={'flex items-center justify-between gap-4'}>
+                  <Text size={12} weight={'medium'} color={'brand'} opacity={60} className={'shrink-0'}>
+                    {MASTERNODE_COLLATERAL_PREP_COPY.targetAddressSection}
+                  </Text>
+                  {autoAuthorizeModal.targetAddress != null ? (
+                    <div className={'flex min-w-0 items-center gap-2'}>
+                      <HighlightedIdentifier className={'min-w-0 text-xs! font-mono! break-all text-right'}>
+                        {autoAuthorizeModal.targetAddress}
+                      </HighlightedIdentifier>
+                      <CircularCopyButton text={autoAuthorizeModal.targetAddress} />
+                    </div>
+                  ) : (
+                    <Text size={12} weight={'medium'} color={'brand'} opacity={60}>—</Text>
+                  )}
+                </div>
+                <div className={REGISTER_WIZARD_PANEL_CLASSES.dividerH} />
+                <div className={'flex items-center justify-between gap-4'}>
+                  <Text size={12} weight={'medium'} color={'brand'} opacity={60} className={'shrink-0'}>
+                    {MASTERNODE_COLLATERAL_PREP_COPY.selectedInputsLabel}
+                  </Text>
+                  <Text size={12} weight={'medium'} color={'brand'} className={'tabular-nums'}>
+                    {`${autoAuthorizeModal.selectedCount} · ${davToDash(autoAuthorizeModal.selectedTotalDuffs)} ${DASH_UNIT}`}
+                  </Text>
+                </div>
+                <div className={REGISTER_WIZARD_PANEL_CLASSES.dividerH} />
+                <div className={'flex items-center justify-between gap-4'}>
+                  <Text size={12} weight={'medium'} color={'brand'} opacity={60} className={'shrink-0'}>
+                    {MASTERNODE_COLLATERAL_PREP_COPY.networkFeeLabel}
+                  </Text>
+                  <Text size={12} weight={'medium'} color={'brand'} className={'tabular-nums'}>
+                    {autoAuthorizeModal.feeEstimating
+                      ? MASTERNODE_COLLATERAL_PREP_COPY.estimatingFee
+                      : autoAuthorizeModal.feeDuffs != null
+                        ? `${davToDash(autoAuthorizeModal.feeDuffs)} ${DASH_UNIT}`
+                        : '—'}
+                  </Text>
+                </div>
               </div>
-              <div className={REGISTER_WIZARD_PANEL_CLASSES.dividerH} />
-              <div className={'flex items-center justify-between gap-4'}>
-                <Text size={12} weight={'medium'} color={'brand'} opacity={60} className={'shrink-0'}>
-                  {MASTERNODE_COLLATERAL_PREP_COPY.targetAddressSection}
-                </Text>
-                {autoAuthorizeModal.targetAddress != null ? (
-                  <div className={'flex min-w-0 items-center gap-2'}>
-                    <HighlightedIdentifier className={'min-w-0 text-xs! font-mono! break-all text-right'}>
-                      {autoAuthorizeModal.targetAddress}
-                    </HighlightedIdentifier>
-                    <CircularCopyButton text={autoAuthorizeModal.targetAddress} />
-                  </div>
-                ) : (
-                  <Text size={12} weight={'medium'} color={'brand'} opacity={60}>—</Text>
-                )}
-              </div>
-              <div className={REGISTER_WIZARD_PANEL_CLASSES.dividerH} />
-              <div className={'flex items-center justify-between gap-4'}>
-                <Text size={12} weight={'medium'} color={'brand'} opacity={60} className={'shrink-0'}>
-                  {MASTERNODE_COLLATERAL_PREP_COPY.selectedInputsLabel}
-                </Text>
-                <Text size={12} weight={'medium'} color={'brand'} className={'tabular-nums'}>
-                  {`${autoAuthorizeModal.selectedCount} · ${davToDash(autoAuthorizeModal.selectedTotalDuffs)} ${DASH_UNIT}`}
-                </Text>
-              </div>
-              <div className={REGISTER_WIZARD_PANEL_CLASSES.dividerH} />
-              <div className={'flex items-center justify-between gap-4'}>
-                <Text size={12} weight={'medium'} color={'brand'} opacity={60} className={'shrink-0'}>
-                  {MASTERNODE_COLLATERAL_PREP_COPY.networkFeeLabel}
-                </Text>
-                <Text size={12} weight={'medium'} color={'brand'} className={'tabular-nums'}>
-                  {autoAuthorizeModal.feeEstimating
-                    ? MASTERNODE_COLLATERAL_PREP_COPY.estimatingFee
-                    : autoAuthorizeModal.feeDuffs != null
-                      ? `${davToDash(autoAuthorizeModal.feeDuffs)} ${DASH_UNIT}`
-                      : '—'}
-                </Text>
-              </div>
-            </div>
 
-            {autoAuthorizeModal.feeError != null && (
-              <Alert
-                tone={AlertTone.Warning}
-                icon={<InfoCircleIcon size={14} />}
-                title={autoAuthorizeModal.feeError}
+              {insufficientForFee && (
+                <Alert
+                  tone={AlertTone.Warning}
+                  icon={<InfoCircleIcon size={14} />}
+                  title={`${REGISTER_WIZARD_COPY.autoModalInsufficientFeePrefix} ${davToDash(shortfallDuffs)} ${REGISTER_WIZARD_COPY.autoModalInsufficientFeeSuffix}`}
+                />
+              )}
+
+              {autoAuthorizeModal.feeError != null && !insufficientForFee && (
+                <Alert
+                  tone={AlertTone.Warning}
+                  icon={<InfoCircleIcon size={14} />}
+                  title={autoAuthorizeModal.feeError}
+                />
+              )}
+
+              {autoAuthorizeModal.submitError != null && (
+                <CopyableError message={autoAuthorizeModal.submitError} />
+              )}
+
+              <PasswordField
+                id={'auto-collateral-password'}
+                label={MASTERNODE_COLLATERAL_PREP_COPY.authorizeLabel}
+                value={autoAuthorizeModal.password}
+                onChange={autoAuthorizeModal.onPasswordChange}
+                onSubmit={autoAuthorizeModal.onSubmit}
+                error={autoAuthorizeModal.passwordInvalid ? INVALID_WALLET_PASSWORD_MESSAGE : null}
+                disabled={autoAuthorizeModal.busy}
               />
-            )}
 
-            {autoAuthorizeModal.submitError != null && (
-              <CopyableError message={autoAuthorizeModal.submitError} />
-            )}
-
-            <PasswordField
-              id={'auto-collateral-password'}
-              label={MASTERNODE_COLLATERAL_PREP_COPY.authorizeLabel}
-              value={autoAuthorizeModal.password}
-              onChange={autoAuthorizeModal.onPasswordChange}
-              onSubmit={autoAuthorizeModal.onSubmit}
-              error={autoAuthorizeModal.passwordInvalid ? INVALID_WALLET_PASSWORD_MESSAGE : null}
-              disabled={autoAuthorizeModal.busy}
-            />
-
-            <ModalActions
-              secondary={{
-                label: REGISTER_WIZARD_COPY.cancel,
-                onClick: autoAuthorizeModal.onClose,
-                disabled: autoAuthorizeModal.busy,
-              }}
-              primary={{
-                label: autoAuthorizeModal.busy
-                  ? REGISTER_WIZARD_COPY.autoModalSubmitting
-                  : REGISTER_WIZARD_COPY.autoModalConfirm,
-                onClick: autoAuthorizeModal.onSubmit,
-                disabled: autoAuthorizeModal.busy
-                  || autoAuthorizeModal.password.length === 0
-                  || autoAuthorizeModal.selectedCount === 0,
-                loading: autoAuthorizeModal.busy,
-              }}
-            />
-          </div>
-        </Modal>
-      )}
+              <ModalActions
+                secondary={{
+                  label: REGISTER_WIZARD_COPY.cancel,
+                  onClick: autoAuthorizeModal.onClose,
+                  disabled: autoAuthorizeModal.busy,
+                }}
+                primary={{
+                  label: autoAuthorizeModal.busy
+                    ? REGISTER_WIZARD_COPY.autoModalSubmitting
+                    : REGISTER_WIZARD_COPY.autoModalConfirm,
+                  onClick: autoAuthorizeModal.onSubmit,
+                  disabled: autoAuthorizeModal.busy
+                    || autoAuthorizeModal.password.length === 0
+                    || autoAuthorizeModal.selectedCount === 0
+                    || feeBlocked,
+                  loading: autoAuthorizeModal.busy,
+                }}
+              />
+            </div>
+          </Modal>
+        )
+      })()}
     </div>
   )
 }
@@ -1221,7 +1241,7 @@ export function RegisterStepNetwork({
                   const hasIp = draft.serviceIp.trim() !== ''
                   updateDraft({
                     servicePort: nextPort,
-                    serviceMode: hasIp || nextPort.trim() !== '' ? 'now' : 'later',
+                    serviceMode: hasIp ? 'now' : 'later',
                   })
                 }}
                 aria-label={REGISTER_WIZARD_COPY.servicePortLabel}
@@ -1345,7 +1365,7 @@ export function RegisterStepNetwork({
           <Alert
             tone={AlertTone.Info}
             icon={<InfoCircleIcon size={14} />}
-            title={REGISTER_WIZARD_COPY.mainnetPortHint}
+            title={isEvo ? REGISTER_WIZARD_COPY.mainnetPortHint : REGISTER_WIZARD_COPY.mainnetRegularPortHint}
           />
         )}
       </div>
@@ -1380,7 +1400,6 @@ export function RegisterStepReview({
   broadcastError,
   busy,
   onSubmit,
-  autoCollateralAddress = null,
 }: RegisterStepReviewProps): React.JSX.Element {
   const addressNetwork = network ?? undefined
   const { dto } = validation
@@ -1392,7 +1411,7 @@ export function RegisterStepReview({
     : activeCollateral !== '' && activeCollateral !== COMBINE_COLLATERAL_SELECTION
       ? activeCollateral
       : '—'
-  const collateralAddress = validation.selectedCoin?.address ?? autoCollateralAddress ?? null
+  const collateralAddress = validation.selectedCoin?.address ?? null
   const serviceDisplay = draft.serviceMode === 'later' || dto?.serviceAddress == null
     ? UNASSIGNED_SERVICE_ADDRESS
     : dto.serviceAddress
@@ -1601,7 +1620,7 @@ export function RegisterStepReview({
             </div>
             <div className={REGISTER_WIZARD_PANEL_CLASSES.dividerH} />
             <div className={'flex items-center justify-between gap-4'}>
-              <Text size={12} weight={'medium'} color={'brand'} opacity={60} className={'shrink-0'}>{REGISTER_MASTERNODE_COPY.platformP2PPortLabel}</Text>
+              <Text size={12} weight={'medium'} color={'brand'} opacity={60} className={'shrink-0'}>{NODE_DETAIL_COPY.platformPorts}</Text>
               <Text size={12} weight={'medium'} color={'brand'} className={'tabular-nums'}>{`${draft.platformP2PPort.trim()} / ${draft.platformHttpPort.trim()}`}</Text>
             </div>
           </>

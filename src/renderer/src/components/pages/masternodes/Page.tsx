@@ -238,7 +238,7 @@ export default function MasternodesPage({ walletId }: MasternodesPageProps): Rea
                 )}
               />
             )}
-            <div className={`relative flex flex-col gap-5 rounded-3xl p-4 sm:p-[0.9375rem] ${SURFACE_PANEL}`}>
+            <div className={`relative flex flex-col gap-5 rounded-3xl p-4 sm:p-[0.9375rem]! ${SURFACE_PANEL}`}>
               <div className={'flex flex-wrap items-center justify-between gap-3 border-b border-dash-primary-dark-blue/10 dark:border-white/12'}>
                 <div role={'tablist'} className={'flex items-center gap-7'}>
                   {tabItems.map(item => {

@@ -213,7 +213,6 @@ export interface RegisterStepReviewProps extends RegisterStepSharedProps {
   broadcastError: string | null
   busy: boolean
   onSubmit: () => void
-  autoCollateralAddress?: string | null
 }
 
 export interface RegisterWizardDoneProps {
