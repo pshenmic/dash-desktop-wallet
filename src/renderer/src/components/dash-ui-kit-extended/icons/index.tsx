@@ -2095,3 +2095,26 @@ export const InfoBadgeIcon: React.FC<IconProps> = ({
     />
   </svg>
 )
+
+export const SegmentedCheckIcon: React.FC<IconProps> = ({
+  color = 'currentColor',
+  size = 10,
+  className = '',
+  onClick
+}) => (
+  <svg
+    className={className}
+    onClick={onClick}
+    color={color}
+    width={size}
+    height={(size * 8) / 10}
+    viewBox="0 0 10 8"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+  >
+    <path
+      d="M8.80697 0.220148C9.09996 -0.0963361 9.55215 -0.068241 9.81628 0.282835C10.0804 0.63392 10.0569 1.17577 9.76397 1.49227L3.73949 8L0.235843 4.21539L0.184226 4.15354C-0.0587555 3.83213 -0.0638127 3.33596 0.183529 3.00679C0.431068 2.67776 0.843659 2.63197 1.13564 2.8881L1.19284 2.9441L3.73879 5.69396L8.80697 0.220148Z"
+      fill="currentColor"
+    />
+  </svg>
+)

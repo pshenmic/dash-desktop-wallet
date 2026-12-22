@@ -384,6 +384,11 @@ describe('RegisterWizardSteps UI', () => {
     expect(markup.replace(/&amp;/g, '&')).toContain(REGISTER_WIZARD_COPY.addressesHeading)
     expect(markup).toContain(REGISTER_WIZARD_COPY.modeAuto)
     expect(markup).toContain(REGISTER_WIZARD_COPY.modeCustom)
+    expect(markup).toContain('viewBox="0 0 10 8"')
+    expect(markup).toContain('opacity-48')
+    expect(markup).toContain('p-1 h-8 rounded-xl')
+    expect(markup).toContain('h-6 rounded-lg px-3 py-1 inline-flex items-center justify-center gap-2.5')
+    expect(markup).toContain('h-6 rounded-lg px-6 py-1 inline-flex items-center justify-center')
     expect(markup).toContain(defaultPayout)
     expect(markup).toContain(keyPreview.ownerAddress)
     expect(markup).toContain(keyPreview.votingAddress)
@@ -465,6 +470,7 @@ describe('RegisterWizardSteps UI', () => {
     expect(prepareManualOutpointMarkup).toContain(REGISTER_WIZARD_COPY.manualModeExistingOutpoint)
     expect(prepareManualOutpointMarkup).toContain(REGISTER_WIZARD_COPY.manualTxidLabel)
     expect(prepareManualOutpointMarkup).not.toContain('PREP_BODY')
+    expect(prepareManualOutpointMarkup).toMatch(/aria-pressed="true"[^>]*class="bg-white dark:bg-dash-primary-dark-blue h-6 rounded-lg px-3 py-1[^"]*"[^>]*><svg[^>]*viewBox="0 0 10 8"[^>]*>[\s\S]*?<\/svg><span>Existing outpoint<\/span><\/button>/)
 
     const keyPreview = makePreview({ ownerKeyIndex: 2, votingKeyIndex: 2, operatorKeyIndex: 3 })
     const serviceMarkup = renderWithTheme(
@@ -3172,11 +3178,11 @@ describe('Collateral locking hooks in PrepareCollateralSection and RegisterMaste
     draftStore.clearRegisterWizardDraft(walletId)
   })
 
-  it('creates collateral in the background in Automatic mode and auto-broadcasts ProRegTx once confirmed', async () => {
+  it('creates collateral on Step 2 Continue in Automatic mode and previews keys and ProRegTx across Steps 3–5', async () => {
     const harness = createHookHarness()
     setupMockedReact(harness)
 
-    const walletId = 'wallet-auto-background-flow'
+    const walletId = 'wallet-auto-step2-flow'
     const largeCoin = makeCoin({
       txid: '2'.repeat(64),
       vout: 0,
@@ -3226,25 +3232,27 @@ describe('Collateral locking hooks in PrepareCollateralSection and RegisterMaste
     const seeded = draftStore.createInitialRegisterWizardState('testnet', true)
     draftStore.saveRegisterWizardState(walletId, {
       ...seeded,
-      step: 4,
+      step: 1,
       draft: { ...seeded.draft, collateralSource: 'auto', selectedCollateral: '' },
     })
 
     let { wizardEl, steps } = await settle()
     expect(steps[1].canAdvance).toBe(true)
-    expect(steps[4].content.props.autoCollateralAddress).toBe(targetAddress)
 
-    const reviewEl = steps[4].content as React.ReactElement<Record<string, unknown>>
-    ;(reviewEl.props.onPasswordChange as (value: string) => void)('secret')
-    ;({ wizardEl } = await settle())
-    expect(wizardEl.props.submitDisabled).toBe(false)
+    ;(wizardEl.props.onStepChange as (nextStep: number) => void)(2)
+    ;({ wizardEl, steps } = await settle())
+    expect(wizardEl.props.currentStep).toBe(1)
 
-    await (wizardEl.props.onSubmit as () => Promise<void>)()
+    const modalProps = steps[1].content.props.autoAuthorizeModal as Record<string, unknown>
+    expect(modalProps.open).toBe(true)
+    expect(modalProps.targetAddress).toBe(targetAddress)
+    expect(modalProps.requiredDuffs).toBe(100_000_000_000n)
+
+    ;(modalProps.onPasswordChange as (value: string) => void)('secret')
+    ;({ steps } = await settle())
+    await ((steps[1].content.props.autoAuthorizeModal as Record<string, unknown>).onSubmit as () => Promise<void>)()
     await flushPromises()
-    await settleTree()
-    await flushPromises()
-    const finalTree = await settleTree()
-    const doneEl = collectElements(finalTree).find(el => el.type === 'mock-wizard-done')
+    ;({ wizardEl, steps } = await settle())
 
     expect(sendTransaction).toHaveBeenCalledWith(
       walletId,
@@ -3253,6 +3261,28 @@ describe('Collateral locking hooks in PrepareCollateralSection and RegisterMaste
       { kind: 'outpoints', outpoints: [{ txid: largeCoin.txid, vout: 0 }] },
     )
     expect(setUtxoLocked).toHaveBeenCalledWith(walletId, createdTxid, 0, true)
+    expect(wizardEl.props.currentStep).toBe(2)
+    expect(previewMasternodeRegistration).toHaveBeenCalledWith(
+      walletId,
+      expect.objectContaining({ collateral: { txid: createdTxid, vout: 0 } }),
+    )
+    expect((steps[2].content.props.keyPreview as MasternodeRegistrationPreviewDto).operatorPublicKey).toBe('ab'.repeat(48))
+
+    ;(wizardEl.props.onStepChange as (nextStep: number) => void)(4)
+    ;({ wizardEl, steps } = await settle())
+    expect(wizardEl.props.currentStep).toBe(4)
+    expect((steps[4].content.props.preview as MasternodeRegistrationPreviewDto).unsignedHex).toBe('03000100')
+
+    const reviewEl = steps[4].content as React.ReactElement<Record<string, unknown>>
+    ;(reviewEl.props.onPasswordChange as (value: string) => void)('secret')
+    ;({ wizardEl } = await settle())
+    expect(wizardEl.props.submitDisabled).toBe(false)
+
+    await (wizardEl.props.onSubmit as () => Promise<void>)()
+    await flushPromises()
+    const finalTree = await settleTree()
+    const doneEl = collectElements(finalTree).find(el => el.type === 'mock-wizard-done')
+
     expect(signAndBroadcastMasternodeRegistration).toHaveBeenCalledWith(walletId, '03000100', 'secret')
     expect(doneEl?.props.result).toMatchObject({ proTxHash: '9'.repeat(64) })
 

@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react'
 import {
   Button,
-  CheckIcon,
   HighlightedIdentifier,
   InfoCircleIcon,
   InfoTooltip,
@@ -24,6 +23,7 @@ import {
   PendingIcon,
   PieChartIcon,
   RewardsCoinIcon,
+  SegmentedCheckIcon,
   ServerIcon,
   TransactionsIcon,
   VotingWeightBadgeIcon,
@@ -37,6 +37,8 @@ import CopyButton from '@renderer/components/ui/CopyButton'
 import CopyableError from '@renderer/components/ui/CopyableError'
 import CustomBadge from '@renderer/components/ui/CustomBadge'
 import HashField from '@renderer/components/ui/HashField'
+import Modal from '@renderer/components/ui/Modal'
+import ModalActions from '@renderer/components/ui/ModalActions'
 import PasswordField from '@renderer/components/ui/PasswordField'
 import Spinner from '@renderer/components/ui/Spinner'
 import { INVALID_WALLET_PASSWORD_MESSAGE } from '@renderer/constants'
@@ -50,6 +52,7 @@ import {
   MASTERNODE_VOTING_RECIPIENT_COPY,
   MASTERNODE_YOUR_ADDRESSES_HEADING,
 } from '@renderer/constants/masternodeAddresses'
+import { MASTERNODE_COLLATERAL_PREP_COPY } from '@renderer/constants/masternodeCollateralPrep'
 import { REGISTER_MASTERNODE_COPY } from '@renderer/constants/masternodeNodes'
 import {
   COMBINE_COLLATERAL_SELECTION,
@@ -69,6 +72,7 @@ import {
 } from '@renderer/constants/masternodes'
 import { CHIP_ACTION, SURFACE_ROW } from '@renderer/constants/surfaces'
 import { AlertTone } from '@renderer/enums/AlertTone'
+import { ModalSize } from '@renderer/enums/ModalSize'
 import type {
   MasternodeType,
   RegisterStepAddressesProps,
@@ -163,7 +167,7 @@ function CheckCircle({ active }: { active: boolean }): React.JSX.Element {
       aria-hidden={'true'}
       className={active ? REGISTER_WIZARD_PANEL_CLASSES.checkCircleActive : REGISTER_WIZARD_PANEL_CLASSES.checkCircleInactive}
     >
-      {active && <CheckIcon size={12} color={'currentColor'} className={'[&_circle]:hidden'} />}
+      {active && <SegmentedCheckIcon size={10} color={'currentColor'} className={'shrink-0'} />}
     </span>
   )
 }
@@ -194,7 +198,7 @@ function FieldModeToggle({
         onClick={() => onChange('wallet')}
         className={isAuto ? activeClass : inactiveClass}
       >
-        {!compact && isAuto && <CheckIcon size={12} color={'currentColor'} className={'[&_circle]:hidden'} />}
+        {!compact && isAuto && <SegmentedCheckIcon size={10} color={'currentColor'} className={'shrink-0 opacity-48'} />}
         <span>{autoLabel}</span>
       </button>
       <button
@@ -203,7 +207,7 @@ function FieldModeToggle({
         onClick={() => onChange('external')}
         className={!isAuto ? activeClass : inactiveClass}
       >
-        {!compact && !isAuto && <CheckIcon size={12} color={'currentColor'} className={'[&_circle]:hidden'} />}
+        {!compact && !isAuto && <SegmentedCheckIcon size={10} color={'currentColor'} className={'shrink-0 opacity-48'} />}
         <span>{customLabel}</span>
       </button>
     </div>
@@ -261,17 +265,25 @@ function DerivedValueInline({
   keyPreviewLoading,
   confirmingCollateral,
   keyPreviewError,
+  compactText = false,
 }: {
   value: string | null
   keyIndex: number | null
   keyPreviewLoading: boolean
   confirmingCollateral: boolean
   keyPreviewError: string | null
+  compactText?: boolean
 }): React.JSX.Element {
   if (value != null) {
     return (
       <div className={'flex min-w-0 items-center gap-2'}>
-        <HighlightedIdentifier className={'min-w-0 text-[0.6875rem]! font-mono! leading-[1.3]! break-all dash-text-default'}>
+        <HighlightedIdentifier
+          className={
+            compactText
+              ? 'min-w-0 text-[0.625rem]! font-medium! leading-[1.2]! break-all dash-text-default'
+              : 'min-w-0 text-xs! font-medium! leading-[1.3]! break-all dash-text-default'
+          }
+        >
           {value}
         </HighlightedIdentifier>
         {keyIndex != null && (
@@ -412,14 +424,20 @@ export function RegisterStepCollateral({
   resolvedCollateralSource,
   utxosLoading,
   utxosError,
+  preparedOutpoint,
   prepareSection,
   onRetryUtxos,
+  autoAuthorizeModal = null,
 }: RegisterStepCollateralProps): React.JSX.Element {
   const isEvo = draft.type === EVO_MASTERNODE_TYPE
   const isAuto = resolvedCollateralSource === 'auto'
   const isManualPrepare = resolvedCollateralSource === 'prepare'
   const confirming = validation.selectedCoin != null && isConfirmingUtxo(validation.selectedCoin)
   const autoShortfall = validation.autoCollateralShortfallDuffs ?? 0n
+  const autoPreparedSelected = isAuto
+    && validation.selectedCoin != null
+    && preparedOutpoint != null
+    && `${validation.selectedCoin.txid}:${validation.selectedCoin.vout}` === preparedOutpoint
 
   return (
     <div className={'flex flex-1 flex-col justify-between gap-5'}>
@@ -508,30 +526,33 @@ export function RegisterStepCollateral({
               icon={<InfoCircleIcon size={14} />}
               title={`${REGISTER_WIZARD_COPY.autoInsufficientBalancePrefix} ${davToDash(autoShortfall)} ${REGISTER_WIZARD_COPY.autoInsufficientBalanceSuffix}`}
             />
+          ) : autoPreparedSelected ? (
+            <div className={'flex flex-col gap-3'}>
+              <Alert
+                tone={AlertTone.Success}
+                icon={<InfoCircleIcon size={14} />}
+                title={MASTERNODE_COLLATERAL_PREP_COPY.preparedTitle}
+                description={MASTERNODE_COLLATERAL_PREP_COPY.preparedDescription}
+              />
+              {confirming && (
+                <Alert
+                  tone={AlertTone.Warning}
+                  icon={<InfoCircleIcon size={14} />}
+                  title={REGISTER_MASTERNODE_COPY.confirmingCollateralTitle}
+                  description={REGISTER_MASTERNODE_COPY.confirmingCollateralDescription}
+                />
+              )}
+            </div>
           ) : null
         ) : (
           <div className={'flex flex-col gap-3'}>
             <div className={'flex items-center'}>
-              <div className={REGISTER_WIZARD_PANEL_CLASSES.segmentedWrap}>
-                <button
-                  type={'button'}
-                  aria-pressed={isManualPrepare}
-                  onClick={() => updateDraft({ collateralSource: 'prepare' })}
-                  className={isManualPrepare ? REGISTER_WIZARD_PANEL_CLASSES.segmentedActive : REGISTER_WIZARD_PANEL_CLASSES.segmentedInactive}
-                >
-                  {isManualPrepare && <CheckIcon size={12} color={'currentColor'} className={'[&_circle]:hidden'} />}
-                  <span>{REGISTER_WIZARD_COPY.manualModePrepareCoins}</span>
-                </button>
-                <button
-                  type={'button'}
-                  aria-pressed={!isManualPrepare}
-                  onClick={() => updateDraft({ collateralSource: 'manual' })}
-                  className={!isManualPrepare ? REGISTER_WIZARD_PANEL_CLASSES.segmentedActive : REGISTER_WIZARD_PANEL_CLASSES.segmentedInactive}
-                >
-                  {!isManualPrepare && <CheckIcon size={12} color={'currentColor'} className={'[&_circle]:hidden'} />}
-                  <span>{REGISTER_WIZARD_COPY.manualModeExistingOutpoint}</span>
-                </button>
-              </div>
+              <FieldModeToggle
+                value={isManualPrepare ? 'wallet' : 'external'}
+                onChange={next => updateDraft({ collateralSource: next === 'wallet' ? 'prepare' : 'manual' })}
+                autoLabel={REGISTER_WIZARD_COPY.manualModePrepareCoins}
+                customLabel={REGISTER_WIZARD_COPY.manualModeExistingOutpoint}
+              />
             </div>
 
             {isManualPrepare ? (
@@ -604,6 +625,113 @@ export function RegisterStepCollateral({
       </div>
 
       <WizardInfoFooter text={REGISTER_WIZARD_COPY.collateralFooterNote} />
+
+      {autoAuthorizeModal != null && autoAuthorizeModal.open && (
+        <Modal
+          open
+          onClose={autoAuthorizeModal.onClose}
+          title={REGISTER_WIZARD_COPY.autoModalTitle}
+          size={ModalSize.Md}
+          dismissible={!autoAuthorizeModal.busy}
+        >
+          <div className={'mt-3 flex flex-col gap-4'}>
+            <Text size={12} weight={'medium'} color={'brand'} opacity={60}>
+              {autoAuthorizeModal.type === EVO_MASTERNODE_TYPE
+                ? REGISTER_WIZARD_COPY.autoModalSubtitleEvo
+                : REGISTER_WIZARD_COPY.autoModalSubtitleRegular}
+            </Text>
+
+            <div className={REGISTER_WIZARD_PANEL_CLASSES.reviewCard}>
+              <div className={'flex items-center justify-between gap-4'}>
+                <Text size={12} weight={'medium'} color={'brand'} opacity={60} className={'shrink-0'}>
+                  {MASTERNODE_COLLATERAL_PREP_COPY.collateralOutputLabel}
+                </Text>
+                <Text size={12} weight={'extrabold'} color={'brand'} className={'tabular-nums'}>
+                  {`${davToDash(autoAuthorizeModal.requiredDuffs)} ${DASH_UNIT}`}
+                </Text>
+              </div>
+              <div className={REGISTER_WIZARD_PANEL_CLASSES.dividerH} />
+              <div className={'flex items-center justify-between gap-4'}>
+                <Text size={12} weight={'medium'} color={'brand'} opacity={60} className={'shrink-0'}>
+                  {MASTERNODE_COLLATERAL_PREP_COPY.targetAddressSection}
+                </Text>
+                {autoAuthorizeModal.targetAddress != null ? (
+                  <div className={'flex min-w-0 items-center gap-2'}>
+                    <HighlightedIdentifier className={'min-w-0 text-xs! font-mono! break-all text-right'}>
+                      {autoAuthorizeModal.targetAddress}
+                    </HighlightedIdentifier>
+                    <CircularCopyButton text={autoAuthorizeModal.targetAddress} />
+                  </div>
+                ) : (
+                  <Text size={12} weight={'medium'} color={'brand'} opacity={60}>—</Text>
+                )}
+              </div>
+              <div className={REGISTER_WIZARD_PANEL_CLASSES.dividerH} />
+              <div className={'flex items-center justify-between gap-4'}>
+                <Text size={12} weight={'medium'} color={'brand'} opacity={60} className={'shrink-0'}>
+                  {MASTERNODE_COLLATERAL_PREP_COPY.selectedInputsLabel}
+                </Text>
+                <Text size={12} weight={'medium'} color={'brand'} className={'tabular-nums'}>
+                  {`${autoAuthorizeModal.selectedCount} · ${davToDash(autoAuthorizeModal.selectedTotalDuffs)} ${DASH_UNIT}`}
+                </Text>
+              </div>
+              <div className={REGISTER_WIZARD_PANEL_CLASSES.dividerH} />
+              <div className={'flex items-center justify-between gap-4'}>
+                <Text size={12} weight={'medium'} color={'brand'} opacity={60} className={'shrink-0'}>
+                  {MASTERNODE_COLLATERAL_PREP_COPY.networkFeeLabel}
+                </Text>
+                <Text size={12} weight={'medium'} color={'brand'} className={'tabular-nums'}>
+                  {autoAuthorizeModal.feeEstimating
+                    ? MASTERNODE_COLLATERAL_PREP_COPY.estimatingFee
+                    : autoAuthorizeModal.feeDuffs != null
+                      ? `${davToDash(autoAuthorizeModal.feeDuffs)} ${DASH_UNIT}`
+                      : '—'}
+                </Text>
+              </div>
+            </div>
+
+            {autoAuthorizeModal.feeError != null && (
+              <Alert
+                tone={AlertTone.Warning}
+                icon={<InfoCircleIcon size={14} />}
+                title={autoAuthorizeModal.feeError}
+              />
+            )}
+
+            {autoAuthorizeModal.submitError != null && (
+              <CopyableError message={autoAuthorizeModal.submitError} />
+            )}
+
+            <PasswordField
+              id={'auto-collateral-password'}
+              label={MASTERNODE_COLLATERAL_PREP_COPY.authorizeLabel}
+              value={autoAuthorizeModal.password}
+              onChange={autoAuthorizeModal.onPasswordChange}
+              onSubmit={autoAuthorizeModal.onSubmit}
+              error={autoAuthorizeModal.passwordInvalid ? INVALID_WALLET_PASSWORD_MESSAGE : null}
+              disabled={autoAuthorizeModal.busy}
+            />
+
+            <ModalActions
+              secondary={{
+                label: REGISTER_WIZARD_COPY.cancel,
+                onClick: autoAuthorizeModal.onClose,
+                disabled: autoAuthorizeModal.busy,
+              }}
+              primary={{
+                label: autoAuthorizeModal.busy
+                  ? REGISTER_WIZARD_COPY.autoModalSubmitting
+                  : REGISTER_WIZARD_COPY.autoModalConfirm,
+                onClick: autoAuthorizeModal.onSubmit,
+                disabled: autoAuthorizeModal.busy
+                  || autoAuthorizeModal.password.length === 0
+                  || autoAuthorizeModal.selectedCount === 0,
+                loading: autoAuthorizeModal.busy,
+              }}
+            />
+          </div>
+        </Modal>
+      )}
     </div>
   )
 }
@@ -643,7 +771,7 @@ export function RegisterStepAddresses({
 
       <div className={'flex flex-col gap-3'}>
         <div className={REGISTER_WIZARD_PANEL_CLASSES.rowCard}>
-          <div className={'flex flex-wrap items-center justify-between gap-3'}>
+          <div className={'flex flex-wrap items-center justify-between gap-3 min-h-[2.375rem]'}>
             <div className={'flex min-w-0 flex-1 items-center gap-3'}>
               <span aria-hidden={'true'} className={REGISTER_WIZARD_PANEL_CLASSES.rowIconActive}>
                 <WalletIcon size={15} color={'currentColor'} />
@@ -661,7 +789,7 @@ export function RegisterStepAddresses({
                 {draft.payoutMode === 'wallet' && (
                   defaultPayoutAddress != null ? (
                     <div className={'flex min-w-0 items-center gap-2'}>
-                      <HighlightedIdentifier className={'min-w-0 text-[0.6875rem]! font-mono! leading-[1.3]! break-all dash-text-default'}>
+                      <HighlightedIdentifier className={'min-w-0 text-[0.625rem]! font-medium! leading-[1.2]! break-all dash-text-default'}>
                         {defaultPayoutAddress}
                       </HighlightedIdentifier>
                       {walletPayoutBadge && <CustomBadge text={walletPayoutBadge} variant={'accent'} size={'xs'} className={'shrink-0'} />}
@@ -681,7 +809,7 @@ export function RegisterStepAddresses({
             />
           </div>
           {draft.payoutMode === 'external' && (
-            <div className={'pt-1'}>
+            <div className={'pb-1.5 pt-0.5'}>
               <RecipientInput
                 compact
                 value={draft.payoutAddress}
@@ -701,7 +829,7 @@ export function RegisterStepAddresses({
         </div>
 
         <div className={REGISTER_WIZARD_PANEL_CLASSES.rowCard}>
-          <div className={'flex flex-wrap items-center justify-between gap-3'}>
+          <div className={'flex flex-wrap items-center justify-between gap-3 min-h-[2.375rem]'}>
             <div className={'flex min-w-0 flex-1 items-center gap-3'}>
               <span aria-hidden={'true'} className={REGISTER_WIZARD_PANEL_CLASSES.rowIconActive}>
                 <OwnerPortraitIcon size={15} color={'currentColor'} />
@@ -718,6 +846,7 @@ export function RegisterStepAddresses({
                 </div>
                 {draft.ownerMode === 'wallet' && (
                   <DerivedValueInline
+                    compactText
                     value={keyPreview?.ownerAddress ?? null}
                     keyIndex={keyPreview?.ownerKeyIndex ?? null}
                     keyPreviewLoading={keyPreviewLoading}
@@ -733,7 +862,7 @@ export function RegisterStepAddresses({
             />
           </div>
           {draft.ownerMode === 'external' && (
-            <div className={'pt-1'}>
+            <div className={'pb-1.5 pt-0.5'}>
               <RecipientInput
                 compact
                 value={draft.ownerAddress}
@@ -753,7 +882,7 @@ export function RegisterStepAddresses({
         </div>
 
         <div className={REGISTER_WIZARD_PANEL_CLASSES.rowCard}>
-          <div className={'flex flex-wrap items-center justify-between gap-3'}>
+          <div className={'flex flex-wrap items-center justify-between gap-3 min-h-[2.375rem]'}>
             <div className={'flex min-w-0 flex-1 items-center gap-3'}>
               <span aria-hidden={'true'} className={REGISTER_WIZARD_PANEL_CLASSES.rowIconActive}>
                 <BallotVoteIcon size={15} color={'currentColor'} />
@@ -770,6 +899,7 @@ export function RegisterStepAddresses({
                 </div>
                 {draft.votingMode === 'wallet' && (
                   <DerivedValueInline
+                    compactText
                     value={keyPreview?.votingAddress ?? null}
                     keyIndex={keyPreview?.votingKeyIndex ?? null}
                     keyPreviewLoading={keyPreviewLoading}
@@ -785,7 +915,7 @@ export function RegisterStepAddresses({
             />
           </div>
           {draft.votingMode === 'external' && (
-            <div className={'pt-1'}>
+            <div className={'pb-1.5 pt-0.5'}>
               <RecipientInput
                 compact
                 value={draft.votingAddress}
@@ -827,14 +957,14 @@ export function RegisterStepAddresses({
         </div>
         {collateralAddress != null ? (
           <div className={'flex min-w-0 items-center justify-end gap-2'}>
-            <HighlightedIdentifier className={'min-w-0 text-[0.6875rem]! font-mono! leading-[1.3]! break-all text-right text-dash-primary-dark-blue/64! dark:text-white/64!'}>
+            <HighlightedIdentifier className={'min-w-0 text-[0.625rem]! font-medium! leading-[1.2]! break-all text-right text-dash-primary-dark-blue/64! dark:text-white/64!'}>
               {collateralAddress}
             </HighlightedIdentifier>
             <CircularCopyButton text={collateralAddress} />
           </div>
         ) : manualOutpointText != null ? (
           <div className={'flex min-w-0 items-center justify-end gap-2'}>
-            <HighlightedIdentifier className={'min-w-0 text-[0.6875rem]! font-mono! leading-[1.3]! break-all text-right text-dash-primary-dark-blue/64! dark:text-white/64!'}>
+            <HighlightedIdentifier className={'min-w-0 text-[0.625rem]! font-medium! leading-[1.2]! break-all text-right text-dash-primary-dark-blue/64! dark:text-white/64!'}>
               {manualOutpointText}
             </HighlightedIdentifier>
             <CircularCopyButton text={manualOutpointText} />
@@ -1251,11 +1381,9 @@ export function RegisterStepReview({
   busy,
   onSubmit,
   autoCollateralAddress = null,
-  autoAwaitingBroadcast = false,
 }: RegisterStepReviewProps): React.JSX.Element {
   const addressNetwork = network ?? undefined
   const { dto } = validation
-  const autoPending = Boolean(validation.autoNeedsCollateralCreation)
   const resolvedPayout = dto?.payoutAddress
     ?? (draft.payoutMode === 'wallet' ? (defaultPayoutAddress ?? '') : draft.payoutAddress.trim())
   const payoutBadge = resolvedPayout !== '' ? badgeFor(resolvedPayout) : undefined
@@ -1263,9 +1391,7 @@ export function RegisterStepReview({
     ? `${draft.manualTxid.trim()}:${draft.manualVout.trim()}`
     : activeCollateral !== '' && activeCollateral !== COMBINE_COLLATERAL_SELECTION
       ? activeCollateral
-      : autoPending
-        ? REGISTER_WIZARD_COPY.autoCollateralPendingValue
-        : '—'
+      : '—'
   const collateralAddress = validation.selectedCoin?.address ?? autoCollateralAddress ?? null
   const serviceDisplay = draft.serviceMode === 'later' || dto?.serviceAddress == null
     ? UNASSIGNED_SERVICE_ADDRESS
@@ -1319,7 +1445,7 @@ export function RegisterStepReview({
               <CustomBadge variant={'warning'} size={'xs'} text={REGISTER_MASTERNODE_COPY.confirmingBadge} className={'shrink-0'} />
             )}
             <HighlightedIdentifier className={'min-w-0 text-xs! font-mono! break-all text-right'}>{collateralDisplay}</HighlightedIdentifier>
-            {!autoPending && collateralDisplay !== '—' && <CircularCopyButton text={collateralDisplay} />}
+            {collateralDisplay !== '—' && <CircularCopyButton text={collateralDisplay} />}
           </div>
         </div>
         <div className={REGISTER_WIZARD_PANEL_CLASSES.dividerH} />
@@ -1494,34 +1620,23 @@ export function RegisterStepReview({
               <Spinner size={12} className={'dash-text-primary opacity-60'} />
             )}
           </div>
-          {!autoPending && (
-            <div className={'flex items-center gap-1.5'}>
-              <Checkbox
-                appearance={'subtle'}
-                className={'flex-row-reverse!'}
-                checked={draft.feeSourceMode === 'address'}
-                onChange={checked => updateDraft({ feeSourceMode: checked ? 'address' : 'auto' })}
-                label={<Text size={12} weight={'medium'} color={'brand'} opacity={50}>{REGISTER_WIZARD_COPY.customFeesCheckboxLabel}</Text>}
-              />
-              <WizardInfoTooltip
-                content={REGISTER_WIZARD_TOOLTIPS.customFees}
-                ariaLabel={REGISTER_WIZARD_COPY.customFeesCheckboxLabel}
-                small
-              />
-            </div>
-          )}
+          <div className={'flex items-center gap-1.5'}>
+            <Checkbox
+              appearance={'subtle'}
+              className={'flex-row-reverse!'}
+              checked={draft.feeSourceMode === 'address'}
+              onChange={checked => updateDraft({ feeSourceMode: checked ? 'address' : 'auto' })}
+              label={<Text size={12} weight={'medium'} color={'brand'} opacity={50}>{REGISTER_WIZARD_COPY.customFeesCheckboxLabel}</Text>}
+            />
+            <WizardInfoTooltip
+              content={REGISTER_WIZARD_TOOLTIPS.customFees}
+              ariaLabel={REGISTER_WIZARD_COPY.customFeesCheckboxLabel}
+              small
+            />
+          </div>
         </div>
 
-        {autoPending && (
-          <Alert
-            tone={AlertTone.Info}
-            icon={<InfoCircleIcon size={14} />}
-            title={REGISTER_WIZARD_COPY.autoCollateralReviewNoticeTitle}
-            description={REGISTER_WIZARD_COPY.autoCollateralReviewNoticeDescription}
-          />
-        )}
-
-        {!autoPending && draft.feeSourceMode === 'address' && (
+        {draft.feeSourceMode === 'address' && (
           <div className={'flex flex-col gap-2'}>
             <RecipientInput
               compact
@@ -1602,7 +1717,7 @@ export function RegisterStepReview({
           </>
         )}
 
-        {!autoPending && !previewLoading && awaitingCollateralConfirmation && (
+        {!previewLoading && awaitingCollateralConfirmation && (
           <Alert
             tone={AlertTone.Info}
             icon={<Spinner size={14} className={'shrink-0'} />}
@@ -1611,9 +1726,7 @@ export function RegisterStepReview({
               : REGISTER_WIZARD_COPY.awaitingCollateralConfirmationTitle}
             description={showManualUnverifiedNotice
               ? REGISTER_WIZARD_COPY.manualCollateralUnverifiedDescription
-              : autoAwaitingBroadcast
-                ? REGISTER_WIZARD_COPY.autoAwaitingConfirmationBroadcastNote
-                : REGISTER_WIZARD_COPY.awaitingCollateralConfirmationDescription}
+              : REGISTER_WIZARD_COPY.awaitingCollateralConfirmationDescription}
           />
         )}
       </div>
@@ -1639,7 +1752,7 @@ export function RegisterStepReview({
         </details>
       )}
 
-      {(showAuthorizeCard || (autoPending && validation.step2Error == null && validation.step3Error == null)) && (
+      {showAuthorizeCard && (
         <div className={`${REGISTER_WIZARD_PANEL_CLASSES.reviewCard} gap-3`}>
           <div className={'flex items-center gap-2'}>
             <span aria-hidden={'true'} className={WIZARD_SECTION_ICON_CHIP}>

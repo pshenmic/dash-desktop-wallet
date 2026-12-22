@@ -160,6 +160,25 @@ export interface RegistrationBroadcastGate {
   canBroadcast: boolean
 }
 
+export interface RegisterAutoCollateralModalProps {
+  open: boolean
+  type: MasternodeType
+  requiredDuffs: bigint
+  targetAddress: string | null
+  selectedCount: number
+  selectedTotalDuffs: bigint
+  feeDuffs: bigint | null
+  feeEstimating: boolean
+  feeError: string | null
+  password: string
+  passwordInvalid: boolean
+  submitError: string | null
+  busy: boolean
+  onPasswordChange: (value: string) => void
+  onSubmit: () => void
+  onClose: () => void
+}
+
 export interface RegisterStepCollateralProps extends RegisterStepSharedProps {
   resolvedCollateralSource: ResolvedRegistrationCollateralSource
   activeCollateral: string
@@ -168,6 +187,7 @@ export interface RegisterStepCollateralProps extends RegisterStepSharedProps {
   preparedOutpoint: string | null
   prepareSection: ReactNode
   onRetryUtxos: () => void
+  autoAuthorizeModal?: RegisterAutoCollateralModalProps | null
 }
 
 export interface CustomFeeProRegPreviewResult {
@@ -194,7 +214,6 @@ export interface RegisterStepReviewProps extends RegisterStepSharedProps {
   busy: boolean
   onSubmit: () => void
   autoCollateralAddress?: string | null
-  autoAwaitingBroadcast?: boolean
 }
 
 export interface RegisterWizardDoneProps {
