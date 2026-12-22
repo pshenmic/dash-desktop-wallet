@@ -22,6 +22,7 @@ export class ProviderRegistry {
   private store: ChainStore | null = null
   private registrations = new Map<string, ProviderRegistration>()
   private entries: SimplifiedMNListEntry[] | null = null
+  private indexedHeight = 0
   // The newest list handed in while one is being indexed.
   private next: {store: ChainStore; height: number; entries: SimplifiedMNListEntry[]} | null = null
   private fetcher: BlockFetcher | null = null
@@ -47,12 +48,15 @@ export class ProviderRegistry {
     } finally {
       this.offering = false
     }
+    this.emitIfSettled()
   }
 
   private async index(store: ChainStore, height: number, entries: SimplifiedMNListEntry[]): Promise<void> {
     if (!await this.load(store)) return
     const previous = this.entries
+    const previousHeight = this.indexedHeight
     this.entries = entries
+    this.indexedHeight = height
 
     const listed = new Set(entries.map(({proRegTxHash}) => proRegTxHash))
     const gone = [...this.registrations.keys()].filter(proTxHash => !listed.has(proTxHash))
@@ -61,17 +65,14 @@ export class ProviderRegistry {
 
     const queued = new Set([...this.wanted.values()].flatMap(({proTxHashes, optional}) =>
       proTxHashes.filter(proTxHash => !optional?.has(proTxHash))))
-    // Core adds a node to the list in the block that registers it, with an empty
-    // confirmedHash until it matures. Read its ProRegTx from that block now: on an
-    // incremental list it is the current block, on a first list one of the recent
-    // blocks Core would still consider unconfirmed.
+    // A diff can span several blocks; Core lists a new node with an empty confirmedHash.
     const previouslyListed = new Set(previous?.map(({proRegTxHash}) => proRegTxHash) ?? [])
     const current = entries.filter(({proRegTxHash, confirmedHash}) => isZeroHash(confirmedHash) &&
       (previous == null || !previouslyListed.has(proRegTxHash)) &&
       !this.registrations.has(proRegTxHash) && !this.unresolvable.has(proRegTxHash) && !queued.has(proRegTxHash))
     let queuing = 0
     if (current.length > 0) {
-      const from = previous == null ? Math.max(1, height - MASTERNODE_MIN_CONFIRMATIONS[store.network]) : height
+      const from = Math.max(previousHeight + 1, height - MASTERNODE_MIN_CONFIRMATIONS[store.network])
       for (let candidate = from; candidate <= height; candidate++) {
         const header = await store.getHeaderByHeight(candidate)
         if (header == null) continue
@@ -97,13 +98,12 @@ export class ProviderRegistry {
       if (registeredAt == null || registeredHeader == null) continue
       const blockHash = hashHeaderRaw(registeredHeader)
       const block = this.wanted.get(blockHash) ?? {height: registeredAt, proTxHashes: []}
-      block.proTxHashes.push(entry.proRegTxHash)
+      if (!block.optional?.delete(entry.proRegTxHash)) block.proTxHashes.push(entry.proRegTxHash)
       this.wanted.set(blockHash, block)
       queuing++
     }
     if (queuing > 0) log.info(`indexing ${queuing} masternode registration(s), ${this.wanted.size} block(s) to fetch`)
     this.pump()
-    this.emitIfSettled()
   }
 
   onBlock = (peer: Peer, msg: Message & {block?: unknown}): void => {
@@ -142,6 +142,10 @@ export class ProviderRegistry {
   // A registration from a block that left our chain is read again; a payout
   // change from one is dropped, and the scan re-applies it if it was mined again.
   async rewound(height: number): Promise<void> {
+    if (this.indexedHeight > height) {
+      this.entries = null
+      this.indexedHeight = 0
+    }
     const gone: string[] = []
     const trimmed = new Map<string, ProviderRegistration>()
     for (const [proTxHash, registration] of this.registrations) {
@@ -167,6 +171,7 @@ export class ProviderRegistry {
     this.store = null
     this.registrations = new Map()
     this.entries = null
+    this.indexedHeight = 0
     this.next = null
     this.wanted.clear()
     this.fetcher?.reset()
@@ -194,8 +199,10 @@ export class ProviderRegistry {
     }
     const fetcher = this.fetcher
     if (fetcher == null) return
-    for (const [blockHash, {height}] of this.wanted) {
+    for (const [blockHash, {height, optional, proTxHashes}] of this.wanted) {
       if (fetcher.size >= REGISTRATION_BLOCKS_INFLIGHT) return
+      // Leave a slot for a confirmed registration if recent blocks stall.
+      if (optional?.size === proTxHashes.length && fetcher.size === REGISTRATION_BLOCKS_INFLIGHT - 1) continue
       fetcher.request(height, displayHexToWire(blockHash))
     }
   }
@@ -224,12 +231,15 @@ export class ProviderRegistry {
     found.forEach((registration, proTxHash) => this.registrations.set(proTxHash, registration))
     await store.writeRegistrations(found)
     this.pump()
-    this.emitIfSettled()
+    if (found.size > 0 || wanted.optional?.size !== wanted.proTxHashes.length) this.emitIfSettled()
   }
 
   private emitIfSettled(): void {
     const store = this.store
-    if (store == null || this.entries == null || this.wanted.size > 0) return
+    if (store == null || this.entries == null || this.offering) return
+    for (const {optional, proTxHashes} of this.wanted.values()) {
+      if (optional?.size !== proTxHashes.length) return
+    }
     this.opts.events.masternodeList(store.network,
       this.entries.map(entry => listedMasternode(entry, this.registrations.get(entry.proRegTxHash), store.network)))
   }

@@ -358,6 +358,7 @@ export function ownedMasternodes(
   imported: ImportedMasternodeKey[],
   collateral: UTXO[],
   ownerIndexes: Map<string, number>,
+  ownedAddresses: ReadonlyMap<string, string> = new Map(),
 ): Masternode[] {
   const outpoints = new Set(collateral.map(({txId, vOut}) => `${txId}:${vOut}`))
   const matched = new Set(Object.values(matches).flatMap(byNode => [...byNode.keys()]))
@@ -368,7 +369,8 @@ export function ownedMasternodes(
   const ownedShare = (share: MasternodeShare): OwnedMasternodeShare => {
     const keyIndex = ownerIndexes.get(share.ownerAddress) ?? null
     const importedKey = importedOwners.get(share.ownerAddress)
-    return {...share, keyIndex, imported: importedKey != null, canSign: keyIndex != null || importedKey?.hasPrivateKey === true}
+    const canSign = keyIndex != null || importedKey?.hasPrivateKey === true || ownedAddresses.has(share.ownerAddress)
+    return {...share, keyIndex, imported: importedKey != null, canSign}
   }
 
   const unique = new Map(nodes.map(node => [node.proTxHash, node]))
@@ -386,6 +388,8 @@ export function ownedMasternodes(
       }
     })
     .filter(node => outpoints.has(`${node.collateralTxid}:${node.collateralVout}`)
+      || nodeKeyValues('owner', node).some(address => ownedAddresses.has(address))
+      || ownedAddresses.has(node.votingAddress)
       || node.importedRoles.length > 0
       || matched.has(node.proTxHash))
 }
