@@ -2,7 +2,7 @@ import type { MasternodeKeyRole, RevocationReason } from '@renderer/api/types'
 import { EVO_MASTERNODE_TYPE, REGULAR_MASTERNODE_TYPE } from '@renderer/constants/masternodes'
 import { TRANSACTION_KIND_BADGES } from '@renderer/constants/transactionKindBadges'
 import { NodeSegment, PayoutChoiceKind, RegistrarKeyChoiceKind } from '@renderer/enums/Masternodes'
-import type { MasternodeTypeIconSize, NodeRoleOrigin } from '@renderer/types/MasternodeNodes'
+import type { MasternodeTypeFilter, MasternodeTypeIconSize, NodeRoleOrigin } from '@renderer/types/MasternodeNodes'
 import type { SegmentOption } from '@renderer/types/SegmentedControl'
 import type { TransactionKindBadge } from '@renderer/types/TransactionKindBadge'
 
@@ -10,7 +10,7 @@ export const MASTERNODE_META_SEPARATOR = ' · '
 
 export const MASTERNODE_VIEW_MODE_STORAGE_KEY = 'masternodes.viewMode'
 
-export const MASTERNODE_CARDS_GRID = 'grid grid-cols-1 lg:grid-cols-2 gap-3'
+export const MASTERNODE_CARDS_GRID = 'grid grid-cols-1 md:grid-cols-2 min-[1180px]:grid-cols-3 gap-3'
 
 export const NODE_CARD_COPY = {
   viewModeLabel: 'View mode',
@@ -69,7 +69,33 @@ export const ADD_MASTERNODE_MODAL_COPY = {
   importDescription: 'Paste Owner, Voting (WIF) or Operator (BLS) private keys to discover and manage existing nodes.',
 } as const
 
-export const NODE_TABLE_COLUMNS = ['Node', 'Type', 'Status', 'Last paid', 'Keys'] as const
+export const NODE_TABLE_COLUMNS = ['ProTxHash', 'Service', 'Type', 'Status', 'Stake'] as const
+
+export const MASTERNODE_LIST_COPY = {
+  searchPlaceholder: 'Search by ProTxHash, service or address',
+  filtersButton: 'Filters',
+  accessFilterLabel: 'Access',
+  typeFilterLabel: 'Type',
+  clearFilters: 'Clear',
+  clearAllFilters: 'Clear filters',
+  clearSearchLabel: 'Clear search',
+  noMatch: 'No masternodes match the current filters',
+  regularEmptyTitle: 'No regular Masternodes added',
+  sharedEmptyTitle: 'No shared Masternodes added',
+  sharedEmptyDescription: 'Add unlimited amount of shared Masternodes to your wallet.',
+  regularTypeLabel: 'Masternode',
+  evoTypeLabel: 'EvoNode',
+  allTypesLabel: 'All types',
+  watchOnlyStakePercent: '0%',
+  fullStakePercent: '100%',
+  copyButtonClass: 'size-4! rounded-full! bg-dash-primary-dark-blue/6! hover:bg-dash-primary-dark-blue/12! dark:bg-white/8! dark:hover:bg-white/14!',
+} as const
+
+export const MASTERNODE_TYPE_FILTER_OPTIONS: ReadonlyArray<{ value: MasternodeTypeFilter; label: string }> = [
+  { value: 'all', label: MASTERNODE_LIST_COPY.allTypesLabel },
+  { value: REGULAR_MASTERNODE_TYPE, label: MASTERNODE_LIST_COPY.regularTypeLabel },
+  { value: EVO_MASTERNODE_TYPE, label: MASTERNODE_LIST_COPY.evoTypeLabel },
+]
 
 export const MASTERNODE_TYPE_ICON_SIZES: Record<MasternodeTypeIconSize, { containerClass: string; iconSize: number }> = {
   sm: { containerClass: 'size-5 rounded-full', iconSize: 12 },

@@ -12,14 +12,16 @@ export const MASTERNODE_PARAMS = {
 } as const
 
 export const MASTERNODES_TAB_LABELS: Record<MasternodesTab, string> = {
-  [MasternodesTab.Nodes]: 'Nodes',
+  [MasternodesTab.Nodes]: 'Regular',
   [MasternodesTab.Shared]: 'Shared',
 }
 
 export const MASTERNODES_HEADER_COPY = {
+  subtitle: 'Manage your personal or shared masternodes. Register a new masternode right in the wallet or import an existing one.',
   importButton: 'Import',
   registerButton: 'Register',
   participateButton: 'Participate',
+  totalStakeLabel: 'Total Stake:',
 } as const
 
 export const MASTERNODES_PAGE_SIZE = 50
@@ -33,18 +35,25 @@ export const MASTERNODE_UNMATCHED_KEYS_ERROR = 'Failed to load unmatched importe
 export const MASTERNODE_REFRESH_MS = 15_000
 export const UNIX_SECOND_MS = 1_000
 
-export const MASTERNODE_TABLE_GRID = 'gap-2.5! grid-cols-[minmax(18.25rem,2.35fr)_minmax(5.125rem,0.72fr)_minmax(5.25rem,0.62fr)_minmax(4.5rem,0.62fr)_minmax(6.75rem,1.49fr)_0.75rem]'
-
-export const MASTERNODE_STATUS_PILLS = new Map([
-  ['ENABLED', { tone: StatusPillTone.Success, label: 'Active' }],
-  ['POSE_BANNED', { tone: StatusPillTone.Danger, label: 'PoSe banned' }],
-  ['REGISTERING', { tone: StatusPillTone.Warning, label: 'Registering' }],
-])
+export const MASTERNODE_TABLE_GRID = 'grid grid-cols-[minmax(14.5rem,2.3fr)_minmax(7rem,1.1fr)_minmax(4.25rem,0.65fr)_minmax(5rem,0.8fr)_minmax(5.5rem,0.85fr)] items-center gap-3'
 
 export const ENABLED_MASTERNODE_STATUS = 'ENABLED'
 export const POSE_BANNED_MASTERNODE_STATUS = 'POSE_BANNED'
 export const REGISTERING_MASTERNODE_STATUS = 'REGISTERING'
 export const UNKNOWN_MASTERNODE_STATUS = 'Unknown'
+
+export const MASTERNODE_STATUS_PILLS = new Map([
+  [ENABLED_MASTERNODE_STATUS, { tone: StatusPillTone.Success, label: 'Active' }],
+  [POSE_BANNED_MASTERNODE_STATUS, { tone: StatusPillTone.Danger, label: 'PoSe Ban' }],
+  [REGISTERING_MASTERNODE_STATUS, { tone: StatusPillTone.Warning, label: 'Registering' }],
+])
+
+export const MASTERNODE_STATUS_PILL_CLASSES = {
+  [ENABLED_MASTERNODE_STATUS]: 'bg-[#4fc24f]/12 text-[#4fc24f] dark:bg-dash-mint/12 dark:text-dash-mint',
+  [POSE_BANNED_MASTERNODE_STATUS]: 'bg-[#cd2e00]/12 text-[#cd2e00] dark:bg-[#ff6c47]/12 dark:text-[#ff6c47]',
+  [REGISTERING_MASTERNODE_STATUS]: 'bg-dash-orange/12 text-dash-orange',
+  default: 'bg-dash-primary-dark-blue/8 text-dash-primary-dark-blue/65 dark:bg-white/10 dark:text-white/65',
+} as const
 export const PENDING_MASTERNODES_STORAGE_PREFIX = 'masternodes.pending'
 export const PENDING_MASTERNODE_TTL_MS = 24 * 60 * 60 * 1000
 export const REGULAR_MASTERNODE_TYPE = 'Regular'

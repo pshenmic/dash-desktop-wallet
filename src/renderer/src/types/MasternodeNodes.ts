@@ -1,11 +1,44 @@
 import type { ImportedMasternodeKeyDto, MasternodeDto, MasternodeKeyRole, MasternodeRegistrarUpdateDto, Network } from '@renderer/api/types'
 import type { AlertTone } from '@renderer/enums/AlertTone'
-import type { MasternodeViewMode, PayoutChoiceKind, RegistrarKeyChoiceKind } from '@renderer/enums/Masternodes'
+import type { MasternodesTab, MasternodeViewMode, NodeSegment, PayoutChoiceKind, RegistrarKeyChoiceKind } from '@renderer/enums/Masternodes'
 import type { PendingShareKeyTarget } from './MasternodeKeyDetection'
 
 export interface MasternodeViewSwitchProps {
   value: MasternodeViewMode
   onChange: (next: MasternodeViewMode) => void
+}
+
+export type MasternodeTypeFilter = 'all' | 'Regular' | 'Evo'
+
+export interface ServiceDisplayParts {
+  host: string
+  port: string | null
+  assigned: boolean
+}
+
+export interface NodeStakeDisplay {
+  percentLabel: string
+  amountLabel: string
+  ratio: number
+  isStake: boolean
+}
+
+export interface MasternodesFilterProps {
+  nodes: MasternodeDto[]
+  query: string
+  segment: NodeSegment
+  typeFilter: MasternodeTypeFilter
+  walletAddresses?: ReadonlySet<string>
+  onSegmentChange: (segment: NodeSegment) => void
+  onTypeFilterChange: (type: MasternodeTypeFilter) => void
+  onClear: () => void
+}
+
+export interface MasternodesEmptyStateProps {
+  tab: MasternodesTab
+  description: string
+  onImport: () => void
+  onPrimaryAction: () => void
 }
 
 export type NodeRoleOrigin = 'wallet' | 'imported' | 'watch-only' | 'external'

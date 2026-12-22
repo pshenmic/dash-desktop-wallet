@@ -4,6 +4,7 @@ import type { ConnectionType, MasternodeDto, MasternodeKeyRole, MasternodeRegist
 import { DUFFS_PER_DASH } from '@renderer/constants/balance'
 import {
   MANAGE_KEYS_COPY,
+  MASTERNODE_LIST_COPY,
   MASTERNODE_TYPE_ICON_TONES,
   NODES_TAB_COPY,
   NODE_CARD_COPY,
@@ -18,6 +19,7 @@ import { COMBINE_COLLATERAL_SELECTION, KEY_PREVIEW_PLACEHOLDER_PLATFORM_NODE_ID 
 import {
   EVO_MASTERNODE_TYPE,
   MASTERNODES_HEADER_COPY,
+  MASTERNODE_STATUS_PILL_CLASSES,
   MASTERNODE_TABLE_GRID,
   REGISTERING_MASTERNODE_STATUS,
   REGULAR_MASTERNODE_TYPE,
@@ -52,15 +54,18 @@ import {
 import { createInitialRegisterDraft } from '@renderer/utils/masternodeRegistrationDraft'
 import {
   calculateShareSummary,
+  calculateTabStakeDuffs,
   canRevokeNode,
   canUpdateNodeRegistrar,
   canUpdateNodeService,
   emptyNodesDescription,
+  emptySharedNodesDescription,
   filterNodes,
   formatBlockHeight,
   formatOwnedShareStake,
   formatServiceAddress,
   formatSharePercent,
+  formatStakeDashLabel,
   hasRoleInWallet,
   hasUnmatchedRpcOwnerKey,
   hasVotingKey,
@@ -68,10 +73,12 @@ import {
   importedKeyStatusMessage,
   isBannedMasternode,
   isOwnedShare,
+  isOwnedSoloNode,
   isSharedNode,
   keyOriginBadge,
   masternodeChainBadge,
   masternodeStatus,
+  masternodeStatusPillClass,
   masternodeType,
   masternodeTypeIconToneClass,
   nodeAccessDisplay,
@@ -85,6 +92,8 @@ import {
   nodeRolePills,
   nodeRolesLabel,
   nodeSegmentOptions,
+  nodeStakeDisplay,
+  nodeTypeFilterOptions,
   nodeVotingAccessLabel,
   nodeVotingWeightDisplay,
   nodeWalletRoles,
@@ -98,6 +107,7 @@ import {
   sharedMasternodes,
   sharedOwnershipBadgeText,
   soloMasternodes,
+  splitServiceDisplay,
   unmatchedImportedKeysTitle,
   updateRegistrarDisabledReason,
   updateServiceDisabledReason,
@@ -180,9 +190,9 @@ describe('Masternode display', () => {
     expect(masternodeStatus('UNKNOWN')).toEqual({ tone: StatusPillTone.Inactive, label: 'UNKNOWN' })
     expect(masternodeType('FutureType')).toEqual({ variant: 'muted', text: 'FutureType' })
     expect(masternodeStatus('ENABLED')).toEqual({ tone: StatusPillTone.Success, label: 'Active' })
-    expect(masternodeStatus('POSE_BANNED')).toEqual({ tone: StatusPillTone.Danger, label: 'PoSe banned' })
+    expect(masternodeStatus('POSE_BANNED')).toEqual({ tone: StatusPillTone.Danger, label: 'PoSe Ban' })
     expect(masternodeType('Regular')).toEqual({ variant: 'muted', text: 'Masternode' })
-    expect(masternodeType('Evo')).toEqual({ variant: 'accent', text: 'Evonode' })
+    expect(masternodeType('Evo')).toEqual({ variant: 'accent', text: 'EvoNode' })
     expect(masternodeChainBadge('Regular').text).toBe('core')
     expect(masternodeChainBadge('Evo').text).toBe('evo')
     expect(formatBlockHeight(123456)).toBe('#123,456')
@@ -1523,11 +1533,164 @@ describe('Shared ownership badge, role pill tones, type icon tones, and table co
     expect(masternodeTypeIconToneClass('FutureType')).toBe(MASTERNODE_TYPE_ICON_TONES.unknown)
   })
 
-  it('defines the 5-column table header and 6-track grid including trailing chevron', () => {
-    expect(NODE_TABLE_COLUMNS).toEqual(['Node', 'Type', 'Status', 'Last paid', 'Keys'])
+  it('defines the 5-column list header and grid layout', () => {
+    expect(NODE_TABLE_COLUMNS).toEqual(['ProTxHash', 'Service', 'Type', 'Status', 'Stake'])
     expect(MASTERNODE_TABLE_GRID).toBe(
-      'gap-2.5! grid-cols-[minmax(18.25rem,2.35fr)_minmax(5.125rem,0.72fr)_minmax(5.25rem,0.62fr)_minmax(4.5rem,0.62fr)_minmax(6.75rem,1.49fr)_0.75rem]',
+      'grid grid-cols-[minmax(14.5rem,2.3fr)_minmax(7rem,1.1fr)_minmax(4.25rem,0.65fr)_minmax(5rem,0.8fr)_minmax(5.5rem,0.85fr)] items-center gap-3',
     )
+  })
+})
+
+describe('List redesign helpers: service split, stake summary, status pills, and type filters', () => {
+  it('splits IPv4, IPv6, bare hosts, and unassigned service addresses', () => {
+    expect(splitServiceDisplay('147.124.203.54:19999')).toEqual({ host: '147.124.203.54', port: ':19999', assigned: true })
+    expect(splitServiceDisplay('[2001:db8::1]:9999')).toEqual({ host: '[2001:db8::1]', port: ':9999', assigned: true })
+    expect(splitServiceDisplay('147.124.203.54')).toEqual({ host: '147.124.203.54', port: null, assigned: true })
+    expect(splitServiceDisplay('0.0.0.0:0')).toEqual({ host: 'Unassigned', port: null, assigned: false })
+    expect(splitServiceDisplay(null)).toEqual({ host: 'Unassigned', port: null, assigned: false })
+  })
+
+  it('determines solo node ownership accurately', () => {
+    const ownerDerived = makeNode({ ownerKeyIndex: 0, votingKeyIndex: null, operatorKeyIndex: null })
+    const ownerImported = makeNode({ ownerKeyIndex: null, votingKeyIndex: null, operatorKeyIndex: null, importedRoles: ['owner'] })
+    const ownerAddressWallet = makeNode({ ownerKeyIndex: null, votingKeyIndex: 0, ownerAddress: 'XwalletOwner' })
+    const collateralAddressWallet = makeNode({ ownerKeyIndex: null, votingKeyIndex: 0, collateralAddress: 'XwalletCollat' })
+    const collateralOutpointOnly = makeNode({ ownerKeyIndex: null, votingKeyIndex: null, operatorKeyIndex: null, importedRoles: [] })
+    const votingOnly = makeNode({ ownerKeyIndex: null, votingKeyIndex: 0, operatorKeyIndex: null, importedRoles: [] })
+    const operatorOnly = makeNode({ ownerKeyIndex: null, votingKeyIndex: null, operatorKeyIndex: 0, importedRoles: [] })
+    const walletAddresses = new Set(['XwalletOwner', 'XwalletCollat'])
+
+    expect(isOwnedSoloNode(ownerDerived, walletAddresses)).toBe(true)
+    expect(isOwnedSoloNode(ownerImported, walletAddresses)).toBe(true)
+    expect(isOwnedSoloNode(ownerAddressWallet, walletAddresses)).toBe(true)
+    expect(isOwnedSoloNode(collateralAddressWallet, walletAddresses)).toBe(true)
+    expect(isOwnedSoloNode(collateralOutpointOnly, walletAddresses)).toBe(true)
+    expect(isOwnedSoloNode(votingOnly, walletAddresses)).toBe(false)
+    expect(isOwnedSoloNode(operatorOnly, walletAddresses)).toBe(false)
+  })
+
+  it('calculates tab stake totals and formats Dash labels with thousands separators', () => {
+    const ownedRegular = makeNode({ proTxHash: 'r1', type: 'Regular', ownerKeyIndex: 0 })
+    const ownedEvo = makeNode({ proTxHash: 'e1', type: 'Evo', ownerKeyIndex: 1 })
+    const votingOnly = makeNode({ proTxHash: 'v1', type: 'Evo', ownerKeyIndex: null, votingKeyIndex: 0 })
+    const unknownOwned = makeNode({ proTxHash: 'u1', type: UNKNOWN_MASTERNODE_TYPE, ownerKeyIndex: 0 })
+
+    expect(calculateTabStakeDuffs([ownedRegular, ownedEvo, votingOnly, unknownOwned], false)).toBe(dash(5000))
+
+    const sharedA = makeNode({
+      proTxHash: 's1',
+      isShared: true,
+      shares: [
+        makeShare({ ownerAddress: 'X1', amountDuffs: dash(250), keyIndex: 0 }),
+        makeShare({ ownerAddress: 'X2', amountDuffs: dash(750) }),
+      ],
+    })
+    const sharedB = makeNode({
+      proTxHash: 's2',
+      isShared: true,
+      shares: [
+        makeShare({ ownerAddress: 'X3', amountDuffs: dash(2000), imported: true }),
+        makeShare({ ownerAddress: 'X4', amountDuffs: dash(2000) }),
+      ],
+    })
+    const sharedPending = makeNode({ proTxHash: 's3', isShared: true, shares: null })
+
+    expect(calculateTabStakeDuffs([sharedA, sharedB, sharedPending], true)).toBe(dash(2250))
+
+    expect(formatStakeDashLabel(0n)).toBe('0 Dash')
+    expect(formatStakeDashLabel(dash(100))).toBe('100 Dash')
+    expect(formatStakeDashLabel(dash(2250))).toBe('2,250 Dash')
+    expect(formatStakeDashLabel(dash(1234) + 50_000_000n)).toBe('1,234.5 Dash')
+  })
+
+  it('builds nodeStakeDisplay for shared, owned solo, unknown solo, and non-owner watch-only nodes', () => {
+    const sharedOwned = makeNode({
+      isShared: true,
+      shares: [
+        makeShare({ ownerAddress: 'X1', amountDuffs: dash(250), keyIndex: 0 }),
+        makeShare({ ownerAddress: 'X2', amountDuffs: dash(750) }),
+      ],
+    })
+    expect(nodeStakeDisplay(sharedOwned)).toEqual({
+      percentLabel: '25%',
+      amountLabel: '250 Dash',
+      ratio: 0.25,
+      isStake: true,
+    })
+
+    const sharedUnindexed = makeNode({ isShared: true, shares: null })
+    expect(nodeStakeDisplay(sharedUnindexed)).toEqual({
+      percentLabel: '0%',
+      amountLabel: NODE_DETAIL_COPY.pendingIndex,
+      ratio: 0,
+      isStake: true,
+    })
+
+    expect(nodeStakeDisplay(makeNode({ type: 'Regular', ownerKeyIndex: 0 }))).toEqual({
+      percentLabel: '100%',
+      amountLabel: '1,000 Dash',
+      ratio: 1,
+      isStake: false,
+    })
+
+    expect(nodeStakeDisplay(makeNode({ type: 'Evo', ownerKeyIndex: 0 }))).toEqual({
+      percentLabel: '100%',
+      amountLabel: '4,000 Dash',
+      ratio: 1,
+      isStake: false,
+    })
+
+    expect(nodeStakeDisplay(makeNode({ type: UNKNOWN_MASTERNODE_TYPE, ownerKeyIndex: 0 }))).toEqual({
+      percentLabel: '100%',
+      amountLabel: NODE_DETAIL_COPY.unavailable,
+      ratio: 1,
+      isStake: false,
+    })
+
+    expect(nodeStakeDisplay(makeNode({ ownerKeyIndex: null, votingKeyIndex: 0 }))).toEqual({
+      percentLabel: '0%',
+      amountLabel: 'Voting',
+      ratio: 0,
+      isStake: false,
+    })
+  })
+
+  it('maps statuses to Figma pill classes and handles type filters', () => {
+    expect(masternodeStatusPillClass('ENABLED')).toBe(MASTERNODE_STATUS_PILL_CLASSES.ENABLED)
+    expect(masternodeStatusPillClass('POSE_BANNED')).toBe(MASTERNODE_STATUS_PILL_CLASSES.POSE_BANNED)
+    expect(masternodeStatusPillClass(REGISTERING_MASTERNODE_STATUS)).toBe(MASTERNODE_STATUS_PILL_CLASSES.REGISTERING)
+    expect(masternodeStatusPillClass('UNKNOWN')).toBe(MASTERNODE_STATUS_PILL_CLASSES.default)
+
+    const regular = makeNode({ proTxHash: 'a', type: 'Regular', votingKeyIndex: 0 })
+    const evo = makeNode({ proTxHash: 'b', type: 'Evo', votingKeyIndex: null, status: 'POSE_BANNED' })
+    const list = [regular, evo]
+
+    expect(filterNodes(list, '', NodeSegment.All, undefined, 'all')).toEqual([regular, evo])
+    expect(filterNodes(list, '', NodeSegment.All, undefined, 'Regular')).toEqual([regular])
+    expect(filterNodes(list, '', NodeSegment.All, undefined, 'Evo')).toEqual([evo])
+    expect(nodeSegmentOptions(list, '', undefined, 'Evo')).toEqual([
+      { value: NodeSegment.All, label: 'All · 1' },
+      { value: NodeSegment.VotingKey, label: 'Voting key in wallet · 0' },
+      { value: NodeSegment.NoVotingKey, label: 'No voting key in wallet · 1' },
+      { value: NodeSegment.Banned, label: 'Banned · 1' },
+    ])
+    expect(nodeTypeFilterOptions(list, '', NodeSegment.All)).toEqual([
+      { value: 'all', label: 'All types · 2' },
+      { value: 'Regular', label: 'Masternode · 1' },
+      { value: 'Evo', label: 'EvoNode · 1' },
+    ])
+    expect(nodeTypeFilterOptions(list, '', NodeSegment.Banned)).toEqual([
+      { value: 'all', label: 'All types · 1' },
+      { value: 'Regular', label: 'Masternode · 0' },
+      { value: 'Evo', label: 'EvoNode · 1' },
+    ])
+  })
+
+  it('returns P2P syncing copy or shared empty copy for SharedTab empty state', () => {
+    expect(emptySharedNodesDescription('p2p', false)).toBe(NODES_TAB_COPY.p2pSyncing)
+    expect(emptySharedNodesDescription('p2p', true)).toBe(MASTERNODE_LIST_COPY.sharedEmptyDescription)
+    expect(emptySharedNodesDescription('rpc', false)).toBe(MASTERNODE_LIST_COPY.sharedEmptyDescription)
+    expect(emptySharedNodesDescription('rpc', true)).toBe(MASTERNODE_LIST_COPY.sharedEmptyDescription)
   })
 })
 

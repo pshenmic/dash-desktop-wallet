@@ -1,9 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { Button, KeyIcon } from '@renderer/components/dash-ui-kit-extended'
+import { Button, KeyIcon, PlusIcon } from '@renderer/components/dash-ui-kit-extended'
 import Alert from '@renderer/components/ui/Alert'
 import PageHeader from '@renderer/components/ui/PageHeader'
-import PageTabs from '@renderer/components/ui/PageTabs'
 import { UNMATCHED_IMPORTED_KEYS_COPY } from '@renderer/constants/masternodeNodes'
 import {
   MASTERNODE_PARAMS,
@@ -16,13 +15,19 @@ import { SURFACE_PANEL } from '@renderer/constants/surfaces'
 import { useAuth } from '@renderer/contexts/AuthContext'
 import { AlertTone } from '@renderer/enums/AlertTone'
 import { MasternodesTab } from '@renderer/enums/Masternodes'
-import { prefetchAddresses } from '@renderer/hooks/useAdresses'
+import { prefetchAddresses, useWalletAddressSet } from '@renderer/hooks/useAdresses'
 import { useDetailScrollRestore } from '@renderer/hooks/useDetailScrollRestore'
-import { useUnmatchedImportedMasternodeKeys } from '@renderer/hooks/useMasternodes'
+import { useMasternodes, useUnmatchedImportedMasternodeKeys } from '@renderer/hooks/useMasternodes'
 import { prefetchReceiveRequests } from '@renderer/hooks/useReceiveRequests'
 import type { MasternodesNavigationState } from '@renderer/types/MasternodeNodes'
 import type { MasternodesPageProps } from '@renderer/types/MasternodeScreens'
-import { unmatchedImportedKeysTitle } from '@renderer/utils/masternodeNodes'
+import {
+  calculateTabStakeDuffs,
+  formatStakeDashLabel,
+  sharedMasternodes,
+  soloMasternodes,
+  unmatchedImportedKeysTitle,
+} from '@renderer/utils/masternodeNodes'
 import { getOrCreateRegisterWizardState, setRegisterWizardActive } from '@renderer/utils/masternodeRegistrationDraft'
 import { enumParam, withParams } from '@renderer/utils/searchParams'
 import ManageMasternodeKeysModal from './nodes/ManageMasternodeKeysModal'
@@ -45,6 +50,8 @@ export default function MasternodesPage({ walletId }: MasternodesPageProps): Rea
   const [sharedVisibleCount, setSharedVisibleCount] = useState(MASTERNODES_PAGE_SIZE)
   const [keysOpen, setKeysOpen] = useState(false)
   const [unmatchedOpen, setUnmatchedOpen] = useState(false)
+  const { nodes } = useMasternodes(walletId)
+  const walletAddresses = useWalletAddressSet(walletId)
   const { unmatchedKeys } = useUnmatchedImportedMasternodeKeys(walletId)
   const tab = enumParam(MasternodesTab, searchParams.get(MASTERNODE_PARAMS.tab), MasternodesTab.Nodes)
   const detail = searchParams.get(MASTERNODE_PARAMS.node)
@@ -57,6 +64,14 @@ export default function MasternodesPage({ walletId }: MasternodesPageProps): Rea
     && detail == null
     && searchParams.get(MASTERNODE_PARAMS.participate) === '1'
   const saveListScroll = useDetailScrollRestore(detail ?? (registering ? 'register' : participating ? 'participate' : null))
+
+  const soloNodes = useMemo(() => soloMasternodes(nodes), [nodes])
+  const sharedNodes = useMemo(() => sharedMasternodes(nodes), [nodes])
+  const isSharedTab = tab === MasternodesTab.Shared
+  const totalStakeDuffs = useMemo(
+    () => calculateTabStakeDuffs(isSharedTab ? sharedNodes : soloNodes, isSharedTab, walletAddresses),
+    [isSharedTab, sharedNodes, soloNodes, walletAddresses],
+  )
 
   useEffect(() => {
     setNodeQuery('')
@@ -153,36 +168,10 @@ export default function MasternodesPage({ walletId }: MasternodesPageProps): Rea
     }), { replace: true })
   }
 
-  const items = [
-    {
-      value: MasternodesTab.Nodes,
-      label: MASTERNODES_TAB_LABELS[MasternodesTab.Nodes],
-      content: (
-        <NodesTab
-          walletId={walletId}
-          query={nodeQuery}
-          onQueryChange={(query) => { setNodeQuery(query); setNodeVisibleCount(MASTERNODES_PAGE_SIZE) }}
-          visibleCount={nodeVisibleCount}
-          onShowMore={() => setNodeVisibleCount(count => count + MASTERNODES_PAGE_SIZE)}
-          onOpenNode={openDetail}
-        />
-      ),
-    },
-    {
-      value: MasternodesTab.Shared,
-      label: MASTERNODES_TAB_LABELS[MasternodesTab.Shared],
-      content: (
-        <SharedTab
-          walletId={walletId}
-          query={sharedQuery}
-          onQueryChange={(query) => { setSharedQuery(query); setSharedVisibleCount(MASTERNODES_PAGE_SIZE) }}
-          visibleCount={sharedVisibleCount}
-          onShowMore={() => setSharedVisibleCount(count => count + MASTERNODES_PAGE_SIZE)}
-          onOpenNode={openDetail}
-        />
-      ),
-    },
-  ]
+  const tabItems = [
+    { value: MasternodesTab.Nodes, label: MASTERNODES_TAB_LABELS[MasternodesTab.Nodes], count: soloNodes.length },
+    { value: MasternodesTab.Shared, label: MASTERNODES_TAB_LABELS[MasternodesTab.Shared], count: sharedNodes.length },
+  ] as const
 
   return (
     <div className={'relative flex flex-col pb-12'}>
@@ -207,28 +196,25 @@ export default function MasternodesPage({ walletId }: MasternodesPageProps): Rea
           <>
             <PageHeader
               title={PAGE_HEADERS.masternodes.title}
-              subtitle={PAGE_HEADERS.masternodes.subtitle}
+              subtitle={MASTERNODES_HEADER_COPY.subtitle}
               actions={(
-                <div className={'flex flex-wrap items-center gap-2'}>
-                  <Button
+                <div className={'flex items-center gap-2'}>
+                  <button
                     type={'button'}
-                    size={'compact'}
-                    colorScheme={'primary-light'}
                     onClick={() => setKeysOpen(true)}
-                    className={'inline-flex items-center gap-1.5 rounded-[.75rem]'}
+                    className={'inline-flex h-8 cursor-pointer items-center gap-2.5 rounded-xl bg-dash-brand/12 px-3 text-sm font-medium text-dash-brand transition-colors hover:bg-dash-brand/18 dark:bg-dash-mint/12 dark:text-dash-mint dark:hover:bg-dash-mint/18'}
                   >
                     <KeyIcon size={12} color={'currentColor'} />
                     {MASTERNODES_HEADER_COPY.importButton}
-                  </Button>
-                  <Button
+                  </button>
+                  <button
                     type={'button'}
-                    size={'compact'}
-                    colorScheme={'primary'}
-                    onClick={tab === MasternodesTab.Shared ? openParticipate : openRegister}
-                    className={'rounded-[.75rem]'}
+                    onClick={isSharedTab ? openParticipate : openRegister}
+                    className={'inline-flex h-8 cursor-pointer items-center gap-2.5 rounded-xl bg-dash-brand px-3 text-sm font-medium text-white transition-colors hover:bg-dash-brand/90 dark:bg-dash-mint dark:text-dash-primary-dark-blue dark:hover:bg-dash-mint-hover'}
                   >
-                    {tab === MasternodesTab.Shared ? MASTERNODES_HEADER_COPY.participateButton : MASTERNODES_HEADER_COPY.registerButton}
-                  </Button>
+                    <PlusIcon size={10} color={'currentColor'} />
+                    {isSharedTab ? MASTERNODES_HEADER_COPY.participateButton : MASTERNODES_HEADER_COPY.registerButton}
+                  </button>
                 </div>
               )}
             />
@@ -252,12 +238,71 @@ export default function MasternodesPage({ walletId }: MasternodesPageProps): Rea
                 )}
               />
             )}
-            <div className={`relative ${SURFACE_PANEL}`}>
-              <PageTabs
-                items={items}
-                value={tab}
-                onValueChange={value => selectTab(enumParam(MasternodesTab, value, MasternodesTab.Nodes))}
-              />
+            <div className={`relative flex flex-col gap-5 rounded-3xl p-4 sm:p-[0.9375rem] ${SURFACE_PANEL}`}>
+              <div className={'flex flex-wrap items-center justify-between gap-3 border-b border-dash-primary-dark-blue/10 dark:border-white/12'}>
+                <div role={'tablist'} className={'flex items-center gap-7'}>
+                  {tabItems.map(item => {
+                    const active = tab === item.value
+                    return (
+                      <button
+                        key={item.value}
+                        type={'button'}
+                        role={'tab'}
+                        aria-selected={active}
+                        onClick={() => selectTab(item.value)}
+                        className={
+                          active
+                            ? '-mb-px inline-flex cursor-pointer items-center gap-2.5 border-b border-dash-brand pb-2.5 text-2xl font-medium tracking-[-0.03em] dash-text-default dark:border-dash-mint'
+                            : '-mb-px inline-flex cursor-pointer items-center gap-2.5 border-b border-transparent pb-2.5 text-2xl font-medium tracking-[-0.03em] text-dash-primary-dark-blue/32 transition-colors hover:text-dash-primary-dark-blue/60 dark:text-white/32 dark:hover:text-white/60'
+                        }
+                      >
+                        <span>{item.label}</span>
+                        <span
+                          className={
+                            active
+                              ? 'min-w-8 rounded-full bg-dash-brand/12 px-2 py-0.5 text-center text-sm font-semibold text-dash-brand dark:bg-dash-mint/12 dark:text-dash-mint'
+                              : 'min-w-8 rounded-full bg-dash-primary-dark-blue/4 px-2 py-0.5 text-center text-sm font-semibold text-dash-primary-dark-blue/32 dark:bg-white/6 dark:text-white/32'
+                          }
+                        >
+                          {item.count}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+                <div className={'mb-2.5 inline-flex items-center gap-1.5 rounded-lg bg-dash-primary-dark-blue/4 px-3 py-1 text-xs whitespace-nowrap dark:bg-white/6'}>
+                  <span className={'font-medium text-dash-primary-dark-blue/48 dark:text-white/48'}>
+                    {MASTERNODES_HEADER_COPY.totalStakeLabel}
+                  </span>
+                  <span className={'font-extrabold tabular-nums dash-text-default'}>
+                    {formatStakeDashLabel(totalStakeDuffs)}
+                  </span>
+                </div>
+              </div>
+
+              {isSharedTab ? (
+                <SharedTab
+                  walletId={walletId}
+                  query={sharedQuery}
+                  onQueryChange={(query) => { setSharedQuery(query); setSharedVisibleCount(MASTERNODES_PAGE_SIZE) }}
+                  visibleCount={sharedVisibleCount}
+                  onShowMore={() => setSharedVisibleCount(count => count + MASTERNODES_PAGE_SIZE)}
+                  onOpenNode={openDetail}
+                  onImport={() => setKeysOpen(true)}
+                  onPrimaryAction={openParticipate}
+                />
+              ) : (
+                <NodesTab
+                  walletId={walletId}
+                  query={nodeQuery}
+                  onQueryChange={(query) => { setNodeQuery(query); setNodeVisibleCount(MASTERNODES_PAGE_SIZE) }}
+                  visibleCount={nodeVisibleCount}
+                  onShowMore={() => setNodeVisibleCount(count => count + MASTERNODES_PAGE_SIZE)}
+                  onOpenNode={openDetail}
+                  onImport={() => setKeysOpen(true)}
+                  onPrimaryAction={openRegister}
+                />
+              )}
             </div>
           </>
         )}
