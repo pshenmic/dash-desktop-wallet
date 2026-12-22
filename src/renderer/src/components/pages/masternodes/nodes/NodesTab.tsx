@@ -118,7 +118,7 @@ export default function NodesTab({
   } else {
     body = (
       <div className={'overflow-x-auto'}>
-        <div className={'min-w-[38rem]'}>
+        <div className={'min-w-[35.5rem]'}>
           <div className={`${MASTERNODE_TABLE_GRID} px-3 pb-2 text-[0.625rem] font-medium text-dash-primary-dark-blue/48 dark:text-white/48`}>
             {NODE_TABLE_COLUMNS.map((label, index) => (
               <span key={label} className={index >= 2 ? 'text-right' : undefined}>{label}</span>
@@ -137,7 +137,7 @@ export default function NodesTab({
   return (
     <div className={'flex flex-col gap-5'}>
       <div className={'flex flex-wrap items-center justify-between gap-3'}>
-        <div className={'flex h-8 w-full items-center gap-2 rounded-xl bg-dash-primary-dark-blue/4 px-3 focus-within:ring-1 focus-within:ring-dash-brand/40 sm:w-[21.25rem] dark:bg-white/6 dark:focus-within:ring-dash-mint/40'}>
+        <div className={'flex h-8 min-w-0 flex-1 max-w-[21.25rem] items-center gap-2 rounded-xl bg-dash-primary-dark-blue/4 px-3 focus-within:ring-1 focus-within:ring-dash-brand/40 dark:bg-white/6 dark:focus-within:ring-dash-mint/40'}>
           <input
             type={'text'}
             value={query}

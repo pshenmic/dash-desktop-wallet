@@ -58,15 +58,15 @@ export default function NodeCard({ node, labelsByAddress, walletAddresses, onOpe
           className={'absolute inset-0 cursor-pointer rounded-[1.25rem] outline-none focus-visible:ring-2 focus-visible:ring-dash-brand/60 dark:focus-visible:ring-dash-mint/60'}
         />
 
-        <div className={'pointer-events-none flex items-start justify-between gap-2.5'}>
-          <div className={'flex min-w-0 flex-1 items-center gap-3'}>
+        <div className={'pointer-events-none flex items-start justify-between gap-2'}>
+          <div className={'flex min-w-0 flex-1 items-center gap-2.5'}>
             <MasternodeTypeIcon type={node.type} size={'md'} />
             <div className={'flex min-w-0 flex-1 flex-col gap-1'}>
-              <div className={'truncate text-sm leading-[1.2] tabular-nums dash-text-default'}>
+              <div className={'flex flex-wrap items-baseline text-xs leading-[1.25] tabular-nums break-all dash-text-default'}>
                 {service.assigned ? (
                   <>
                     <span className={'font-extrabold'}>{service.host}</span>
-                    {service.port != null && <span className={'font-normal'}>{service.port}</span>}
+                    {service.port != null && <span className={'font-normal whitespace-nowrap'}>{service.port}</span>}
                   </>
                 ) : (
                   <span className={'font-extrabold text-dash-primary-dark-blue/48 dark:text-white/48'}>{service.host}</span>

@@ -1536,7 +1536,7 @@ describe('Shared ownership badge, role pill tones, type icon tones, and table co
   it('defines the 5-column list header and grid layout', () => {
     expect(NODE_TABLE_COLUMNS).toEqual(['ProTxHash', 'Service', 'Type', 'Status', 'Stake'])
     expect(MASTERNODE_TABLE_GRID).toBe(
-      'grid grid-cols-[minmax(14.5rem,2.3fr)_minmax(7rem,1.1fr)_minmax(4.25rem,0.65fr)_minmax(5rem,0.8fr)_minmax(5.5rem,0.85fr)] items-center gap-3',
+      'grid grid-cols-[minmax(11.75rem,2.2fr)_minmax(6.75rem,1.08fr)_minmax(3.75rem,0.6fr)_minmax(4.375rem,0.72fr)_minmax(5.5rem,0.9fr)] items-center gap-2',
     )
   })
 })

@@ -54,9 +54,9 @@ export const REGISTER_WIZARD_PANEL_CLASSES = {
   fieldBoxInvalid: 'border-dash-red! dark:border-dash-red!',
   copyCircle: 'rounded-full! bg-dash-primary-dark-blue/6! hover:bg-dash-primary-dark-blue/10! dark:bg-white/8! dark:hover:bg-white/14! transition-colors',
   dividerH: 'h-px w-full bg-dash-primary-dark-blue/8 dark:bg-white/10',
-  dividerV: 'hidden md:block w-px bg-dash-primary-dark-blue/8 dark:bg-white/10',
-  infoTooltip: 'size-[18px]! rounded-full bg-dash-primary-dark-blue/6 hover:bg-dash-primary-dark-blue/10 dark:bg-white/8 dark:hover:bg-white/14 text-dash-primary-dark-blue/48 dark:text-white/48 [&_svg]:size-3',
-  infoTooltipSm: 'size-[14px]! rounded-full bg-dash-primary-dark-blue/6 hover:bg-dash-primary-dark-blue/10 dark:bg-white/8 dark:hover:bg-white/14 text-dash-primary-dark-blue/48 dark:text-white/48 [&_svg]:size-2.5',
+  dividerV: 'hidden md:block! w-px bg-dash-primary-dark-blue/8 dark:bg-white/10',
+  infoTooltip: 'size-[18px]! text-dash-primary-dark-blue/55 hover:text-dash-brand dark:text-white/55 dark:hover:text-dash-mint [&_svg]:size-[18px]',
+  infoTooltipSm: 'size-4! text-dash-primary-dark-blue/55 hover:text-dash-brand dark:text-white/55 dark:hover:text-dash-mint [&_svg]:size-4',
 } as const
 
 export const TIER_SPEC_LABELS = {

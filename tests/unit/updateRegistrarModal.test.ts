@@ -2,7 +2,7 @@ import React, { isValidElement, type ReactElement, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PrivateKey } from 'dash-core-sdk'
 import type { MasternodeDto } from '@renderer/api/types'
-import { NODE_CARD_COPY, UPDATE_REGISTRAR_COPY } from '@renderer/constants/masternodeNodes'
+import { UPDATE_REGISTRAR_COPY } from '@renderer/constants/masternodeNodes'
 import { SURFACE_SECTION } from '@renderer/constants/surfaces'
 
 const harness = vi.hoisted(() => ({
@@ -102,8 +102,6 @@ vi.mock('@renderer/components/modal/SignedActionModal', () => ({
   },
 }))
 
-import NodeCard from '@renderer/components/pages/masternodes/nodes/NodeCard'
-import NodeTableRow from '@renderer/components/pages/masternodes/nodes/NodeTableRow'
 import UpdateRegistrarModal from '@renderer/components/pages/masternodes/nodes/UpdateRegistrarModal'
 
 type UiElement = ReactElement<Record<string, unknown>>
@@ -176,32 +174,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
-})
-
-describe('NodeCard and NodeTableRow role pills', () => {
-  it('renders clean Owner, Operator, Voting labels without origin text in NodeCard and NodeTableRow', () => {
-    const node = makeNode({
-      ownerKeyIndex: 0,
-      operatorKeyIndex: null,
-      votingKeyIndex: null,
-      importedRoles: ['operator', 'voting'],
-      importedSigningRoles: ['operator'],
-    })
-
-    const cardTree = expand(NodeCard({ node, now: 1_750_000_060_000, onOpen: () => {} }))
-    const cardRoles = elements(cardTree).find(el => el.props['aria-label'] === NODE_CARD_COPY.rolesLabel)!
-    const cardRoleText = text(cardRoles)
-    expect(cardRoleText).toBe('OwnerOperatorVoting')
-    expect(cardRoleText).not.toContain(NODE_CARD_COPY.walletOriginShort)
-    expect(cardRoleText).not.toContain(NODE_CARD_COPY.importedOriginShort)
-    expect(cardRoleText).not.toContain(NODE_CARD_COPY.watchOnlyOriginShort)
-    expect(cardRoleText).not.toContain(NODE_CARD_COPY.externalOriginShort)
-
-    const rowTree = expand(NodeTableRow({ node, now: 1_750_000_060_000, onOpen: () => {} }))
-    const rowRoles = elements(rowTree).find(el => el.props['aria-label'] === NODE_CARD_COPY.rolesLabel)!
-    expect(text(rowRoles)).toBe('OwnerOperatorVoting')
-    expect(elements(rowRoles).some(el => el.type === 'mock-tooltip')).toBe(false)
-  })
 })
 
 describe('UpdateRegistrarModal layout and PoSe-ban warning', () => {

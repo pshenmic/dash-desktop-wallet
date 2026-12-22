@@ -35,7 +35,7 @@ export const MASTERNODE_UNMATCHED_KEYS_ERROR = 'Failed to load unmatched importe
 export const MASTERNODE_REFRESH_MS = 15_000
 export const UNIX_SECOND_MS = 1_000
 
-export const MASTERNODE_TABLE_GRID = 'grid grid-cols-[minmax(14.5rem,2.3fr)_minmax(7rem,1.1fr)_minmax(4.25rem,0.65fr)_minmax(5rem,0.8fr)_minmax(5.5rem,0.85fr)] items-center gap-3'
+export const MASTERNODE_TABLE_GRID = 'grid grid-cols-[minmax(11.75rem,2.2fr)_minmax(6.75rem,1.08fr)_minmax(3.75rem,0.6fr)_minmax(4.375rem,0.72fr)_minmax(5.5rem,0.9fr)] items-center gap-2'
 
 export const ENABLED_MASTERNODE_STATUS = 'ENABLED'
 export const POSE_BANNED_MASTERNODE_STATUS = 'POSE_BANNED'

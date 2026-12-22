@@ -210,6 +210,25 @@ function FieldModeToggle({
   )
 }
 
+function WizardInfoTooltip({
+  content,
+  ariaLabel,
+  small = false,
+}: {
+  content: string
+  ariaLabel: string
+  small?: boolean
+}): React.JSX.Element {
+  return (
+    <InfoTooltip
+      content={content}
+      ariaLabel={ariaLabel}
+      icon={<InfoBadgeIcon size={small ? 16 : 18} color={'currentColor'} />}
+      className={small ? REGISTER_WIZARD_PANEL_CLASSES.infoTooltipSm : REGISTER_WIZARD_PANEL_CLASSES.infoTooltip}
+    />
+  )
+}
+
 function WizardSectionTitle({
   icon,
   title,
@@ -226,10 +245,10 @@ function WizardSectionTitle({
       <span aria-hidden={'true'} className={WIZARD_SECTION_ICON_CHIP}>{icon}</span>
       <Text size={12} weight={'bold'} color={'brand'}>{title}</Text>
       {tooltip != null && (
-        <InfoTooltip
+        <WizardInfoTooltip
           content={tooltip}
           ariaLabel={tooltipAriaLabel ?? title}
-          className={REGISTER_WIZARD_PANEL_CLASSES.infoTooltipSm}
+          small
         />
       )}
     </div>
@@ -320,7 +339,7 @@ export function RegisterStepNodeType({
         subtitle={REGISTER_WIZARD_COPY.nodeTypeStepDescription}
       />
 
-      <div className={'grid grid-cols-1 md:grid-cols-[1fr_1px_1fr] gap-5 items-stretch'}>
+      <div className={'grid grid-cols-1 md:grid-cols-[1fr_1px_1fr]! gap-5 items-stretch'}>
         <div className={'flex flex-col gap-3'}>
           {MASTERNODE_TYPE_CARDS.map(card => {
             const active = draft.type === card.type
@@ -414,7 +433,7 @@ export function RegisterStepCollateral({
       />
 
       <div className={'flex flex-col gap-4'}>
-        <div className={'grid grid-cols-1 sm:grid-cols-2 gap-3'}>
+        <div className={'grid grid-cols-1 sm:grid-cols-2! gap-3'}>
           <button
             type={'button'}
             aria-pressed={isAuto}
@@ -465,16 +484,16 @@ export function RegisterStepCollateral({
           prepareSection
         ) : (
           <div className={`${REGISTER_WIZARD_PANEL_CLASSES.reviewCard} gap-3`}>
-            <div className={'grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_10rem] sm:items-end gap-3'}>
+            <div className={'grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_10rem]! sm:items-end! gap-3'}>
               <div className={'flex flex-col gap-1.5'}>
                 <div className={'flex items-center gap-1.5'}>
                   <span className={'text-xs font-semibold dash-text-default'}>
                     {REGISTER_WIZARD_COPY.manualTxidLabel}
                   </span>
-                  <InfoTooltip
+                  <WizardInfoTooltip
                     content={REGISTER_WIZARD_TOOLTIPS.manualTxid}
                     ariaLabel={REGISTER_WIZARD_COPY.manualTxidLabel}
-                    className={REGISTER_WIZARD_PANEL_CLASSES.infoTooltipSm}
+                    small
                   />
                 </div>
                 <MasternodeFieldInput
@@ -490,10 +509,10 @@ export function RegisterStepCollateral({
                   <span className={'text-xs font-semibold dash-text-default'}>
                     {REGISTER_WIZARD_COPY.manualVoutLabel}
                   </span>
-                  <InfoTooltip
+                  <WizardInfoTooltip
                     content={REGISTER_WIZARD_TOOLTIPS.manualVout}
                     ariaLabel={REGISTER_WIZARD_COPY.manualVoutLabel}
-                    className={REGISTER_WIZARD_PANEL_CLASSES.infoTooltipSm}
+                    small
                   />
                 </div>
                 <MasternodeFieldInput
@@ -577,10 +596,9 @@ export function RegisterStepAddresses({
                   <span className={'text-xs font-extrabold leading-[1.2] dash-text-default'}>
                     {REGISTER_WIZARD_COPY.payoutKeyLabel}
                   </span>
-                  <InfoTooltip
+                  <WizardInfoTooltip
                     content={REGISTER_WIZARD_TOOLTIPS.payoutKey}
                     ariaLabel={REGISTER_WIZARD_COPY.payoutKeyLabel}
-                    className={REGISTER_WIZARD_PANEL_CLASSES.infoTooltip}
                   />
                 </div>
                 {draft.payoutMode === 'wallet' && (
@@ -636,10 +654,9 @@ export function RegisterStepAddresses({
                   <span className={'text-xs font-extrabold leading-[1.2] dash-text-default'}>
                     {REGISTER_WIZARD_COPY.ownerKeyLabel}
                   </span>
-                  <InfoTooltip
+                  <WizardInfoTooltip
                     content={REGISTER_WIZARD_TOOLTIPS.ownerKey}
                     ariaLabel={REGISTER_WIZARD_COPY.ownerKeyLabel}
-                    className={REGISTER_WIZARD_PANEL_CLASSES.infoTooltip}
                   />
                 </div>
                 {draft.ownerMode === 'wallet' && (
@@ -689,10 +706,9 @@ export function RegisterStepAddresses({
                   <span className={'text-xs font-extrabold leading-[1.2] dash-text-default'}>
                     {REGISTER_WIZARD_COPY.votingKeyLabel}
                   </span>
-                  <InfoTooltip
+                  <WizardInfoTooltip
                     content={REGISTER_WIZARD_TOOLTIPS.votingKey}
                     ariaLabel={REGISTER_WIZARD_COPY.votingKeyLabel}
-                    className={REGISTER_WIZARD_PANEL_CLASSES.infoTooltip}
                   />
                 </div>
                 {draft.votingMode === 'wallet' && (
@@ -742,10 +758,9 @@ export function RegisterStepAddresses({
               <span className={'text-xs font-extrabold leading-[1.2] dash-text-default'}>
                 {REGISTER_WIZARD_COPY.collateralAddressLabel}
               </span>
-              <InfoTooltip
+              <WizardInfoTooltip
                 content={REGISTER_WIZARD_TOOLTIPS.collateralStep}
                 ariaLabel={REGISTER_WIZARD_COPY.collateralAddressLabel}
-                className={REGISTER_WIZARD_PANEL_CLASSES.infoTooltip}
               />
             </div>
             <span className={'text-[0.625rem] font-medium leading-[1.2] text-dash-primary-dark-blue/48 dark:text-white/48'}>
@@ -855,10 +870,10 @@ export function RegisterStepNetwork({
               <span className={'text-xs font-semibold leading-[1.3] dash-text-default'}>
                 {REGISTER_WIZARD_COPY.operatorKeyLabel}
               </span>
-              <InfoTooltip
+              <WizardInfoTooltip
                 content={REGISTER_WIZARD_TOOLTIPS.operatorKey}
                 ariaLabel={REGISTER_WIZARD_COPY.operatorKeyLabel}
-                className={REGISTER_WIZARD_PANEL_CLASSES.infoTooltipSm}
+                small
               />
             </div>
             <FieldModeToggle
@@ -897,10 +912,10 @@ export function RegisterStepNetwork({
               <span className={'text-xs font-semibold leading-[1.3] dash-text-default'}>
                 {REGISTER_MASTERNODE_COPY.operatorRewardLabel}
               </span>
-              <InfoTooltip
+              <WizardInfoTooltip
                 content={REGISTER_WIZARD_TOOLTIPS.operatorReward}
                 ariaLabel={REGISTER_MASTERNODE_COPY.operatorRewardLabel}
-                className={REGISTER_WIZARD_PANEL_CLASSES.infoTooltipSm}
+                small
               />
             </div>
             <div className={'flex items-center gap-1.5'}>
@@ -939,10 +954,10 @@ export function RegisterStepNetwork({
                 <span className={'text-xs font-semibold dash-text-default'}>
                   {MASTERNODE_OPERATOR_PAYOUT_RECIPIENT_COPY.label}
                 </span>
-                <InfoTooltip
+                <WizardInfoTooltip
                   content={REGISTER_WIZARD_TOOLTIPS.operatorPayout}
                   ariaLabel={MASTERNODE_OPERATOR_PAYOUT_RECIPIENT_COPY.label}
-                  className={REGISTER_WIZARD_PANEL_CLASSES.infoTooltipSm}
+                  small
                 />
               </div>
               <RecipientInput
@@ -966,7 +981,7 @@ export function RegisterStepNetwork({
           )}
         </div>
 
-        <div className={'flex flex-col sm:flex-row gap-3'}>
+        <div className={'grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_12rem]! gap-3'}>
           <div className={'flex min-w-0 flex-1 flex-col gap-2'}>
             <span className={'text-xs font-semibold leading-[1.3] dash-text-default'}>
               {REGISTER_WIZARD_COPY.serviceIpLabel}{' '}
@@ -997,16 +1012,16 @@ export function RegisterStepNetwork({
             </div>
           </div>
 
-          <div className={'flex sm:w-48 shrink-0 flex-col gap-2'}>
+          <div className={'flex min-w-0 flex-col gap-2'}>
             <div className={'flex items-center gap-2'}>
               <span className={'text-xs font-semibold leading-[1.3] dash-text-default whitespace-nowrap'}>
                 {REGISTER_WIZARD_COPY.servicePortLabel}{' '}
                 <span className={'text-dash-primary-dark-blue/48 dark:text-white/48'}>{REGISTER_WIZARD_COPY.optionalTag}</span>
               </span>
-              <InfoTooltip
+              <WizardInfoTooltip
                 content={REGISTER_WIZARD_TOOLTIPS.serviceEndpoint}
                 ariaLabel={REGISTER_WIZARD_COPY.servicePortLabel}
-                className={REGISTER_WIZARD_PANEL_CLASSES.infoTooltipSm}
+                small
               />
             </div>
             <div className={`${REGISTER_WIZARD_PANEL_CLASSES.fieldBox} ${portInvalid ? REGISTER_WIZARD_PANEL_CLASSES.fieldBoxInvalid : ''}`}>
@@ -1041,10 +1056,10 @@ export function RegisterStepNetwork({
               <div className={'flex flex-wrap items-center justify-between gap-2'}>
                 <div className={'flex items-center gap-1.5'}>
                   <Text size={12} weight={'bold'} color={'brand'}>{REGISTER_MASTERNODE_COPY.platformNodeIdLabel}</Text>
-                  <InfoTooltip
+                  <WizardInfoTooltip
                     content={REGISTER_WIZARD_TOOLTIPS.platformNodeId}
                     ariaLabel={REGISTER_MASTERNODE_COPY.platformNodeIdLabel}
-                    className={REGISTER_WIZARD_PANEL_CLASSES.infoTooltipSm}
+                    small
                   />
                 </div>
                 {matchesWalletDerived ? (
@@ -1088,14 +1103,14 @@ export function RegisterStepNetwork({
                 />
               )}
             </div>
-            <div className={'grid grid-cols-1 sm:grid-cols-2 sm:items-end gap-3'}>
+            <div className={'grid grid-cols-1 sm:grid-cols-2! sm:items-end! gap-3'}>
               <div className={'flex flex-col gap-1.5'}>
                 <div className={'flex items-center gap-1.5'}>
                   <Text size={12} weight={'bold'} color={'brand'}>{REGISTER_MASTERNODE_COPY.platformP2PPortLabel}</Text>
-                  <InfoTooltip
+                  <WizardInfoTooltip
                     content={REGISTER_WIZARD_TOOLTIPS.platformPorts}
                     ariaLabel={REGISTER_MASTERNODE_COPY.platformP2PPortLabel}
-                    className={REGISTER_WIZARD_PANEL_CLASSES.infoTooltipSm}
+                    small
                   />
                 </div>
                 <MasternodeFieldInput
@@ -1115,10 +1130,10 @@ export function RegisterStepNetwork({
               <div className={'flex flex-col gap-1.5'}>
                 <div className={'flex items-center gap-1.5'}>
                   <Text size={12} weight={'bold'} color={'brand'}>{REGISTER_MASTERNODE_COPY.platformHttpPortLabel}</Text>
-                  <InfoTooltip
+                  <WizardInfoTooltip
                     content={REGISTER_WIZARD_TOOLTIPS.platformPorts}
                     ariaLabel={REGISTER_MASTERNODE_COPY.platformHttpPortLabel}
-                    className={REGISTER_WIZARD_PANEL_CLASSES.infoTooltipSm}
+                    small
                   />
                 </div>
                 <MasternodeFieldInput
@@ -1423,10 +1438,10 @@ export function RegisterStepReview({
               onChange={checked => updateDraft({ feeSourceMode: checked ? 'address' : 'auto' })}
               label={<Text size={12} weight={'medium'} color={'brand'} opacity={50}>{REGISTER_WIZARD_COPY.customFeesCheckboxLabel}</Text>}
             />
-            <InfoTooltip
+            <WizardInfoTooltip
               content={REGISTER_WIZARD_TOOLTIPS.customFees}
               ariaLabel={REGISTER_WIZARD_COPY.customFeesCheckboxLabel}
-              className={REGISTER_WIZARD_PANEL_CLASSES.infoTooltipSm}
+              small
             />
           </div>
         </div>
@@ -1556,10 +1571,10 @@ export function RegisterStepReview({
             <label htmlFor={'register-masternode-password'}>
               <Text size={12} weight={'bold'} color={'brand'}>{REGISTER_WIZARD_COPY.authorizeLabel}</Text>
             </label>
-            <InfoTooltip
+            <WizardInfoTooltip
               content={REGISTER_WIZARD_TOOLTIPS.authorize}
               ariaLabel={REGISTER_WIZARD_COPY.authorizeLabel}
-              className={REGISTER_WIZARD_PANEL_CLASSES.infoTooltipSm}
+              small
             />
           </div>
           {broadcastError != null && <CopyableError message={broadcastError} />}

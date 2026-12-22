@@ -10,7 +10,7 @@ export const MASTERNODE_META_SEPARATOR = ' · '
 
 export const MASTERNODE_VIEW_MODE_STORAGE_KEY = 'masternodes.viewMode'
 
-export const MASTERNODE_CARDS_GRID = 'grid grid-cols-1 md:grid-cols-2 min-[1180px]:grid-cols-3 gap-3'
+export const MASTERNODE_CARDS_GRID = 'grid grid-cols-1 md:grid-cols-2 min-[1180px]:grid-cols-3! gap-3'
 
 export const NODE_CARD_COPY = {
   viewModeLabel: 'View mode',

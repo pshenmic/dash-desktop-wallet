@@ -43,7 +43,7 @@ export default function NodeTableRow({ node, labelsByAddress, walletAddresses, o
         },
       ]}
     >
-      <div className={`relative ${MASTERNODE_TABLE_GRID} cursor-pointer rounded-xl bg-dash-primary-dark-blue/4 px-[0.9375rem] py-2.5 transition-colors hover:bg-dash-primary-dark-blue/8 dark:bg-white/6 dark:hover:bg-white/10`}>
+      <div className={`relative ${MASTERNODE_TABLE_GRID} cursor-pointer rounded-xl bg-dash-primary-dark-blue/4 px-3 py-2.5 transition-colors hover:bg-dash-primary-dark-blue/8 dark:bg-white/6 dark:hover:bg-white/10`}>
         <button
           type={'button'}
           onClick={() => onOpen(node.proTxHash)}
