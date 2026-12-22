@@ -93,7 +93,6 @@ export const TESTNET_DEFAULT_PLATFORM_HTTP_PORT = 1443
 
 export const NODE_SEGMENT_LABELS: Record<NodeSegment, string> = {
   [NodeSegment.All]: 'All',
-  [NodeSegment.VotingKey]: 'Voting key in wallet',
-  [NodeSegment.NoVotingKey]: 'No voting key in wallet',
+  [NodeSegment.Active]: 'Active',
   [NodeSegment.Banned]: 'Banned',
 }

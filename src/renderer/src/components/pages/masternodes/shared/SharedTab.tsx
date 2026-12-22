@@ -51,8 +51,8 @@ export default function SharedTab({
   const appliedQuery = useDeferredValue(query)
   const sharedNodes = useMemo(() => sharedMasternodes(nodes), [nodes])
   const filtered = useMemo(
-    () => filterNodes(sharedNodes, appliedQuery, segment, walletAddresses, typeFilter),
-    [sharedNodes, appliedQuery, segment, walletAddresses, typeFilter],
+    () => filterNodes(sharedNodes, appliedQuery, segment, typeFilter),
+    [sharedNodes, appliedQuery, segment, typeFilter],
   )
   const view = useMemo(() => windowList(filtered, visibleCount), [filtered, visibleCount])
   const hasNodes = sharedNodes.length > 0
@@ -165,7 +165,6 @@ export default function SharedTab({
             query={appliedQuery}
             segment={segment}
             typeFilter={typeFilter}
-            walletAddresses={walletAddresses}
             onSegmentChange={setSegment}
             onTypeFilterChange={setTypeFilter}
             onClear={clearFilters}

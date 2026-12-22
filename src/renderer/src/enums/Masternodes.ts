@@ -10,8 +10,7 @@ export enum MasternodeViewMode {
 
 export enum NodeSegment {
   All = 'all',
-  VotingKey = 'voting-key',
-  NoVotingKey = 'no-voting-key',
+  Active = 'active',
   Banned = 'banned',
 }
 

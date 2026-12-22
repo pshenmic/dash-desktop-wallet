@@ -71,6 +71,7 @@ import {
   hasVotingKey,
   importedKeyRowId,
   importedKeyStatusMessage,
+  isActiveMasternode,
   isBannedMasternode,
   isOwnedShare,
   isOwnedSoloNode,
@@ -176,9 +177,13 @@ function makeNode(overrides: Partial<MasternodeDto> = {}): MasternodeDto {
 describe('Masternode display', () => {
   const nodes = [otherNode, regularNode]
 
-  it('uses the backend key index, including zero, to distinguish voting keys', () => {
-    expect(filterNodes(nodes, '', NodeSegment.VotingKey)).toEqual([regularNode])
-    expect(filterNodes(nodes, '', NodeSegment.NoVotingKey)).toEqual([otherNode])
+  it('filters nodes by Active, Banned, and All statuses', () => {
+    const registeringNode = makeNode({ proTxHash: 'registering', status: REGISTERING_MASTERNODE_STATUS })
+    const mixed = [otherNode, regularNode, registeringNode]
+
+    expect(filterNodes(mixed, '', NodeSegment.Active)).toEqual([regularNode])
+    expect(filterNodes(mixed, '', NodeSegment.Banned)).toEqual([otherNode])
+    expect(filterNodes(mixed, '', NodeSegment.All)).toEqual([registeringNode, regularNode, otherNode])
   })
 
   it('searches the backend service address and ProTxHash', () => {
@@ -210,7 +215,7 @@ describe('Shared masternode detection and filtering', () => {
     expect(isSharedNode(makeNode({ isShared: null, shares: [] }))).toBe(false)
   })
 
-  it('recognizes both votingKeyIndex: 0 and imported voting keys in VotingKey / NoVotingKey segments', () => {
+  it('recognizes both votingKeyIndex: 0 and imported voting keys in hasVotingKey', () => {
     const importedVotingNode = makeNode({
       proTxHash: 'alpha',
       votingKeyIndex: null,
@@ -221,15 +226,11 @@ describe('Shared masternode detection and filtering', () => {
       votingKeyIndex: null,
       importedRoles: ['owner', 'operator'],
     })
-    const mixed = [otherNode, nonVotingImportedNode, importedVotingNode, regularNode]
 
     expect(hasVotingKey(regularNode)).toBe(true)
     expect(hasVotingKey(importedVotingNode)).toBe(true)
     expect(hasVotingKey(nonVotingImportedNode)).toBe(false)
     expect(hasVotingKey(otherNode)).toBe(false)
-
-    expect(filterNodes(mixed, '', NodeSegment.VotingKey)).toEqual([importedVotingNode, regularNode])
-    expect(filterNodes(mixed, '', NodeSegment.NoVotingKey)).toEqual([otherNode, nonVotingImportedNode])
   })
 
   it('splits solo and shared masternodes and reports segment counts accurately', () => {
@@ -252,14 +253,12 @@ describe('Shared masternode detection and filtering', () => {
     expect(sharedMasternodes(list)).toEqual([sharedRpc, sharedIndexed])
     expect(nodeSegmentOptions(list, '')).toEqual([
       { value: NodeSegment.All, label: 'All · 4' },
-      { value: NodeSegment.VotingKey, label: 'Voting key in wallet · 2' },
-      { value: NodeSegment.NoVotingKey, label: 'No voting key in wallet · 2' },
+      { value: NodeSegment.Active, label: 'Active · 3' },
       { value: NodeSegment.Banned, label: 'Banned · 1' },
     ])
     expect(nodeSegmentOptions(list, 'shared-rpc')).toEqual([
       { value: NodeSegment.All, label: 'All · 1' },
-      { value: NodeSegment.VotingKey, label: 'Voting key in wallet · 0' },
-      { value: NodeSegment.NoVotingKey, label: 'No voting key in wallet · 1' },
+      { value: NodeSegment.Active, label: 'Active · 1' },
       { value: NodeSegment.Banned, label: 'Banned · 0' },
     ])
   })
@@ -1685,19 +1684,24 @@ describe('List redesign helpers: service split, stake summary, status pills, and
     const evo = makeNode({ proTxHash: 'b', type: 'Evo', votingKeyIndex: null, status: 'POSE_BANNED' })
     const list = [regular, evo]
 
-    expect(filterNodes(list, '', NodeSegment.All, undefined, 'all')).toEqual([regular, evo])
-    expect(filterNodes(list, '', NodeSegment.All, undefined, 'Regular')).toEqual([regular])
-    expect(filterNodes(list, '', NodeSegment.All, undefined, 'Evo')).toEqual([evo])
-    expect(nodeSegmentOptions(list, '', undefined, 'Evo')).toEqual([
+    expect(filterNodes(list, '', NodeSegment.All, 'all')).toEqual([regular, evo])
+    expect(filterNodes(list, '', NodeSegment.All, 'Regular')).toEqual([regular])
+    expect(filterNodes(list, '', NodeSegment.All, 'Evo')).toEqual([evo])
+    expect(filterNodes(list, '', NodeSegment.Active, 'all')).toEqual([regular])
+    expect(nodeSegmentOptions(list, '', 'Evo')).toEqual([
       { value: NodeSegment.All, label: 'All · 1' },
-      { value: NodeSegment.VotingKey, label: 'Voting key in wallet · 0' },
-      { value: NodeSegment.NoVotingKey, label: 'No voting key in wallet · 1' },
+      { value: NodeSegment.Active, label: 'Active · 0' },
       { value: NodeSegment.Banned, label: 'Banned · 1' },
     ])
     expect(nodeTypeFilterOptions(list, '', NodeSegment.All)).toEqual([
       { value: 'all', label: 'All types · 2' },
       { value: 'Regular', label: 'Masternode · 1' },
       { value: 'Evo', label: 'EvoNode · 1' },
+    ])
+    expect(nodeTypeFilterOptions(list, '', NodeSegment.Active)).toEqual([
+      { value: 'all', label: 'All types · 1' },
+      { value: 'Regular', label: 'Masternode · 1' },
+      { value: 'Evo', label: 'EvoNode · 0' },
     ])
     expect(nodeTypeFilterOptions(list, '', NodeSegment.Banned)).toEqual([
       { value: 'all', label: 'All types · 1' },
@@ -1715,7 +1719,11 @@ describe('List redesign helpers: service split, stake summary, status pills, and
 })
 
 describe('isBannedMasternode and resolveRegistrarUpdateDraft', () => {
-  it('classifies banned masternode statuses across ENABLED, POSE_BANNED, REGISTERING, and Unknown', () => {
+  it('classifies active and banned masternode statuses across ENABLED, POSE_BANNED, REGISTERING, and Unknown', () => {
+    expect(isActiveMasternode({ status: 'ENABLED' })).toBe(true)
+    expect(isActiveMasternode({ status: 'POSE_BANNED' })).toBe(false)
+    expect(isActiveMasternode({ status: REGISTERING_MASTERNODE_STATUS })).toBe(false)
+    expect(isActiveMasternode({ status: UNKNOWN_MASTERNODE_STATUS })).toBe(false)
     expect(isBannedMasternode({ status: 'ENABLED' })).toBe(false)
     expect(isBannedMasternode({ status: 'POSE_BANNED' })).toBe(true)
     expect(isBannedMasternode({ status: REGISTERING_MASTERNODE_STATUS })).toBe(false)

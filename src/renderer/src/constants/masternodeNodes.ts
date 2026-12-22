@@ -1,7 +1,7 @@
 import type { MasternodeKeyRole, RevocationReason } from '@renderer/api/types'
 import { EVO_MASTERNODE_TYPE, REGULAR_MASTERNODE_TYPE } from '@renderer/constants/masternodes'
 import { TRANSACTION_KIND_BADGES } from '@renderer/constants/transactionKindBadges'
-import { MasternodeViewMode, NodeSegment, PayoutChoiceKind, RegistrarKeyChoiceKind } from '@renderer/enums/Masternodes'
+import { MasternodeViewMode, PayoutChoiceKind, RegistrarKeyChoiceKind } from '@renderer/enums/Masternodes'
 import type { MasternodeTypeFilter, MasternodeTypeIconSize, NodeRoleOrigin } from '@renderer/types/MasternodeNodes'
 import type { SegmentOption } from '@renderer/types/SegmentedControl'
 import type { TransactionKindBadge } from '@renderer/types/TransactionKindBadge'
@@ -79,7 +79,7 @@ export const NODE_TABLE_COLUMNS = ['ProTxHash', 'Service', 'Type', 'Status', 'St
 export const MASTERNODE_LIST_COPY = {
   searchPlaceholder: 'Search by ProTxHash, service or address',
   filtersButton: 'Filters',
-  accessFilterLabel: 'Access',
+  statusFilterLabel: 'Status',
   typeFilterLabel: 'Type',
   clearFilters: 'Clear',
   clearAllFilters: 'Clear filters',
@@ -140,13 +140,6 @@ export const MASTERNODE_CHAIN_BADGES: Record<string, TransactionKindBadge> = {
     label: 'Dash Evonode (Core + Platform)',
     className: TRANSACTION_KIND_BADGES.platform.className,
   },
-}
-
-export const NODE_SEGMENT_EMPTY: Record<NodeSegment, string> = {
-  [NodeSegment.All]: 'No solo masternodes',
-  [NodeSegment.VotingKey]: 'No nodes with a voting key in this wallet',
-  [NodeSegment.NoVotingKey]: 'All discovered nodes have a voting key in this wallet',
-  [NodeSegment.Banned]: 'No banned masternodes',
 }
 
 export const NODE_ROW_COPY = {

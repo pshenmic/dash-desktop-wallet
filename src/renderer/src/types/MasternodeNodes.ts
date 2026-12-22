@@ -2,6 +2,7 @@ import type { ImportedMasternodeKeyDto, MasternodeDto, MasternodeKeyRole, Master
 import type { AlertTone } from '@renderer/enums/AlertTone'
 import type { MasternodesTab, MasternodeViewMode, NodeSegment, PayoutChoiceKind, RegistrarKeyChoiceKind } from '@renderer/enums/Masternodes'
 import type { PendingShareKeyTarget } from './MasternodeKeyDetection'
+import type { SegmentOption } from './SegmentedControl'
 
 export interface MasternodeViewSwitchProps {
   value: MasternodeViewMode
@@ -23,12 +24,18 @@ export interface NodeStakeDisplay {
   isStake: boolean
 }
 
+export interface MasternodeFilterSectionProps<T extends string> {
+  label: string
+  options: SegmentOption<T>[]
+  selected: T
+  onSelect: (value: T) => void
+}
+
 export interface MasternodesFilterProps {
   nodes: MasternodeDto[]
   query: string
   segment: NodeSegment
   typeFilter: MasternodeTypeFilter
-  walletAddresses?: ReadonlySet<string>
   onSegmentChange: (segment: NodeSegment) => void
   onTypeFilterChange: (type: MasternodeTypeFilter) => void
   onClear: () => void

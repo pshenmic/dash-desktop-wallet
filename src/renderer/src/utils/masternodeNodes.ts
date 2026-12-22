@@ -327,12 +327,11 @@ export function nodeStakeDisplay(node: MasternodeDto, walletAddresses?: Readonly
 export function nodeSegmentOptions(
   nodes: MasternodeDto[],
   query: string,
-  walletAddresses?: ReadonlySet<string>,
   typeFilter: MasternodeTypeFilter = 'all',
 ): SegmentOption<NodeSegment>[] {
   return Object.values(NodeSegment).map(value => ({
     value,
-    label: `${NODE_SEGMENT_LABELS[value]}${MASTERNODE_META_SEPARATOR}${filterNodes(nodes, query, value, walletAddresses, typeFilter).length}`,
+    label: `${NODE_SEGMENT_LABELS[value]}${MASTERNODE_META_SEPARATOR}${filterNodes(nodes, query, value, typeFilter).length}`,
   }))
 }
 
@@ -340,12 +339,15 @@ export function nodeTypeFilterOptions(
   nodes: MasternodeDto[],
   query: string,
   segment: NodeSegment = NodeSegment.All,
-  walletAddresses?: ReadonlySet<string>,
 ): SegmentOption<MasternodeTypeFilter>[] {
   return MASTERNODE_TYPE_FILTER_OPTIONS.map(option => ({
     value: option.value,
-    label: `${option.label}${MASTERNODE_META_SEPARATOR}${filterNodes(nodes, query, segment, walletAddresses, option.value).length}`,
+    label: `${option.label}${MASTERNODE_META_SEPARATOR}${filterNodes(nodes, query, segment, option.value).length}`,
   }))
+}
+
+export function isActiveMasternode(node: Pick<MasternodeDto, 'status'>): boolean {
+  return node.status === ENABLED_MASTERNODE_STATUS
 }
 
 export function isBannedMasternode(node: Pick<MasternodeDto, 'status'>): boolean {
@@ -358,7 +360,6 @@ export function filterNodes(
   nodes: MasternodeDto[],
   query: string,
   segment: NodeSegment = NodeSegment.All,
-  walletAddresses?: ReadonlySet<string>,
   typeFilter: MasternodeTypeFilter = 'all',
 ): MasternodeDto[] {
   const needle = query.trim().toLowerCase()
@@ -376,8 +377,7 @@ export function filterNodes(
       if (!fields.some(value => value != null && value.toLowerCase().includes(needle))) return false
     }
     switch (segment) {
-      case NodeSegment.VotingKey: return hasVotingKey(node, walletAddresses)
-      case NodeSegment.NoVotingKey: return !hasVotingKey(node, walletAddresses)
+      case NodeSegment.Active: return isActiveMasternode(node)
       case NodeSegment.Banned: return isBannedMasternode(node)
       default: return true
     }

@@ -4,8 +4,7 @@ import { MASTERNODE_LIST_COPY } from '@renderer/constants/masternodeNodes'
 import { POPOVER, POPOVER_OPTION } from '@renderer/constants/surfaces'
 import { NodeSegment } from '@renderer/enums/Masternodes'
 import { useClickOutside } from '@renderer/hooks/useClickOutside'
-import type { MasternodesFilterProps } from '@renderer/types/MasternodeNodes'
-import type { SegmentOption } from '@renderer/types/SegmentedControl'
+import type { MasternodeFilterSectionProps, MasternodesFilterProps } from '@renderer/types/MasternodeNodes'
 import { nodeSegmentOptions, nodeTypeFilterOptions } from '@renderer/utils/masternodeNodes'
 
 function FilterSection<T extends string>({
@@ -13,12 +12,7 @@ function FilterSection<T extends string>({
   options,
   selected,
   onSelect,
-}: {
-  label: string
-  options: SegmentOption<T>[]
-  selected: T
-  onSelect: (value: T) => void
-}): React.JSX.Element {
+}: MasternodeFilterSectionProps<T>): React.JSX.Element {
   return (
     <div className={'flex flex-col gap-0.5'}>
       <span className={'px-2.5 py-1 text-[0.625rem] font-medium uppercase tracking-[0.08em] text-dash-primary-dark-blue/40 dark:text-white/40'}>
@@ -49,7 +43,6 @@ export default function MasternodesFilter({
   query,
   segment,
   typeFilter,
-  walletAddresses,
   onSegmentChange,
   onTypeFilterChange,
   onClear,
@@ -60,12 +53,12 @@ export default function MasternodesFilter({
 
   const hasActiveFilter = segment !== NodeSegment.All || typeFilter !== 'all'
   const segmentOptions = useMemo(
-    () => nodeSegmentOptions(nodes, query, walletAddresses, typeFilter),
-    [nodes, query, walletAddresses, typeFilter],
+    () => nodeSegmentOptions(nodes, query, typeFilter),
+    [nodes, query, typeFilter],
   )
   const typeOptions = useMemo(
-    () => nodeTypeFilterOptions(nodes, query, segment, walletAddresses),
-    [nodes, query, segment, walletAddresses],
+    () => nodeTypeFilterOptions(nodes, query, segment),
+    [nodes, query, segment],
   )
 
   return (
@@ -99,7 +92,7 @@ export default function MasternodesFilter({
             </div>
           )}
           <FilterSection
-            label={MASTERNODE_LIST_COPY.accessFilterLabel}
+            label={MASTERNODE_LIST_COPY.statusFilterLabel}
             options={segmentOptions}
             selected={segment}
             onSelect={onSegmentChange}

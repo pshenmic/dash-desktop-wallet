@@ -51,8 +51,8 @@ export default function NodesTab({
   const appliedQuery = useDeferredValue(query)
   const soloNodes = useMemo(() => soloMasternodes(nodes), [nodes])
   const filtered = useMemo(
-    () => filterNodes(soloNodes, appliedQuery, segment, walletAddresses, typeFilter),
-    [soloNodes, appliedQuery, segment, walletAddresses, typeFilter],
+    () => filterNodes(soloNodes, appliedQuery, segment, typeFilter),
+    [soloNodes, appliedQuery, segment, typeFilter],
   )
   const view = useMemo(() => windowList(filtered, visibleCount), [filtered, visibleCount])
   const hasNodes = soloNodes.length > 0
@@ -165,7 +165,6 @@ export default function NodesTab({
             query={appliedQuery}
             segment={segment}
             typeFilter={typeFilter}
-            walletAddresses={walletAddresses}
             onSegmentChange={setSegment}
             onTypeFilterChange={setTypeFilter}
             onClear={clearFilters}
