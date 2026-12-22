@@ -9,6 +9,7 @@ import { Text } from '@renderer/components/dash-ui-kit-extended'
 import TransferWizard from '@renderer/components/pages/transfer/TransferWizard'
 import PageHeader from '@renderer/components/ui/PageHeader'
 import { COLLATERAL_CONFIRMATION_POLL_MS } from '@renderer/constants'
+import { COLLATERAL_PREP_FEE_BUFFER_DUFFS } from '@renderer/constants/masternodeCollateralPrep'
 import {
   COMBINE_COLLATERAL_SELECTION,
   KEY_PREVIEW_PLACEHOLDER_PLATFORM_NODE_ID,
@@ -18,7 +19,10 @@ import {
 } from '@renderer/constants/masternodeRegistration'
 import { SURFACE_PANEL } from '@renderer/constants/surfaces'
 import { useAuth } from '@renderer/contexts/AuthContext'
+import { refreshAddresses } from '@renderer/hooks/useAdresses'
+import { invalidateAsyncCache } from '@renderer/hooks/useAsyncWithCache'
 import { refreshMasternodes } from '@renderer/hooks/useMasternodes'
+import { addReceiveRequest, deleteReceiveRequest } from '@renderer/hooks/useReceiveRequests'
 import { useWalletAddressOptions } from '@renderer/hooks/useWalletAddressOptions'
 import { refreshBalance } from '@renderer/hooks/useWalletBalance'
 import { useWalletUtxos } from '@renderer/hooks/useWalletUtxos'
@@ -27,19 +31,34 @@ import type {
   RegisterWizardDraft,
   RegisterWizardProps,
 } from '@renderer/types/MasternodeRegistrationWizard'
+import { isValidDashChangeAddress } from '@renderer/utils/address'
 import { getErrorMessage } from '@renderer/utils/error'
 import {
   buildKeyPreviewRegistrationDto,
   eligibleCollateralUtxos,
   isCollateralConfirmationError,
   keyPreviewRequestKey,
+  parseOutpoint,
   resolveCollateralSource,
   resolveRegistrationBroadcastGate,
   resolveSelectedCollateralCoin,
   shouldRetryKeyPreviewWithPlaceholderNodeId,
   validateRegistrationWizard,
 } from '@renderer/utils/masternodeActions'
-import { lockCollateralOutpoint, unlockCollateralOutpoint } from '@renderer/utils/masternodeCollateralPrep'
+import {
+  autoSelectCollateralPrepUtxos,
+  defaultCollateralLabel,
+  ensurePreparedCollateralUtxo,
+  fallbackCollateralTargetAddress,
+  lockCollateralOutpoint,
+  pickFreshCollateralTargetAddress,
+  planCollateralInvoiceSync,
+  prepOutpointKey,
+  requiredCollateralDuffs,
+  resolveCreatedCollateralOutpoint,
+  spendablePrepUtxos,
+  unlockCollateralOutpoint,
+} from '@renderer/utils/masternodeCollateralPrep'
 import {
   applyRegisterWizardTypeChange,
   clearRegisterWizardDraft,
@@ -96,6 +115,9 @@ export default function RegisterMasternodeWizard({
   const [passwordInvalid, setPasswordInvalid] = useState(false)
   const [broadcastError, setBroadcastError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const [autoPreparing, setAutoPreparing] = useState(false)
+  const [autoAwaitingBroadcast, setAutoAwaitingBroadcast] = useState(false)
+  const [autoTargetAddress, setAutoTargetAddress] = useState('')
   const [result, setResult] = useState<MasternodeRegistrationResult | null>(null)
   const [completedCollateralAddress, setCompletedCollateralAddress] = useState<string | null>(null)
   const [preview, setPreview] = useState<MasternodeRegistrationPreviewDto | null>(null)
@@ -113,6 +135,8 @@ export default function RegisterMasternodeWizard({
   const prevNetworkRef = useRef(network)
   const portsEditedRef = useRef(false)
   const autoLockedOutpointRef = useRef<{ txid: string; vout: number } | null>(null)
+  const autoDerivingRef = useRef(false)
+  const pendingAutoPasswordRef = useRef<string | null>(null)
   const keyPreviewScopeRef = useRef<string | null>(null)
   const keyPreviewDataRef = useRef<MasternodeRegistrationPreviewDto | null>(null)
   keyPreviewDataRef.current = keyPreview
@@ -185,6 +209,10 @@ export default function RegisterMasternodeWizard({
     const nextType = patch.type
     if (nextType !== undefined && nextType !== wizardStateRef.current.draft.type) {
       releaseAutoLockedOutpoint()
+      pendingAutoPasswordRef.current = null
+      setAutoAwaitingBroadcast(false)
+      setAutoTargetAddress('')
+      autoDerivingRef.current = false
       setPrepUtxoSnapshot(null)
       setPlatformNodeIdError(null)
     }
@@ -210,27 +238,37 @@ export default function RegisterMasternodeWizard({
     [effectiveUtxos, draft.type],
   )
   const resolvedCollateralSource = resolveCollateralSource(draft.collateralSource)
+  const autoSpendableTotal = useMemo(
+    () => spendablePrepUtxos(effectiveUtxos).reduce((sum, coin) => sum + coin.satoshis, 0n),
+    [effectiveUtxos],
+  )
+  const autoCanCreateCollateral = autoSpendableTotal >= requiredCollateralDuffs(draft.type) + COLLATERAL_PREP_FEE_BUFFER_DUFFS
 
   useEffect(() => {
-    if (utxosLoading || utxosError != null || result != null || resolvedCollateralSource !== 'prepare') return
+    if (utxosLoading || utxosError != null || result != null || resolvedCollateralSource === 'manual') return
     const selected = draft.selectedCollateral.trim()
     const hasExplicitSelection = selected !== '' && selected !== COMBINE_COLLATERAL_SELECTION
     const waitingForPreparedCoin = preparedCoin != null && selected === preparedOutpoint
     const selectedMissing = hasExplicitSelection
       && !waitingForPreparedCoin
       && !collateralCoins.some(coin => `${coin.txid}:${coin.vout}` === selected)
-    const noCollateralForAdvancedStep = step > 1
-      && !hasExplicitSelection
-      && (selected === COMBINE_COLLATERAL_SELECTION || collateralCoins.length === 0)
+    const noCollateralForAdvancedStep = resolvedCollateralSource === 'auto'
+      ? step > 1 && !hasExplicitSelection && collateralCoins.length === 0 && !autoCanCreateCollateral
+      : step > 1 && !hasExplicitSelection && (selected === COMBINE_COLLATERAL_SELECTION || collateralCoins.length === 0)
     if (!selectedMissing && !noCollateralForAdvancedStep) return
-    if (step > 1) setBroadcastError(null)
+    const shouldResetStep = step > 1 && (
+      resolvedCollateralSource !== 'auto'
+      || noCollateralForAdvancedStep
+      || (selectedMissing && collateralCoins.length === 0 && !autoCanCreateCollateral)
+    )
+    if (shouldResetStep) setBroadcastError(null)
     updateWizardState(current => ({
       ...current,
-      step: current.step > 1 ? 1 : current.step,
+      step: shouldResetStep ? 1 : current.step,
       preparedOutpoint: current.preparedOutpoint === selected || current.preparedCoin == null ? null : current.preparedOutpoint,
       draft: selectedMissing ? { ...current.draft, selectedCollateral: '' } : current.draft,
     }))
-  }, [utxosLoading, utxosError, result, resolvedCollateralSource, step, draft.selectedCollateral, preparedOutpoint, preparedCoin, collateralCoins])
+  }, [utxosLoading, utxosError, result, resolvedCollateralSource, step, draft.selectedCollateral, preparedOutpoint, preparedCoin, collateralCoins, autoCanCreateCollateral])
   const activeExactOutpoint = useMemo(() => {
     const matched = resolveSelectedCollateralCoin(draft.selectedCollateral, collateralCoins)
     return matched != null ? `${matched.txid}:${matched.vout}` : null
@@ -241,6 +279,39 @@ export default function RegisterMasternodeWizard({
     () => validateRegistrationWizard({ ...draft, selectedCollateral: activeCollateral }, collateralCoins, effectiveUtxos, network, defaultPayoutAddress),
     [draft, activeCollateral, collateralCoins, effectiveUtxos, network, defaultPayoutAddress],
   )
+  const autoNeedsCollateral = resolvedCollateralSource === 'auto' && Boolean(validation.autoNeedsCollateralCreation)
+  const freshCleanAddress = useMemo(
+    () => pickFreshCollateralTargetAddress(receiving, claimedAddresses, labelsByAddress),
+    [receiving, claimedAddresses, labelsByAddress],
+  )
+  const autoCollateralAddress = freshCleanAddress
+    ?? (autoTargetAddress !== '' ? autoTargetAddress : (fallbackCollateralTargetAddress(receiving) || null))
+
+  useEffect(() => {
+    if (
+      !autoNeedsCollateral
+      || step < 1
+      || addressesLoading
+      || addressesError != null
+      || freshCleanAddress != null
+      || autoTargetAddress !== ''
+      || autoDerivingRef.current
+    ) {
+      return
+    }
+    if (typeof API.addWalletAddress !== 'function') return
+    autoDerivingRef.current = true
+    void API.addWalletAddress(walletId, false)
+      .then(created => {
+        setAutoTargetAddress(created)
+        invalidateAsyncCache('receiveAddress', walletId)
+        void refreshAddresses(walletId)
+      })
+      .catch(() => {})
+      .finally(() => {
+        autoDerivingRef.current = false
+      })
+  }, [walletId, autoNeedsCollateral, step, addressesLoading, addressesError, freshCleanAddress, autoTargetAddress])
 
   const stepErrors = [null, validation.step1Error, validation.step2Error, validation.step3Error, null] as const
   const activeStepError = stepErrors[step] ?? null
@@ -476,7 +547,7 @@ export default function RegisterMasternodeWizard({
     const locked = autoLockedOutpointRef.current
     if (locked == null || result != null || step > 1) return
     const lockedKey = `${locked.txid}:${locked.vout}`
-    const matchesCurrent = resolvedCollateralSource === 'prepare'
+    const matchesCurrent = resolvedCollateralSource === 'auto' || resolvedCollateralSource === 'prepare'
       ? activeCollateral === lockedKey
       : `${draft.manualTxid.trim().toLowerCase()}:${draft.manualVout.trim()}` === lockedKey
     if (!matchesCurrent || draft.selectedCollateral === COMBINE_COLLATERAL_SELECTION) {
@@ -494,7 +565,9 @@ export default function RegisterMasternodeWizard({
   ])
 
   const handleStepSelect = (nextStep: number): void => {
-    if (submitting) return
+    if (submitting || autoPreparing) return
+    pendingAutoPasswordRef.current = null
+    setAutoAwaitingBroadcast(false)
     setBroadcastError(null)
     setPasswordInvalid(false)
     if (step === 1 && nextStep > 1 && validation.selectedCoin != null) {
@@ -511,8 +584,12 @@ export default function RegisterMasternodeWizard({
   }
 
   const handleResetForm = (): void => {
-    if (submitting) return
+    if (submitting || autoPreparing) return
     releaseAutoLockedOutpoint()
+    pendingAutoPasswordRef.current = null
+    setAutoAwaitingBroadcast(false)
+    setAutoTargetAddress('')
+    autoDerivingRef.current = false
     portsEditedRef.current = false
     setPassword('')
     setPasswordInvalid(false)
@@ -525,20 +602,22 @@ export default function RegisterMasternodeWizard({
     setWizardState(fresh)
   }
 
-  const handleBroadcast = async (): Promise<void> => {
-    if (submitting || !canBroadcast || registrationDto == null || effectivePreview == null || password.length === 0) return
+  const executeProRegBroadcast = async (pw: string): Promise<void> => {
+    if (submitting || !canBroadcast || registrationDto == null || effectivePreview == null || pw.length === 0) return
     setSubmitting(true)
     setPasswordInvalid(false)
     setBroadcastError(null)
     try {
-      const valid = await API.verifyWalletPassword(walletId, password)
+      const valid = await API.verifyWalletPassword(walletId, pw)
       if (!valid) {
         setPasswordInvalid(true)
         setSubmitting(false)
         return
       }
-      const res = await API.signAndBroadcastMasternodeRegistration(walletId, effectivePreview.unsignedHex, password)
+      const res = await API.signAndBroadcastMasternodeRegistration(walletId, effectivePreview.unsignedHex, pw)
       setPassword('')
+      pendingAutoPasswordRef.current = null
+      setAutoAwaitingBroadcast(false)
       recordPendingMasternode(walletId, {
         proTxHash: res.proTxHash,
         type: registrationDto.type,
@@ -573,6 +652,120 @@ export default function RegisterMasternodeWizard({
       setSubmitting(false)
     }
   }
+
+  const handleBroadcast = async (): Promise<void> => {
+    if (submitting || autoPreparing || password.length === 0) return
+    if (autoNeedsCollateral) {
+      if (validation.step2Error != null || validation.step3Error != null || walletPlatformNodeIdBlocked) return
+      const pw = password
+      setAutoPreparing(true)
+      setPasswordInvalid(false)
+      setBroadcastError(null)
+      try {
+        const valid = await API.verifyWalletPassword(walletId, pw)
+        if (!valid) {
+          setPasswordInvalid(true)
+          return
+        }
+        const addressNetwork = network ?? undefined
+        let targetAddr = autoCollateralAddress?.trim() ?? ''
+        if (targetAddr === '' || !isValidDashChangeAddress(targetAddr, addressNetwork)) {
+          targetAddr = await API.addWalletAddress(walletId, false)
+          setAutoTargetAddress(targetAddr)
+          invalidateAsyncCache('receiveAddress', walletId)
+          void refreshAddresses(walletId)
+        }
+        const requiredDuffs = requiredCollateralDuffs(draft.type)
+        const coins = spendablePrepUtxos(effectiveUtxos)
+        const selectedKeys = autoSelectCollateralPrepUtxos(coins, requiredDuffs)
+        const coinByKey = new Map(coins.map(coin => [prepOutpointKey(coin), coin]))
+        const selectedOutpoints = selectedKeys.flatMap(key => {
+          const coin = coinByKey.get(key)
+          return coin != null ? [{ txid: coin.txid, vout: coin.vout }] : []
+        })
+        if (selectedOutpoints.length === 0) {
+          setBroadcastError('No unlocked non-collateral coins available to create collateral.')
+          return
+        }
+        const sent = await API.sendTransaction(
+          walletId,
+          [{ address: targetAddr, amountDuffs: requiredDuffs }],
+          pw,
+          { kind: 'outpoints', outpoints: selectedOutpoints },
+        )
+        const invoiceSync = planCollateralInvoiceSync(targetAddr, defaultCollateralLabel(draft.type), requiredDuffs, requests)
+        if (invoiceSync.deleteRequestId != null) {
+          await deleteReceiveRequest(walletId, invoiceSync.deleteRequestId).catch(() => {})
+        }
+        if (invoiceSync.createRequest != null) {
+          await addReceiveRequest(
+            walletId,
+            targetAddr,
+            invoiceSync.createRequest.label,
+            invoiceSync.createRequest.amountDuffs,
+            null,
+            true,
+          ).catch(() => {})
+        }
+        const refreshedUtxos = await API.getUtxos(walletId).catch(() => [])
+        const createdOutpoint = resolveCreatedCollateralOutpoint(sent.txid, requiredDuffs, refreshedUtxos)
+        const { txid, vout } = parseOutpoint(createdOutpoint) ?? { txid: sent.txid, vout: 0 }
+        await lockCollateralOutpoint(walletId, { txid, vout }).catch(() => {})
+        autoLockedOutpointRef.current = { txid, vout }
+        const lockedRefreshedUtxos = ensurePreparedCollateralUtxo(refreshedUtxos, {
+          txid,
+          vout,
+          address: targetAddr,
+          satoshis: requiredDuffs,
+        })
+        if (lockedRefreshedUtxos.length > 0) setPrepUtxoSnapshot(lockedRefreshedUtxos)
+        pendingAutoPasswordRef.current = pw
+        setAutoAwaitingBroadcast(true)
+        setPassword('')
+        updateWizardState(current => ({
+          ...current,
+          active: true,
+          step: 4,
+          preparedOutpoint: createdOutpoint,
+          preparedCoin: lockedRefreshedUtxos.find(u => `${u.txid}:${u.vout}` === createdOutpoint) ?? null,
+          preparedAtRevision: walletDataRevision,
+          draft: { ...current.draft, collateralSource: 'auto', selectedCollateral: createdOutpoint },
+        }))
+        invalidateAsyncCache('receiveAddress', walletId)
+        retryUtxos()
+        retryAddresses()
+        void refreshBalance(walletId)
+      } catch (err) {
+        pendingAutoPasswordRef.current = null
+        setAutoAwaitingBroadcast(false)
+        setBroadcastError(getErrorMessage(err))
+      } finally {
+        setAutoPreparing(false)
+      }
+      return
+    }
+    await executeProRegBroadcast(password)
+  }
+
+  useEffect(() => {
+    if (
+      step !== 4
+      || !autoAwaitingBroadcast
+      || pendingAutoPasswordRef.current == null
+      || !canBroadcast
+      || registrationDto == null
+      || effectivePreview == null
+      || submitting
+      || autoPreparing
+      || result != null
+    ) {
+      return
+    }
+    const pw = pendingAutoPasswordRef.current
+    pendingAutoPasswordRef.current = null
+    setAutoAwaitingBroadcast(false)
+    void executeProRegBroadcast(pw)
+  }, [step, autoAwaitingBroadcast, canBroadcast, registrationDto, effectivePreview, submitting, autoPreparing, result])
 
   const sharedStepProps = {
     draft,
@@ -683,6 +876,7 @@ export default function RegisterMasternodeWizard({
           keyPreview={keyPreview}
           keyPreviewLoading={keyPreviewLoading}
           keyPreviewError={keyPreviewError}
+          autoCollateralAddress={autoNeedsCollateral ? autoCollateralAddress : null}
         />
       ),
     },
@@ -743,7 +937,9 @@ export default function RegisterMasternodeWizard({
           }}
           passwordInvalid={passwordInvalid}
           broadcastError={broadcastError}
-          busy={submitting}
+          busy={submitting || autoPreparing || autoAwaitingBroadcast}
+          autoCollateralAddress={autoNeedsCollateral ? autoCollateralAddress : null}
+          autoAwaitingBroadcast={autoAwaitingBroadcast}
           onSubmit={() => { void handleBroadcast() }}
         />
       ),
@@ -751,18 +947,26 @@ export default function RegisterMasternodeWizard({
   ]
 
   const showResetAction = result == null && hasCustomRegisterWizardDraft(wizardState, network)
+  const canSubmitAutoPrepare = autoNeedsCollateral
+    && validation.step2Error == null
+    && validation.step3Error == null
+    && !walletPlatformNodeIdBlocked
+  const hideStep1AutoShortfallFooter = step === 1
+    && resolvedCollateralSource === 'auto'
+    && (validation.autoCollateralShortfallDuffs ?? 0n) > 0n
+  const submitBusy = submitting || autoPreparing || autoAwaitingBroadcast
 
   return (
     <div className={'flex flex-col'}>
       <PageHeader
         title={REGISTER_WIZARD_COPY.pageTitle}
         subtitle={REGISTER_WIZARD_COPY.pageSubtitle}
-        onBack={() => { if (!submitting) onBack() }}
+        onBack={() => { if (!submitting && !autoPreparing) onBack() }}
         backLabel={REGISTER_WIZARD_COPY.backLabel}
         actions={showResetAction ? (
           <button
             type={'button'}
-            disabled={submitting}
+            disabled={submitting || autoPreparing}
             onClick={handleResetForm}
             className={REGISTER_WIZARD_PANEL_CLASSES.resetButton}
           >
@@ -790,18 +994,20 @@ export default function RegisterMasternodeWizard({
           currentStep={step}
           onStepChange={handleStepSelect}
           allowStepClick
-          footerNotice={activeStepError != null ? (
+          footerNotice={activeStepError != null && !hideStep1AutoShortfallFooter ? (
             <Text size={12} weight={'medium'} color={'brand'} opacity={60} className={'px-1'}>
               {activeStepError}
             </Text>
           ) : undefined}
-          submitLabel={submitting
-            ? REGISTER_WIZARD_COPY.submitting
-            : awaitingCollateralConfirmation
-              ? REGISTER_WIZARD_COPY.submitAwaitingConfirmation
-              : REGISTER_WIZARD_COPY.submit}
-          submitDisabled={!canBroadcast || password.length === 0 || submitting}
-          submitBusy={submitting}
+          submitLabel={autoPreparing
+            ? REGISTER_WIZARD_COPY.autoCreatingCollateralSubmitting
+            : submitting
+              ? REGISTER_WIZARD_COPY.submitting
+              : awaitingCollateralConfirmation
+                ? REGISTER_WIZARD_COPY.submitAwaitingConfirmation
+                : REGISTER_WIZARD_COPY.submit}
+          submitDisabled={(!canBroadcast && !canSubmitAutoPrepare) || (!autoAwaitingBroadcast && password.length === 0) || submitBusy}
+          submitBusy={submitBusy}
           onSubmit={() => { void handleBroadcast() }}
         />
       )}

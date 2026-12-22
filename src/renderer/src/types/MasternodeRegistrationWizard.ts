@@ -12,8 +12,8 @@ import type { CollateralPrepCoinMode } from './MasternodeCollateralPrep'
 export type MasternodeType = MasternodeRegistrationDto['type']
 
 export type RegistrationKeySource = 'wallet' | 'external'
-export type ResolvedRegistrationCollateralSource = 'prepare' | 'manual'
-export type RegistrationCollateralSource = 'auto' | 'wallet' | ResolvedRegistrationCollateralSource
+export type ResolvedRegistrationCollateralSource = 'auto' | 'prepare' | 'manual'
+export type RegistrationCollateralSource = 'wallet' | ResolvedRegistrationCollateralSource
 export type RegistrationFeeSource = 'auto' | 'address'
 export type RegistrationServiceMode = 'now' | 'later'
 
@@ -89,6 +89,8 @@ export interface RegisterWizardValidation {
   dto: MasternodeRegistrationDto | null
   selectedCoin: SelectableUtxo | null
   manualOutpointMissingFromWallet: boolean
+  autoNeedsCollateralCreation?: boolean
+  autoCollateralShortfallDuffs?: bigint
 }
 
 export interface RegisterStepSharedProps {
@@ -113,6 +115,7 @@ export interface RegisterStepAddressesProps extends RegisterStepSharedProps {
   keyPreview: MasternodeRegistrationPreviewDto | null
   keyPreviewLoading: boolean
   keyPreviewError: string | null
+  autoCollateralAddress?: string | null
 }
 
 export interface RegisterStepNetworkProps extends RegisterStepSharedProps {
@@ -190,6 +193,8 @@ export interface RegisterStepReviewProps extends RegisterStepSharedProps {
   broadcastError: string | null
   busy: boolean
   onSubmit: () => void
+  autoCollateralAddress?: string | null
+  autoAwaitingBroadcast?: boolean
 }
 
 export interface RegisterWizardDoneProps {

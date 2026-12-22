@@ -410,11 +410,16 @@ export function RegisterStepCollateral({
   updateDraft,
   validation,
   resolvedCollateralSource,
+  utxosLoading,
+  utxosError,
   prepareSection,
+  onRetryUtxos,
 }: RegisterStepCollateralProps): React.JSX.Element {
   const isEvo = draft.type === EVO_MASTERNODE_TYPE
-  const isAuto = resolvedCollateralSource === 'prepare'
+  const isAuto = resolvedCollateralSource === 'auto'
+  const isManualPrepare = resolvedCollateralSource === 'prepare'
   const confirming = validation.selectedCoin != null && isConfirmingUtxo(validation.selectedCoin)
+  const autoShortfall = validation.autoCollateralShortfallDuffs ?? 0n
 
   return (
     <div className={'flex flex-1 flex-col justify-between gap-5'}>
@@ -437,7 +442,10 @@ export function RegisterStepCollateral({
           <button
             type={'button'}
             aria-pressed={isAuto}
-            onClick={() => updateDraft({ collateralSource: 'prepare' })}
+            onClick={() => updateDraft({
+              collateralSource: 'auto',
+              selectedCollateral: draft.selectedCollateral === COMBINE_COLLATERAL_SELECTION ? '' : draft.selectedCollateral,
+            })}
             className={`${REGISTER_WIZARD_PANEL_CLASSES.modeCardBase} ${isAuto ? REGISTER_WIZARD_PANEL_CLASSES.modeCardActive : REGISTER_WIZARD_PANEL_CLASSES.modeCardInactive}`}
           >
             <span className={'absolute right-4 top-5'}>
@@ -457,7 +465,9 @@ export function RegisterStepCollateral({
           <button
             type={'button'}
             aria-pressed={!isAuto}
-            onClick={() => updateDraft({ collateralSource: 'manual' })}
+            onClick={() => {
+              if (isAuto) updateDraft({ collateralSource: 'prepare' })
+            }}
             className={`${REGISTER_WIZARD_PANEL_CLASSES.modeCardBase} ${!isAuto ? REGISTER_WIZARD_PANEL_CLASSES.modeCardActive : REGISTER_WIZARD_PANEL_CLASSES.modeCardInactive}`}
           >
             <span className={'absolute right-4 top-5'}>
@@ -481,67 +491,113 @@ export function RegisterStepCollateral({
         </div>
 
         {isAuto ? (
-          prepareSection
+          utxosError != null ? (
+            <Alert
+              tone={AlertTone.Warning}
+              icon={<InfoCircleIcon size={14} />}
+              title={utxosError}
+              actions={(
+                <Button type={'button'} size={'compact'} colorScheme={'primary-light'} onClick={onRetryUtxos}>
+                  {REGISTER_WIZARD_COPY.retryButton}
+                </Button>
+              )}
+            />
+          ) : !utxosLoading && autoShortfall > 0n ? (
+            <Alert
+              tone={AlertTone.Warning}
+              icon={<InfoCircleIcon size={14} />}
+              title={`${REGISTER_WIZARD_COPY.autoInsufficientBalancePrefix} ${davToDash(autoShortfall)} ${REGISTER_WIZARD_COPY.autoInsufficientBalanceSuffix}`}
+            />
+          ) : null
         ) : (
-          <div className={`${REGISTER_WIZARD_PANEL_CLASSES.reviewCard} gap-3`}>
-            <div className={'grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_10rem]! sm:items-end! gap-3'}>
-              <div className={'flex flex-col gap-1.5'}>
-                <div className={'flex items-center gap-1.5'}>
-                  <span className={'text-xs font-semibold dash-text-default'}>
-                    {REGISTER_WIZARD_COPY.manualTxidLabel}
-                  </span>
-                  <WizardInfoTooltip
-                    content={REGISTER_WIZARD_TOOLTIPS.manualTxid}
-                    ariaLabel={REGISTER_WIZARD_COPY.manualTxidLabel}
-                    small
-                  />
-                </div>
-                <MasternodeFieldInput
-                  value={draft.manualTxid}
-                  onChange={manualTxid => updateDraft({ manualTxid })}
-                  ariaLabel={REGISTER_WIZARD_COPY.manualTxidLabel}
-                  placeholder={REGISTER_WIZARD_COPY.manualTxidPlaceholder}
-                  invalid={draft.manualTxid.trim() !== '' && parseOutpoint(`${draft.manualTxid.trim()}:0`) == null}
-                />
-              </div>
-              <div className={'flex flex-col gap-1.5'}>
-                <div className={'flex items-center gap-1.5'}>
-                  <span className={'text-xs font-semibold dash-text-default'}>
-                    {REGISTER_WIZARD_COPY.manualVoutLabel}
-                  </span>
-                  <WizardInfoTooltip
-                    content={REGISTER_WIZARD_TOOLTIPS.manualVout}
-                    ariaLabel={REGISTER_WIZARD_COPY.manualVoutLabel}
-                    small
-                  />
-                </div>
-                <MasternodeFieldInput
-                  value={draft.manualVout}
-                  onChange={manualVout => updateDraft({ manualVout })}
-                  ariaLabel={REGISTER_WIZARD_COPY.manualVoutLabel}
-                  placeholder={REGISTER_WIZARD_COPY.manualVoutPlaceholder}
-                  tabular
-                  invalid={draft.manualVout.trim() !== '' && parseOutpoint(`${'0'.repeat(64)}:${draft.manualVout.trim()}`) == null}
-                />
+          <div className={'flex flex-col gap-3'}>
+            <div className={'flex items-center'}>
+              <div className={REGISTER_WIZARD_PANEL_CLASSES.segmentedWrap}>
+                <button
+                  type={'button'}
+                  aria-pressed={isManualPrepare}
+                  onClick={() => updateDraft({ collateralSource: 'prepare' })}
+                  className={isManualPrepare ? REGISTER_WIZARD_PANEL_CLASSES.segmentedActive : REGISTER_WIZARD_PANEL_CLASSES.segmentedInactive}
+                >
+                  {isManualPrepare && <CheckIcon size={12} color={'currentColor'} className={'[&_circle]:hidden'} />}
+                  <span>{REGISTER_WIZARD_COPY.manualModePrepareCoins}</span>
+                </button>
+                <button
+                  type={'button'}
+                  aria-pressed={!isManualPrepare}
+                  onClick={() => updateDraft({ collateralSource: 'manual' })}
+                  className={!isManualPrepare ? REGISTER_WIZARD_PANEL_CLASSES.segmentedActive : REGISTER_WIZARD_PANEL_CLASSES.segmentedInactive}
+                >
+                  {!isManualPrepare && <CheckIcon size={12} color={'currentColor'} className={'[&_circle]:hidden'} />}
+                  <span>{REGISTER_WIZARD_COPY.manualModeExistingOutpoint}</span>
+                </button>
               </div>
             </div>
 
-            {confirming && (
-              <Alert
-                tone={AlertTone.Warning}
-                icon={<InfoCircleIcon size={14} />}
-                title={REGISTER_MASTERNODE_COPY.confirmingCollateralTitle}
-                description={REGISTER_MASTERNODE_COPY.confirmingCollateralDescription}
-              />
-            )}
+            {isManualPrepare ? (
+              prepareSection
+            ) : (
+              <div className={`${REGISTER_WIZARD_PANEL_CLASSES.reviewCard} gap-3`}>
+                <div className={'grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_10rem]! sm:items-end! gap-3'}>
+                  <div className={'flex flex-col gap-1.5'}>
+                    <div className={'flex items-center gap-1.5'}>
+                      <span className={'text-xs font-semibold dash-text-default'}>
+                        {REGISTER_WIZARD_COPY.manualTxidLabel}
+                      </span>
+                      <WizardInfoTooltip
+                        content={REGISTER_WIZARD_TOOLTIPS.manualTxid}
+                        ariaLabel={REGISTER_WIZARD_COPY.manualTxidLabel}
+                        small
+                      />
+                    </div>
+                    <MasternodeFieldInput
+                      value={draft.manualTxid}
+                      onChange={manualTxid => updateDraft({ manualTxid })}
+                      ariaLabel={REGISTER_WIZARD_COPY.manualTxidLabel}
+                      placeholder={REGISTER_WIZARD_COPY.manualTxidPlaceholder}
+                      invalid={draft.manualTxid.trim() !== '' && parseOutpoint(`${draft.manualTxid.trim()}:0`) == null}
+                    />
+                  </div>
+                  <div className={'flex flex-col gap-1.5'}>
+                    <div className={'flex items-center gap-1.5'}>
+                      <span className={'text-xs font-semibold dash-text-default'}>
+                        {REGISTER_WIZARD_COPY.manualVoutLabel}
+                      </span>
+                      <WizardInfoTooltip
+                        content={REGISTER_WIZARD_TOOLTIPS.manualVout}
+                        ariaLabel={REGISTER_WIZARD_COPY.manualVoutLabel}
+                        small
+                      />
+                    </div>
+                    <MasternodeFieldInput
+                      value={draft.manualVout}
+                      onChange={manualVout => updateDraft({ manualVout })}
+                      ariaLabel={REGISTER_WIZARD_COPY.manualVoutLabel}
+                      placeholder={REGISTER_WIZARD_COPY.manualVoutPlaceholder}
+                      tabular
+                      invalid={draft.manualVout.trim() !== '' && parseOutpoint(`${'0'.repeat(64)}:${draft.manualVout.trim()}`) == null}
+                    />
+                  </div>
+                </div>
 
-            {validation.manualOutpointMissingFromWallet && (
-              <Alert
-                tone={AlertTone.Info}
-                icon={<InfoCircleIcon size={14} />}
-                title={REGISTER_WIZARD_COPY.manualOutpointMissingTitle}
-                description={REGISTER_WIZARD_COPY.manualOutpointMissingDescription}
-              />
+                {confirming && (
+                  <Alert
+                    tone={AlertTone.Warning}
+                    icon={<InfoCircleIcon size={14} />}
+                    title={REGISTER_MASTERNODE_COPY.confirmingCollateralTitle}
+                    description={REGISTER_MASTERNODE_COPY.confirmingCollateralDescription}
+                  />
+                )}
+
+                {validation.manualOutpointMissingFromWallet && (
+                  <Alert
+                    tone={AlertTone.Info}
+                    icon={<InfoCircleIcon size={14} />}
+                    title={REGISTER_WIZARD_COPY.manualOutpointMissingTitle}
+                    description={REGISTER_WIZARD_COPY.manualOutpointMissingDescription}
+                  />
+                )}
+              </div>
             )}
           </div>
         )}
@@ -566,11 +622,12 @@ export function RegisterStepAddresses({
   keyPreview,
   keyPreviewLoading,
   keyPreviewError,
+  autoCollateralAddress = null,
 }: RegisterStepAddressesProps): React.JSX.Element {
   const addressNetwork = network ?? undefined
   const walletPayoutBadge = defaultPayoutAddress != null ? badgeFor(defaultPayoutAddress) : undefined
   const confirmingCollateral = validation.selectedCoin != null && isConfirmingUtxo(validation.selectedCoin)
-  const collateralAddress = validation.selectedCoin?.address ?? null
+  const collateralAddress = validation.selectedCoin?.address ?? autoCollateralAddress ?? null
   const manualOutpoint = draft.collateralSource === 'manual'
     ? parseOutpoint(`${draft.manualTxid.trim()}:${draft.manualVout.trim()}`)
     : null
@@ -1193,16 +1250,23 @@ export function RegisterStepReview({
   broadcastError,
   busy,
   onSubmit,
+  autoCollateralAddress = null,
+  autoAwaitingBroadcast = false,
 }: RegisterStepReviewProps): React.JSX.Element {
   const addressNetwork = network ?? undefined
   const { dto } = validation
+  const autoPending = Boolean(validation.autoNeedsCollateralCreation)
   const resolvedPayout = dto?.payoutAddress
     ?? (draft.payoutMode === 'wallet' ? (defaultPayoutAddress ?? '') : draft.payoutAddress.trim())
   const payoutBadge = resolvedPayout !== '' ? badgeFor(resolvedPayout) : undefined
-  const collateralDisplay = draft.collateralSource !== 'manual'
-    ? (activeCollateral !== '' && activeCollateral !== COMBINE_COLLATERAL_SELECTION ? activeCollateral : '—')
-    : `${draft.manualTxid.trim()}:${draft.manualVout.trim()}`
-  const collateralAddress = validation.selectedCoin?.address ?? null
+  const collateralDisplay = draft.collateralSource === 'manual'
+    ? `${draft.manualTxid.trim()}:${draft.manualVout.trim()}`
+    : activeCollateral !== '' && activeCollateral !== COMBINE_COLLATERAL_SELECTION
+      ? activeCollateral
+      : autoPending
+        ? REGISTER_WIZARD_COPY.autoCollateralPendingValue
+        : '—'
+  const collateralAddress = validation.selectedCoin?.address ?? autoCollateralAddress ?? null
   const serviceDisplay = draft.serviceMode === 'later' || dto?.serviceAddress == null
     ? UNASSIGNED_SERVICE_ADDRESS
     : dto.serviceAddress
@@ -1255,7 +1319,7 @@ export function RegisterStepReview({
               <CustomBadge variant={'warning'} size={'xs'} text={REGISTER_MASTERNODE_COPY.confirmingBadge} className={'shrink-0'} />
             )}
             <HighlightedIdentifier className={'min-w-0 text-xs! font-mono! break-all text-right'}>{collateralDisplay}</HighlightedIdentifier>
-            {collateralDisplay !== '—' && <CircularCopyButton text={collateralDisplay} />}
+            {!autoPending && collateralDisplay !== '—' && <CircularCopyButton text={collateralDisplay} />}
           </div>
         </div>
         <div className={REGISTER_WIZARD_PANEL_CLASSES.dividerH} />
@@ -1430,23 +1494,34 @@ export function RegisterStepReview({
               <Spinner size={12} className={'dash-text-primary opacity-60'} />
             )}
           </div>
-          <div className={'flex items-center gap-1.5'}>
-            <Checkbox
-              appearance={'subtle'}
-              className={'flex-row-reverse!'}
-              checked={draft.feeSourceMode === 'address'}
-              onChange={checked => updateDraft({ feeSourceMode: checked ? 'address' : 'auto' })}
-              label={<Text size={12} weight={'medium'} color={'brand'} opacity={50}>{REGISTER_WIZARD_COPY.customFeesCheckboxLabel}</Text>}
-            />
-            <WizardInfoTooltip
-              content={REGISTER_WIZARD_TOOLTIPS.customFees}
-              ariaLabel={REGISTER_WIZARD_COPY.customFeesCheckboxLabel}
-              small
-            />
-          </div>
+          {!autoPending && (
+            <div className={'flex items-center gap-1.5'}>
+              <Checkbox
+                appearance={'subtle'}
+                className={'flex-row-reverse!'}
+                checked={draft.feeSourceMode === 'address'}
+                onChange={checked => updateDraft({ feeSourceMode: checked ? 'address' : 'auto' })}
+                label={<Text size={12} weight={'medium'} color={'brand'} opacity={50}>{REGISTER_WIZARD_COPY.customFeesCheckboxLabel}</Text>}
+              />
+              <WizardInfoTooltip
+                content={REGISTER_WIZARD_TOOLTIPS.customFees}
+                ariaLabel={REGISTER_WIZARD_COPY.customFeesCheckboxLabel}
+                small
+              />
+            </div>
+          )}
         </div>
 
-        {draft.feeSourceMode === 'address' && (
+        {autoPending && (
+          <Alert
+            tone={AlertTone.Info}
+            icon={<InfoCircleIcon size={14} />}
+            title={REGISTER_WIZARD_COPY.autoCollateralReviewNoticeTitle}
+            description={REGISTER_WIZARD_COPY.autoCollateralReviewNoticeDescription}
+          />
+        )}
+
+        {!autoPending && draft.feeSourceMode === 'address' && (
           <div className={'flex flex-col gap-2'}>
             <RecipientInput
               compact
@@ -1527,7 +1602,7 @@ export function RegisterStepReview({
           </>
         )}
 
-        {!previewLoading && awaitingCollateralConfirmation && (
+        {!autoPending && !previewLoading && awaitingCollateralConfirmation && (
           <Alert
             tone={AlertTone.Info}
             icon={<Spinner size={14} className={'shrink-0'} />}
@@ -1536,7 +1611,9 @@ export function RegisterStepReview({
               : REGISTER_WIZARD_COPY.awaitingCollateralConfirmationTitle}
             description={showManualUnverifiedNotice
               ? REGISTER_WIZARD_COPY.manualCollateralUnverifiedDescription
-              : REGISTER_WIZARD_COPY.awaitingCollateralConfirmationDescription}
+              : autoAwaitingBroadcast
+                ? REGISTER_WIZARD_COPY.autoAwaitingConfirmationBroadcastNote
+                : REGISTER_WIZARD_COPY.awaitingCollateralConfirmationDescription}
           />
         )}
       </div>
@@ -1562,7 +1639,7 @@ export function RegisterStepReview({
         </details>
       )}
 
-      {showAuthorizeCard && (
+      {(showAuthorizeCard || (autoPending && validation.step2Error == null && validation.step3Error == null)) && (
         <div className={`${REGISTER_WIZARD_PANEL_CLASSES.reviewCard} gap-3`}>
           <div className={'flex items-center gap-2'}>
             <span aria-hidden={'true'} className={WIZARD_SECTION_ICON_CHIP}>

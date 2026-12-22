@@ -67,8 +67,13 @@ export const TIER_SPEC_LABELS = {
 } as const
 
 export const REGISTER_WIZARD_COLLATERAL_SOURCE_OPTIONS: SegmentOption<ResolvedRegistrationCollateralSource>[] = [
-  { value: 'prepare', label: 'Prepare wallet' },
-  { value: 'manual', label: 'Manual outpoint' },
+  { value: 'prepare', label: 'Prepare from coins' },
+  { value: 'manual', label: 'Existing outpoint' },
+]
+
+export const REGISTER_WIZARD_MANUAL_SOURCE_OPTIONS: ReadonlyArray<{ value: 'prepare' | 'manual'; label: string }> = [
+  { value: 'prepare', label: 'Prepare from coins' },
+  { value: 'manual', label: 'Existing outpoint' },
 ]
 
 export const REGISTER_WIZARD_SERVICE_MODE_OPTIONS: SegmentOption<RegistrationServiceMode>[] = [
@@ -131,6 +136,15 @@ export const REGISTER_WIZARD_COPY = {
   collateralManualBadge: 'Advanced',
   collateralManualDescription: 'Use existing collateral by entering its transaction hash, output index and address.',
   collateralFooterNote: 'Your collateral stays in your wallet. No transaction is needed for this step.',
+  manualModePrepareCoins: 'Prepare from coins',
+  manualModeExistingOutpoint: 'Existing outpoint',
+  autoInsufficientBalancePrefix: 'Insufficient unlocked balance — need',
+  autoInsufficientBalanceSuffix: 'more DASH in this wallet to create collateral automatically.',
+  autoCollateralPendingValue: 'Created automatically on registration',
+  autoCollateralReviewNoticeTitle: 'Automatic collateral creation',
+  autoCollateralReviewNoticeDescription: 'Signing below will automatically create and lock the exact collateral output in your wallet, wait for 1 block confirmation, and broadcast ProRegTx.',
+  autoCreatingCollateralSubmitting: 'Creating collateral output…',
+  autoAwaitingConfirmationBroadcastNote: 'Collateral transaction broadcast. ProRegTx will sign and broadcast automatically once 1 block confirmation arrives.',
   addressesHeading: 'Addresses & keys',
   addressesSubtitle: 'Use a wallet-generated value or choose a custom one for each field',
   modeAuto: 'Auto',

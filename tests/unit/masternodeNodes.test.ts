@@ -1094,8 +1094,8 @@ describe('Masternode action builders', () => {
     expect(customOwnerDiff.dto?.votingAddress).toBe(ownerAddr)
     expect(customOwnerDiff.dto?.operatorPublicKey).toBe('ab'.repeat(48))
 
-    expect(resolveCollateralSource('auto')).toBe('prepare')
-    expect(resolveCollateralSource('wallet')).toBe('prepare')
+    expect(resolveCollateralSource('auto')).toBe('auto')
+    expect(resolveCollateralSource('wallet')).toBe('auto')
     expect(resolveCollateralSource('prepare')).toBe('prepare')
     expect(resolveCollateralSource('manual')).toBe('manual')
 
@@ -1106,6 +1106,25 @@ describe('Masternode action builders', () => {
       'testnet',
     )
     expect(autoNoCollateral.step1Error).toBe('Create an internal collateral transfer or enter a manual outpoint')
+    expect(autoNoCollateral.autoNeedsCollateralCreation).toBe(false)
+    expect(autoNoCollateral.autoCollateralShortfallDuffs).toBe(400_000_000_000n)
+
+    const nonExactSufficientCoin: SelectableUtxo = {
+      ...collateralCoin,
+      txid: 'e'.repeat(64),
+      satoshis: 420_000_000_000n,
+    }
+    const autoNeedsCreation = validateRegistrationWizard(
+      { ...baseDraft, collateralSource: 'auto', selectedCollateral: '' },
+      [],
+      [nonExactSufficientCoin],
+      'testnet',
+    )
+    expect(autoNeedsCreation.step1Error).toBeNull()
+    expect(autoNeedsCreation.autoNeedsCollateralCreation).toBe(true)
+    expect(autoNeedsCreation.autoCollateralShortfallDuffs).toBe(0n)
+    expect(autoNeedsCreation.selectedCoin).toBeNull()
+    expect(autoNeedsCreation.dto).toBeNull()
 
     const autoWithCollateral = validateRegistrationWizard(
       { ...baseDraft, collateralSource: 'auto', selectedCollateral: '' },
@@ -1114,6 +1133,7 @@ describe('Masternode action builders', () => {
       'testnet',
     )
     expect(autoWithCollateral.step1Error).toBeNull()
+    expect(autoWithCollateral.autoNeedsCollateralCreation).toBe(false)
     expect(autoWithCollateral.selectedCoin).toEqual(collateralCoin)
 
     const prepareCombineMode = validateRegistrationWizard(

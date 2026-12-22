@@ -6,6 +6,7 @@ import type {
   Network,
   SelectableUtxo,
 } from '@renderer/api/types'
+import { COLLATERAL_PREP_FEE_BUFFER_DUFFS } from '@renderer/constants/masternodeCollateralPrep'
 import {
   COMBINE_COLLATERAL_SELECTION,
   KEY_PREVIEW_PLACEHOLDER_PLATFORM_NODE_ID,
@@ -508,7 +509,9 @@ export function buildServiceUpdate(form: UpdateServiceFormInput): {
 export function resolveCollateralSource(
   source: RegistrationCollateralSource,
 ): ResolvedRegistrationCollateralSource {
-  return source === 'manual' ? 'manual' : 'prepare'
+  if (source === 'manual') return 'manual'
+  if (source === 'prepare') return 'prepare'
+  return 'auto'
 }
 
 export function resolveSelectedCollateralCoin<T extends Pick<SelectableUtxo, 'txid' | 'vout'>>(
@@ -532,9 +535,32 @@ export function validateRegistrationWizard(
   let collateralOutpoint = ''
   let selectedCoin: SelectableUtxo | null = null
   let manualOutpointMissingFromWallet = false
+  let autoNeedsCollateralCreation = false
+  let autoCollateralShortfallDuffs = 0n
   let step1Error: string | null = null
 
-  if (resolvedSource === 'prepare') {
+  if (resolvedSource === 'auto') {
+    const active = resolveSelectedCollateralCoin(draft.selectedCollateral, collateralCoins)
+    if (active != null) {
+      selectedCoin = active
+      collateralOutpoint = `${active.txid}:${active.vout}`
+    } else {
+      const spendableTotal = walletUtxos
+        .filter(utxo => !utxo.isLocked && !isCollateralFlagged(utxo))
+        .reduce((sum, utxo) => sum + utxo.satoshis, 0n)
+      const required = MASTERNODE_COLLATERAL_DUFFS[draft.type]
+      const targetWithFee = required + COLLATERAL_PREP_FEE_BUFFER_DUFFS
+      if (spendableTotal >= targetWithFee) {
+        autoNeedsCollateralCreation = true
+        step1Error = null
+      } else {
+        autoCollateralShortfallDuffs = spendableTotal < required
+          ? required - spendableTotal
+          : targetWithFee - spendableTotal
+        step1Error = 'Create an internal collateral transfer or enter a manual outpoint'
+      }
+    }
+  } else if (resolvedSource === 'prepare') {
     if (draft.selectedCollateral === COMBINE_COLLATERAL_SELECTION) {
       step1Error = 'Select an exact collateral UTXO, create an internal collateral transfer, or enter a manual outpoint'
     } else {
@@ -608,7 +634,7 @@ export function validateRegistrationWizard(
     if (evo.error != null) step3Error = evo.error
   }
 
-  const built = step1Error == null && step2Error == null && step3Error == null
+  const built = !autoNeedsCollateralCreation && step1Error == null && step2Error == null && step3Error == null
     ? buildMasternodeRegistration({
         type: draft.type,
         collateralOutpoint,
@@ -632,6 +658,8 @@ export function validateRegistrationWizard(
     dto: built.dto,
     selectedCoin,
     manualOutpointMissingFromWallet,
+    autoNeedsCollateralCreation,
+    autoCollateralShortfallDuffs,
   }
 }
 
