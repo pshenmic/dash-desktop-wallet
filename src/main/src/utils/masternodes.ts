@@ -1,8 +1,15 @@
 import {bytesToHex, hexToBytes} from '@noble/hashes/utils.js'
-import {bls, Transaction, TransactionType} from 'dash-core-sdk'
+import {bls, Transaction, TransactionType, utils as sdkUtils} from 'dash-core-sdk'
 import {ProRegTX} from 'dash-core-sdk/src/types/ExtraPayload/ProRegTX.js'
 import {MASTERNODE_KEY_CHAINS} from '../constants/addresses'
-import {DUFFS_PER_DASH, MASTERNODE_COLLATERAL_DUFFS, MASTERNODE_TYPE_CODE, UNKNOWN_MASTERNODE_STATUS, UNKNOWN_MASTERNODE_TYPE} from '../constants/chain'
+import {
+  DUFFS_PER_DASH,
+  MASTERNODE_COLLATERAL_DUFFS,
+  MASTERNODE_TYPE_CODE,
+  REGISTERING_MASTERNODE_STATUS,
+  UNKNOWN_MASTERNODE_STATUS,
+  UNKNOWN_MASTERNODE_TYPE,
+} from '../constants/chain'
 import {DerivedAddress} from '../types/AddressWindow'
 import {DashscanMasternode} from '../types/Dashscan'
 import {CoreSpendSource, ListedUtxo, SelectableUtxo} from '../types/CoinSelection'
@@ -33,9 +40,12 @@ export function networkMasternode(row: DashscanMasternode): NetworkMasternode {
     : typeof row.ownerAddress === 'string'
       ? row.ownerAddress.split(',').map(owner => owner.trim()).filter(Boolean)
       : row.ownerAddress
-  const shares = row.shares?.map(({ownerAddress, amountDuffs}) => ({ownerAddress, amountDuffs: BigInt(amountDuffs)})) ?? null
+  const indexedShares = row.shares?.map(({ownerAddress, amountDuffs}) => ({ownerAddress, amountDuffs: BigInt(amountDuffs)})) ?? null
   // An indexer without the share table serves a shared node's owners
-  // comma-joined, which still tells a shared node from a regular one.
+  // comma-joined; keep them as zero-amount shares so key matching still works.
+  const shares = indexedShares != null && (indexedShares.length > 0 || owners.length <= 1)
+    ? indexedShares
+    : owners.length > 1 ? owners.map(ownerAddress => ({ownerAddress, amountDuffs: 0n})) : null
   const shared = owners.length > 1 || (shares?.length ?? 0) > 0
   return {
     proTxHash: row.proTxHash,
@@ -44,7 +54,7 @@ export function networkMasternode(row: DashscanMasternode): NetworkMasternode {
     posePenaltyScore: row.posPenaltyScore,
     collateralTxid: collateralTxid ?? null,
     collateralVout: collateralVout == null ? null : Number(collateralVout),
-    collateralAddress: row.collateralAddress,
+    collateralAddress: row.collateralAddress === 'UNKNOWN' ? null : row.collateralAddress,
     serviceAddress: row.address,
     payeeAddress: shared ? null : row.payee,
     // A shared registration has no top-level owner key.
@@ -180,6 +190,54 @@ export function pendingRegistrationConflict(
     if (nodeKeyValues('operator', node).some(value => operator.includes(value))) return 'operator key'
   }
   return null
+}
+
+// Shared registrations the wallet has seen before the network list carries
+// their share table, so their shares can still be matched to wallet keys.
+export function localSharedRegistrations(rawTxs: Uint8Array[], network: Network): NetworkMasternode[] {
+  const registrations: NetworkMasternode[] = []
+  const sdkNetwork = sdkUtils.networkValueToEnumValue(network)
+  for (const raw of rawTxs) {
+    try {
+      const tx = Transaction.fromBytes(new Uint8Array(raw))
+      if (tx.type !== TransactionType.TRANSACTION_PROVIDER_REGISTER) continue
+      const payload = tx.extraPayload
+      if (!(payload instanceof ProRegTX)) continue
+      const shares = payload.shares ?? []
+      if (shares.length === 0) continue
+      const proTxHash = tx.hash()
+      const internal = !payload.hasExternalCollateral()
+      const {txId, vOut} = payload.collateralOutpoint
+      registrations.push({
+        proTxHash,
+        type: payload.type === MASTERNODE_TYPE_CODE.Evo ? 'Evo' : 'Regular',
+        status: REGISTERING_MASTERNODE_STATUS,
+        posePenaltyScore: null,
+        collateralTxid: internal ? proTxHash : txId,
+        collateralVout: vOut,
+        collateralAddress: internal ? tx.outputs[vOut]?.getAddress(sdkNetwork) ?? null : null,
+        serviceAddress: payload.ipAddress == null ? null : `${payload.ipAddress}:${payload.port}`,
+        payeeAddress: null,
+        ownerAddress: null,
+        votingAddress: payload.getVotingAddress(sdkNetwork),
+        operatorPublicKey: requireBasicOperatorKey(payload.pubKeyOperator),
+        platformNodeId: payload.platformNodeID ?? null,
+        platformP2PPort: payload.platformP2PPort ?? null,
+        platformHttpPort: payload.platformHTTPPort ?? null,
+        lastPaidBlock: null,
+        lastPaidTime: null,
+        registeredHeight: null,
+        isShared: true,
+        shares: shares.map(share => ({
+          ownerAddress: share.getOwnerAddress(sdkNetwork),
+          amountDuffs: share.amount,
+        })),
+      })
+    } catch {
+      // Unreadable rows are skipped.
+    }
+  }
+  return registrations
 }
 
 // The iOS wallet's rule: the lowest index no listed node carries on any of `chains`.

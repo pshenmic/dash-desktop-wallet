@@ -43,6 +43,8 @@ export const POSE_BANNED_STATUS = 'POSE_BANNED'
 // What a stored node shows as until this run's list answers. Not a Core status.
 export const UNKNOWN_MASTERNODE_STATUS = 'Unknown'
 export const UNKNOWN_MASTERNODE_TYPE = 'Unknown'
+// A locally seen shared registration before the network list carries its share table.
+export const REGISTERING_MASTERNODE_STATUS = 'REGISTERING'
 // One superblock cycle (nSuperblockCycle × the 2.5-minute target). A proposal
 // that ended before the current cycle began can be paid by no superblock left.
 export const SUPERBLOCK_CYCLE_SECONDS: Record<Network, number> = {mainnet: 16_616 * 150, testnet: 24 * 150}

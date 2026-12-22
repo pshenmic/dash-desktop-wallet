@@ -1,6 +1,7 @@
 import {describe, expect, it} from 'vitest'
 import {hexToBytes} from '@noble/hashes/utils.js'
-import {Script} from 'dash-core-sdk'
+import {CollateralShare, ExtNetInfo, Input, OutPoint, Output, PrivateKey, Script, Transaction, TransactionType} from 'dash-core-sdk'
+import {ProRegTX} from 'dash-core-sdk/src/types/ExtraPayload/ProRegTX.js'
 import {DashscanMasternode} from '../../src/main/src/types/Dashscan'
 import {ImportedMasternodeKey, Masternode, NetworkMasternode, OwnedMasternodeShare} from '../../src/main/src/types/Masternode'
 import {UTXO} from '../../src/main/src/types/UTXO'
@@ -8,6 +9,7 @@ import {masternodeKeyDeriver, masternodeKeys} from '../../src/main/src/utils/mas
 import {
   collateralUtxos,
   existingMasternodes,
+  localSharedRegistrations,
   unusedKeyIndex,
   masternodeFilterValues,
   matchMasternodeKeys,
@@ -70,7 +72,13 @@ describe('networkMasternode', () => {
       collateralAddress: 'UNKNOWN', pubKeyOperator: 'A73D', outpoint: `${'ab'.repeat(32)}-3`,
       platformNodeId: null, platformP2PPort: null, platformHTTPPort: null,
     }
-    expect(networkMasternode(row)).toMatchObject({isShared: true, ownerAddress: null, payeeAddress: null, shares: null})
+    const node = networkMasternode(row)
+    expect(node).toMatchObject({
+      isShared: true, ownerAddress: null, payeeAddress: null, collateralAddress: null,
+      shares: [{ownerAddress: 'yowner1', amountDuffs: 0n}, {ownerAddress: 'yowner2', amountDuffs: 0n}],
+    })
+    expect([...matchMasternodeKeys('owner', [{index: 4, address: 'yowner2', derivationPath: 'm/9/5/0/0/4'}], [node])])
+      .toEqual([['p', 4]])
   })
 
   it('reads the share table, owner list and all', () => {
@@ -110,6 +118,41 @@ describe('networkMasternode', () => {
     expect(networkMasternode(row({shares: [share]}))).toMatchObject({isShared: true, ownerAddress: null})
     expect(networkMasternode(row({shares: []}))).toMatchObject({isShared: false, ownerAddress: 'yowner', shares: []})
     expect(networkMasternode(row({outpoint: null}))).toMatchObject({collateralTxid: null, collateralVout: null})
+  })
+})
+
+describe('localSharedRegistrations', () => {
+  const p2pkh = (hash: string): Script => Script.fromHex(`76a914${hash}88ac`)
+
+  function sharedTx(owner: PrivateKey): Transaction {
+    const shares = [
+      new CollateralShare(60_000_000_000n, p2pkh('f5e39ebf4b0ede3685a8de904d71bea7c71a5f9d'), new Script(), owner.getPublicKey().getPublicKeyHash()),
+      new CollateralShare(40_000_000_000n, p2pkh('92cc55887af36a89aa15f3b4b9b10511d2fe557d'), new Script(), '4a3d03d232aa03e67ec79a8325c61645602d2c16'),
+    ]
+    const payload = new ProRegTX(3, 0, 0, new OutPoint('00'.repeat(32), 0), undefined, undefined,
+      '00'.repeat(20), 'b1861e7cebdb77ae860788edf2d8b80fda62bcd4647a4cee6841b753b7c438b4c084554b2d71703891092b6d9e509f05',
+      '40660b7a7c0ef6cd15a5cb8912cc86326661e19b', 500, new Script(), '00'.repeat(32),
+      undefined, undefined, undefined, '',
+      {netInfo: new ExtNetInfo(), payouts: [], shares, joinSigs: shares.map(() => '00'.repeat(65)), earlyPeriodBlocks: 17280, earlyPenalty: 500_000_000n})
+    return new Transaction([new Input('aa'.repeat(32), 0, new Script(), 0xffffffff)],
+      [new Output(100_000_000_000n, Script.sharedCollateral())], 0, 3,
+      TransactionType.TRANSACTION_PROVIDER_REGISTER, payload)
+  }
+
+  it('reads shares from a locally seen shared ProRegTx and skips other txs', () => {
+    const owner = PrivateKey.fromBytes(new Uint8Array(32).fill(7), 'mainnet')
+    const tx = sharedTx(owner)
+    const [found] = localSharedRegistrations([tx.bytes(), new Uint8Array([1, 2, 3])], 'mainnet')
+
+    expect(found).toMatchObject({
+      proTxHash: tx.hash(), type: 'Regular', status: 'REGISTERING', isShared: true,
+      collateralTxid: tx.hash(), collateralVout: 0, collateralAddress: null, ownerAddress: null,
+      payeeAddress: null, registeredHeight: null,
+    })
+    expect(found.shares).toEqual([
+      {ownerAddress: owner.getAddress(), amountDuffs: 60_000_000_000n},
+      {ownerAddress: Script.fromHex('76a9144a3d03d232aa03e67ec79a8325c61645602d2c1688ac').getAddress('mainnet'), amountDuffs: 40_000_000_000n},
+    ])
   })
 })
 

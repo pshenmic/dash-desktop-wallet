@@ -56,6 +56,7 @@ import {
   collateralsToStore,
   collateralUtxos,
   existingMasternodes,
+  localSharedRegistrations,
   masternodeFilterValues,
   matchMasternodeKeys,
   nodeKeyValues,
@@ -1219,22 +1220,36 @@ export class MasternodeService {
 
     const provider = this.providers.forWallet(walletId, wallet.network)
     const collateral = collateralUtxos(await provider.getWalletUtxos())
-    const [found, walks] = await Promise.all([
+    const [found, walks, rawSpecialTxs] = await Promise.all([
       provider.getMasternodes('collateral', [...new Set(collateral.map(({address}) => address))]),
       Promise.all(MASTERNODE_WALKED_CHAINS.map(chain => this.walkKeyChain(provider, wallet.network, keys, imported, chain))),
+      this.transactionDAO.getRawSpecialTransactions(walletId),
     ])
     if (found == null) return
+    const local = localSharedRegistrations(rawSpecialTxs, wallet.network)
 
-    const nodes: NetworkMasternode[] = [...found]
     const matches = {} as Record<MasternodeKeyFilter, Map<string, number>>
     const ownerIndexes = new Map<string, number>()
-    for (const {chain, nodes: chainNodes, matches: chainMatches, ownerIndexes: chainOwners} of walks) {
-      nodes.push(...chainNodes)
+    for (const {chain, matches: chainMatches, ownerIndexes: chainOwners} of walks) {
       matches[chain] = chainMatches
       chainOwners.forEach((index, address) => ownerIndexes.set(address, index))
     }
+    const localByHash = new Map(local.map(node => [node.proTxHash, node]))
+    for (const node of local) {
+      const index = node.shares?.map(share => ownerIndexes.get(share.ownerAddress)).find(value => value != null)
+      if (index != null) matches.owner.set(node.proTxHash, index)
+    }
+    const nodes = new Map<string, NetworkMasternode>()
+    for (const node of [...found, ...walks.flatMap(({nodes: chainNodes}) => chainNodes)]) {
+      const localNode = localByHash.get(node.proTxHash)
+      const hasAmounts = node.shares?.some(share => share.amountDuffs > 0n) ?? false
+      nodes.set(node.proTxHash, localNode != null && !hasAmounts && (node.isShared == null || node.isShared)
+        ? {...node, isShared: true, shares: localNode.shares}
+        : node)
+    }
+    for (const node of local) if (!nodes.has(node.proTxHash)) nodes.set(node.proTxHash, node)
 
-    const candidates = ownedMasternodes(nodes, matches, imported, collateral, ownerIndexes)
+    const candidates = ownedMasternodes([...nodes.values()], matches, imported, collateral, ownerIndexes)
     const now = Date.now()
     for (const {proTxHash} of candidates) if (!this.firstSeen.has(proTxHash)) this.firstSeen.set(proTxHash, now)
     const {existing, unsettled} = existingMasternodes(candidates, this.walletSyncService.getListedMasternodes(wallet.network), this.firstSeen)

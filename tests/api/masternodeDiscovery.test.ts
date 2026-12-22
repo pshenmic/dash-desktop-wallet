@@ -1,6 +1,7 @@
 import {beforeEach, describe, expect, it, vi} from 'vitest'
 import {HDKey} from '@scure/bip32'
-import {PrivateKey, Script} from 'dash-core-sdk'
+import {CollateralShare, ExtNetInfo, Input, OutPoint, Output, PrivateKey, Script, Transaction as SDKTransaction, TransactionType} from 'dash-core-sdk'
+import {ProRegTX} from 'dash-core-sdk/src/types/ExtraPayload/ProRegTX.js'
 import {KeyPairController} from 'dash-platform-sdk/src/keyPair/index.js'
 import {MasternodeDAO} from '../../src/main/src/database/MasternodeDAO'
 import {MasternodeIdentityDAO} from '../../src/main/src/database/MasternodeIdentityDAO'
@@ -88,7 +89,8 @@ describe('MasternodeService.discover', () => {
   function newService(): MasternodeService {
     const walletSync = {getListedMasternodes: () => network, refreshListedMasternodes: refreshes} as unknown as WalletSyncService
     return new MasternodeService(
-      wired.walletDAO, wired.masternodeKeyDAO, new MasternodeDAO(wired.knex), new MasternodeIdentityDAO(wired.knex), wired.transactionDAO, providers,
+      wired.walletDAO, wired.masternodeKeyDAO, new MasternodeDAO(wired.knex), new MasternodeIdentityDAO(wired.knex),
+      wired.transactionDAO, providers,
       wired.addressDAO, new CoreTransactionService(), walletSync, Preferences.default(),
     )
   }
@@ -391,6 +393,35 @@ describe('MasternodeService.discover', () => {
     const [found] = await owned()
     expect(found).toMatchObject({proTxHash: 's', ownerKeyIndex: null, votingKeyIndex: 0})
     expect(found.shares!.map(({keyIndex, imported}) => [keyIndex, imported])).toEqual([[null, false], [null, false]])
+  })
+
+  it('finds a locally seen shared registration by an imported share owner key before the list indexes it', async () => {
+    const owner = PrivateKey.fromBytes(new Uint8Array(32).fill(9), 'mainnet')
+    const p2pkh = (hash: string): Script => Script.fromHex(`76a914${hash}88ac`)
+    const shares = [
+      new CollateralShare(60_000_000_000n, p2pkh('f5e39ebf4b0ede3685a8de904d71bea7c71a5f9d'), new Script(), owner.getPublicKey().getPublicKeyHash()),
+      new CollateralShare(40_000_000_000n, p2pkh('92cc55887af36a89aa15f3b4b9b10511d2fe557d'), new Script(), '4a3d03d232aa03e67ec79a8325c61645602d2c16'),
+    ]
+    const payload = new ProRegTX(3, 0, 0, new OutPoint('00'.repeat(32), 0), undefined, undefined,
+      '00'.repeat(20), 'b1861e7cebdb77ae860788edf2d8b80fda62bcd4647a4cee6841b753b7c438b4c084554b2d71703891092b6d9e509f05',
+      '40660b7a7c0ef6cd15a5cb8912cc86326661e19b', 500, new Script(), '00'.repeat(32),
+      undefined, undefined, undefined, '',
+      {netInfo: new ExtNetInfo(), payouts: [], shares, joinSigs: shares.map(() => '00'.repeat(65)), earlyPeriodBlocks: 17280, earlyPenalty: 500_000_000n})
+    const tx = new SDKTransaction([new Input('aa'.repeat(32), 0, new Script(), 0xffffffff)],
+      [new Output(100_000_000_000n, Script.sharedCollateral())], 0, 3,
+      TransactionType.TRANSACTION_PROVIDER_REGISTER, payload)
+    await wired.transactionDAO.recordPendingTx(walletId, {
+      txid: tx.hash(), raw: tx.bytes(), inputs: [], outputs: [],
+    }, false)
+    current = source([])
+
+    const found = await masternodes.importKey(walletId, 'owner', owner.toWIF(), PASSWORD)
+
+    expect(found?.map(node => [node.proTxHash, node.status, node.isShared])).toEqual([[tx.hash(), 'REGISTERING', true]])
+    expect(found?.[0].shares?.map(({ownerAddress, amountDuffs}) => [ownerAddress, amountDuffs])).toEqual([
+      [owner.getAddress(), 60_000_000_000n],
+      [Script.fromHex('76a9144a3d03d232aa03e67ec79a8325c61645602d2c1688ac').getAddress('mainnet'), 40_000_000_000n],
+    ])
   })
 
   it('finds a shared node by an imported share owner key', async () => {
