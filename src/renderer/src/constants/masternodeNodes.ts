@@ -72,14 +72,16 @@ export const ADD_MASTERNODE_MODAL_COPY = {
 export const NODE_TABLE_COLUMNS = ['Node', 'Type', 'Status', 'Last paid', 'Keys'] as const
 
 export const MASTERNODE_TYPE_ICON_SIZES: Record<MasternodeTypeIconSize, { containerClass: string; iconSize: number }> = {
-  sm: { containerClass: 'size-8 rounded-[.625rem]', iconSize: 15 },
-  md: { containerClass: 'size-9 rounded-[.75rem]', iconSize: 16 },
+  sm: { containerClass: 'size-5 rounded-full', iconSize: 12 },
+  md: { containerClass: 'size-10 rounded-xl', iconSize: 20 },
+  xl: { containerClass: 'size-16 rounded-full', iconSize: 26 },
 }
 
 export const MASTERNODE_TYPE_ICON_TONES = {
-  evo: 'border-violet-500/25 bg-violet-500/12 text-violet-700 dark:border-violet-400/25 dark:bg-violet-400/15 dark:text-violet-300',
-  regular: 'border-dash-brand/20 bg-dash-brand/10 text-dash-brand dark:border-dash-mint/20 dark:bg-dash-mint/10 dark:text-dash-mint',
-  unknown: 'border-dash-primary-dark-blue/12 bg-dash-primary-dark-blue/[0.05] text-dash-primary-dark-blue/50 dark:border-white/12 dark:bg-white/[0.06] dark:text-white/50',
+  evo: 'bg-dash-brand/12 text-dash-brand dark:bg-dash-mint/12 dark:text-dash-mint',
+  regular: 'bg-dash-primary-dark-blue/5 text-dash-primary-dark-blue dark:bg-white/8 dark:text-white',
+  unknown: 'bg-dash-primary-dark-blue/5 text-dash-primary-dark-blue/65 dark:bg-white/8 dark:text-white/65',
+  active: 'bg-dash-brand text-white dark:bg-dash-mint dark:text-dash-primary-dark-blue',
 } as const
 
 export const NODE_ROLE_PILL_TONE_CLASSES: Record<NodeRoleOrigin, string> = {

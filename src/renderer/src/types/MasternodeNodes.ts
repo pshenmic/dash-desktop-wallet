@@ -36,11 +36,12 @@ export interface MasternodesNavigationState {
   fromList: boolean
 }
 
-export type MasternodeTypeIconSize = 'sm' | 'md'
+export type MasternodeTypeIconSize = 'sm' | 'md' | 'xl'
 
 export interface MasternodeTypeIconProps {
   type: string
   size?: MasternodeTypeIconSize
+  active?: boolean
   className?: string
 }
 
