@@ -13,9 +13,10 @@ import {
   COMBINE_COLLATERAL_SELECTION,
   KEY_PREVIEW_PLACEHOLDER_PLATFORM_NODE_ID,
   REGISTER_WIZARD_COPY,
+  REGISTER_WIZARD_PANEL_CLASSES,
   REGISTER_WIZARD_STEPS,
 } from '@renderer/constants/masternodeRegistration'
-import { CHIP_ACTION, SURFACE_PANEL } from '@renderer/constants/surfaces'
+import { SURFACE_PANEL } from '@renderer/constants/surfaces'
 import { useAuth } from '@renderer/contexts/AuthContext'
 import { refreshMasternodes } from '@renderer/hooks/useMasternodes'
 import { useWalletAddressOptions } from '@renderer/hooks/useWalletAddressOptions'
@@ -691,6 +692,9 @@ export default function RegisterMasternodeWizard({
       content: (
         <RegisterStepNetwork
           {...sharedStepProps}
+          keyPreview={keyPreview}
+          keyPreviewLoading={keyPreviewLoading}
+          keyPreviewError={keyPreviewError}
           platformNodeIdMode={platformNodeIdMode}
           derivedPlatformNodeId={derivedPlatformNodeId}
           platformNodeIdLoading={keyPreviewLoading}
@@ -760,7 +764,7 @@ export default function RegisterMasternodeWizard({
             type={'button'}
             disabled={submitting}
             onClick={handleResetForm}
-            className={CHIP_ACTION}
+            className={REGISTER_WIZARD_PANEL_CLASSES.resetButton}
           >
             {REGISTER_WIZARD_COPY.resetForm}
           </button>
@@ -781,12 +785,13 @@ export default function RegisterMasternodeWizard({
       ) : (
         <TransferWizard
           fullWidth
+          variant={'panel'}
           steps={wizardSteps}
           currentStep={step}
           onStepChange={handleStepSelect}
           allowStepClick
           footerNotice={activeStepError != null ? (
-            <Text size={12} weight={'medium'} color={'brand'} opacity={60} className={'mt-4 px-1'}>
+            <Text size={12} weight={'medium'} color={'brand'} opacity={60} className={'px-1'}>
               {activeStepError}
             </Text>
           ) : undefined}

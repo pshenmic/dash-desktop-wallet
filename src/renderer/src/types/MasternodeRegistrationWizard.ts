@@ -70,10 +70,14 @@ export interface RegisterWizardStepMeta {
 export interface MasternodeTypeCardMeta {
   type: MasternodeType
   title: string
+  pillLabel: string
   amount: string
+  collateralSublabel: string
   estimatedApy: string
   layerBadge: string
   votingWeight: string
+  rewardsValue: string
+  networkValue: string
   summary: string
   highlights: readonly string[]
 }
@@ -112,6 +116,9 @@ export interface RegisterStepAddressesProps extends RegisterStepSharedProps {
 }
 
 export interface RegisterStepNetworkProps extends RegisterStepSharedProps {
+  keyPreview: MasternodeRegistrationPreviewDto | null
+  keyPreviewLoading: boolean
+  keyPreviewError: string | null
   platformNodeIdMode: RegistrationKeySource
   derivedPlatformNodeId: string | null
   platformNodeIdLoading: boolean

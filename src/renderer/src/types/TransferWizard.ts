@@ -6,6 +6,8 @@ export interface WizardStep {
   canAdvance?: boolean
 }
 
+export type TransferWizardVariant = 'default' | 'panel'
+
 export interface TransferWizardProps {
   steps: WizardStep[]
   onSubmit: () => void
@@ -16,5 +18,6 @@ export interface TransferWizardProps {
   allowStepClick?: boolean
   footerNotice?: ReactNode
   fullWidth?: boolean
+  variant?: TransferWizardVariant
   onStepChange?: (index: number) => void
 }

@@ -579,23 +579,29 @@ export function validateRegistrationWizard(
     step2Error = 'Payout address cannot be the same as the owner address'
   } else if (draft.votingMode === 'external' && payout === voting) {
     step2Error = 'Payout address cannot be the same as the voting address'
-  } else if (draft.operatorMode === 'external' && (!BLS_PUBKEY_PATTERN.test(operatorKey) || /^0+$/.test(operatorKey))) {
-    step2Error = 'Operator public key must be 96 hex characters (non-zero)'
-  } else if (rewardBps == null) {
-    step2Error = 'Operator reward must be between 0 and 100% (up to 2 decimal places)'
-  } else if (rewardBps > 0 && operatorPayout !== '' && !isValidDashAddress(operatorPayout, addressNetwork)) {
-    step2Error = 'Enter a valid Dash operator payout address or leave it empty'
   }
 
+  const trimmedServiceIp = draft.serviceIp.trim()
+  const trimmedServicePort = draft.servicePort.trim()
   const serviceAddress = draft.serviceMode === 'now'
-    ? `${draft.serviceIp.trim()}:${draft.servicePort.trim()}`
+    ? `${trimmedServiceIp}:${trimmedServicePort}`
     : ''
   let step3Error: string | null = null
   let corePort: number | null = null
-  if (draft.serviceMode === 'now') {
-    const endpoint = validateServiceEndpoint(serviceAddress, network)
-    if (endpoint.error != null) step3Error = endpoint.error
-    else corePort = endpoint.port
+  if (draft.operatorMode === 'external' && (!BLS_PUBKEY_PATTERN.test(operatorKey) || /^0+$/.test(operatorKey))) {
+    step3Error = 'Operator public key must be 96 hex characters (non-zero)'
+  } else if (rewardBps == null) {
+    step3Error = 'Operator reward must be between 0 and 100% (up to 2 decimal places)'
+  } else if (rewardBps > 0 && operatorPayout !== '' && !isValidDashAddress(operatorPayout, addressNetwork)) {
+    step3Error = 'Enter a valid Dash operator payout address or leave it empty'
+  } else if (draft.serviceMode === 'now') {
+    if (trimmedServiceIp === '' && trimmedServicePort !== '') {
+      step3Error = 'Enter a public IPv4 address or clear the port'
+    } else {
+      const endpoint = validateServiceEndpoint(serviceAddress, network)
+      if (endpoint.error != null) step3Error = endpoint.error
+      else corePort = endpoint.port
+    }
   }
   if (step3Error == null && draft.type === EVO_MASTERNODE_TYPE) {
     const evo = validateEvoPlatformFields(draft.platformNodeId, draft.platformP2PPort, draft.platformHttpPort, corePort, network, true)

@@ -6,7 +6,14 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MasternodeRegistrationDto, MasternodeRegistrationPreviewDto, MasternodeRegistrationResult, SelectableUtxo } from '@renderer/api/types'
 import PrepareCollateralSection from '@renderer/components/pages/masternodes/nodes/PrepareCollateralSection'
-import { RegisterStepAddresses, RegisterStepNetwork, RegisterStepReview, RegisterWizardDone } from '@renderer/components/pages/masternodes/nodes/RegisterWizardSteps'
+import {
+  RegisterStepAddresses,
+  RegisterStepCollateral,
+  RegisterStepNetwork,
+  RegisterStepNodeType,
+  RegisterStepReview,
+  RegisterWizardDone,
+} from '@renderer/components/pages/masternodes/nodes/RegisterWizardSteps'
 import TransferWizard from '@renderer/components/pages/transfer/TransferWizard'
 import { COLLATERAL_CONFIRMATION_POLL_MS } from '@renderer/constants'
 import { DASH_UNIT } from '@renderer/constants/balance'
@@ -19,7 +26,7 @@ import {
 } from '@renderer/constants/masternodeRegistration'
 import type { RegisterWizardDraft, RegisterWizardValidation } from '@renderer/types/MasternodeRegistrationWizard'
 import { davToDash } from '@renderer/utils/balance'
-import { buildKeyPreviewRegistrationDto, isCollateralConfirmationError, keyPreviewRequestKey } from '@renderer/utils/masternodeActions'
+import { buildKeyPreviewRegistrationDto, isCollateralConfirmationError, keyPreviewRequestKey, validateRegistrationWizard } from '@renderer/utils/masternodeActions'
 import { createInitialRegisterDraft, createInitialRegisterWizardState } from '@renderer/utils/masternodeRegistrationDraft'
 
 vi.mock('dash-ui-kit/react', async (importOriginal) => ({
@@ -361,29 +368,140 @@ describe('RegisterWizardSteps UI', () => {
     onRetryAddresses: () => {},
   }
 
-  it('renders custom checkboxes and full live key preview values on Step 2', () => {
+  it('renders Auto/Custom toggles and full live address values on Step 3 without operator fields', () => {
     const keyPreview = makePreview({ ownerKeyIndex: 2, votingKeyIndex: 2, operatorKeyIndex: 2 })
+    const collateralAddr = makeDashAddress(140, 15)
     const markup = renderWithTheme(
       React.createElement(RegisterStepAddresses, {
         ...sharedProps,
+        validation: makeValidation({ selectedCoin: makeCoin({ address: collateralAddr }) }),
         keyPreview,
         keyPreviewLoading: false,
         keyPreviewError: null,
       }),
     )
 
-    expect(markup).toContain(REGISTER_WIZARD_COPY.customAddressCheckboxLabel)
-    expect(markup).toContain(REGISTER_WIZARD_COPY.customPublicKeyCheckboxLabel)
+    expect(markup.replace(/&amp;/g, '&')).toContain(REGISTER_WIZARD_COPY.addressesHeading)
+    expect(markup).toContain(REGISTER_WIZARD_COPY.modeAuto)
+    expect(markup).toContain(REGISTER_WIZARD_COPY.modeCustom)
     expect(markup).toContain(defaultPayout)
     expect(markup).toContain(keyPreview.ownerAddress)
     expect(markup).toContain(keyPreview.votingAddress)
-    expect(markup).toContain(keyPreview.operatorPublicKey)
+    expect(markup).toContain(collateralAddr)
+    expect(markup).toContain(REGISTER_WIZARD_COPY.collateralSetByWallet)
     expect(markup).toContain(`${REGISTER_WIZARD_COPY.walletKeyIndexPrefix}2`)
-    expect(markup).toContain('M12.5 3.5L3.5 12.5')
-    expect(markup).toContain('cx="4.75"')
-    expect(markup).toContain('cx="11.25"')
-    expect(markup).not.toContain('M7.22656 17')
+    expect(markup).not.toContain(keyPreview.operatorPublicKey)
+    expect(markup).not.toContain(REGISTER_WIZARD_COPY.operatorKeyLabel)
     expect(markup).not.toContain('role="radiogroup"')
+  })
+
+  it('renders Type, Prepare, and Service panel steps with Figma copy and full operator BLS key', () => {
+    const typeMarkup = renderWithTheme(
+      React.createElement(RegisterStepNodeType, {
+        draft: createInitialRegisterDraft('testnet'),
+        updateDraft: () => {},
+      }),
+    )
+    expect(typeMarkup).toContain(REGISTER_WIZARD_COPY.nodeTypeHeading)
+    expect(typeMarkup).toContain(REGISTER_WIZARD_COPY.regularTitle)
+    expect(typeMarkup).toContain(REGISTER_WIZARD_COPY.evoTitle)
+    expect(typeMarkup).toContain('Voting weight')
+    expect(typeMarkup).toContain('Rewards')
+    expect(typeMarkup).toContain('Network')
+    expect(typeMarkup).toContain('Estimated APY')
+    expect(typeMarkup).toContain(REGISTER_WIZARD_COPY.apyDisclaimer)
+
+    const prepareMarkup = renderWithTheme(
+      React.createElement(RegisterStepCollateral, {
+        ...sharedProps,
+        resolvedCollateralSource: 'prepare',
+        activeCollateral: `${'a'.repeat(64)}:0`,
+        utxosLoading: false,
+        utxosError: null,
+        preparedOutpoint: null,
+        prepareSection: React.createElement('div', null, 'PREP_BODY'),
+        onRetryUtxos: () => {},
+      }),
+    )
+    expect(prepareMarkup).toContain(REGISTER_WIZARD_COPY.collateralHeading)
+    expect(prepareMarkup).toContain(REGISTER_WIZARD_COPY.collateralAutomaticTitle)
+    expect(prepareMarkup).toContain(REGISTER_WIZARD_COPY.collateralManualTitle)
+    expect(prepareMarkup).toContain(REGISTER_WIZARD_COPY.collateralManualBadge)
+    expect(prepareMarkup).toContain('PREP_BODY')
+    expect(prepareMarkup).toContain(REGISTER_WIZARD_COPY.collateralFooterNote)
+
+    const keyPreview = makePreview({ ownerKeyIndex: 2, votingKeyIndex: 2, operatorKeyIndex: 3 })
+    const serviceMarkup = renderWithTheme(
+      React.createElement(RegisterStepNetwork, {
+        ...sharedProps,
+        keyPreview,
+        keyPreviewLoading: false,
+        keyPreviewError: null,
+        platformNodeIdMode: 'wallet',
+        derivedPlatformNodeId: null,
+        platformNodeIdLoading: false,
+        platformNodeIdError: null,
+        onPlatformNodeIdChange: () => {},
+        onUseWalletPlatformNodeId: () => {},
+      }),
+    )
+    expect(serviceMarkup).toContain(REGISTER_WIZARD_COPY.serviceHeadingCore)
+    expect(serviceMarkup).toContain(REGISTER_WIZARD_COPY.operatorKeyLabel)
+    expect(serviceMarkup).toContain(keyPreview.operatorPublicKey)
+    expect(serviceMarkup).toContain(`${REGISTER_WIZARD_COPY.walletKeyIndexPrefix}3`)
+    expect(serviceMarkup).toContain(REGISTER_WIZARD_COPY.pasteButton)
+    expect(serviceMarkup).toContain('0%')
+    expect(serviceMarkup).toContain('5%')
+    expect(serviceMarkup).toContain('10%')
+    expect(serviceMarkup).toContain('25%')
+    expect(serviceMarkup).toContain(REGISTER_WIZARD_COPY.serviceFooterNote)
+    expect(serviceMarkup).not.toContain('e.g. 45.67.89.10</')
+
+    const panelWizardMarkup = renderWithTheme(
+      React.createElement(TransferWizard, {
+        steps: [
+          { label: 'Type', content: React.createElement('div', null, 's1') },
+          { label: 'Prepare', content: React.createElement('div', null, 's2') },
+        ],
+        onSubmit: () => {},
+        fullWidth: true,
+        variant: 'panel',
+      }),
+    )
+    expect(panelWizardMarkup).toContain('min-h-[30.6875rem]')
+    expect(panelWizardMarkup).not.toContain('max-w-170')
+    expect(panelWizardMarkup).not.toContain('Back')
+
+    const coin = makeCoin()
+    const invalidOperator = validateRegistrationWizard(
+      {
+        ...createInitialRegisterDraft('testnet'),
+        payoutMode: 'wallet',
+        operatorMode: 'external',
+        operatorPublicKey: 'bad',
+      },
+      [coin],
+      [coin],
+      'testnet',
+      defaultPayout,
+    )
+    expect(invalidOperator.step2Error).toBeNull()
+    expect(invalidOperator.step3Error).toContain('Operator public key')
+
+    const portWithoutIp = validateRegistrationWizard(
+      {
+        ...createInitialRegisterDraft('testnet'),
+        payoutMode: 'wallet',
+        serviceMode: 'now',
+        serviceIp: '',
+        servicePort: '19999',
+      },
+      [coin],
+      [coin],
+      'testnet',
+      defaultPayout,
+    )
+    expect(portWithoutIp.step3Error).toContain('IPv4')
   })
 
   it('renders loading, confirming, and fallback states on Step 2 when keyPreview is absent', () => {
@@ -625,6 +743,9 @@ describe('RegisterWizardSteps UI', () => {
     const derivedNodeId = 'de'.repeat(20)
     const networkProps = {
       ...sharedProps,
+      keyPreview: null,
+      keyPreviewLoading: false,
+      keyPreviewError: null,
       platformNodeIdMode: 'wallet' as const,
       derivedPlatformNodeId: derivedNodeId,
       platformNodeIdLoading: false,

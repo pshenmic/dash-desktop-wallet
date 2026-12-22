@@ -34,9 +34,9 @@ import {
   MASTERNODE_COLLATERAL_PREP_COPY,
 } from '@renderer/constants/masternodeCollateralPrep'
 import { REGISTER_MASTERNODE_COPY } from '@renderer/constants/masternodeNodes'
-import { REGISTER_WIZARD_COPY, WIZARD_SECTION_ICON_CHIP } from '@renderer/constants/masternodeRegistration'
+import { REGISTER_WIZARD_COPY, REGISTER_WIZARD_PANEL_CLASSES, WIZARD_SECTION_ICON_CHIP } from '@renderer/constants/masternodeRegistration'
 import { RECEIVE_LABEL_MAX_LENGTH } from '@renderer/constants/receivePage'
-import { CHIP_ACTION, SURFACE_SECTION } from '@renderer/constants/surfaces'
+import { CHIP_ACTION } from '@renderer/constants/surfaces'
 import { AlertTone } from '@renderer/enums/AlertTone'
 import { SegmentedControlAppearance } from '@renderer/enums/SegmentedControlAppearance'
 import { TransferOperation } from '@renderer/enums/TransferOperation'
@@ -345,7 +345,7 @@ export default function PrepareCollateralSection({
 
   return (
     <div className={'flex flex-col gap-3'}>
-      <div className={`flex flex-col gap-2.5 ${SURFACE_SECTION}`}>
+      <div className={`flex flex-col gap-2.5 ${REGISTER_WIZARD_PANEL_CLASSES.reviewCard}`}>
         <div className={'flex flex-wrap items-center justify-between gap-2'}>
           <div className={'flex items-center gap-2'}>
             <span aria-hidden={'true'} className={WIZARD_SECTION_ICON_CHIP}>
@@ -562,7 +562,7 @@ export default function PrepareCollateralSection({
         </>
       ) : (
         <>
-          <div className={`flex flex-col gap-3 ${SURFACE_SECTION}`}>
+          <div className={`flex flex-col gap-3 ${REGISTER_WIZARD_PANEL_CLASSES.reviewCard}`}>
             <div className={'flex flex-col gap-1.5'}>
               <div className={'flex items-center gap-2'}>
                 <span aria-hidden={'true'} className={WIZARD_SECTION_ICON_CHIP}>
@@ -633,7 +633,7 @@ export default function PrepareCollateralSection({
             </div>
           </div>
 
-          <div className={`flex flex-col gap-2 ${SURFACE_SECTION}`}>
+          <div className={`flex flex-col gap-2 ${REGISTER_WIZARD_PANEL_CLASSES.reviewCard}`}>
             <div className={'flex items-center gap-2'}>
               <span aria-hidden={'true'} className={WIZARD_SECTION_ICON_CHIP}>
                 <TransactionsIcon size={12} color={'currentColor'} />
@@ -705,7 +705,7 @@ export default function PrepareCollateralSection({
 
           {submitError != null && <CopyableError message={submitError} />}
 
-          <div className={`flex flex-col gap-2.5 ${SURFACE_SECTION}`}>
+          <div className={`flex flex-col gap-2.5 ${REGISTER_WIZARD_PANEL_CLASSES.reviewCard}`}>
             <div className={'flex items-center gap-2'}>
               <span aria-hidden={'true'} className={WIZARD_SECTION_ICON_CHIP}>
                 <LockIcon size={12} color={'currentColor'} />
@@ -741,7 +741,7 @@ export default function PrepareCollateralSection({
               size={'md'}
               disabled={!canSubmit}
               onClick={() => { void handleSubmit() }}
-              className={'mt-1 w-full rounded-[.9375rem]'}
+              className={'mt-1 w-full rounded-2xl'}
             >
               {submitting
                 ? MASTERNODE_COLLATERAL_PREP_COPY.submitting
