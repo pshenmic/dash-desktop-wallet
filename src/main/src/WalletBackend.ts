@@ -43,6 +43,7 @@ import { GetMasternodeIdentitiesHandler } from './api/masternodes/getMasternodeI
 import { UpdateMasternodeRegistrarHandler } from './api/masternodes/updateMasternodeRegistrar'
 import { UpdateMasternodeServiceHandler } from './api/masternodes/updateMasternodeService'
 import { RevokeMasternodeHandler } from './api/masternodes/revokeMasternode'
+import { DissolveSharedMasternodeHandler } from './api/masternodes/dissolveSharedMasternode'
 import { GetGovernanceProposalsHandler } from './api/governance/getGovernanceProposals'
 import { GetContestedResourcesHandler } from './api/governance/getContestedResources'
 import { VoteContestedResourceHandler } from './api/governance/voteContestedResource'
@@ -246,6 +247,7 @@ export class WalletBackend {
     registerHandler('updateMasternodeRegistrar', new UpdateMasternodeRegistrarHandler(this.masternodeService).handle)
     registerHandler('updateMasternodeService', new UpdateMasternodeServiceHandler(this.masternodeService).handle)
     registerHandler('revokeMasternode', new RevokeMasternodeHandler(this.masternodeService).handle)
+    registerHandler('dissolveSharedMasternode', new DissolveSharedMasternodeHandler(this.masternodeService).handle)
     registerHandler('getGovernanceProposals', new GetGovernanceProposalsHandler(this.governanceService).handle)
     registerHandler('getProposalTally', new GetProposalTallyHandler(this.governanceService).handle)
     registerHandler('voteProposal', new VoteProposalHandler(this.governanceService).handle)

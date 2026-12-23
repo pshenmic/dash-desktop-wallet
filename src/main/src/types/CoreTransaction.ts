@@ -89,3 +89,12 @@ export interface BuildSignedProviderTxParams extends BuildProviderTxParams {
   seed: Uint8Array
   network: Network
 }
+
+export interface BuildDissolveTxParams {
+  proTxHash: string
+  collateralVout: number
+  actorIndex: number
+  sigs: string[]
+  outputs: CoreRecipient[]
+  network: Network
+}
