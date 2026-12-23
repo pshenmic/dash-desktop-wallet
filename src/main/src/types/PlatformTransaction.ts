@@ -7,15 +7,15 @@ export interface PlatformTransactionPart {
   amount: bigint
 }
 
-// One state transition that moved this wallet's credits. Amounts are credits,
-// not duffs, and `hash` is a state transition hash, not a Core txid — nothing
-// here is interchangeable with a `Transaction`.
+// One state transition that touched this wallet's address or identity. Amounts
+// are credits, not duffs, and `hash` is a state transition hash, not a Core
+// txid — nothing here is interchangeable with a `Transaction`.
 export interface PlatformTransaction {
   walletId: string
   hash: string
   type: string
   date: Date
-  // Null on a row sourced from identity transfers, which report neither.
+  // Null while the block carrying the transition has not been indexed.
   blockHeight: number | null
   status: PlatformTxStatus | null
   error: string | null

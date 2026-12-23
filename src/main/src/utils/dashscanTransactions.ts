@@ -79,6 +79,7 @@ export const dashscanToWalletTransactions = (
 
     return {
       address,
+      type: tx.type ?? null,
       direction,
       inAmount,
       outAmount,

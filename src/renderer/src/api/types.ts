@@ -801,6 +801,7 @@ export interface TransactionOutput {
 // getTransactions / getTransactionByHash
 export interface Transaction {
   address: string
+  type: string | null
   // -1 spent from this wallet, 1 received into it
   direction: number
   inAmount: bigint
@@ -835,7 +836,7 @@ export interface PlatformTransaction {
   type: string
   date: Date
   blockHeight: number | null
-  // Null on a row sourced from identity transfers, which report no status.
+  // Null while the block carrying the transition has not been indexed.
   status: 'SUCCESS' | 'FAIL' | null
   error: string | null
   gasCredits: bigint
