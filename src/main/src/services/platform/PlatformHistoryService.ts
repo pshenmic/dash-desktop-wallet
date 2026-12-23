@@ -10,7 +10,7 @@ import {PlatformExplorerProvider} from '../../providers/PlatformExplorerProvider
 import {Logger} from '../../utils/logger'
 import {requireWallet} from '../../utils/requireWallet'
 import {ShieldedSend} from '../../types/PlatformTransaction'
-import {transitionToHeader} from '../../utils/platformExplorerTransactions'
+import {identityTransactionsSource, transitionToHeader} from '../../utils/platformExplorerTransactions'
 import {
   noteKey,
   noteSideTransaction,
@@ -32,6 +32,7 @@ export class PlatformHistoryService {
   // Only as far as this session knows: a restart forgets it.
   private failedRefreshes = new Set<string>()
   private walks = new Map<string, Promise<void>>()
+  private backfills = new Map<string, Promise<void>>()
   // A transition whose notes this wallet cannot read yet has nothing to fill
   // in, and asking the explorer again every minute would be for nothing. Keyed
   // on how many notes were decrypted at the time, so a sync reopens it.
@@ -108,14 +109,18 @@ export class PlatformHistoryService {
     // address is a source like any other and its rows stay.
     await this.platformTransactionDAO.deleteRetiredSources(walletId, [
       ...addresses.map(row => row.address),
-      ...identities.map(identity => identity.identifier),
+      ...identities.map(identity => identityTransactionsSource(identity.identifier)),
       ...noteAddresses,
     ])
 
     // One source failing must not discard the pages the others already wrote.
     const results = await Promise.allSettled([
       ...addresses.map(row => explorer.addressTransactions(row.address, walletId)),
-      ...identities.map(identity => explorer.identityTransactions(identity.identifier, walletId)),
+      ...identities.map(async identity => {
+        const more = await explorer.identityTransactions(identity.identifier, walletId)
+        if (more) this.startIdentityBackfill(explorer, walletId, identity.identifier)
+        return false
+      }),
     ])
 
     for (const result of results) {
@@ -132,6 +137,25 @@ export class PlatformHistoryService {
     // query when there is nothing to fill, and no request without a gap.
     await this.readShieldedSides(walletId).catch(err =>
       log.warn(`${walletId}: reading the shielded side failed:`, err))
+  }
+
+  // Runs past the refresh: the newest page is already stored, so older pages
+  // can fill in without holding up a send or the next periodic refresh.
+  private startIdentityBackfill(
+    explorer: PlatformExplorerProvider,
+    walletId: string,
+    identifier: string,
+  ): void {
+    const key = `${walletId}:${identifier}`
+    if (this.backfills.has(key)) return
+
+    const task = explorer.backfillIdentityTransactions(identifier, walletId)
+      .then(capped => {
+        if (capped) log.warn(`${walletId}: identity ${identifier} backfill stops at the page cap`)
+      })
+      .catch(err => log.warn(`${walletId}: identity ${identifier} backfill failed:`, err))
+      .finally(() => this.backfills.delete(key))
+    this.backfills.set(key, task)
   }
 
   // One row per participant it moved, each under the source whose own row replaces it,

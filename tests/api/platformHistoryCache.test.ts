@@ -5,10 +5,10 @@ const net = vi.hoisted(() => ({paths: [] as string[]}))
 
 vi.mock('electron', () => ({
   net: {
-    fetch: (url: string) => {
+    fetch: async (url: string) => {
       const path = new URL(url).pathname + new URL(url).search
       net.paths.push(path)
-      return Promise.resolve(responder(path))
+      return responder(path)
     },
   },
 }))
@@ -25,7 +25,11 @@ import {
   PLATFORM_EXPLORER_PAGE_LIMIT,
   PLATFORM_HISTORY_SEND_REFRESH_DELAYS_MS,
 } from '../../src/main/src/constants/platformExplorer'
-import {mergePlatformTransactions} from '../../src/main/src/utils/platformExplorerTransactions'
+import {
+  identityTransactionsSource,
+  identityTransactionToPlatformTransaction,
+  mergePlatformTransactions,
+} from '../../src/main/src/utils/platformExplorerTransactions'
 import {getKnex, migrateKnex} from '../../src/main/src/utils'
 
 const WALLET = 'w1'
@@ -34,8 +38,9 @@ const LATER_ADDRESS = 'tdash1zzz9z66rh34l4u2axlz3jv34zwshggnenul6cvwn'
 const IDENTITY = 'DcoJJ3W9JauwLD51vzNuXJ9vnaZT7mprVm7wbgVYifNq'
 const HASH = 'A1B2C3'
 
-// The transition and the transfer name the same hash: one top-up, seen from the
-// address that funded it and from the identity that received it.
+// The address transition and the identity top-up name the same hash: one
+// top-up, seen from the address that funded it and from the identity that
+// received it.
 const transition = {
   hash: HASH, index: 0, blockHash: 'bh', blockHeight: 587710, type: 'IDENTITY_TOP_UP',
   batchType: null, timestamp: '2026-01-15T16:15:33.127Z', gasUsed: 7927360, status: 'SUCCESS',
@@ -43,14 +48,15 @@ const transition = {
   bech32mAddress: ADDRESS, addressesCount: 1,
 }
 
-const transfer = {
-  amount: '99000000', sender: null, recipient: IDENTITY,
-  timestamp: '2026-01-15T16:15:33.127Z', txHash: HASH, type: 'IDENTITY_TOP_UP',
-  blockHash: 'bh', gasUsed: 7927360,
+const identityTopUp = {
+  hash: HASH, index: 0, blockHash: 'bh', blockHeight: 587710, type: 'IDENTITY_TOP_UP',
+  batchType: null, data: null, timestamp: '2026-01-15T16:15:33.127Z', gasUsed: 7927360,
+  status: 'SUCCESS', error: null, owner: {identifier: IDENTITY}, incoming: null,
+  amount: '99000000', base58Address: null, bech32mAddress: null,
 }
 
-const page = (resultSet: unknown[]): Response =>
-  ({ok: true, status: 200, json: async () => ({resultSet, pagination: {page: 1, limit: 100, total: -1}})} as Response)
+const page = (resultSet: unknown[], total = -1): Response =>
+  ({ok: true, status: 200, json: async () => ({resultSet, pagination: {page: 1, limit: 100, total}})} as Response)
 
 // A full page, so a walk reading it sees more behind it rather than the end.
 const fullPage = Array.from({length: PLATFORM_EXPLORER_PAGE_LIMIT}, (_, i) =>
@@ -58,8 +64,9 @@ const fullPage = Array.from({length: PLATFORM_EXPLORER_PAGE_LIMIT}, (_, i) =>
 
 const pageNumber = (path: string): number => Number(new URLSearchParams(path.split('?')[1]).get('page'))
 const addressPaths = (): string[] => net.paths.filter(path => path.startsWith('/platformAddresses'))
+const identityPaths = (): string[] => net.paths.filter(path => path.startsWith('/identity/'))
 
-let responder: (path: string) => Response
+let responder: (path: string) => Response | Promise<Response>
 let knex: Knex
 let service: PlatformHistoryService
 let transactionDAO: PlatformTransactionDAO
@@ -74,7 +81,8 @@ const addAddress = (index: number, address: string): Promise<void> =>
 
 beforeEach(async () => {
   net.paths.length = 0
-  responder = (path) => page(path.startsWith('/identity/') ? [transfer] : [transition])
+  responder = (path) => page(
+    path.startsWith('/identity/') ? [identityTopUp] : [transition])
 
   knex = getKnex()
   await migrateKnex(knex)
@@ -116,6 +124,65 @@ describe('platform history', () => {
     expect(await transactionDAO.getTransactions(WALLET)).toHaveLength(2)
   })
 
+  it('pulls key updates, document batches and votes alongside transfers', async () => {
+    const indexed = (overrides: Record<string, unknown>) => ({
+      hash: 'AAAA', index: 0, blockHash: 'bh', blockHeight: 587711, type: 'IDENTITY_UPDATE',
+      batchType: null, data: null, timestamp: '2026-01-16T00:00:00.000Z', gasUsed: 22_164_320,
+      status: 'SUCCESS', error: null, owner: {identifier: IDENTITY}, incoming: null, amount: null,
+      base58Address: null, bech32mAddress: null, ...overrides,
+    })
+    const transitions = [
+      indexed({hash: 'UPDATE'}),
+      indexed({hash: 'DOCS', type: 'BATCH', batchType: 'DOCUMENT_CREATE'}),
+      indexed({hash: 'VOTE', type: 'MASTERNODE_VOTE'}),
+      indexed({hash: 'OTHER', type: 'BATCH', batchType: 'DOCUMENT_TRANSFER', owner: {identifier: 'OTHER'}}),
+    ]
+    responder = (path) => path.startsWith('/identity/') ? page(transitions) : page([])
+
+    await service.refresh(WALLET)
+    const rows = mergePlatformTransactions(await transactionDAO.getTransactions(WALLET))
+
+    expect(rows.map(row => row.type).sort()).toEqual(['BATCH', 'BATCH', 'IDENTITY_UPDATE', 'MASTERNODE_VOTE'])
+    expect(rows.find(row => row.hash === 'update')).toMatchObject({
+      blockHeight: 587711,
+      status: 'SUCCESS',
+      gasCredits: 22_164_320n,
+      netCredits: 0n,
+      amountCredits: 0n,
+      sender: [{source: IDENTITY, amount: 0n}],
+      recipient: [],
+    })
+    expect(rows.find(row => row.hash === 'other')).toMatchObject({
+      sender: [{source: 'OTHER', amount: 0n}],
+      recipient: [{source: IDENTITY, amount: 0n}],
+    })
+  })
+
+  it('reads credit movement direction from the identity transactions page', async () => {
+    const indexed = (overrides: Record<string, unknown>) => ({
+      ...identityTopUp, batchType: null, data: null, incoming: null,
+      base58Address: null, bech32mAddress: null, ...overrides,
+    })
+    responder = (path) => page(path.startsWith('/identity/') ? [
+      indexed({hash: 'INCOMING', type: 'IDENTITY_CREDIT_TRANSFER', owner: {identifier: 'OTHER'}, amount: '700'}),
+      indexed({hash: 'OUTGOING', type: 'IDENTITY_CREDIT_TRANSFER', owner: {identifier: IDENTITY}, amount: '500'}),
+    ] : [])
+
+    await service.refresh(WALLET)
+    const rows = mergePlatformTransactions(await transactionDAO.getTransactions(WALLET))
+
+    expect(rows.find(row => row.hash === 'incoming')).toMatchObject({
+      netCredits: 700n, amountCredits: 700n,
+      sender: [{source: 'OTHER', amount: 700n}],
+      recipient: [{source: IDENTITY, amount: 700n}],
+    })
+    expect(rows.find(row => row.hash === 'outgoing')).toMatchObject({
+      netCredits: -500n, amountCredits: 500n,
+      sender: [{source: IDENTITY, amount: 500n}],
+      recipient: [],
+    })
+  })
+
   it('names our address in the encoding platform_addresses stores', async () => {
     responder = (path) => page(path.startsWith('/identity/') ? [] : [transition])
     await service.refresh(WALLET)
@@ -132,14 +199,61 @@ describe('platform history', () => {
     await service.refresh(WALLET)
 
     expect(addressPaths()).toHaveLength(1)
-    expect(net.paths.filter(path => path.startsWith('/identity/'))).toHaveLength(1)
+    expect(identityPaths()).toHaveLength(1)
+    expect(identityPaths()[0]).toContain(`/identity/${IDENTITY}/transactions`)
+    expect(net.paths.some(path => path.includes('/transfers'))).toBe(false)
   })
 
   it('walks once when a send-triggered refresh overlaps the periodic one', async () => {
     await Promise.all([service.refresh(WALLET), service.refresh(WALLET)])
 
     expect(addressPaths()).toHaveLength(1)
-    expect(net.paths.filter(path => path.startsWith('/identity/'))).toHaveLength(1)
+    expect(identityPaths()).toHaveLength(1)
+  })
+
+  it('loads a large identity newest-page-first without blocking later refreshes', async () => {
+    const indexed = Array.from({length: 250}, (_, i) => ({
+      ...identityTopUp,
+      hash: `TX${i}`,
+      timestamp: `2026-01-${String((i % 28) + 1).padStart(2, '0')}T00:00:00.000Z`,
+    }))
+    let release!: () => void
+    const olderPage = new Promise<void>(resolve => { release = resolve })
+    responder = async (path) => {
+      if (!path.startsWith('/identity/')) return page([])
+      const pageNo = pageNumber(path)
+      if (pageNo === 2) await olderPage
+      return page(indexed.slice((pageNo - 1) * PLATFORM_EXPLORER_PAGE_LIMIT, pageNo * PLATFORM_EXPLORER_PAGE_LIMIT), indexed.length)
+    }
+
+    await service.refresh(WALLET)
+    expect(await transactionDAO.getTransactions(WALLET)).toHaveLength(PLATFORM_EXPLORER_PAGE_LIMIT)
+
+    release()
+    await vi.waitFor(async () =>
+      expect(await transactionDAO.getTransactions(WALLET)).toHaveLength(250))
+    expect(identityPaths()).toHaveLength(3)
+
+    net.paths.length = 0
+    await service.refresh(WALLET)
+    expect(identityPaths()).toHaveLength(1)
+  })
+
+  it('continues a large identity history past pages already stored', async () => {
+    const indexed = Array.from({length: 250}, (_, i) => ({...identityTopUp, hash: `TX${i}`}))
+    const source = identityTransactionsSource(IDENTITY)
+    await transactionDAO.upsertTransactions(source, indexed.slice(0, 100).map(row =>
+      identityTransactionToPlatformTransaction(row, IDENTITY, WALLET)))
+    responder = (path) => {
+      if (!path.startsWith('/identity/')) return page([])
+      const pageNo = pageNumber(path)
+      return page(indexed.slice((pageNo - 1) * PLATFORM_EXPLORER_PAGE_LIMIT, pageNo * PLATFORM_EXPLORER_PAGE_LIMIT), indexed.length)
+    }
+
+    await service.refresh(WALLET)
+    await vi.waitFor(async () =>
+      expect(await transactionDAO.getTransactions(WALLET)).toHaveLength(250))
+    expect(identityPaths().some(path => pageNumber(path) === 2)).toBe(true)
   })
 
   // The broadcast a send triggers on is a block and an indexer behind the
@@ -168,7 +282,7 @@ describe('platform history', () => {
   it('picks up a transition the previous walk was too early to see', async () => {
     await service.refresh(WALLET)
     responder = (path) => path.startsWith('/identity/')
-      ? page([transfer])
+      ? page([identityTopUp])
       : page([{...transition, hash: 'NEWER', timestamp: '2026-02-01T00:00:00.000Z'}, transition])
 
     await service.refresh(WALLET)
