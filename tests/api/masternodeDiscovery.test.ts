@@ -1,6 +1,7 @@
 import {beforeEach, describe, expect, it, vi} from 'vitest'
 import {HDKey} from '@scure/bip32'
-import {CollateralShare, ExtNetInfo, Input, OutPoint, Output, PrivateKey, Script, Transaction as SDKTransaction, TransactionType} from 'dash-core-sdk'
+import {bls, CollateralShare, ExtNetInfo, Input, OutPoint, Output, PrivateKey, Script, Transaction as SDKTransaction, TransactionType} from 'dash-core-sdk'
+import {bytesToHex} from '@noble/hashes/utils.js'
 import {ProRegTX} from 'dash-core-sdk/src/types/ExtraPayload/ProRegTX.js'
 import {KeyPairController} from 'dash-platform-sdk/src/keyPair/index.js'
 import {MasternodeDAO} from '../../src/main/src/database/MasternodeDAO'
@@ -318,6 +319,29 @@ describe('MasternodeService.discover', () => {
     await expect(masternodes.checkKey(walletId, 'operator', 'not hex')).rejects.toThrow()
     await expect(masternodes.checkKey(walletId, 'collateral' as never, 'x')).rejects.toThrow('Unknown masternode key role')
     expect(await masternodes.getImportedKeys(walletId)).toEqual([])
+  })
+
+  it('checks and imports public addresses and operator keys watch-only without a password', async () => {
+    const votingAddress = PrivateKey.fromBytes(new Uint8Array(32).fill(12), 'mainnet').getAddress()
+    const operatorPublicKey = bytesToHex(bls.blsPublicKey(new Uint8Array(32).fill(5)))
+    current = source([node('w'.repeat(64), {votingAddress, operatorPublicKey})])
+
+    for (const [role, key, importedRoles] of [
+      ['voting', votingAddress, ['voting']],
+      ['operator', operatorPublicKey.toUpperCase(), ['voting', 'operator']],
+    ] as const) {
+      expect((await masternodes.checkKey(walletId, role, key))!.map(({proTxHash}) => proTxHash))
+        .toEqual(['w'.repeat(64)])
+      expect(await masternodes.importKey(walletId, role, key))
+        .toMatchObject([{proTxHash: 'w'.repeat(64), importedRoles, importedSigningRoles: []}])
+    }
+
+    expect(await masternodes.getImportedKeys(walletId)).toEqual(expect.arrayContaining([
+      {role: 'voting', publicKey: votingAddress, hasPrivateKey: false},
+      {role: 'operator', publicKey: operatorPublicKey, hasPrivateKey: false},
+    ]))
+    expect((await wired.knex('masternode_imported_keys').where('wallet_id', walletId))
+      .map(row => row.encrypted_private_key)).toEqual([null, null])
   })
 
   // A node the p2p index has not read the ProRegTx of yet has no outpoint to keep.

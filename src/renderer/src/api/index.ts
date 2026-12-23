@@ -189,17 +189,14 @@ export class API {
 
   // Answers the listed nodes carrying the key without storing it, so an import
   // can show what it is first. Null while no masternode list has arrived.
-  static async checkMasternodeKey(walletId: string, role: MasternodeKeyRole, privateKey: string): Promise<NetworkMasternodeDto[] | null> {
-    return this.api.checkMasternodeKey(walletId, role, privateKey)
+  static async checkMasternodeKey(walletId: string, role: MasternodeKeyRole, key: string): Promise<NetworkMasternodeDto[] | null> {
+    return this.api.checkMasternodeKey(walletId, role, key)
   }
 
-  // Owner and voting keys are WIF, an operator key the hex BLS secret. Every
-  // imported key needs the wallet password, since its secret is encrypted so it
-  // can sign consent, funding, a vote or an operator update. Answers the nodes
-  // the key was found on, which is empty for one not registered yet, and null
-  // while no masternode list has arrived to search (the key is kept).
-  static async importMasternodeKey(walletId: string, role: MasternodeKeyRole, privateKey: string, password?: string): Promise<MasternodeDto[] | null> {
-    return this.api.importMasternodeKey(walletId, role, privateKey, password)
+  // Owner/voting WIF/address/public key, operator secret/public key; a public
+  // key or address needs no password to import.
+  static async importMasternodeKey(walletId: string, role: MasternodeKeyRole, key: string, password?: string): Promise<MasternodeDto[] | null> {
+    return this.api.importMasternodeKey(walletId, role, key, password)
   }
 
   static async removeMasternodeKey(walletId: string, key: ImportedMasternodeKeyDto): Promise<void> {

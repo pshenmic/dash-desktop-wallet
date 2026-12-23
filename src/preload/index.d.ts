@@ -470,8 +470,8 @@ declare global {
       getMasternodeCollaterals: (walletId: string) => Promise<MasternodeCollateralDTO[]>
       getImportedMasternodeKeys: (walletId: string) => Promise<ImportedMasternodeKeyDTO[]>
       getUnmatchedImportedMasternodeKeys: (walletId: string) => Promise<ImportedMasternodeKeyDTO[] | null>
-      checkMasternodeKey: (walletId: string, role: MasternodeKeyRole, privateKey: string) => Promise<NetworkMasternodeDTO[] | null>
-      importMasternodeKey: (walletId: string, role: MasternodeKeyRole, privateKey: string, password?: string) => Promise<MasternodeDTO[] | null>
+      checkMasternodeKey: (walletId: string, role: MasternodeKeyRole, key: string) => Promise<NetworkMasternodeDTO[] | null>
+      importMasternodeKey: (walletId: string, role: MasternodeKeyRole, key: string, password?: string) => Promise<MasternodeDTO[] | null>
       removeMasternodeKey: (walletId: string, key: ImportedMasternodeKeyDTO) => Promise<void>
       signAndBroadcastMasternodeRegistration: (walletId: string, unsignedHex: string, password: string) => Promise<MasternodeRegistrationResultDTO>
       previewMasternodeRegistration: (walletId: string, registration: MasternodeRegistrationDTO) => Promise<MasternodeRegistrationPreviewDTO>
