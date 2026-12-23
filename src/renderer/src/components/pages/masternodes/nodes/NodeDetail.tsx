@@ -25,7 +25,11 @@ import PageHeader from '@renderer/components/ui/PageHeader'
 import RetryButton from '@renderer/components/ui/RetryButton'
 import StatusPill from '@renderer/components/ui/StatusPill'
 import { ADDRESS_ROW_EXPLORER_LABEL, ADDRESS_ROW_ICON_BUTTON_CLASS } from '@renderer/constants/addressRow'
-import { EVO_MASTERNODE_TYPE, REGISTERING_MASTERNODE_STATUS } from '@renderer/constants/masternodes'
+import {
+  DISSOLVING_MASTERNODE_STATUS,
+  EVO_MASTERNODE_TYPE,
+  REGISTERING_MASTERNODE_STATUS,
+} from '@renderer/constants/masternodes'
 import {
   MASTERNODE_META_SEPARATOR,
   NODE_DETAIL_COPY,
@@ -70,6 +74,7 @@ import {
 import {
   canDissolveSharedNode,
   dissolveSharedNodeDisabledReason,
+  findPendingDissolve,
 } from '@renderer/utils/sharedDissolve'
 import DissolveSharedMasternodeModal from '../shared/DissolveSharedMasternodeModal'
 import MasternodeTypeIcon from './MasternodeTypeIcon'
@@ -117,6 +122,8 @@ export default function NodeDetail({ walletId, proTxHash, onBack }: NodeDetailPr
   const shared = isSharedNode(node)
   const summary = shared ? calculateShareSummary(node.shares, walletAddresses) : null
   const pendingRegistration = node.status === REGISTERING_MASTERNODE_STATUS
+  const pendingDissolution = node.status === DISSOLVING_MASTERNODE_STATUS
+  const pendingDissolve = pendingDissolution ? findPendingDissolve(walletId, node.proTxHash) : null
   const status = masternodeStatus(node.status)
   const typeBadge = masternodeType(node.type)
   const isEvo = node.type === EVO_MASTERNODE_TYPE
@@ -308,6 +315,26 @@ export default function NodeDetail({ walletId, proTxHash, onBack }: NodeDetailPr
             icon={<InfoCircleIcon size={16} color={'currentColor'} />}
             title={NODE_DETAIL_COPY.pendingRegistrationNoticeTitle}
             description={NODE_DETAIL_COPY.pendingRegistrationNoticeDescription}
+          />
+        )}
+        {pendingDissolution && (
+          <Alert
+            tone={AlertTone.Warning}
+            icon={<InfoCircleIcon size={16} color={'currentColor'} />}
+            title={NODE_DETAIL_COPY.pendingDissolutionNoticeTitle}
+            description={NODE_DETAIL_COPY.pendingDissolutionNoticeDescription}
+            actions={pendingDissolve != null && network != null ? (
+              <Button
+                type={'button'}
+                size={'compact'}
+                colorScheme={'primary-light'}
+                onClick={() => openExternal(transactionUrl(pendingDissolve.txid, network))}
+                className={'inline-flex items-center gap-1.5 rounded-[.75rem]'}
+              >
+                <ExternalLinkIcon size={12} color={'currentColor'} />
+                {NODE_DETAIL_COPY.viewDissolutionTx}
+              </Button>
+            ) : undefined}
           />
         )}
         <div className={TRANSACTION_DETAIL_CARD_CLASS}>

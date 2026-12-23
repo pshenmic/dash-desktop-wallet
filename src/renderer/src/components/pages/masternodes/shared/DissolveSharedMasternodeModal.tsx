@@ -21,7 +21,7 @@ import {
   nodeCardTitle,
   nodeCollateralDisplay,
 } from '@renderer/utils/masternodeNodes'
-import { resolveActingShare } from '@renderer/utils/sharedDissolve'
+import { recordPendingDissolve, resolveActingShare } from '@renderer/utils/sharedDissolve'
 import MasternodeTypeIcon from '../nodes/MasternodeTypeIcon'
 
 export default function DissolveSharedMasternodeModal({
@@ -43,6 +43,11 @@ export default function DissolveSharedMasternodeModal({
 
   const run = async (password: string): Promise<MasternodeUpdateResult> => {
     const result = await API.dissolveSharedMasternode(walletId, node.proTxHash, password)
+    recordPendingDissolve(walletId, {
+      proTxHash: node.proTxHash,
+      txid: result.txid,
+      createdAt: Date.now(),
+    })
     void refreshMasternodes(walletId)
     void refreshBalance(walletId)
     return result
@@ -147,6 +152,7 @@ export default function DissolveSharedMasternodeModal({
       run={run}
       renderDone={result => ({
         headline: DISSOLVE_SHARED_COPY.doneHeadline,
+        note: DISSOLVE_SHARED_COPY.doneNote,
         details: [
           { label: REGISTER_MASTERNODE_COPY.networkFee, value: `${davToDash(result.fee)} ${DASH_UNIT}` },
           { label: REGISTER_MASTERNODE_COPY.peersAcked, value: String(result.peersAcked) },

@@ -200,6 +200,10 @@ export const NODE_DETAIL_COPY = {
   pendingRegistrationSecondary: 'Awaiting block confirmation',
   pendingRegistrationNoticeTitle: 'Registration transaction broadcast',
   pendingRegistrationNoticeDescription: 'This masternode is awaiting block confirmation and network list indexing. Derived key indices and registrar/operator actions unlock once confirmed on-chain.',
+  pendingDissolutionSecondary: 'Awaiting dissolution confirmation',
+  pendingDissolutionNoticeTitle: 'Dissolution transaction broadcast',
+  pendingDissolutionNoticeDescription: 'Waiting for 1 block confirmation. This masternode will be removed from your list and shares refunded once confirmed on-chain.',
+  viewDissolutionTx: 'View transaction',
 } as const
 
 export const NODE_DETAIL_ROW_CLASS = 'flex min-w-0 items-center gap-[.625rem]'

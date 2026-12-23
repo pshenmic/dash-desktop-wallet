@@ -40,22 +40,27 @@ export const MASTERNODE_TABLE_GRID = 'grid grid-cols-[minmax(11.75rem,2.2fr)_min
 export const ENABLED_MASTERNODE_STATUS = 'ENABLED'
 export const POSE_BANNED_MASTERNODE_STATUS = 'POSE_BANNED'
 export const REGISTERING_MASTERNODE_STATUS = 'REGISTERING'
+export const DISSOLVING_MASTERNODE_STATUS = 'DISSOLVING'
 export const UNKNOWN_MASTERNODE_STATUS = 'Unknown'
 
 export const MASTERNODE_STATUS_PILLS = new Map([
   [ENABLED_MASTERNODE_STATUS, { tone: StatusPillTone.Success, label: 'Active' }],
   [POSE_BANNED_MASTERNODE_STATUS, { tone: StatusPillTone.Danger, label: 'PoSe Ban' }],
   [REGISTERING_MASTERNODE_STATUS, { tone: StatusPillTone.Warning, label: 'Registering' }],
+  [DISSOLVING_MASTERNODE_STATUS, { tone: StatusPillTone.Warning, label: 'Dissolving' }],
 ])
 
 export const MASTERNODE_STATUS_PILL_CLASSES = {
   [ENABLED_MASTERNODE_STATUS]: 'bg-[#4fc24f]/12 text-[#4fc24f] dark:bg-dash-mint/12 dark:text-dash-mint',
   [POSE_BANNED_MASTERNODE_STATUS]: 'bg-[#cd2e00]/12 text-[#cd2e00] dark:bg-[#ff6c47]/12 dark:text-[#ff6c47]',
   [REGISTERING_MASTERNODE_STATUS]: 'bg-dash-orange/12 text-dash-orange',
+  [DISSOLVING_MASTERNODE_STATUS]: 'bg-dash-orange/12 text-dash-orange',
   default: 'bg-dash-primary-dark-blue/8 text-dash-primary-dark-blue/65 dark:bg-white/10 dark:text-white/65',
 } as const
 export const PENDING_MASTERNODES_STORAGE_PREFIX = 'masternodes.pending'
 export const PENDING_MASTERNODE_TTL_MS = 24 * 60 * 60 * 1000
+export const PENDING_DISSOLVES_STORAGE_PREFIX = 'masternodes.pendingDissolve'
+export const PENDING_DISSOLVE_TTL_MS = 6 * 60 * 60 * 1000
 export const REGULAR_MASTERNODE_TYPE = 'Regular'
 export const EVO_MASTERNODE_TYPE = 'Evo'
 export const UNKNOWN_MASTERNODE_TYPE = 'Unknown'

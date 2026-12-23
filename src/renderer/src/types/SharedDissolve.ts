@@ -8,6 +8,12 @@ export interface SharedDissolveActorOption {
   origin: 'wallet' | 'imported'
 }
 
+export interface PendingDissolveEntry {
+  proTxHash: string
+  txid: string
+  createdAt: number
+}
+
 export interface DissolveSharedMasternodeModalProps {
   walletId: string
   node: MasternodeDto

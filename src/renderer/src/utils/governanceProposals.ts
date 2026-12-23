@@ -4,6 +4,7 @@ import {
   VOTE_PROPOSAL_COPY,
 } from '@renderer/constants/governanceProposals'
 import {
+  DISSOLVING_MASTERNODE_STATUS,
   MASTERNODE_VOTE_WEIGHT,
   POSE_BANNED_MASTERNODE_STATUS,
   REGISTERING_MASTERNODE_STATUS,
@@ -109,6 +110,8 @@ export function classifyVotingMasternodes(
   for (const node of nodes) {
     if (node.status === REGISTERING_MASTERNODE_STATUS) {
       ineligible.push({ node, reason: VOTE_PROPOSAL_COPY.pendingRegistrationReason })
+    } else if (node.status === DISSOLVING_MASTERNODE_STATUS) {
+      ineligible.push({ node, reason: VOTE_PROPOSAL_COPY.pendingDissolutionReason })
     } else if (!hasSignableVotingKey(node, walletAddresses)) {
       ineligible.push({
         node,

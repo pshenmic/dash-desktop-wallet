@@ -20,6 +20,7 @@ import {
   UNMATCHED_IMPORTED_KEYS_COPY,
 } from '@renderer/constants/masternodeNodes'
 import {
+  DISSOLVING_MASTERNODE_STATUS,
   ENABLED_MASTERNODE_STATUS,
   EVO_MASTERNODE_TYPE,
   MASTERNODE_COLLATERAL_DUFFS,
@@ -353,6 +354,7 @@ export function isActiveMasternode(node: Pick<MasternodeDto, 'status'>): boolean
 export function isBannedMasternode(node: Pick<MasternodeDto, 'status'>): boolean {
   return node.status !== ENABLED_MASTERNODE_STATUS
     && node.status !== REGISTERING_MASTERNODE_STATUS
+    && node.status !== DISSOLVING_MASTERNODE_STATUS
     && node.status !== UNKNOWN_MASTERNODE_STATUS
 }
 
@@ -398,6 +400,7 @@ export function masternodeStatusPillClass(status: string): string {
     case ENABLED_MASTERNODE_STATUS: return MASTERNODE_STATUS_PILL_CLASSES[ENABLED_MASTERNODE_STATUS]
     case POSE_BANNED_MASTERNODE_STATUS: return MASTERNODE_STATUS_PILL_CLASSES[POSE_BANNED_MASTERNODE_STATUS]
     case REGISTERING_MASTERNODE_STATUS: return MASTERNODE_STATUS_PILL_CLASSES[REGISTERING_MASTERNODE_STATUS]
+    case DISSOLVING_MASTERNODE_STATUS: return MASTERNODE_STATUS_PILL_CLASSES[DISSOLVING_MASTERNODE_STATUS]
     default: return MASTERNODE_STATUS_PILL_CLASSES.default
   }
 }
@@ -467,10 +470,12 @@ export function updateRegistrarDisabledReason(node: MasternodeDto, walletAddress
 }
 
 export function canUpdateNodeService(node: MasternodeDto): boolean {
+  if (node.status === DISSOLVING_MASTERNODE_STATUS) return false
   return node.operatorKeyIndex != null || node.importedSigningRoles.includes('operator')
 }
 
 export function updateServiceDisabledReason(node: MasternodeDto): string | undefined {
+  if (node.status === DISSOLVING_MASTERNODE_STATUS) return NODE_DETAIL_COPY.pendingDissolutionSecondary
   return canUpdateNodeService(node) ? undefined : NODE_DETAIL_COPY.operatorKeyRequired
 }
 

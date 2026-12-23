@@ -147,6 +147,7 @@ export const VOTE_PROPOSAL_COPY = {
   ineligibleSection: 'Unavailable for voting',
   poseBannedReason: 'PoSe banned',
   pendingRegistrationReason: 'Awaiting block confirmation',
+  pendingDissolutionReason: 'Awaiting dissolution confirmation',
   missingVotingKeyReason: 'Voting key outside wallet',
   watchOnlyVotingKeyReason: 'Re-import voting key with wallet password to sign',
   missingCollateralReason: 'Collateral pending index',

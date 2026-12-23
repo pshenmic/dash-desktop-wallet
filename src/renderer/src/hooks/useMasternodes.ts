@@ -17,6 +17,12 @@ import {
   subscribePendingMasternodes,
 } from '@renderer/utils/pendingMasternodes'
 import {
+  applyPendingDissolves,
+  prunePendingDissolves,
+  readPendingDissolves,
+  subscribePendingDissolves,
+} from '@renderer/utils/sharedDissolve'
+import {
   filterActiveUnmatchedPreRegistrationKeys,
   prunePendingPreRegistrationKeys,
   readPendingPreRegistrationKeys,
@@ -34,14 +40,27 @@ export function useMasternodes(walletId: string) {
   )
   const [pendingVersion, setPendingVersion] = useState(0)
 
-  useEffect(() => subscribePendingMasternodes(() => setPendingVersion(version => version + 1)), [])
+  useEffect(() => {
+    const unsubPending = subscribePendingMasternodes(() => setPendingVersion(version => version + 1))
+    const unsubDissolve = subscribePendingDissolves(() => setPendingVersion(version => version + 1))
+    return () => {
+      unsubPending()
+      unsubDissolve()
+    }
+  }, [])
 
   useEffect(() => {
-    if (data != null) prunePendingMasternodes(walletId, data)
+    if (data != null) {
+      prunePendingMasternodes(walletId, data)
+      prunePendingDissolves(walletId, data)
+    }
   }, [walletId, data])
 
   const nodes = useMemo(
-    () => mergePendingMasternodes(data, readPendingMasternodes(walletId)),
+    () => applyPendingDissolves(
+      mergePendingMasternodes(data, readPendingMasternodes(walletId)),
+      readPendingDissolves(walletId),
+    ),
     [walletId, data, pendingVersion],
   )
 
