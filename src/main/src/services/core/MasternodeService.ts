@@ -1,5 +1,6 @@
 import {bls, PrivateKey, Script, Transaction, TransactionType, utils as sdkUtils} from 'dash-core-sdk'
 import {ProRegTX} from 'dash-core-sdk/src/types/ExtraPayload/ProRegTX.js'
+import {ProDisTx} from 'dash-core-sdk/src/types/ExtraPayload/ProDisTx.js'
 import {HDKey} from '@scure/bip32'
 import {AddressDAO} from '../../database/AddressDAO'
 import {WalletDAO} from '../../database/WalletDAO'
@@ -10,7 +11,14 @@ import {TransactionDAO} from '../../database/TransactionDAO'
 import {WalletProvider} from '../../providers/WalletProvider'
 import {WalletProviderFactory} from '../../providers/WalletProviderFactory'
 import {MASTERNODE_KEY_CHAINS, MASTERNODE_KEY_MAX_INDEX, MASTERNODE_KEY_WINDOW, MASTERNODE_WALKED_CHAINS, HD_VERSIONS} from '../../constants/addresses'
-import {DUST_THRESHOLD_DUFFS, MASTERNODE_TYPE_CODE, PROTX_VERSION, REVOCATION_REASON_CODE, SHARED_REGISTRATION_NO_PENALTY_WARNING} from '../../constants/chain'
+import {
+  DUST_THRESHOLD_DUFFS,
+  EMPTY_COMPACT_SIGNATURE_HEX,
+  MASTERNODE_TYPE_CODE, PRO_DIS_TX_VERSION,
+  PROTX_VERSION,
+  REVOCATION_REASON_CODE,
+  SHARED_REGISTRATION_NO_PENALTY_WARNING,
+} from '../../constants/chain'
 import {MIN_RELAY_FEE_DUFFS} from '../../constants/fee/core'
 import {Preferences} from '../../preferences'
 import {
@@ -86,10 +94,13 @@ import {bytesToHex, hexToBytes} from '@noble/hashes/utils.js'
 import createCoreClient from 'dash-core-sdk/src/createCoreClient.js'
 import {decryptImportedKey, encryptImportedKey} from '../../utils/importedKeyEncryption'
 import {
+  sharedDissolveSigner,
   sharedRegistrationCollateralDuffs,
   sharedRegistrationConsentSigner,
   sharedRegistrationShares,
+  signSharedDissolve,
   signSharedRegistrationConsent,
+  unilateralDissolveOutputs,
 } from '../../utils/sharedMasternodeSigning'
 import {EVONODE_STATUS_REFRESH_MS, EVONODE_STATUS_TIMEOUT_MS, PLATFORM_NODE_HISTORY_TTL_MS} from '../../constants/dapi'
 import {Network} from '../../types/Network'
@@ -828,6 +839,83 @@ export class MasternodeService {
         spendable: utxos,
       }
     }, proTxHash)
+  }
+
+  async dissolveSharedMasternode(walletId: string, proTxHash: string, password: string): Promise<MasternodeUpdateResult> {
+    requireProTxHash(proTxHash)
+    const hash = proTxHash.toLowerCase()
+    const context = await this.providerTxContext(walletId)
+    if (!context.owned.some(entry => entry.proTxHash.toLowerCase() === hash)) {
+      throw new Error('Not a masternode of this wallet')
+    }
+    if (!this.walletSyncService.getListedMasternodes(context.network)?.proTxHashes.has(hash)) {
+      this.walletSyncService.refreshListedMasternodes()
+      throw new Error("The network's masternode list does not carry this node: its collateral was spent, or the list is still arriving")
+    }
+    const dapi = coreSDK(context.network)
+    const [dapiTx, best] = await Promise.all([
+      dapi.getTransaction(hash),
+      dapi.getBestBlockHeight(),
+    ])
+    if (dapiTx.height == null || dapiTx.height <= 0) {
+      throw new Error('The shared masternode registration is not confirmed yet')
+    }
+    const registrationTx = Transaction.fromBytes(dapiTx.transaction)
+    if (registrationTx.hash().toLowerCase() !== hash) throw new Error('The registration transaction does not match the masternode')
+    const base = await this.sharedRegistrationBase(walletId, registrationTx.hex())
+    const payload = registrationTx.extraPayload as ProRegTX
+    const actorIndex = base.signableShares[0]
+    if (actorIndex == null) throw new Error('This wallet does not hold the share owner key for this share')
+
+    const proDis = new ProDisTx(PRO_DIS_TX_VERSION, hash, actorIndex, [EMPTY_COMPACT_SIGNATURE_HEX])
+
+    const quotedFee = coreFeeDuffsFor(this.preferences.general.coreFeeMultiplier, 1, base.shares.length, false, proDis.bytes().byteLength)
+    const feeDuffs = quotedFee < MIN_RELAY_FEE_DUFFS ? MIN_RELAY_FEE_DUFFS : quotedFee
+    const outputs = unilateralDissolveOutputs(
+      base.shares,
+      actorIndex,
+      payload.earlyPeriodBlocks ?? 0,
+      payload.earlyPenalty ?? 0n,
+      dapiTx.height,
+      best.height,
+      feeDuffs,
+    )
+    const transaction = this.coreTransactionService.buildDissolveTx({
+      proTxHash: hash,
+      collateralVout: payload.collateralOutpoint.vOut,
+      actorIndex,
+      sigs: [EMPTY_COMPACT_SIGNATURE_HEX],
+      outputs,
+      network: base.network,
+    })
+    const signed = await withUnlockedWallet(this.walletDAO, walletId, password, async ({seed}) => {
+      const root = HDKey.fromMasterSeed(seed, HD_VERSIONS[base.network])
+      const share = base.shares[actorIndex]
+      let key: PrivateKey
+      if (base.importedOwners.has(share.ownerAddress)) {
+        const secret = await this.masternodeKeyDAO.getImportedKeySecret(walletId, 'owner', share.ownerAddress)
+        if (secret == null) throw new Error('This wallet does not hold the share owner key for this share')
+        key = PrivateKey.fromWIF(decryptImportedKey(secret, seed))
+      } else {
+        const ownerAccount = base.keys == null ? null : root.derive(masternodeAccountPath(base.network, 'owner'))
+        const index = base.ownerIndexes.get(share.ownerAddress)
+        const path = base.ownedPaths.get(share.ownerAddress)
+        const proposal = index != null && ownerAccount != null
+          ? ownerAccount.deriveChild(index).privateKey
+          : path == null ? null : derivePath256(root, path).privateKey
+        if (proposal == null) throw new Error('This wallet does not hold the share owner key for this share')
+        key = PrivateKey.fromBytes(proposal, base.network, true)
+      }
+      const signature = signSharedDissolve(transaction, key)
+      if (sharedDissolveSigner(transaction, signature, base.network) !== share.ownerAddress) {
+        throw new Error("The share owner key does not match the registration's share owner")
+      }
+      ;(transaction.extraPayload as ProDisTx).sigs = [signature]
+      return transaction
+    })
+    const collateralDuffs = base.shares.reduce((sum, share) => sum + share.amountDuffs, 0n)
+    log.info(`dissolve shared masternode ${hash}: share ${actorIndex + 1}, fee ${feeDuffs}`)
+    return this.broadcastProviderTx(signed, collateralDuffs)
   }
 
   private async operatorSigner(walletId: string, node: Masternode, imported: ImportedMasternodeKey[], seed: Uint8Array): Promise<ProviderTxSigner> {

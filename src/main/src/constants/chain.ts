@@ -17,6 +17,8 @@ export const SHARED_REGISTRATION_NO_PENALTY_WARNING =
   'This registration has no early-exit penalty: any participant can dissolve without cost beyond the transaction fee.'
 // Basic-scheme BLS. Valid before and after v24; v3 (ExtNetInfo) only after it.
 export const PROTX_VERSION = 2
+export const PRO_DIS_TX_VERSION = 1
+export const EMPTY_COMPACT_SIGNATURE_HEX = '00'.repeat(65)
 // 100%, in the hundredths of a percent ProRegTx carries.
 export const MAX_OPERATOR_REWARD = 10_000
 // Core's mainnet ports. A mainnet masternode serves on exactly these; on any
