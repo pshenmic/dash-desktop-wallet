@@ -67,10 +67,11 @@ export function identityTransactionToPlatformTransaction(
 ): PlatformTransaction {
   const owner = row.owner?.identifier ?? null
   const otherOwner = owner != null && owner !== identifier
+  const type = row.type === 'BATCH' && row.batchType != null ? row.batchType : row.type
   const base = {
     walletId,
     hash: row.hash,
-    type: row.type,
+    type,
     date: transitionDate(row.timestamp),
     blockHeight: row.blockHeight,
     status: transitionStatus(row.status),

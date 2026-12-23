@@ -142,7 +142,9 @@ describe('platform history', () => {
     await service.refresh(WALLET)
     const rows = mergePlatformTransactions(await transactionDAO.getTransactions(WALLET))
 
-    expect(rows.map(row => row.type).sort()).toEqual(['BATCH', 'BATCH', 'IDENTITY_UPDATE', 'MASTERNODE_VOTE'])
+    expect(rows.map(row => row.type).sort()).toEqual([
+      'DOCUMENT_CREATE', 'DOCUMENT_TRANSFER', 'IDENTITY_UPDATE', 'MASTERNODE_VOTE',
+    ])
     expect(rows.find(row => row.hash === 'update')).toMatchObject({
       blockHeight: 587711,
       status: 'SUCCESS',

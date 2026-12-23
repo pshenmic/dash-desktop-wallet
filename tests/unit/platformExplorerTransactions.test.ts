@@ -138,8 +138,19 @@ describe('identityTransactionToPlatformTransaction', () => {
       WALLET,
     )
 
+    expect(row.type).toBe('DOCUMENT_TRANSFER')
     expect(row.sender).toEqual([part('OTHER', 0n)])
     expect(row.recipient).toEqual([part(OUR_IDENTITY, 0n)])
+  })
+
+  it('names the action inside a batch as the transition type', () => {
+    const row = identityTransactionToPlatformTransaction(
+      identityTransaction({type: 'BATCH', batchType: 'DOCUMENT_CREATE'}),
+      OUR_IDENTITY,
+      WALLET,
+    )
+
+    expect(row.type).toBe('DOCUMENT_CREATE')
   })
 
   it('signs credit movements from the owner and the transition type', () => {
