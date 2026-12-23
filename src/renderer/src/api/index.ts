@@ -236,6 +236,10 @@ export class API {
     return this.api.revokeMasternode(walletId, proTxHash, reason, password)
   }
 
+  static async dissolveSharedMasternode(walletId: string, proTxHash: string, password: string): Promise<MasternodeUpdateResult> {
+    return this.api.dissolveSharedMasternode(walletId, proTxHash, password)
+  }
+
   // Fetches the proposal list, and the votes of one proposal when named; the
   // governance reads below only answer what a refresh brought.
   static async refreshGovernance(walletId: string, proposalHash?: string): Promise<void> {
