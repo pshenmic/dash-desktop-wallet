@@ -126,6 +126,23 @@ export interface DashscanMasternode {
   shares?: DashscanMasternodeShare[] | null
 }
 
+export interface DashscanMasternodeStats {
+  evo: number
+  regular: number
+  evoEnabled: number
+  regularEnabled: number
+}
+
+export interface DashscanChainStats {
+  latestHeight: number | null
+  blockTime: number | null
+}
+
+export interface DashscanBlockReward {
+  masternode: number | null
+  platform: number | null
+}
+
 // /governance/proposals, every governance object Core holds, unpaged. Counts are
 // funding votes, weighted; creationTime is an ISO date.
 export interface DashscanProposal {

@@ -12,11 +12,14 @@ import {dedupeTransactions} from '../utils/dedupeTransactions'
 import {networkMasternode} from '../utils/masternodes'
 import {dashscanProposal, isStaleProposal} from '../utils/governance'
 import {Proposal, ProposalTally} from '../types/Governance'
-import {MasternodeKeyFilter, NetworkMasternode} from '../types/Masternode'
+import {MasternodeKeyFilter, MasternodeNetworkSnapshot, NetworkMasternode} from '../types/Masternode'
 import {
   DashscanAddressInfo,
+  DashscanBlockReward,
+  DashscanChainStats,
   DashscanCursorPage,
   DashscanMasternode,
+  DashscanMasternodeStats,
   DashscanPage,
   DashscanProposal,
   DashscanTransaction,
@@ -374,6 +377,26 @@ export class DashscanWalletProvider implements WalletProvider {
       requestJson<DashscanPage<DashscanMasternode>>(this.request, `/masternodes?${DASHSCAN_MASTERNODE_FILTER[filter]}=${chunk.join(',')}`)
     ))
     return pages.flatMap(({resultSet}) => resultSet.map(networkMasternode))
+  }
+
+  async getMasternodeSnapshot(): Promise<MasternodeNetworkSnapshot | null> {
+    const [stats, chain] = await Promise.all([
+      requestJson<DashscanMasternodeStats>(this.request, '/masternodes/stats'),
+      requestJson<DashscanChainStats>(this.request, '/chain/stats'),
+    ])
+    const reward = chain.latestHeight == null
+      ? null
+      : await requestJson<DashscanBlockReward>(this.request, `/blocks/${chain.latestHeight}/reward`)
+    return {
+      total: stats.regular + stats.evo,
+      regular: stats.regular,
+      evo: stats.evo,
+      regularEnabled: stats.regularEnabled,
+      evoEnabled: stats.evoEnabled,
+      blockTimeMs: chain.blockTime,
+      masternodeRewardDuffs: reward?.masternode == null ? null : BigInt(reward.masternode),
+      platformRewardDuffs: reward?.platform == null ? null : BigInt(reward.platform),
+    }
   }
 
   // Each list answer carries the live payout, so there is nothing to follow.

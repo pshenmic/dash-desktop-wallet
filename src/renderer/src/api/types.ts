@@ -380,6 +380,23 @@ export interface MasternodeDto {
   shares: OwnedMasternodeShareDto[] | null
 }
 
+// getMasternodeStats: null while the provider cannot give the network list.
+export interface MasternodeStatsDto {
+  total: number
+  regular: number
+  evo: number
+  enabled: number
+  banned: number
+  regularApyPercent: number | null
+  evoApyPercent: number | null
+  payoutIntervalBlocks: number | null
+  payoutIntervalSeconds: number | null
+  walletRewardsDuffs: bigint
+  walletRewardCount: number
+  walletLastRewardTime: number | null
+  walletLastRewardBlock: number | null
+}
+
 export type MasternodeIdentityRole = 'owner' | 'voter'
 
 // Not seed-derived, so no index or derivation path; empty until Platform indexes the registration.

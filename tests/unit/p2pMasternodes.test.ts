@@ -35,6 +35,11 @@ const provider = (
   const walletSyncService = {
     getMasternodeList: () => list,
     getStatus: () => ({tipHeight: 100, phase, walletId: 'w1'}),
+    getChainStats: async () => ({
+      blockTimeMs: 150_000,
+      masternodeRewardDuffs: 1_232_835_306n,
+      platformRewardDuffs: 462_313_239n,
+    }),
   } as unknown as WalletSyncService
   const addressDAO = {
     getAddressesByWalletId: async () => ({receiving: [{address: OURS}], change: []}),
@@ -50,6 +55,20 @@ const provider = (
 describe('masternodes from the p2p list', () => {
   it('has no answer before the first proven list arrives', async () => {
     expect(await provider(null).getMasternodes('voting', ['yvoting'])).toBeNull()
+    expect(await provider(null).getMasternodeSnapshot()).toBeNull()
+  })
+
+  it('summarizes network node types and statuses from the list', async () => {
+    expect(await provider([
+      node('a'),
+      node('b', {status: 'POSE_BANNED'}),
+      node('c', {type: 'Evo'}),
+    ]).getMasternodeSnapshot()).toEqual({
+      total: 3, regular: 2, evo: 1, regularEnabled: 1, evoEnabled: 1,
+      blockTimeMs: 150_000,
+      masternodeRewardDuffs: 1_232_835_306n,
+      platformRewardDuffs: 462_313_239n,
+    })
   })
 
   it('answers the same OR-of-values search the Dashscan filters run', async () => {

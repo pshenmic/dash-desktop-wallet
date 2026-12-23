@@ -34,6 +34,7 @@ import {
   MasternodeRegistrationPreview,
   MasternodeRegistrationResult,
   MasternodeServiceUpdate,
+  MasternodeStats,
   MasternodeUpdateResult,
   NetworkMasternode,
   OperatorKeyChoice,
@@ -57,6 +58,7 @@ import {derivePath256} from '../../utils/dashPayKeys'
 import {platformNodeId} from '../../utils/platformNodeKeys'
 import {masternodeKeyDeriver, masternodeAccountPath, ownerScanLimit, parseMasternodeKey, requireBasicOperatorKey} from '../../utils/masternodeKeys'
 import {masternodeIdentityRows} from '../../utils/masternodeIdentities'
+import {computeMasternodeStats} from '../../utils/masternodeStats'
 import {
   carriesKey,
   collateralsToStore,
@@ -166,6 +168,16 @@ export class MasternodeService {
   // null until the first discovery run since startup has answered.
   async getMasternodes(walletId: string): Promise<Masternode[] | null> {
     return this.listed.get(walletId) ?? null
+  }
+
+  async getStats(walletId: string): Promise<MasternodeStats | null> {
+    const wallet = await requireWallet(this.walletDAO, walletId)
+    const provider = this.providers.forWallet(walletId, wallet.network)
+    const [snapshot, transactions] = await Promise.all([
+      provider.getMasternodeSnapshot(),
+      provider.getWalletTransactions(),
+    ])
+    return snapshot == null ? null : computeMasternodeStats(snapshot, transactions)
   }
 
   // What the screen reads: this run's list once it has one, otherwise the rows a

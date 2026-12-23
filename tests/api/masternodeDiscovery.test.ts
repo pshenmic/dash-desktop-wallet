@@ -12,9 +12,10 @@ import {WalletProviderFactory} from '../../src/main/src/providers/WalletProvider
 import {CoreTransactionService} from '../../src/main/src/services/core/CoreTransactionService'
 import {MasternodeService} from '../../src/main/src/services/core/MasternodeService'
 import {WalletSyncService} from '../../src/main/src/services/core/WalletSyncService'
-import {ListedMasternodes, Masternode, MasternodeKeyFilter, MasternodeKeys, NetworkMasternode} from '../../src/main/src/types/Masternode'
+import {ListedMasternodes, Masternode, MasternodeKeyFilter, MasternodeKeys, MasternodeNetworkSnapshot, NetworkMasternode} from '../../src/main/src/types/Masternode'
 import {derivePath256} from '../../src/main/src/utils/dashPayKeys'
 import {UTXO} from '../../src/main/src/types/UTXO'
+import type {Transaction} from '../../src/main/src/types/Transaction'
 import {masternodeAccountPath, masternodeKeyDeriver} from '../../src/main/src/utils/masternodeKeys'
 import {decryptImportedKey} from '../../src/main/src/utils/importedKeyEncryption'
 import {withUnlockedWallet} from '../../src/main/src/utils/walletSeed'
@@ -38,9 +39,17 @@ let watched: string[][][] = []
 // A masternode list answering the same OR-of-values search the Dashscan filters run.
 // `follows` is a source that rescans a fresh node from its registration (p2p),
 // rather than reading payouts live (rpc).
-function source(list: NetworkMasternode[] | null | Error, utxos: UTXO[] = [], follows = true): WalletProviderFactory {
+function source(
+  list: NetworkMasternode[] | null | Error,
+  utxos: UTXO[] = [],
+  follows = true,
+  transactions: Transaction[] = [],
+  snapshot: MasternodeNetworkSnapshot | null = null,
+): WalletProviderFactory {
   const provider = {
     getWalletUtxos: async () => utxos,
+    getWalletTransactions: async () => transactions,
+    getMasternodeSnapshot: async () => snapshot,
     getMasternodes: async (filter: MasternodeKeyFilter, values: string[]) => {
       if (list instanceof Error) throw list
       return list?.filter(entry => nodeKeyValues(filter, entry).some(key => values.includes(key))) ?? null
@@ -319,6 +328,31 @@ describe('MasternodeService.discover', () => {
     await expect(masternodes.checkKey(walletId, 'operator', 'not hex')).rejects.toThrow()
     await expect(masternodes.checkKey(walletId, 'collateral' as never, 'x')).rejects.toThrow('Unknown masternode key role')
     expect(await masternodes.getImportedKeys(walletId)).toEqual([])
+  })
+
+  it('answers network and wallet masternode statistics', async () => {
+    const reward = {
+      type: 'COINBASE', direction: 1, transferAmount: 5n * 100_000_000n, date: new Date(), blockHeight: 2_593_600,
+    } as Transaction
+    current = source([], [], true, [reward], {
+      total: 5, regular: 3, evo: 2, regularEnabled: 2, evoEnabled: 1,
+      blockTimeMs: 156_105,
+      masternodeRewardDuffs: 123_548_343n,
+      platformRewardDuffs: 46_231_323n,
+    })
+
+    const stats = await masternodes.getStats(walletId)
+
+    expect(stats).toMatchObject({
+      total: 5, regular: 3, evo: 2, enabled: 3, banned: 2,
+      walletRewardsDuffs: 5n * 100_000_000n,
+      walletRewardCount: 1,
+    })
+  })
+
+  it('answers null statistics while the provider has no list', async () => {
+    current = source(null)
+    await expect(masternodes.getStats(walletId)).resolves.toBeNull()
   })
 
   it('checks and imports public addresses and operator keys watch-only without a password', async () => {

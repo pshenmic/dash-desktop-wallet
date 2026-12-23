@@ -230,6 +230,23 @@ interface MasternodeDTO {
   shares: OwnedMasternodeShareDTO[] | null
 }
 
+// Mirrors MasternodeStats in src/main/src/types/Masternode.
+interface MasternodeStatsDTO {
+  total: number
+  regular: number
+  evo: number
+  enabled: number
+  banned: number
+  regularApyPercent: number | null
+  evoApyPercent: number | null
+  payoutIntervalBlocks: number | null
+  payoutIntervalSeconds: number | null
+  walletRewardsDuffs: bigint
+  walletRewardCount: number
+  walletLastRewardTime: number | null
+  walletLastRewardBlock: number | null
+}
+
 interface PaymentRequestDTO {
   id: number
   walletId: string
@@ -466,6 +483,7 @@ declare global {
       getBalance: (address: string | string[], network: Network) => Promise<unknown>
       getIdentities: (walletId: string) => Promise<unknown>
       getMasternodes: (walletId: string) => Promise<MasternodeDTO[] | null>
+      getMasternodeStats: (walletId: string) => Promise<MasternodeStatsDTO | null>
       getMasternodeIdentities: (walletId: string) => Promise<MasternodeIdentityInfoDTO[]>
       getMasternodeCollaterals: (walletId: string) => Promise<MasternodeCollateralDTO[]>
       getImportedMasternodeKeys: (walletId: string) => Promise<ImportedMasternodeKeyDTO[]>

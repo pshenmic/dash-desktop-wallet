@@ -28,7 +28,8 @@ import {ScanCursorGate} from '../../utils/scanCursorGate'
 import {Preferences} from '../../preferences'
 import {Network} from '../../types/Network'
 import {GovernanceVote, Proposal, VoteRelay} from '../../types/Governance'
-import {ListedMasternodes, NetworkMasternode} from '../../types/Masternode'
+import {ListedMasternodes, MasternodeChainStats, NetworkMasternode} from '../../types/Masternode'
+import {EMPTY_CHAIN_STATS} from '../../../p2p/utils/chainStats'
 import {Transaction as SDKTransaction} from 'dash-core-sdk'
 import {Logger} from '../../utils/logger'
 
@@ -89,6 +90,7 @@ export class WalletSyncService {
   // caller: an unanswered probe is not evidence that a peer is unreachable.
   private pendingProbes = new Map<string, {resolve: (result: PeerProbeResult) => void; reject: (err: Error) => void}>()
   private pendingVoteRelays = new Map<string, {resolve: (relay: VoteRelay) => void; reject: (err: Error) => void}>()
+  private pendingChainStats: {resolve: (stats: MasternodeChainStats) => void; timer: ReturnType<typeof setTimeout>} | null = null
   onWalletActivity: ((walletId: string) => void) | null = null
   private activityDebounce: ReturnType<typeof setTimeout> | null = null
   onGapExhausted: ((gap: GapExhausted) => void) | null = null
@@ -211,6 +213,8 @@ export class WalletSyncService {
         relay.reject(new Error(`p2p utility process exited (code=${code}) before vote ${requestId} was relayed${crashDetail}`))
       }
       this.pendingVoteRelays.clear()
+      this.pendingChainStats?.resolve(EMPTY_CHAIN_STATS)
+      this.pendingChainStats = null
       this.notifyPhase('stopped')
       this.status = {
         phase: 'stopped',
@@ -317,6 +321,10 @@ export class WalletSyncService {
         this.pendingProbes.delete(data.requestId)
         probe.resolve(data.result)
       }
+    } else if (data.type === 'chainStats') {
+      const pending = this.pendingChainStats
+      this.pendingChainStats = null
+      pending?.resolve(data.stats)
     } else if (data.type === 'txInstantLocked') {
       this.recordInstantLock(data.txid, data.islockHex)
     } else if (data.type === 'chainLocked') {
@@ -603,6 +611,28 @@ export class WalletSyncService {
         resolve(peers)
       })
       this.send({type: 'getConnectedPeers', requestId})
+    })
+  }
+
+  getChainStats = (): Promise<MasternodeChainStats> => {
+    if (!this.child) return Promise.resolve(EMPTY_CHAIN_STATS)
+    const previous = this.pendingChainStats
+    if (previous) {
+      clearTimeout(previous.timer)
+      previous.resolve(EMPTY_CHAIN_STATS)
+    }
+    return new Promise<MasternodeChainStats>(resolve => {
+      const timer = setTimeout(() => {
+        this.pendingChainStats = null
+        resolve(EMPTY_CHAIN_STATS)
+      }, PEER_PROBE_REPLY_TIMEOUT_MS)
+      timer.unref?.()
+      const done = (stats: MasternodeChainStats): void => {
+        clearTimeout(timer)
+        resolve(stats)
+      }
+      this.pendingChainStats = {resolve: done, timer}
+      this.send({type: 'getChainStats'})
     })
   }
 

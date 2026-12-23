@@ -12,7 +12,7 @@ import {confirmationsAt} from '../utils/confirmations'
 import {dedupeTransactions} from '../utils/dedupeTransactions'
 import {AddressUsage} from '../types/AddressDiscovery'
 import {ConnectionStatus} from '../types/ConnectionStatus'
-import {Masternode, MasternodeKeyFilter, NetworkMasternode} from '../types/Masternode'
+import {Masternode, MasternodeKeyFilter, MasternodeNetworkSnapshot, NetworkMasternode} from '../types/Masternode'
 import {Network} from '../types/Network'
 import {nodeKeyValues} from '../utils/masternodes'
 import {registeredPlatformNodeIds} from '../utils/platformNodeKeys'
@@ -152,6 +152,27 @@ export class P2PWalletProvider implements WalletProvider {
       .map(node => node.collateralAddress != null ? node
         : {...node, collateralAddress: coins.get(`${node.collateralTxid}:${node.collateralVout}`) ?? null})
       .filter(node => nodeKeyValues(filter, node).some(key => wanted.has(key)))
+  }
+
+  async getMasternodeSnapshot(): Promise<MasternodeNetworkSnapshot | null> {
+    const list = this.walletSyncService.getMasternodeList(this.network)
+    if (list == null) return null
+    let regular = 0
+    let evo = 0
+    let regularEnabled = 0
+    let evoEnabled = 0
+    for (const node of list) {
+      const isEvo = node.type === 'Evo'
+      if (isEvo) evo++
+      else regular++
+      if (node.status !== 'ENABLED') continue
+      if (isEvo) evoEnabled++
+      else regularEnabled++
+    }
+    return {
+      total: list.length, regular, evo, regularEnabled, evoEnabled,
+      ...await this.walletSyncService.getChainStats(),
+    }
   }
 
   // The SML only carries nodes that still exist, so the wallet's own special-

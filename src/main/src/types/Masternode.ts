@@ -188,6 +188,36 @@ export interface Masternode extends NetworkMasternode {
   shares: OwnedMasternodeShare[] | null
 }
 
+export interface MasternodeChainStats {
+  blockTimeMs: number | null
+  masternodeRewardDuffs: bigint | null
+  platformRewardDuffs: bigint | null
+}
+
+export interface MasternodeNetworkSnapshot extends MasternodeChainStats {
+  total: number
+  regular: number
+  evo: number
+  regularEnabled: number
+  evoEnabled: number
+}
+
+export interface MasternodeStats {
+  total: number
+  regular: number
+  evo: number
+  enabled: number
+  banned: number
+  regularApyPercent: number | null
+  evoApyPercent: number | null
+  payoutIntervalBlocks: number | null
+  payoutIntervalSeconds: number | null
+  walletRewardsDuffs: bigint
+  walletRewardCount: number
+  walletLastRewardTime: number | null
+  walletLastRewardBlock: number | null
+}
+
 // publicKey is what the list carries for the role: the address for owner and
 // voting, the hex public key for operator. hasPrivateKey is true when the
 // secret is stored, which is what lets a key sign.

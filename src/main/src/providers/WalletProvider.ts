@@ -5,7 +5,7 @@ import {TxLockStatus} from '../types/TxLockStatus'
 import {AddressUsage} from '../types/AddressDiscovery'
 import {ConnectionStatus} from '../types/ConnectionStatus'
 import {GovernanceVote, Proposal, ProposalTally} from '../types/Governance'
-import {Masternode, MasternodeKeyFilter, NetworkMasternode} from '../types/Masternode'
+import {Masternode, MasternodeKeyFilter, MasternodeNetworkSnapshot, NetworkMasternode} from '../types/Masternode'
 
 // Read side only: where a wallet's history, balances and UTXOs come from.
 // Putting a tx on the network and observing its lock belongs to
@@ -37,6 +37,9 @@ export interface WalletProvider {
   // Every listed masternode carrying any of the values for that key. Null when
   // the source has no masternode list.
   getMasternodes(filter: MasternodeKeyFilter, values: string[]): Promise<NetworkMasternode[] | null>
+  // Network-wide counts and the chain height that dates the block subsidy. Null
+  // while the source has no masternode list yet.
+  getMasternodeSnapshot(): Promise<MasternodeNetworkSnapshot | null>
   // Every platform node id this source can prove was ever registered: the
   // current list plus the wallet's own registration history. Null while it
   // cannot answer yet.

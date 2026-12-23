@@ -64,6 +64,31 @@ describe('Dashscan masternode list', () => {
     ])
   })
 
+  it('reads network counts, block pace and latest reward for statistics', async () => {
+    mocks.fetch.mockImplementation(async (url: unknown) => {
+      const text = String(url)
+      if (text.endsWith('/masternodes/stats')) {
+        return response({total: 3008, regular: 2642, evo: 366, regularEnabled: 1779, evoEnabled: 357})
+      }
+      if (text.endsWith('/chain/stats')) {
+        return response({latestHeight: 2593653, blockTime: 156105})
+      }
+      return response({height: 2593653, masternode: 123548343, platform: 46231323})
+    })
+
+    expect(await provider().getMasternodeSnapshot()).toEqual({
+      total: 3008, regular: 2642, evo: 366, regularEnabled: 1779, evoEnabled: 357,
+      blockTimeMs: 156105,
+      masternodeRewardDuffs: 123548343n,
+      platformRewardDuffs: 46231323n,
+    })
+    expect(mocks.fetch.mock.calls.map(([url]) => String(url))).toEqual([
+      'https://testnet.dashscan.pshenmic.dev/masternodes/stats',
+      'https://testnet.dashscan.pshenmic.dev/chain/stats',
+      'https://testnet.dashscan.pshenmic.dev/blocks/2593653/reward',
+    ])
+  })
+
   it('answers platform ids from the current list and the ProRegTx transaction history', async () => {
     mocks.fetch.mockImplementation(async (url: unknown) => {
       const text = String(url)

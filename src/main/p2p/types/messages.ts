@@ -2,6 +2,7 @@ import {LogLevel} from '../../src/types/Log'
 import {Network} from '../../src/types/Network'
 import {GovernanceVote, Proposal} from '../../src/types/Governance'
 import {NetworkMasternode} from '../../src/types/Masternode'
+import type {MasternodeChainStats} from '../../src/types/Masternode'
 import {BroadcastPolicyOverrides, BroadcastResult} from './broadcast'
 import {PeerInfo, PeerOverrides, PeerProbeResult} from './pool'
 import {AppliedBlock, AppliedTx, GapExhausted, UnconfirmedInputOutpoint, WalletSyncStatus, WalletSyncUtxo, WatchAddress} from './walletSync'
@@ -137,6 +138,10 @@ export interface P2PRefreshMasternodesMessage {
   type: 'refreshMasternodes'
 }
 
+export interface P2PGetChainStatsMessage {
+  type: 'getChainStats'
+}
+
 // Answered at once from chain.db with `proposals`; peers are asked at most hourly.
 export interface P2PSyncProposalsMessage {
   type: 'syncProposals'
@@ -169,6 +174,7 @@ export type P2PCommand =
   | P2PBanPeersMessage
   | P2PProbePeerMessage
   | P2PRefreshMasternodesMessage
+  | P2PGetChainStatsMessage
   | P2PSyncProposalsMessage
   | P2PSyncProposalVotesMessage
   | P2PRelayVoteMessage
@@ -327,6 +333,11 @@ export interface P2PChainRewoundMessage {
   height: number
 }
 
+export interface P2PChainStatsMessage {
+  type: 'chainStats'
+  stats: MasternodeChainStats
+}
+
 export type P2PEvent =
   | P2PStatusMessage
   | P2PBlockAppliedMessage
@@ -342,6 +353,7 @@ export type P2PEvent =
   | P2PEvonodeDapiUrlsMessage
   | P2PPlatformQuorumsMessage
   | P2PChainRewoundMessage
+  | P2PChainStatsMessage
   | P2PIncomingTxMessage
   | P2PMasternodeListMessage
   | P2PListedMasternodesMessage
