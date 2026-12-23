@@ -187,6 +187,7 @@ export const NODE_DETAIL_COPY = {
   updateRegistrar: 'Update registrar',
   updateService: 'Update service',
   revoke: 'Revoke',
+  dissolve: 'Dissolve',
   ownerKeyRequired: 'Owner key is not derived by this wallet',
   operatorKeyRequired: 'Operator key is not held in this wallet',
   sharedUpdateRegistrarUnsupported: 'Registrar updates on a shared masternode require every share owner to sign',

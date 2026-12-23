@@ -67,6 +67,11 @@ import {
   updateRegistrarDisabledReason,
   updateServiceDisabledReason,
 } from '@renderer/utils/masternodeNodes'
+import {
+  canDissolveSharedNode,
+  dissolveSharedNodeDisabledReason,
+} from '@renderer/utils/sharedDissolve'
+import DissolveSharedMasternodeModal from '../shared/DissolveSharedMasternodeModal'
 import MasternodeTypeIcon from './MasternodeTypeIcon'
 import NodeSharesCard from './NodeSharesCard'
 import RemoveImportedKeysModal from './RemoveImportedKeysModal'
@@ -124,6 +129,8 @@ export default function NodeDetail({ walletId, proTxHash, onBack }: NodeDetailPr
   const serviceDisabledReason = updateServiceDisabledReason(node)
   const canRevoke = canRevokeNode(node)
   const revokeDisabledReason = revokeNodeDisabledReason(node)
+  const canDissolve = canDissolveSharedNode(node, walletAddresses)
+  const dissolveDisabledReason = dissolveSharedNodeDisabledReason(node, walletAddresses)
   const collateralDisplay = nodeDetailCollateralDisplay(node)
   const collateralAddress = collateralDisplay.kind === 'address' ? collateralDisplay.primary : null
   const collateralOutpoint = collateralDisplay.kind === 'outpoint' ? collateralDisplay.primary : collateralDisplay.outpoint
@@ -251,18 +258,33 @@ export default function NodeDetail({ walletId, proTxHash, onBack }: NodeDetailPr
               <WebIcon size={12} color={'currentColor'} />
               {NODE_DETAIL_COPY.updateService}
             </Button>
-            <Button
-              type={'button'}
-              size={'compact'}
-              colorScheme={'danger-light'}
-              disabled={!canRevoke}
-              title={revokeDisabledReason}
-              onClick={() => setActiveModal(MasternodeDetailModal.Revoke)}
-              className={'inline-flex items-center gap-1.5 rounded-[.75rem]'}
-            >
-              <TurnOffIcon size={12} color={'currentColor'} />
-              {NODE_DETAIL_COPY.revoke}
-            </Button>
+            {shared ? (
+              <Button
+                type={'button'}
+                size={'compact'}
+                colorScheme={'danger-light'}
+                disabled={!canDissolve}
+                title={dissolveDisabledReason}
+                onClick={() => setActiveModal(MasternodeDetailModal.DissolveShared)}
+                className={'inline-flex items-center gap-1.5 rounded-[.75rem]'}
+              >
+                <TurnOffIcon size={12} color={'currentColor'} />
+                {NODE_DETAIL_COPY.dissolve}
+              </Button>
+            ) : (
+              <Button
+                type={'button'}
+                size={'compact'}
+                colorScheme={'danger-light'}
+                disabled={!canRevoke}
+                title={revokeDisabledReason}
+                onClick={() => setActiveModal(MasternodeDetailModal.Revoke)}
+                className={'inline-flex items-center gap-1.5 rounded-[.75rem]'}
+              >
+                <TurnOffIcon size={12} color={'currentColor'} />
+                {NODE_DETAIL_COPY.revoke}
+              </Button>
+            )}
             {matchedImportedKeys.length > 0 && (
               <Button
                 type={'button'}
@@ -382,6 +404,15 @@ export default function NodeDetail({ walletId, proTxHash, onBack }: NodeDetailPr
         <UpdateServiceModal
           walletId={walletId}
           node={node}
+          open
+          onClose={() => setActiveModal(null)}
+        />
+      )}
+      {activeModal === MasternodeDetailModal.DissolveShared && shared && (
+        <DissolveSharedMasternodeModal
+          walletId={walletId}
+          node={node}
+          walletAddresses={walletAddresses}
           open
           onClose={() => setActiveModal(null)}
         />
