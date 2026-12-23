@@ -194,7 +194,7 @@ export default function TransactionDetail({ transaction, onBack }: TransactionDe
           </div>
 
           <div className={"flex flex-col gap-3"}>
-            <div className={"flex flex-col lg:flex-row gap-3"}>
+            <div className={"grid grid-cols-1 lg:grid-cols-2 gap-3"}>
               <DetailToken
                 icon={<CalendarIconHighlighted size={14} color={"currentColor"} className={"dash-text-primary"} />}
                 label={`${detail.fields.date}:`}
@@ -226,7 +226,7 @@ export default function TransactionDetail({ transaction, onBack }: TransactionDe
                 ) : undefined}
               />
             </div>
-            <div className={"flex flex-col lg:flex-row gap-3 min-h-17"}>
+            <div className={"grid grid-cols-1 lg:grid-cols-2 gap-3 min-h-17"}>
               <DetailToken
                 icon={<TransactionsIcon size={14} color={"currentColor"} className={"dash-text-primary"} />}
                 label={`${detail.fields.type}:`}
@@ -247,7 +247,7 @@ export default function TransactionDetail({ transaction, onBack }: TransactionDe
               />
             </div>
             {resolvedTransaction.blockHeight !== undefined && resolvedTransaction.blockHeight > 0 && (
-              <div className={"flex flex-col lg:flex-row gap-3 min-h-17"}>
+              <div className={"grid grid-cols-1 gap-3 min-h-17"}>
                 <DetailToken
                   icon={<BoxIcon size={14} color={"currentColor"} className={"dash-text-primary"} />}
                   label={`${detail.fields.lockTime}:`}
