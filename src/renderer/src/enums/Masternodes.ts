@@ -19,11 +19,6 @@ export enum SharedRegistrationStage {
   Funding = 'funding',
 }
 
-export enum SharedDissolveMode {
-  Unilateral = 'unilateral',
-  Cooperative = 'cooperative',
-}
-
 export enum MasternodeDetailModal {
   UpdateRegistrar = 'update-registrar',
   UpdateService = 'update-service',

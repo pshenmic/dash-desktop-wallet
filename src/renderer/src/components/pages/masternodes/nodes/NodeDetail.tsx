@@ -412,9 +412,11 @@ export default function NodeDetail({ walletId, proTxHash, onBack }: NodeDetailPr
         <DissolveSharedMasternodeModal
           walletId={walletId}
           node={node}
+          labelsByAddress={labelsByAddress}
           walletAddresses={walletAddresses}
           open
           onClose={() => setActiveModal(null)}
+          onDissolved={onBack}
         />
       )}
       {activeModal === MasternodeDetailModal.Revoke && (
