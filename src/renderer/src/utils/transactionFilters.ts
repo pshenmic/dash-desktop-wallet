@@ -1,21 +1,41 @@
 import { TxBalanceChangeFilter } from '../enums/TxBalanceChangeFilter'
-import { TxTypeFilter } from '../enums/TxTypeFilter'
-import { BALANCE_CHANGE_BY_DIRECTION, TX_BALANCE_CHANGE_OPTIONS, TX_CORE_TYPE_OPTIONS, TX_FILTER_CHIP_FIELDS, TX_FILTER_LABELS, TX_SOURCE_OPTIONS, TX_STATUS_OPTIONS } from '../constants/transactionFilters'
+import { BALANCE_CHANGE_BY_DIRECTION, TX_BALANCE_CHANGE_OPTIONS, TX_FILTER_CHIP_FIELDS, TX_FILTER_LABELS, TX_SOURCE_OPTIONS, TX_STATUS_OPTIONS } from '../constants/transactionFilters'
 import type { PlatformTransaction } from '../api/types'
-import type { FilterOption, TxFilter, TxFilterChip, TxTotals, WalletHistoryItem, WalletTxItem } from '../types/WalletTransaction'
+import type { FilterOption, HistoryTransactionType, TxFilter, TxFilterChip, TxTotals, WalletHistoryItem, WalletTxItem } from '../types/WalletTransaction'
 import { duffsToCredits } from './balance'
 import { matchesDpnsLabel, stripDpnsInput } from './dpnsLabel'
 import { platformTransactionTitle } from './platformTransactions'
+import { formatTransactionTypeLabel, normalizeTransactionType } from './transactionTypes'
 
-export function txType(tx: Pick<WalletTxItem, 'vout'>): Exclude<TxTypeFilter, TxTypeFilter.All> {
-  return tx.vout.some((output) => !output.address) ? TxTypeFilter.AssetLock : TxTypeFilter.Transfer
+export function formatHistoryTypeFilterLabel(value: HistoryTransactionType): string {
+  if (value.startsWith('core:')) {
+    const raw = value.slice('core:'.length)
+    return `Core: ${formatTransactionTypeLabel(raw) ?? 'Unknown'}`
+  }
+  return `Evo: ${platformTransactionTitle(value.slice('platform:'.length))}`
 }
 
-export function transactionTypeOptions(transactions: PlatformTransaction[], source: TxFilter['source'] = 'all'): FilterOption<TxFilter['type']>[] {
+export function transactionTypeOptions(
+  core: ReadonlyArray<Pick<WalletTxItem, 'txType'>>,
+  platform: ReadonlyArray<Pick<PlatformTransaction, 'type'>>,
+  source: TxFilter['source'] = 'all',
+): FilterOption<TxFilter['type']>[] {
+  const coreTypes = Array.from(new Set(
+    core.map((tx) => normalizeTransactionType(tx.txType)).filter((type): type is string => type !== null),
+  )).sort()
+  const platformTypes = Array.from(new Set(
+    platform.map((tx) => tx.type.trim()).filter((type) => type !== ''),
+  )).sort()
   const options: FilterOption<TxFilter['type']>[] = [
-    ...TX_CORE_TYPE_OPTIONS,
-    ...Array.from(new Set(transactions.map((tx) => tx.type))).sort()
-      .map((type) => ({ value: `platform:${type}` as const, label: `Evo: ${platformTransactionTitle(type)}` })),
+    { value: 'all', label: 'All' },
+    ...coreTypes.map((type) => {
+      const value = `core:${type}` as const
+      return { value, label: formatHistoryTypeFilterLabel(value) }
+    }),
+    ...platformTypes.map((type) => {
+      const value = `platform:${type}` as const
+      return { value, label: formatHistoryTypeFilterLabel(value) }
+    }),
   ]
   return options.filter((option) => source === 'all' || option.value === 'all' || option.value.startsWith(`${source}:`))
 }
@@ -29,16 +49,22 @@ export function activeTxFilterChips(filter: TxFilter): TxFilterChip[] {
   const options = {
     source: TX_SOURCE_OPTIONS,
     balanceChange: TX_BALANCE_CHANGE_OPTIONS,
-    type: TX_CORE_TYPE_OPTIONS,
     status: TX_STATUS_OPTIONS,
   }
   const chips: TxFilterChip[] = []
   for (const field of TX_FILTER_CHIP_FIELDS) {
+    if (field === 'type') {
+      if (filter.type !== 'all') {
+        chips.push({ field, label: `${TX_FILTER_LABELS.type}: ${formatHistoryTypeFilterLabel(filter.type)}` })
+      }
+      continue
+    }
     const value = filter[field]
     if (value === 'all') continue
     const label = options[field].find((option) => option.value === value)?.label
-      ?? `Evo: ${platformTransactionTitle(value.slice('platform:'.length))}`
-    chips.push({ field, label: `${TX_FILTER_LABELS[field]}: ${label}` })
+    if (label !== undefined) {
+      chips.push({ field, label: `${TX_FILTER_LABELS[field]}: ${label}` })
+    }
   }
   return chips
 }

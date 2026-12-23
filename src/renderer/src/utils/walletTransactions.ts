@@ -4,7 +4,7 @@ import type { TransactionCardAmount, TransactionCardDisplay, TransactionCardItem
 import { formatCreationDate } from './date'
 import { creditsToDash, creditsToDuffs, dashToDuffs, davToDash } from './balance'
 import { mapPlatformTransaction, platformTransactionDateValue } from './platformTransactions'
-import { txType } from './transactionFilters'
+import { formatTransactionTypeLabel, normalizeTransactionType } from './transactionTypes'
 
 export function transactionCardDisplay(transaction: Pick<TransactionCardItem, 'amount' | 'direction' | 'internalTransferFee'>): TransactionCardDisplay {
   return {
@@ -38,22 +38,27 @@ export function mergeWalletTransactions(
 ): WalletHistoryItem[] {
   const namesById = new Map(identities.map(identity => [identity.identifier, identity.usernames]))
   const transactions: WalletHistoryItem[] = [
-    ...core.map<WalletHistoryItem>((tx) => ({
-      ...tx,
-      kind: 'core',
-      date: platformTransactionDateValue(tx.date),
-      type: `core:${txType(tx)}`,
-      selection: { kind: 'core', transaction: tx },
-      searchValues: [tx.id, tx.labelValue, ...tx.vin.map((input) => input.addr), ...tx.vout.map((output) => output.address)],
-    })),
+    ...core.map<WalletHistoryItem>((tx) => {
+      const normalizedType = normalizeTransactionType(tx.txType)
+      return {
+        ...tx,
+        kind: 'core',
+        date: platformTransactionDateValue(tx.date),
+        type: normalizedType !== null ? `core:${normalizedType}` : null,
+        selection: { kind: 'core', transaction: tx },
+        searchValues: [tx.id, tx.txType, tx.typeLabel, tx.labelValue, ...tx.vin.map((input) => input.addr), ...tx.vout.map((output) => output.address)],
+      }
+    }),
     ...platform.map<WalletHistoryItem>((tx) => {
+      const card = mapPlatformTransaction(tx)
+      const trimmedType = tx.type.trim()
       const participants = [...tx.sender, ...tx.recipient].map(participant => participant.source)
       return {
-        ...mapPlatformTransaction(tx),
+        ...card,
         kind: 'platform',
-        type: `platform:${tx.type}`,
+        type: trimmedType !== '' ? `platform:${trimmedType}` : null,
         selection: { kind: 'platform', hash: tx.hash },
-        searchValues: [tx.hash, ...participants],
+        searchValues: [tx.hash, tx.type, card.title, ...participants],
         searchNames: participants.flatMap(identifier => namesById.get(identifier) ?? []),
       }
     }),
@@ -118,12 +123,16 @@ function internalTransferFee(raw: WalletTxDto, ownedAddresses?: ReadonlySet<stri
 export function mapWalletTransaction(raw: WalletTxDto, ownedAddresses?: ReadonlySet<string>): WalletTxItem {
   const fee = internalTransferFee(raw, ownedAddresses)
   const direction = raw.direction === 1 ? 'in' : 'out'
+  const txType = normalizeTransactionType(raw.type)
+  const typeLabel = formatTransactionTypeLabel(txType)
 
   return {
     id: raw.txid,
     status: mapWalletTransactionStatus(raw.status, raw.confirmations),
     confirmations: raw.confirmations,
     kind: 'core',
+    txType,
+    ...(typeLabel !== null && { typeLabel }),
     blockHeight: raw.blockHeight,
     size: raw.size,
     title: raw.direction === 1 ? 'Receive' : 'Send',

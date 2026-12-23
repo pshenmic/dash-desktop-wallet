@@ -134,6 +134,8 @@ describe('mapWalletTransaction', () => {
       status: 'success',
       confirmations: 12,
       kind: 'core',
+      txType: 'CLASSIC',
+      typeLabel: 'Classic',
       blockHeight: 2300000,
       size: 225,
       title: 'Receive',
@@ -180,6 +182,24 @@ describe('mapWalletTransaction', () => {
       amount: 150000000n,
       direction: 'out',
     })
+  })
+
+  it.each<[string | null, string | null, string | undefined]>([
+    ['COINBASE', 'COINBASE', 'Coinbase'],
+    ['ASSET_LOCK', 'ASSET_LOCK', 'Asset Lock'],
+    ['ASSET_UNLOCK', 'ASSET_UNLOCK', 'Asset Unlock'],
+    ['PROVIDER_REGISTRATION', 'PROVIDER_REGISTRATION', 'Provider Registration'],
+    ['PROVIDER_UPDATE_SERVICE', 'PROVIDER_UPDATE_SERVICE', 'Provider Update Service'],
+    ['PROVIDER_DISSOLVE', 'PROVIDER_DISSOLVE', 'Provider Dissolve'],
+    ['PROVIDER_UPDATE_SHARED_REGISTRAR', 'PROVIDER_UPDATE_SHARED_REGISTRAR', 'Provider Update Shared Registrar'],
+    ['  asset_lock  ', 'ASSET_LOCK', 'Asset Lock'],
+    [null, null, undefined],
+    ['   ', null, undefined],
+  ])('normalizes and formats Core type %s', (type, expectedTxType, expectedTypeLabel) => {
+    const mapped = mapWalletTransaction({ ...outgoingTransaction(), type })
+    expect(mapped.txType).toBe(expectedTxType)
+    expect(mapped.typeLabel).toBe(expectedTypeLabel)
+    expect('typeLabel' in mapped).toBe(expectedTypeLabel !== undefined)
   })
 
   it.each<[string, bigint]>([
