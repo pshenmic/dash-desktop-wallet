@@ -801,6 +801,7 @@ export interface TransactionOutput {
 // getTransactions / getTransactionByHash
 export interface Transaction {
   address: string
+  type: string | null
   // -1 spent from this wallet, 1 received into it
   direction: number
   inAmount: bigint

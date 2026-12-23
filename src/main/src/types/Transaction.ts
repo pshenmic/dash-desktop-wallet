@@ -57,6 +57,7 @@ export interface TransactionOutput {
 
 export interface Transaction {
   address: string
+  type: string | null
   direction: number
   inAmount: bigint
   outAmount: bigint
