@@ -102,6 +102,7 @@ export class WalletSyncService {
   watchedProvidersOf: (walletId: string) => Promise<string[]> = async () => []
   // The last proven list per network; absent until the p2p index first answers.
   private masternodeLists = new Map<Network, NetworkMasternode[]>()
+  private masternodeListWaiters = new Set<{network: Network; resolve: (list: NetworkMasternode[] | null) => void}>()
   // The lock pool's last full list per network, in both modes.
   private listedMasternodes = new Map<Network, ListedMasternodes>()
   // What the p2p index last sent from chain.db: proposals per network, votes
@@ -215,6 +216,8 @@ export class WalletSyncService {
       this.pendingVoteRelays.clear()
       this.pendingChainStats?.resolve(EMPTY_CHAIN_STATS)
       this.pendingChainStats = null
+      for (const waiter of this.masternodeListWaiters) waiter.resolve(null)
+      this.masternodeListWaiters.clear()
       this.notifyPhase('stopped')
       this.status = {
         phase: 'stopped',
@@ -338,6 +341,11 @@ export class WalletSyncService {
       this.onPlatformQuorums?.(data.network, data.keys)
     } else if (data.type === 'masternodeList') {
       this.masternodeLists.set(data.network, data.masternodes)
+      for (const waiter of [...this.masternodeListWaiters]) {
+        if (waiter.network !== data.network) continue
+        this.masternodeListWaiters.delete(waiter)
+        waiter.resolve(data.masternodes)
+      }
       this.onMasternodeList?.(data.network)
     } else if (data.type === 'listedMasternodes') {
       this.listedMasternodes.set(data.network, {proTxHashes: new Set(data.proTxHashes), askedAt: data.askedAt, v24Active: data.v24Active})
@@ -465,6 +473,8 @@ export class WalletSyncService {
 
   stopSync = (): void => {
     this.activeNetwork = null
+    for (const waiter of this.masternodeListWaiters) waiter.resolve(null)
+    this.masternodeListWaiters.clear()
     if (!this.child) return
     log.info(`stop requested (wallet=${this.activeWalletId ?? 'none'})`)
     this.send({ type: 'stop' })
@@ -533,22 +543,40 @@ export class WalletSyncService {
 
   // A rewind catches up on the history of nodes the scan has never followed.
   // Through the persist queue for the same ordering reason as addWatchAddresses.
-  watchProviders = async (walletId: string, proTxHashes: string[], rewindToHeight?: number): Promise<void> => {
-    if (proTxHashes.length === 0) return
-    if (rewindToHeight != null) {
+  watchProviders = async (
+    walletId: string,
+    proTxHashes: string[],
+    rewindToHeight?: number,
+    payoutAddresses: string[] = [],
+    payoutRewindHeight?: number,
+  ): Promise<void> => {
+    if (proTxHashes.length === 0 && payoutAddresses.length === 0) return
+    const command = `${rewindToHeight ?? ''}:${[...new Set(proTxHashes)].sort().join(',')}:${[...new Set(payoutAddresses)].sort().join(',')}`
+    if (this.watchedProviderCommands.get(walletId) === command) return
+    this.watchedProviderCommands.set(walletId, command)
+    // Cover both a fresh node's registration and the payout history window.
+    const target = [rewindToHeight, payoutRewindHeight].filter((height): height is number => height != null)
+    const rewind = target.length === 0 ? undefined : Math.min(...target)
+    if (rewind != null) {
       await this.enqueuePersist(async () => {
         const cursor = await this.transactionDAO.getCursor(walletId)
-        if (cursor != null && cursor > rewindToHeight) await this.transactionDAO.resetCursor(walletId, rewindToHeight)
+        if (cursor != null && cursor > rewind) await this.transactionDAO.resetCursor(walletId, rewind)
       })
     }
     if (!this.child) return
-    const command = `${rewindToHeight ?? ''}:${[...new Set(proTxHashes)].sort().join(',')}`
-    if (this.watchedProviderCommands.get(walletId) === command) return
-    this.watchedProviderCommands.set(walletId, command)
-    this.send({type: 'watchProviders', walletId, proTxHashes, rewindToHeight})
+    this.send({type: 'watchProviders', walletId, proTxHashes, payoutAddresses, rewindToHeight: rewind})
   }
 
   getMasternodeList = (network: Network): NetworkMasternode[] | null => this.masternodeLists.get(network) ?? null
+
+  waitForMasternodeList = (network: Network): Promise<NetworkMasternode[] | null> => {
+    const list = this.getMasternodeList(network)
+    if (list != null) return Promise.resolve(list)
+    if (!this.child) return Promise.resolve(null)
+    return new Promise(resolve => {
+      this.masternodeListWaiters.add({network, resolve})
+    })
+  }
 
   getListedMasternodes = (network: Network): ListedMasternodes | null => this.listedMasternodes.get(network) ?? null
 
@@ -625,7 +653,7 @@ export class WalletSyncService {
       const timer = setTimeout(() => {
         this.pendingChainStats = null
         resolve(EMPTY_CHAIN_STATS)
-      }, PEER_PROBE_REPLY_TIMEOUT_MS)
+      }, PEER_PROBE_REPLY_TIMEOUT_MS * 2)
       timer.unref?.()
       const done = (stats: MasternodeChainStats): void => {
         clearTimeout(timer)

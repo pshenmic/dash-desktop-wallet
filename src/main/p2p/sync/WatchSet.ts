@@ -1,4 +1,4 @@
-import {Block, OutPoint, Script, utils as sdkUtils} from 'dash-core-sdk'
+import {Block, OutPoint, Script, TransactionType, utils as sdkUtils} from 'dash-core-sdk'
 import {Network} from '../../src/types/Network'
 import type {
   AppliedSpend,
@@ -41,8 +41,8 @@ export class WatchSet {
   private readonly addresses = new Set<string>()
   private readonly byAddress = new Map<string, WatchAddress>()
   private matchItems: Uint8Array[] = []
-  // Display-order proTxHashes. Core puts a ProUpRegTx's proTxHash in the block's
-  // filter, so a payout change to one of these matches with nothing of ours spent.
+  // Display-order proTxHashes and provider payout addresses. Core puts a ProUpRegTx's
+  // proTxHash in the block's filter, so a payout change matches with nothing of ours spent.
   private readonly providers = new Set<string>()
   private itemsRevision = 0
   private utxos = new Map<string, WalletSyncUtxo>()
@@ -100,11 +100,11 @@ export class WatchSet {
   }
 
   // How many were not watched yet.
-  watchProviders(proTxHashes: string[]): number {
-    const added = [...new Set(proTxHashes)].filter(proTxHash => !this.providers.has(proTxHash))
-    for (const proTxHash of added) {
-      this.providers.add(proTxHash)
-      this.matchItems.push(displayHexToWire(proTxHash))
+  watchProviders(proTxHashes: string[], payoutAddresses: string[] = []): number {
+    const added = [...new Set([...proTxHashes, ...payoutAddresses])].filter(value => !this.providers.has(value))
+    for (const value of added) {
+      this.providers.add(value)
+      this.matchItems.push(value.length === 64 ? displayHexToWire(value) : p2pkhScript(value))
     }
     if (added.length > 0) this.itemsRevision++
     return added.length
@@ -120,7 +120,7 @@ export class WatchSet {
     this.matchItems = [
       ...[...this.addresses].map(p2pkhScript),
       ...[...outpoints.values()].map(o => new OutPoint(o.txid, o.vout).bytes()),
-      ...[...this.providers].map(displayHexToWire),
+      ...[...this.providers].map(value => value.length === 64 ? displayHexToWire(value) : p2pkhScript(value)),
     ]
     this.itemsRevision++
   }
@@ -149,6 +149,7 @@ export class WatchSet {
       const inputs: AppliedTxInput[] = []
       const outputs: AppliedTxOutput[] = []
       let isOurs = false
+      let paysProvider = false
 
       for (let vin = 0; vin < tx.inputs.length; vin++) {
         const input = tx.inputs[vin]!
@@ -168,6 +169,9 @@ export class WatchSet {
         const output = tx.outputs[vout]!
         const address = output.getAddress(this.network === 'mainnet' ? 'Mainnet' : 'Testnet')
         const isMine = !!(address && this.addresses.has(address))
+        if (tx.type === TransactionType.TRANSACTION_COINBASE && address && this.providers.has(address)) {
+          paysProvider = true
+        }
         outputs.push({vout, address: address ?? null, satoshis: output.satoshis.toString(), isMine})
         if (!isMine) continue
         const watched = this.byAddress.get(address!)
@@ -185,7 +189,7 @@ export class WatchSet {
         log.info(`received ${txid.slice(0, 16)}…:${vout} +${u.satoshis} h=${height} (${address})`)
       }
 
-      if (isOurs) txs.push({txid, raw: tx.bytes(), inputs, outputs})
+      if (isOurs || paysProvider) txs.push({txid, raw: tx.bytes(), inputs, outputs})
     }
 
     if (txs.length === 0 && spends.length === 0 && payouts.length === 0) return null

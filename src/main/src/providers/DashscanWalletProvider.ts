@@ -154,9 +154,9 @@ export class DashscanWalletProvider implements WalletProvider {
     return collected
   }
 
-  private async pagedTransactions(path: string): Promise<DashscanTransaction[]> {
+  private async pagedTransactions(path: string, maxPages = XPUB_MAX_PAGES): Promise<DashscanTransaction[]> {
     const collected: DashscanTransaction[] = []
-    for (let page = 1; page <= XPUB_MAX_PAGES; page++) {
+    for (let page = 1; page <= maxPages; page++) {
       const {resultSet} = await requestJson<DashscanPage<DashscanTransaction>>(
         this.request, `${path}?page=${page}&limit=${XPUB_PAGE_LIMIT}&order=desc`)
       collected.push(...resultSet)
@@ -407,7 +407,8 @@ export class DashscanWalletProvider implements WalletProvider {
 
   async getMasternodeHistory(proTxHash: string, payeeAddress?: string | null): Promise<MasternodeHistory> {
     const hash = proTxHash.toLowerCase()
-    const rows = await this.pagedTransactions(`/masternode/${hash}/transactions`)
+    // Display history: three newest pages avoid walking hundreds of thousands of rows.
+    const rows = await this.pagedTransactions(`/masternode/${hash}/transactions`, 3)
     const addresses = new Set(payeeAddress?.split(',').map(address => address.trim()).filter(Boolean) ?? [])
     const payouts: MasternodeHistory['payouts'] = []
     const providerTransactions: MasternodeHistory['providerTransactions'] = []

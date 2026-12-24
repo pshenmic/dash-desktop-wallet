@@ -52,7 +52,7 @@ export function networkMasternode(row: DashscanMasternode): NetworkMasternode {
     collateralVout: collateralVout == null ? null : Number(collateralVout),
     collateralAddress: row.collateralAddress === 'UNKNOWN' ? null : row.collateralAddress,
     serviceAddress: row.address,
-    payeeAddress: shared ? null : row.payee,
+    payeeAddress: row.payee,
     // A shared registration has no top-level owner key.
     ownerAddress: shared ? null : owners[0] ?? null,
     votingAddress: row.votingAddress,

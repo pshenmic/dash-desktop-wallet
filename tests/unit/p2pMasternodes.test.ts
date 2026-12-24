@@ -60,6 +60,7 @@ const provider = (
 ): P2PWalletProvider => {
   const walletSyncService = {
     getMasternodeList: () => list,
+    waitForMasternodeList: async () => list,
     getStatus: () => ({tipHeight: 100, phase, walletId: 'w1'}),
     getChainStats: async () => ({
       blockTimeMs: 150_000,
@@ -83,7 +84,9 @@ describe('masternodes from the p2p list', () => {
   it('has no answer before the first proven list arrives', async () => {
     expect(await provider(null).getMasternodes('voting', ['yvoting'])).toBeNull()
     expect(await provider(null).getMasternodeSnapshot()).toBeNull()
-    expect(await provider(null).getMasternodeHistory('a'.repeat(64))).toBeNull()
+    expect(await provider(null).getMasternodeHistory('a'.repeat(64))).toEqual({
+      proTxHash: 'a'.repeat(64), payouts: [], providerTransactions: [],
+    })
   })
 
   it('summarizes network node types and statuses from the list', async () => {
@@ -156,6 +159,32 @@ describe('masternodes from the p2p list', () => {
     ])
   })
 
+  it('matches shared payouts by the payout address list, not its owner keys', async () => {
+    const hash = 'e'.repeat(64)
+    const list = [node(hash, {
+      ownerAddress: null, isShared: true, payeeAddress: 'yreward1, yreward2',
+      shares: [
+        {ownerAddress: 'yowner1', amountDuffs: 50000000000n},
+        {ownerAddress: 'yowner2', amountDuffs: 30000000000n},
+        {ownerAddress: 'yowner3', amountDuffs: 20000000000n},
+      ],
+    })]
+    const transactions = [
+      walletTx('p1', 50, [
+        output(0, 'yminer', '1.00000000'),
+        output(1, 'yreward1', '1.00000000'),
+        output(2, 'yreward2', '0.60000000'),
+      ]),
+      walletTx('p2', 40, [output(0, 'yminer', '1.00000000'), output(1, 'yowner1', '1.00000000')]),
+    ]
+
+    expect((await provider(list, [], 'synced', transactions).getMasternodeHistory(hash)).payouts).toEqual([
+      {txid: 'p1', blockHeight: 50, time: blockTime(50), amountDuffs: 160_000_000n},
+    ])
+    const [found] = (await provider(list, [], 'synced', transactions).getMasternodes('owner', ['yowner1']))!
+    expect([found.lastPaidBlock, found.lastPaidTime]).toEqual([50, blockTime(50)])
+  })
+
   it('answers coinbase payouts and matching local provider transactions newest first', async () => {
     const registration = rawProRegTx('302f2615e6955cce8ed3cff81e8011bfd3a2991f')
     const hash = SDKTransaction.fromBytes(registration).hash()
@@ -188,7 +217,7 @@ describe('masternodes from the p2p list', () => {
     expect(history).toEqual({
       proTxHash: hash,
       payouts: [
-        {txid: 'p2', blockHeight: 20, time: blockTime(20), amountDuffs: 275_000_000n},
+        {txid: 'p2', blockHeight: 20, time: blockTime(20), amountDuffs: 250_000_000n},
         {txid: 'p1', blockHeight: 10, time: blockTime(10), amountDuffs: 100_000_000n},
       ],
       providerTransactions: [

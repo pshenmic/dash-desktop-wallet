@@ -13,16 +13,26 @@ export function blockTimeMsFromHeaders(headers: Uint8Array[]): number | null {
   return Math.floor((time(headers[headers.length - 1]!) - time(headers[0]!)) * 1000 / (headers.length - 1))
 }
 
-// Coinbase output 0 is the miner reward; the rest carry masternode payouts,
-// with the Platform share as the OP_RETURN output.
+// Coinbase outputs are the miner reward, the Platform OP_RETURN share and the
+// masternode payout(s). Miners may put the miner output first or last.
 export function chainStatsFromBlock(block: Block, blockTimeMs: number | null): MasternodeChainStats {
   const outputs = block.txs[0]?.outputs ?? []
   if (outputs.length < 2) return {...EMPTY_CHAIN_STATS, blockTimeMs}
-  let masternodeRewardDuffs = 0n
+
+  // When an OP_RETURN leads, the miner reward is last; otherwise it is first.
+  const minerLast = outputs[0]!.script.ASMString() === 'OP_RETURN'
+  const payoutStart = minerLast ? 0 : 1
+  const payoutEnd = minerLast ? outputs.length - 1 : outputs.length
+
   let platformRewardDuffs = 0n
-  for (const output of outputs.slice(1)) {
-    masternodeRewardDuffs += output.satoshis
+  let masternodeRewardDuffs = 0n
+  for (let i = payoutStart; i < payoutEnd; i++) {
+    const output = outputs[i]!
     if (output.script.ASMString() === 'OP_RETURN') platformRewardDuffs += output.satoshis
+    else masternodeRewardDuffs += output.satoshis
   }
+  // The reported masternode reward includes the Platform share.
+  masternodeRewardDuffs += platformRewardDuffs
+
   return {blockTimeMs, masternodeRewardDuffs, platformRewardDuffs}
 }

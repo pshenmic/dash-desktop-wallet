@@ -37,6 +37,10 @@ export function providerRegistration(tx: Transaction, proTxHash: string, height:
   const {txId, vOut} = payload.collateralOutpoint
   const internal = isZeroHash(txId)
   const shares = payload.shares ?? []
+  const sharedPayout = shares
+    .map(share => (share.scriptReward.bytes().length > 0 ? share.scriptReward : share.scriptRefund).getAddress(network))
+    .filter((address): address is string => address != null)
+    .join(', ')
   return {
     height,
     isEvo: payload.type === MnType.Evo,
@@ -45,7 +49,7 @@ export function providerRegistration(tx: Transaction, proTxHash: string, height:
     collateralAddress: internal ? tx.outputs[vOut]?.getAddress(network) ?? null : null,
     // A shared registration's top-level owner key is null; its owners are the shares'.
     ownerAddress: shares.length > 0 ? null : payload.getOwnerAddress(network),
-    payouts: [{height, address: payload.getPayoutAddress(network) ?? null}],
+    payouts: [{height, address: shares.length > 0 ? sharedPayout || null : payload.getPayoutAddress(network) ?? null}],
     platformP2PPort: payload.platformP2PPort ?? null,
     shares: shares.map(share => ({ownerAddress: share.getOwnerAddress(network), amountDuffs: Number(share.amount)})),
   }

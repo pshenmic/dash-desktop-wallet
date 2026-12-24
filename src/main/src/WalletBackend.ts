@@ -469,6 +469,8 @@ export class WalletBackend {
       discovery.discoverCoreAddresses(walletId).catch(err =>
         discoveryLog.error('post-sync address discovery failed:', err))
       resolvePrevOuts(walletId)
+      masternodeService.rediscover(walletId).catch(err =>
+        discoveryLog.error('post-sync masternode discovery failed:', err))
     }
     // A p2p list arrives on its own schedule, with the block that changed a node, so it is matched at once.
     const rediscoverMasternodes = (network: Network): void => {

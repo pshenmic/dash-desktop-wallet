@@ -31,5 +31,20 @@ describe('p2p chain stats', () => {
       masternodeRewardDuffs: 123_283_530n,
       platformRewardDuffs: 46_231_323n,
     })
+
+    const minerLast = {
+      txs: [{
+        outputs: [
+          {satoshis: 46_231_323n, script: opReturn},
+          {satoshis: 77_052_207n, script: new Script()},
+          {satoshis: 41_094_511n, script: new Script()},
+        ],
+      }],
+    } as unknown as Block
+    expect(chainStatsFromBlock(minerLast, 156_105)).toEqual({
+      blockTimeMs: 156_105,
+      masternodeRewardDuffs: 123_283_530n,
+      platformRewardDuffs: 46_231_323n,
+    })
   })
 })

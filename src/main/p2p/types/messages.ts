@@ -67,6 +67,7 @@ export interface P2PWatchProvidersMessage {
   type: 'watchProviders'
   walletId: string
   proTxHashes: string[]
+  payoutAddresses?: string[]
   rewindToHeight?: number
 }
 

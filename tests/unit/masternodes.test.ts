@@ -74,7 +74,7 @@ describe('networkMasternode', () => {
     }
     const node = networkMasternode(row)
     expect(node).toMatchObject({
-      isShared: true, ownerAddress: null, payeeAddress: null, collateralAddress: null,
+      isShared: true, ownerAddress: null, payeeAddress: 'ypayee1, ypayee2', collateralAddress: null,
       shares: [{ownerAddress: 'yowner1', amountDuffs: 0n}, {ownerAddress: 'yowner2', amountDuffs: 0n}],
     })
     expect([...matchMasternodeKeys('owner', [{index: 4, address: 'yowner2', derivationPath: 'm/9/5/0/0/4'}], [node])])
@@ -95,7 +95,7 @@ describe('networkMasternode', () => {
 
     const node = networkMasternode(row)
 
-    expect(node).toMatchObject({isShared: true, ownerAddress: null, payeeAddress: null})
+    expect(node).toMatchObject({isShared: true, ownerAddress: null, payeeAddress: 'ypayee1, ypayee2'})
     expect(node.shares).toEqual([
       {ownerAddress: 'yowner1', amountDuffs: 20000000000n},
       {ownerAddress: 'yowner2', amountDuffs: 30000000000n},

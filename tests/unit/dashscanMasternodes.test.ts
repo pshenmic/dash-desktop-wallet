@@ -193,4 +193,19 @@ describe('Dashscan masternode list', () => {
     expect(history!.payouts).toEqual([{txid: 'p2', blockHeight: 20, time: TIME, amountDuffs: 500n}])
     expect(mocks.fetch.mock.calls.map(([url]) => new URL(String(url)).searchParams.get('page'))).toEqual(['1', '2'])
   })
+
+  it('caps a busy node history at the newest three pages', async () => {
+    mocks.fetch.mockImplementation(async (url: unknown) => {
+      const page = Number(new URL(String(url)).searchParams.get('page'))
+      return response({
+        resultSet: Array.from({length: 100}, (_, index) => scanTx(`f${page}-${index}`, {type: 'CLASSIC'})),
+        pagination: {page, limit: 100, total: 474_025},
+      })
+    })
+
+    const history = await provider().getMasternodeHistory('ab'.repeat(32), 'ypayee')
+
+    expect(history.payouts).toEqual([])
+    expect(mocks.fetch.mock.calls.map(([url]) => new URL(String(url)).searchParams.get('page'))).toEqual(['1', '2', '3'])
+  })
 })

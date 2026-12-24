@@ -77,7 +77,7 @@ export class SyncService {
   private activeSeedUtxos: P2PStartMessage['seedUtxos'] = []
   private activeUnconfirmedInputOutpoints: P2PStartMessage['unconfirmedInputOutpoints'] = []
   private activeCFilterCursor: number | null = null
-  // Display-order proTxHashes whose ProUpRegTx the scan matches, for payouts.
+  // Display-order proTxHashes whose ProUpRegTx the scan matches, and provider payout addresses.
   private activeWatchedProviders: string[] = []
   private cfilterStarted = false
   // Display order, not wire order. While non-empty the watcher fetches isdlock
@@ -162,15 +162,16 @@ export class SyncService {
     const headers = await store.iterateHeadersInRange(Math.max(2, height - 19), height)
     const blockTimeMs = blockTimeMsFromHeaders(headers.map(({raw}) => raw))
     const tip = headers.at(-1)
-    const peer = [...pool.readyPeers][0]
-    if (tip == null || peer == null) {
+    const peers = [...pool.readyPeers]
+    if (tip == null || peers.length === 0) {
       this.events.chainStats({...EMPTY_CHAIN_STATS, blockTimeMs})
       return
     }
     const hash = hashHeaderRaw(tip.raw)
     const timer = setTimeout(() => this.finishChainStats(null), BLOCK_REQUEST_TIMEOUT_MS * 2)
     this.chainStats = {hash, blockTimeMs, timer}
-    peer.sendMessage(pool.messages.GetData([{type: Inventory.TYPE.BLOCK, hash: displayHexToWire(hash)}]))
+    const message = pool.messages.GetData([{type: Inventory.TYPE.BLOCK, hash: displayHexToWire(hash)}])
+    for (const candidate of peers.slice(0, 3)) candidate.sendMessage(message)
   }
 
   private finishChainStats(block: Block | null): void {
@@ -607,12 +608,12 @@ export class SyncService {
 
   watchProviders = (cmd: P2PWatchProvidersMessage): void => {
     if (!this.activeWalletId || cmd.walletId !== this.activeWalletId) return
-    this.activeWatchedProviders = [...new Set([...this.activeWatchedProviders, ...cmd.proTxHashes])]
+    this.activeWatchedProviders = [...new Set([...this.activeWatchedProviders, ...cmd.proTxHashes, ...(cmd.payoutAddresses ?? [])])]
     // A worker not started yet resumes from the start command's cursor instead.
     if (this.cfilterSyncWorker == null && cmd.rewindToHeight != null && this.activeCFilterCursor != null) {
       this.activeCFilterCursor = Math.min(this.activeCFilterCursor, cmd.rewindToHeight - 1)
     }
-    this.cfilterSyncWorker?.watchProviders(cmd.proTxHashes, cmd.rewindToHeight)
+    this.cfilterSyncWorker?.watchProviders(cmd.proTxHashes, cmd.rewindToHeight, cmd.payoutAddresses)
   }
 
   reseedUtxos = (cmd: P2PReseedUtxosMessage): void => {

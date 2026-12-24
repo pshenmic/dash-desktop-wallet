@@ -27,10 +27,11 @@ const log = new Logger('prevout')
 const {addressToPublicKeyHash} = sdkUtils
 
 function payoutAddresses(node: NetworkMasternode): Set<string> {
-  return new Set([
-    node.payeeAddress,
-    ...(node.shares ?? []).map(share => share.ownerAddress),
-  ].filter((address): address is string => address != null && address !== ''))
+  const addresses = (node.payeeAddress ?? '')
+    .split(',')
+    .map(address => address.trim())
+    .filter(Boolean)
+  return new Set(addresses)
 }
 
 function nodePayouts(addresses: Set<string>, transactions: Transaction[]): Transaction[] {
@@ -67,7 +68,8 @@ export class P2PWalletProvider implements WalletProvider {
 
   async getWalletTransactions(): Promise<Transaction[]> {
     const {tipHeight} = this.walletSyncService.getStatus()
-    const transactions = await this.transactionDAO.getTransactionsByWallet(this.walletId)
+    const transactions = (await this.transactionDAO.getTransactionsByWallet(this.walletId))
+      .filter(tx => !(tx.type === 'COINBASE' && tx.transferAmount === 0n))
 
     return dedupeTransactions(transactions.map(tx =>
       ({...tx, confirmations: confirmationsAt(tx.blockHeight, tipHeight)})))
@@ -194,11 +196,10 @@ export class P2PWalletProvider implements WalletProvider {
     })
   }
 
-  async getMasternodeHistory(proTxHash: string): Promise<MasternodeHistory | null> {
-    const list = this.walletSyncService.getMasternodeList(this.network)
-    if (list == null) return null
+  async getMasternodeHistory(proTxHash: string): Promise<MasternodeHistory> {
     const hash = proTxHash.toLowerCase()
-    const node = list.find(entry => entry.proTxHash.toLowerCase() === hash)
+    const list = await this.walletSyncService.waitForMasternodeList(this.network)
+    const node = list?.find(entry => entry.proTxHash.toLowerCase() === hash)
     const transactions = await this.transactionDAO.getTransactionsByWallet(this.walletId)
     let payouts: MasternodeHistory['payouts'] = []
     if (node != null) {
@@ -269,10 +270,34 @@ export class P2PWalletProvider implements WalletProvider {
 
   // A fresh node not indexed yet has no height to rewind to, so it stays fresh.
   async watchMasternodes(owned: Masternode[], fresh: Masternode[]): Promise<string[]> {
-    const rewound = fresh.filter(({registeredHeight}) => registeredHeight != null)
-    await this.walletSyncService.watchProviders(this.walletId, owned.map(({proTxHash}) => proTxHash),
-      rewound.length > 0 ? Math.min(...rewound.map(({registeredHeight}) => registeredHeight!)) : undefined)
-    return rewound.map(({proTxHash}) => proTxHash)
+    const rewound = fresh.filter(node => node.registeredHeight != null)
+
+    const payouts = new Set<string>()
+    for (const node of owned) {
+      for (const address of payoutAddresses(node)) payouts.add(address)
+    }
+
+    let registrationHeight: number | undefined
+    for (const node of rewound) {
+      const height = node.registeredHeight!
+      if (registrationHeight == null || height < registrationHeight) registrationHeight = height
+    }
+
+    const enabled = this.walletSyncService.getMasternodeList(this.network)
+      ?.filter(node => node.status === 'ENABLED').length ?? 0
+    const {tipHeight} = this.walletSyncService.getStatus()
+    // One payout cycle is `enabled` blocks; scan a few cycles back for recent payouts.
+    const payoutWindow = Math.max(100, enabled * 4)
+    const historyHeight = tipHeight > 0 ? Math.max(1, tipHeight - payoutWindow) : undefined
+
+    await this.walletSyncService.watchProviders(
+      this.walletId,
+      owned.map(node => node.proTxHash),
+      registrationHeight,
+      [...payouts],
+      historyHeight,
+    )
+    return rewound.map(node => node.proTxHash)
   }
 
   // chain.db drops stale proposals as it opens; one that went stale since is dropped here.
