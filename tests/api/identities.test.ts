@@ -50,6 +50,8 @@ async function answer(kind: string, _network: string, payload: {identifier: stri
         .map(identifier => ({identifier, label}))),
     }
     case 'usernameRegister': return network.status(payload.label)
+    case 'usernameDelete':
+    case 'usernameTombstone': return undefined
     case 'dashPayContactRequestSend': return {stHash: 'hash'}
     case 'dashPayContactKey': return {xpub: network.contactKey}
     default: throw new Error(`unexpected request ${kind}`)
@@ -187,6 +189,47 @@ describe('listing identities', () => {
 
     network.status = () => ({...UNCHECKED, status: 'voting'})
     expect(await identities.registerUsername(walletId, IDENTIFIER, 'owl', PASSWORD)).toMatchObject({status: 'voting'})
+  })
+
+  it('deletes a name, unlocking with the password, and drops only that name from the cache', async () => {
+    network.names.set(IDENTIFIER, ['owl.dash', 'frog.dash'])
+    network.status = () => ({...UNCHECKED, status: 'registered', documentId: 'doc'})
+    await identities.getUsernames(walletId)
+    request.mockClear()
+
+    await identities.deleteUsername(walletId, IDENTIFIER, 'owl', PASSWORD)
+
+    expect(request).toHaveBeenCalledWith('usernameDelete', 'testnet', {
+      seed: expect.any(Uint8Array), identifier: IDENTIFIER, identityIndex: 0, label: 'owl',
+    })
+    expect((await identities.getUsernames(walletId)).map(username => username.label)).toEqual(['frog'])
+  })
+
+  it('tombstones a name, unlocking with the password, and drops it from the cache', async () => {
+    network.names.set(IDENTIFIER, ['owl.dash'])
+    network.status = () => ({...UNCHECKED, status: 'registered', documentId: 'doc'})
+    await identities.getUsernames(walletId)
+    request.mockClear()
+
+    await identities.tombstoneUsername(walletId, IDENTIFIER, 'owl', PASSWORD)
+
+    expect(request).toHaveBeenCalledWith('usernameTombstone', 'testnet', {
+      seed: expect.any(Uint8Array), identifier: IDENTIFIER, identityIndex: 0, label: 'owl',
+    })
+    expect(await identities.getUsernames(walletId)).toEqual([])
+  })
+
+  it('keeps the name listed when a give-up is rejected before or during broadcast', async () => {
+    network.names.set(IDENTIFIER, ['owl.dash'])
+    network.status = () => ({...UNCHECKED, status: 'registered', documentId: 'doc'})
+    await identities.getUsernames(walletId)
+
+    await expect(identities.deleteUsername(walletId, IDENTIFIER, 'owl', 'wrong')).rejects.toThrow('Invalid wallet password')
+    await expect(identities.tombstoneUsername(walletId, 'someone-else', 'owl', PASSWORD)).rejects.toThrow('Identity not found')
+    request.mockImplementationOnce(async () => { throw new Error('DAPI down') })
+    await expect(identities.deleteUsername(walletId, IDENTIFIER, 'owl', PASSWORD)).rejects.toThrow('DAPI down')
+
+    expect((await identities.getUsernames(walletId)).map(username => username.label)).toEqual(['owl'])
   })
 
   it('keeps what was known of a name whose check fails', async () => {
