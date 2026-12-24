@@ -68,8 +68,13 @@ describe('buildMenuTemplate', () => {
 
     const lockedTools = submenuOf(findTopMenu(locked, 'tools'))
     const unlockedTools = submenuOf(findTopMenu(unlocked, 'tools'))
-    expect(findByLabel(lockedTools, 'Sign & Verify Message')?.enabled).toBe(false)
-    expect(findByLabel(unlockedTools, 'Sign & Verify Message')?.enabled).toBe(true)
+    for (const label of ['Sign & Verify Message', 'Information', 'Peers', 'Wallet Repair', 'Address Book']) {
+      expect(findByLabel(lockedTools, label)?.enabled).toBe(false)
+      expect(findByLabel(unlockedTools, label)?.enabled).toBe(true)
+    }
+    expect(findByLabel(unlockedTools, 'Information')?.accelerator).toBe('CmdOrCtrl+Shift+I')
+    expect(findByLabel(unlockedTools, 'Peers')?.accelerator).toBe('CmdOrCtrl+Shift+P')
+    expect(findByLabel(unlockedTools, 'Wallet Repair')?.accelerator).toBe('CmdOrCtrl+Shift+R')
 
     // Unlocked-agnostic items remain enabled when locked
     expect(findByLabel(lockedTools, 'Connection Settings')?.enabled).not.toBe(false)

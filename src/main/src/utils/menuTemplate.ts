@@ -158,6 +158,10 @@ export function buildMenuTemplate({
       label: labelFor('Tools', '&Tools'),
       submenu: [
         cmd('Sign & Verify Message', 'tools-sign-verify', { locked: true }),
+        cmd('Information', 'tools-information', { accelerator: 'CmdOrCtrl+Shift+I', locked: true }),
+        cmd('Peers', 'tools-peers', { accelerator: 'CmdOrCtrl+Shift+P', locked: true }),
+        cmd('Wallet Repair', 'tools-repair', { accelerator: 'CmdOrCtrl+Shift+R', locked: true }),
+        cmd('Address Book', 'tools-address-book', { locked: true }),
         { type: 'separator' },
         cmd('Connection Settings', 'connection-settings'),
         cmd('Application Logs', 'application-logs'),

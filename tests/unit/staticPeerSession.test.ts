@@ -115,6 +115,7 @@ const noopEvents = {
   proposals: () => undefined,
   proposalVotes: () => undefined,
   voteRelayed: () => undefined,
+  rescanProgress: () => undefined,
 }
 
 const start = (service: SyncService, peerOverrides: PeerOverrides): Promise<void> => service.start({

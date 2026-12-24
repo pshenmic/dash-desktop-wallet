@@ -8,10 +8,14 @@ export const TOOLS_PARAMS = {
 
 export const TOOLS_TAB_LABELS: Record<ToolsTab, string> = {
   [ToolsTab.SignVerify]: 'Sign & Verify',
+  [ToolsTab.Information]: 'Information',
+  [ToolsTab.Peers]: 'Peers',
+  [ToolsTab.Repair]: 'Repair',
+  [ToolsTab.AddressBook]: 'Address Book',
 }
 
 export const TOOLS_HEADER_COPY = {
-  subtitle: 'Cryptographic signing tools and wallet diagnostics.',
+  subtitle: 'Cryptographic signing, diagnostics, and wallet repair.',
 } as const
 
 export const SIGN_VERIFY_COPY = {
@@ -66,3 +70,178 @@ export const SIGN_VERIFY_TEXTAREA_CLASS =
 
 export const SIGN_VERIFY_INPUT_CLASS =
   'h-12 w-full rounded-2xl border border-dash-primary-dark-blue/15 bg-transparent px-4 font-mono text-xs leading-none outline-none transition-colors dash-text-default placeholder:font-dash-main placeholder:text-sm placeholder:text-dash-primary-dark-blue/40 focus:border-dash-brand disabled:opacity-50 dark:border-white/20 dark:placeholder:text-white/40 dark:focus:border-dash-mint'
+
+export const TOOLS_SPEC_ROW_CLASS =
+  'flex items-start justify-between gap-4 py-3 text-sm'
+
+export const TOOLS_SPEC_LABEL_CLASS =
+  'inline-flex shrink-0 items-center gap-2 text-dash-primary-dark-blue/50 dark:text-white/50'
+
+export const TOOLS_SPEC_VALUE_CLASS =
+  'text-right font-medium tabular-nums dash-text-default break-all'
+
+export const TOOLS_DIVIDER_CLASS =
+  'h-px w-full bg-dash-primary-dark-blue/8 dark:bg-white/10'
+
+export const TOOLS_INFO_COPY = {
+  refresh: 'Refresh',
+  loading: 'Loading node info…',
+  loadFailed: 'Failed to load node info.',
+  clientCard: 'Client',
+  blockchainCard: 'Blockchain',
+  platformCard: 'Platform & DashPay',
+  clientSummary: 'Version',
+  networkSummary: 'Network',
+  heightSummary: 'Tip Height',
+  peersSummary: 'Peers',
+  appVersion: 'App Version',
+  userAgent: 'User Agent',
+  protocol: 'Protocol',
+  runtime: 'Runtime',
+  dataDir: 'Data Folder',
+  startupTime: 'Started',
+  connectionMode: 'Mode',
+  peerMode: 'Peer Mode',
+  syncPhase: 'Sync Phase',
+  tipHeight: 'Block Height',
+  estimatedTip: 'Estimated Tip',
+  cfHeaders: 'Filter Headers',
+  cfScan: 'Filter Scan',
+  chainLock: 'ChainLock',
+  masternodes: 'Masternodes',
+  evonodes: 'EvoNodes',
+  v24Active: 'v24 Active',
+  bestBlockHash: 'Best Block Hash',
+  platformStatus: 'Status',
+  quorums: 'Verified Quorums',
+  dapiUrls: 'Active DAPI URLs',
+  none: '—',
+  noDapiUrls: 'None active',
+  yes: 'Yes',
+  no: 'No',
+  copyHash: 'Copy hash',
+  copyPath: 'Copy path',
+  copyUrl: 'Copy URL',
+} as const
+
+export const TOOLS_PEERS_COPY = {
+  title: 'Connected Peers',
+  rotate: 'Rotate Peers',
+  rotating: 'Rotating…',
+  refresh: 'Refresh',
+  loading: 'Loading peers…',
+  empty: 'No peers connected.',
+  rpcNotice: 'RPC mode active — showing lock-pool peers only.',
+  loadFailed: 'Failed to load peers.',
+  rotatedNotice: 'Dropped {count} peer connection(s). Redialling…',
+  rotateFailed: 'Failed to rotate peers.',
+  detailTitle: 'Peer Details',
+  pool: 'Pool',
+  services: 'Services',
+  compactFilters: 'Compact Filters',
+  direction: 'Direction',
+  userAgent: 'User Agent',
+  version: 'Version',
+  height: 'Height',
+  ping: 'Ping',
+  connected: 'Connected',
+  sent: 'Sent',
+  received: 'Received',
+  supported: 'Supported',
+  unsupported: 'No',
+  none: '—',
+} as const
+
+export const TOOLS_REPAIR_COPY = {
+  rescanTitle: 'Rescan Wallet',
+  rescanStart: 'Start Rescan',
+  rescanning: 'Rescanning…',
+  cancelRescan: 'Cancel',
+  modeBirth: 'From Birth',
+  modeDate: 'From Date',
+  modeHeight: 'Custom Height',
+  modeGenesis: 'From Genesis',
+  heightPlaceholder: 'Block height (e.g. 2000000)',
+  estimatedBlock: 'Estimated block: {height}',
+  invalidHeight: 'Enter a valid block height.',
+  rescanStarted: 'Rescan started from block {height}.',
+  rescanCancelled: 'Rescan cancelled.',
+  rescanFailed: 'Rescan failed.',
+  actionsTitle: 'Wallet Actions',
+  dropUnconfirmedTitle: 'Drop Unconfirmed',
+  dropUnconfirmedLabel: 'Clear pending local transactions.',
+  dropUnconfirmedAction: 'Drop',
+  dropConfirmTitle: 'Drop Unconfirmed Transactions',
+  dropConfirmBody: 'Remove unconfirmed, unlocked local transactions from the store? Confirmed funds are unaffected.',
+  droppedResult: 'Dropped {count} unconfirmed transaction(s).',
+  abandonTitle: 'Abandon Transaction',
+  abandonPlaceholder: '64-character transaction ID',
+  abandonAction: 'Abandon',
+  abandonConfirmTitle: 'Abandon Transaction',
+  abandonConfirmBody: 'Mark this unconfirmed transaction abandoned and release its inputs locally?',
+  abandonedResult: 'Transaction abandoned.',
+  invalidTxid: 'Enter a valid 64-character hex transaction ID.',
+  resetTitle: 'Reset Sync Data',
+  resetLabel: 'Wipe chain.db and resync network.',
+  resetAction: 'Reset',
+  resetConfirmTitle: 'Reset Sync Data',
+  resetConfirmBody: 'Stop sync, delete local chain data for this network, and resync from scratch?',
+  resetResult: 'Sync data reset.',
+  assetLocksTitle: 'Asset Locks',
+  noStuckLocks: 'No stuck asset locks.',
+  lockTxid: 'Funding TXID',
+  lockAmount: 'Amount',
+  lockPhase: 'Status',
+  resumeLock: 'Resume',
+  dismissLock: 'Dismiss',
+  resumeModalTitle: 'Resume Asset Lock',
+  resumeModalBody: 'Enter your wallet password to resume this pending asset lock.',
+  passwordLabel: 'Wallet password',
+  resumedResult: 'Asset lock resumed.',
+  dismissedResult: 'Asset lock dismissed.',
+  confirmCancel: 'Cancel',
+  actionFailed: 'Repair action failed.',
+  dismissOutcome: 'Dismiss',
+} as const
+
+export const TOOLS_ADDRESS_BOOK_COPY = {
+  searchPlaceholder: 'Search label or address…',
+  addButton: 'Add Contact',
+  editTitle: 'Edit Contact',
+  addTitle: 'Add Contact',
+  labelField: 'Label',
+  labelPlaceholder: 'Contact name',
+  addressField: 'Dash address',
+  addressPlaceholder: 'Enter a valid Dash address',
+  saveButton: 'Save',
+  savingButton: 'Saving…',
+  cancelButton: 'Cancel',
+  deleteTitle: 'Delete Contact',
+  deleteBody: 'Remove "{label}" from your address book?',
+  deleteButton: 'Delete',
+  deletingButton: 'Deleting…',
+  copyLabel: 'Copy address',
+  qrLabel: 'Show QR code',
+  editLabel: 'Edit contact',
+  deleteLabel: 'Delete contact',
+  empty: 'No contacts saved.',
+  emptySearch: 'No matching contacts found.',
+  savedToast: 'Contact saved.',
+  deletedToast: 'Contact deleted.',
+  requiredError: 'Label and address are required.',
+  invalidAddressError: 'Enter a valid Dash address for this network.',
+  duplicateAddressError: 'This address is already saved.',
+} as const
+
+export const RESCAN_POLL_MS = 1_000
+export const PEERS_SORT_COLUMNS = [
+  { key: 'address', label: 'Address', align: 'left' },
+  { key: 'direction', label: 'Direction', align: 'left' },
+  { key: 'userAgent', label: 'User Agent', align: 'left' },
+  { key: 'protocolVersion', label: 'Version', align: 'right' },
+  { key: 'startHeight', label: 'Height', align: 'right' },
+  { key: 'pingMs', label: 'Ping', align: 'right' },
+  { key: 'connectedSince', label: 'Connected', align: 'right' },
+  { key: 'bytesSent', label: 'Sent', align: 'right' },
+  { key: 'bytesRecv', label: 'Received', align: 'right' },
+] as const

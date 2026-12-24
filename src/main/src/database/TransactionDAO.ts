@@ -374,8 +374,21 @@ export class TransactionDAO {
   }
 
   // Manual "abandon" and automatic conflict resolution. No-op once confirmed.
-  abandonTransaction = async (walletId: string, txid: string): Promise<void> => {
-    await this.knex.transaction(trx => abandonWithinTrx(trx, walletId, txid))
+  abandonTransaction = async (walletId: string, txid: string): Promise<boolean> => {
+    return this.knex.transaction(trx => abandonWithinTrx(trx, walletId, txid))
+  }
+
+  dropUnconfirmedTransactions = async (walletId: string): Promise<number> => {
+    return this.knex.transaction(async trx => {
+      const rows = await trx('transactions')
+        .select('txid')
+        .where({wallet_id: walletId, block_height: 0, instant_locked: false, chainlocked: false})
+      let dropped = 0
+      for (const row of rows) {
+        if (await abandonWithinTrx(trx, walletId, row.txid as string)) dropped++
+      }
+      return dropped
+    })
   }
 
   // WalletSyncUtxo shape, so the renderer and the cfilter worker's
@@ -677,9 +690,9 @@ export class TransactionDAO {
 
 // Frees only inputs held pending, never a confirmed spend, then deletes the
 // phantom rows. Confirmed txs are left untouched.
-async function abandonWithinTrx(trx: Knex.Transaction, walletId: string, txid: string): Promise<void> {
+async function abandonWithinTrx(trx: Knex.Transaction, walletId: string, txid: string): Promise<boolean> {
   const tx = await trx('transactions').select('block_height').where({wallet_id: walletId, txid}).first()
-  if (!tx || tx.block_height > 0) return
+  if (!tx || tx.block_height > 0) return false
   await trx('transaction_outputs')
     .where({wallet_id: walletId, spent_in_txid: txid})
     .whereNull('spent_at_height')
@@ -687,6 +700,7 @@ async function abandonWithinTrx(trx: Knex.Transaction, walletId: string, txid: s
   await trx('transaction_outputs').where({wallet_id: walletId, txid}).delete()
   await trx('transaction_inputs').where({wallet_id: walletId, txid}).delete()
   await trx('transactions').where({wallet_id: walletId, txid}).delete()
+  return true
 }
 
 // Collapses the cartesian-product join rows into one Transaction per txid.

@@ -20,7 +20,8 @@ import {TransactionDAO} from '../../database/TransactionDAO'
 import {P2PCommand, P2PEvent} from '../../../p2p/types/messages'
 import {BroadcastPolicyOverrides, BroadcastResult} from '../../../p2p/types/broadcast'
 import {AppliedBlock, AppliedTx, GapExhausted, WalletSyncStatus, WatchAddress} from '../../../p2p/types/walletSync'
-import {PeerInfo, PeerProbeResult} from '../../../p2p/types/pool'
+import {DetailedPeerInfo, PeerInfo, PeerProbeResult} from '../../../p2p/types/pool'
+import type {RescanState} from '../../types/WalletRepair'
 import {randomUUID} from 'crypto'
 import {GENESIS} from '../../../p2p/constants'
 import {peerOverridesKey} from '../../../p2p/net/peerOverrides'
@@ -85,6 +86,9 @@ export class WalletSyncService {
   // Same correlation as the broadcasts, minus the failure path: a peer list
   // nobody could produce is an empty one, not an error.
   private pendingPeerRequests = new Map<string, (peers: PeerInfo[]) => void>()
+  private pendingDetailedPeerRequests = new Map<string, (peers: DetailedPeerInfo[]) => void>()
+  private pendingRotateRequests = new Map<string, (droppedCount: number) => void>()
+  private rescanStates = new Map<string, RescanState>()
   // Answered per request like the peer list, but a failure has to reach the
   // caller: an unanswered probe is not evidence that a peer is unreachable.
   private pendingProbes = new Map<string, {resolve: (result: PeerProbeResult) => void; reject: (err: Error) => void}>()
@@ -203,6 +207,11 @@ export class WalletSyncService {
       this.pendingBroadcasts.clear()
       for (const resolve of this.pendingPeerRequests.values()) resolve([])
       this.pendingPeerRequests.clear()
+      for (const resolve of this.pendingDetailedPeerRequests.values()) resolve([])
+      this.pendingDetailedPeerRequests.clear()
+      for (const resolve of this.pendingRotateRequests.values()) resolve(0)
+      this.pendingRotateRequests.clear()
+      this.rescanStates.clear()
       for (const [requestId, probe] of this.pendingProbes) {
         probe.reject(new Error(`p2p utility process exited (code=${code}) before peer probe ${requestId} answered${crashDetail}`))
       }
@@ -311,6 +320,27 @@ export class WalletSyncService {
         this.pendingPeerRequests.delete(data.requestId)
         resolve(data.peers)
       }
+    } else if (data.type === 'detailedPeers') {
+      const resolve = this.pendingDetailedPeerRequests.get(data.requestId)
+      if (resolve) {
+        this.pendingDetailedPeerRequests.delete(data.requestId)
+        resolve(data.peers)
+      }
+    } else if (data.type === 'rotatePeersResult') {
+      const resolve = this.pendingRotateRequests.get(data.requestId)
+      if (resolve) {
+        this.pendingRotateRequests.delete(data.requestId)
+        resolve(data.droppedCount)
+      }
+    } else if (data.type === 'rescanProgress') {
+      this.rescanStates.set(data.walletId, {
+        walletId: data.walletId,
+        active: data.active,
+        fromHeight: data.fromHeight,
+        currentHeight: data.currentHeight,
+        targetHeight: data.targetHeight,
+        startedAt: data.startedAt,
+      })
     } else if (data.type === 'peerProbe') {
       const probe = this.pendingProbes.get(data.requestId)
       if (probe) {
@@ -604,6 +634,96 @@ export class WalletSyncService {
       })
       this.send({type: 'getConnectedPeers', requestId})
     })
+  }
+
+  getDetailedPeers = (): Promise<DetailedPeerInfo[]> => {
+    if (!this.child) return Promise.resolve([])
+    const requestId = randomUUID()
+    return new Promise<DetailedPeerInfo[]>(resolve => {
+      const timer = setTimeout(() => {
+        this.pendingDetailedPeerRequests.delete(requestId)
+        log.warn(`getDetailedPeers ${requestId} unanswered after ${PEER_INFO_TIMEOUT_MS}ms`)
+        resolve([])
+      }, PEER_INFO_TIMEOUT_MS)
+      this.pendingDetailedPeerRequests.set(requestId, peers => {
+        clearTimeout(timer)
+        resolve(peers)
+      })
+      this.send({type: 'getDetailedPeers', requestId})
+    })
+  }
+
+  rotatePeers = (): Promise<number> => {
+    if (!this.child) return Promise.resolve(0)
+    const requestId = randomUUID()
+    return new Promise<number>(resolve => {
+      const timer = setTimeout(() => {
+        this.pendingRotateRequests.delete(requestId)
+        log.warn(`rotatePeers ${requestId} unanswered after ${PEER_INFO_TIMEOUT_MS}ms`)
+        resolve(0)
+      }, PEER_INFO_TIMEOUT_MS)
+      this.pendingRotateRequests.set(requestId, droppedCount => {
+        clearTimeout(timer)
+        resolve(droppedCount)
+      })
+      this.send({type: 'rotatePeers', requestId})
+    })
+  }
+
+  rescanFromHeight = async (walletId: string, fromHeight: number): Promise<RescanState> => {
+    const height = Math.max(1, Math.floor(fromHeight))
+    await this.enqueuePersist(async () => {
+      await this.transactionDAO.resetCursor(walletId, Math.max(0, height - 1))
+    })
+    const startedAt = Math.floor(Date.now() / 1000)
+    const targetHeight = Math.max(this.status.tipHeight, this.status.cfilterScanHeight, height)
+    const initial: RescanState = {
+      walletId,
+      active: true,
+      fromHeight: height,
+      currentHeight: height,
+      targetHeight: targetHeight > 0 ? targetHeight : null,
+      startedAt,
+    }
+    this.rescanStates.set(walletId, initial)
+    if (this.activeWalletId === walletId && this.child) {
+      this.send({type: 'rescanFromHeight', walletId, fromHeight: height})
+    } else {
+      await this.startSync(walletId)
+    }
+    return this.rescanStates.get(walletId) ?? initial
+  }
+
+  cancelRescan = (walletId: string): RescanState => {
+    const prev = this.rescanStates.get(walletId)
+    if (this.child) {
+      this.send({type: 'cancelRescan', walletId})
+    }
+    const next: RescanState = {
+      walletId,
+      active: false,
+      fromHeight: prev?.fromHeight ?? 1,
+      currentHeight: this.status.cfilterScanHeight > 0 ? this.status.cfilterScanHeight : (prev?.currentHeight ?? null),
+      targetHeight: prev?.targetHeight ?? null,
+      startedAt: prev?.startedAt ?? null,
+    }
+    this.rescanStates.set(walletId, next)
+    return next
+  }
+
+  getRescanState = (walletId: string): RescanState => {
+    return this.rescanStates.get(walletId) ?? {
+      walletId,
+      active: false,
+      fromHeight: 1,
+      currentHeight: this.status.walletId === walletId && this.status.cfilterScanHeight > 0 ? this.status.cfilterScanHeight : null,
+      targetHeight: this.status.walletId === walletId && this.status.tipHeight > 0 ? this.status.tipHeight : null,
+      startedAt: null,
+    }
+  }
+
+  notifyWalletDataChanged = (walletId: string): void => {
+    this.markWalletDataChanged(walletId)
   }
 
   // Dials one entry for a version handshake and reports what it found. Runs in

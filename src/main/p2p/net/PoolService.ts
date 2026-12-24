@@ -9,7 +9,7 @@ import {FALLBACK_PEERS, PEER_KEEPALIVE_DELAY_MS, POOL_ADDRESS_RESERVE, POOL_CONN
 // parallel pools fight for the same peer addresses and make peer-state
 // coordination (who serves filters, who leads a race) impossible.
 
-import {PeerInfo, PoolServiceEventMap, PoolServiceOptions} from '../types/pool'
+import {DetailedPeerInfo, PeerInfo, PoolServiceEventMap, PoolServiceOptions} from '../types/pool'
 import {DIAL_LIFECYCLE_EVENTS, FORWARDED_EVENTS} from '../constants'
 import {Logger} from '../../src/utils/logger'
 
@@ -56,6 +56,50 @@ export class PoolService extends EventEmitter {
     pingMs: this.pingRtt.get(peer) ?? null,
   }))
 
+  detailedPeerInfo = (): DetailedPeerInfo[] => [...this.readyPeers].map(peer => {
+    const socket = peer.socket as { bytesRead?: number; bytesWritten?: number } | null
+    return {
+      pool: this.label,
+      address: `${peer.host}:${peer.port}`,
+      host: peer.host,
+      port: peer.port,
+      direction: 'outbound',
+      userAgent: peer.subversion || null,
+      protocolVersion: peer.version > 0 ? peer.version : null,
+      startHeight: peer.bestHeight > 0 ? peer.bestHeight : null,
+      pingMs: this.pingRtt.get(peer) ?? null,
+      connectedSince: this.connectedSince.get(peer) ?? null,
+      bytesSent: typeof socket?.bytesWritten === 'number' ? socket.bytesWritten : null,
+      bytesRecv: typeof socket?.bytesRead === 'number' ? socket.bytesRead : null,
+      services: this.peerServices.get(peer) ?? null,
+      supportsCompactFilters: this.filterCapablePeers.has(peer),
+    }
+  })
+
+  rotatePeers = (): number => {
+    if (this.stopped) return 0
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const pool = this.pool as any
+    const peers = Object.values(pool._connectedPeers ?? {}) as Peer[]
+    let dropped = 0
+    for (const peer of peers) {
+      dropped++
+      this.readyPeers.delete(peer)
+      this.filterCapablePeers.delete(peer)
+      this.registry.release(peerTarget(peer), peer)
+      try { peer.disconnect() } catch { /* already gone */ }
+    }
+    this.readyPeers.clear()
+    this.filterCapablePeers.clear()
+    this.stalledFills = 0
+    this.lastMessageAt = Date.now()
+    this.silenceProbedAt = null
+    pool.maxSize = this.maxConnections
+    pool._fillConnections()
+    this.log.info(`rotated peers: dropped ${dropped} connection(s) and redialling`)
+    return dropped
+  }
+
   private readonly label: string
   private readonly customPeers: string[]
   private readonly readyTarget: number
@@ -83,6 +127,7 @@ export class PoolService extends EventEmitter {
   // ping. Weak so a dropped peer takes its entry with it.
   private readonly pingSent = new WeakMap<Peer, {nonce: string; at: number}>()
   private readonly pingRtt = new WeakMap<Peer, number>()
+  private readonly connectedSince = new WeakMap<Peer, number>()
   // Per peer rather than per pool: peers seat continuously, and a pool-wide
   // interval leaves everyone that arrived after the last one unmeasured until
   // the next.
@@ -529,6 +574,7 @@ export class PoolService extends EventEmitter {
     // workers subscribing meant two lines per event saying the same thing.
     this.pool.on('peerready', (peer: Peer) => {
       this.readyPeers.add(peer)
+      this.connectedSince.set(peer, Math.floor(Date.now() / 1000))
       const cf = ((this.peerServices.get(peer) ?? 0n) & BigInt(NODE_COMPACT_FILTERS)) !== 0n
       if (cf) this.filterCapablePeers.add(peer)
       this.seatedDials++

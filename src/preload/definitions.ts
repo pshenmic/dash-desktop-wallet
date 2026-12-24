@@ -1,5 +1,7 @@
 // The wallet has exactly two networks. Spelling it `string` on some signatures
 // and the union on others let an unchecked value reach the IPC boundary.
+type RescanStart = { kind: 'birth' } | { kind: 'genesis' } | { kind: 'height'; height: number }
+
 type Network = 'mainnet' | 'testnet'
 
 type TaxCategory = 'income' | 'expense' | 'masternode_reward' | 'transfer' | 'gift' | 'mining' | 'trading'
@@ -162,6 +164,14 @@ export const apiDefinitions = (ipcRenderer) => ({
   signTransaction: (walletId: string, txHex: string, inputs: SignTransactionInput[], password: string) => ipcRenderer.invoke('signTransaction', walletId, txHex, inputs, password),
   signMessage: (walletId: string, address: string, message: string, password: string): Promise<string> => ipcRenderer.invoke('signMessage', walletId, address, message, password),
   verifyMessage: (address: string, message: string, signature: string, network: Network) => ipcRenderer.invoke('verifyMessage', address, message, signature, network),
+  getNodeInfo: (walletId: string) => ipcRenderer.invoke('getNodeInfo', walletId),
+  getDetailedPeers: (network: Network) => ipcRenderer.invoke('getDetailedPeers', network),
+  rotatePeers: (network: Network) => ipcRenderer.invoke('rotatePeers', network),
+  startWalletRescan: (walletId: string, start: RescanStart) => ipcRenderer.invoke('startWalletRescan', walletId, start),
+  cancelWalletRescan: (walletId: string) => ipcRenderer.invoke('cancelWalletRescan', walletId),
+  getRescanState: (walletId: string) => ipcRenderer.invoke('getRescanState', walletId),
+  dropUnconfirmedTransactions: (walletId: string) => ipcRenderer.invoke('dropUnconfirmedTransactions', walletId),
+  abandonTransaction: (walletId: string, txid: string) => ipcRenderer.invoke('abandonTransaction', walletId, txid),
   getTxLockStatus: (walletId: string, txid: string) => ipcRenderer.invoke('getTxLockStatus', walletId, txid),
   estimateFee: (walletId: string, operation: string, params: unknown) => ipcRenderer.invoke('estimateFee', walletId, operation, params),
   previewTransaction: (walletId: string, operation: string, params: unknown) => ipcRenderer.invoke('previewTransaction', walletId, operation, params),

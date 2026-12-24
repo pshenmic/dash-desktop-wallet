@@ -27,6 +27,18 @@ export interface PeerInfo {
   pingMs: number | null
 }
 
+export interface DetailedPeerInfo extends PeerInfo {
+  address: string
+  direction: 'inbound' | 'outbound'
+  protocolVersion: number | null
+  startHeight: number | null
+  connectedSince: number | null
+  bytesSent: number | null
+  bytesRecv: number | null
+  services: bigint | null
+  supportsCompactFilters: boolean
+}
+
 // `error` carries why a probe dial ended short — refused, timed out, or closed
 // before the handshake.
 export interface PeerProbeResult {
