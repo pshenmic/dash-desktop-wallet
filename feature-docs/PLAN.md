@@ -110,7 +110,7 @@ Each feature branch writes `feature-docs/<slug>.md` and stores its Dark + Light 
 - [x] **1.7** `backups-core-compat` — Encrypted `.dwbackup` Backups, Automatic Backups & Dash Core Import/Export (`wallet.dat`, `dumpwallet`, `importdescriptors`) *(no migration)*
 
 #### Batch 3 — Wallet Repair/Peers & DashPay / Platform Tokens (3 parallel features)
-- [ ] **1.8** `wallet-tools-repair` — Node/Network Information, Live Peers Inspector, Wallet Repair (Rescan / Abandon / Stuck Locks) & Address Book Manager *(no migration)*
+- [x] **1.8** `wallet-tools-repair` — Node/Network Information, Live Peers Inspector, Wallet Repair (Rescan / Abandon / Stuck Locks) & Address Book Manager *(no migration)*
 - [x] **1.9** `dashpay-enhancements` — DashPay Profile/Avatar Editor, Notifications Feed, Share/QR, Tip Addresses, Invitations & App Connect / Signing *(migration `0031`)*
 - [x] **1.10** `platform-tokens` — Dash Platform Tokens Watchlist, Proved Balances, History & Transfer *(migration `0032`)*
 
