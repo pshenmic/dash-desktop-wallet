@@ -502,7 +502,18 @@ export class WalletService {
     source?: CoreSpendSource,
     changeTo?: string,
   ): Promise<SendResult> {
-    return this.send(walletId, password, async () => recipients, source, changeTo)
+    const {result} = await this.sendWithRaw(walletId, password, async () => recipients, source, changeTo)
+    return result
+  }
+
+  async sendTransactionWithRaw(
+    walletId: string,
+    recipients: CoreRecipient[],
+    password: string,
+    source?: CoreSpendSource,
+    changeTo?: string,
+  ): Promise<{result: SendResult; rawTx: Uint8Array}> {
+    return this.sendWithRaw(walletId, password, async () => recipients, source, changeTo)
   }
 
   private async signingKeys(wallet: Wallet): Promise<Map<string, SigningKey>> {
@@ -614,6 +625,17 @@ export class WalletService {
     source?: CoreSpendSource,
     changeTo?: string,
   ): Promise<SendResult> {
+    const {result} = await this.sendWithRaw(walletId, password, resolveRecipients, source, changeTo)
+    return result
+  }
+
+  private async sendWithRaw(
+    walletId: string,
+    password: string,
+    resolveRecipients: (wallet: Wallet, seed: Uint8Array) => Promise<CoreRecipient[]>,
+    source?: CoreSpendSource,
+    changeTo?: string,
+  ): Promise<{result: SendResult; rawTx: Uint8Array}> {
     const {tx, inputTotal, changeAddress, recipients, amountDuffs} = await withUnlockedWallet(this.walletDAO, walletId, password, async ({wallet, seed}) => {
       const recipients = await resolveRecipients(wallet, seed)
       const amountDuffs = requireCoreRecipients(recipients)
@@ -649,6 +671,7 @@ export class WalletService {
       return {tx, inputTotal, changeAddress, recipients, amountDuffs}
     })
 
+    const rawTx = new Uint8Array(tx.bytes())
     const broadcast = await this.walletSyncService.broadcastTransaction(tx.hex())
 
     const outputTotal = tx.outputs.reduce((sum, output) => sum + output.satoshis, 0n)
@@ -656,11 +679,14 @@ export class WalletService {
     const hasChange = tx.outputs.length > recipients.length
 
     return {
-      txid: broadcast.txid,
-      amount: amountDuffs,
-      fee: actualFee,
-      changeAddress: hasChange ? changeAddress : null,
-      peersAcked: broadcast.peersDelivered.length,
+      result: {
+        txid: broadcast.txid,
+        amount: amountDuffs,
+        fee: actualFee,
+        changeAddress: hasChange ? changeAddress : null,
+        peersAcked: broadcast.peersDelivered.length,
+      },
+      rawTx,
     }
   }
 }

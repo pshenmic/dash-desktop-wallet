@@ -18,6 +18,7 @@ import { GPUInfo } from './src/types/Log'
 import packageJSON from '../../package.json'
 import {registerHandler} from './src/utils/ipcHandler'
 import {Logger} from './src/utils/logger'
+import {extractDeepLinkUri, redactPaymentUri} from './src/utils/bip21'
 
 const log = new Logger('startup')
 const shutdown = new Logger('shutdown')
@@ -64,6 +65,38 @@ const backend = new WalletBackend()
 const customTitleBar = process.platform !== 'darwin' && !(app.commandLine?.hasSwitch(SYSTEM_TITLE_BAR_SWITCH) ?? false)
 
 let mainWindow: BrowserWindow | null = null;
+let pendingDeepLinkUri: string | null = extractDeepLinkUri(process.argv)
+
+const forwardDeepLinkUri = (uri: string): void => {
+  log.info('deep-link received:', redactPaymentUri(uri))
+  if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isLoading()) {
+    if (mainWindow.isMinimized()) mainWindow.restore()
+    mainWindow.focus()
+    mainWindow.webContents.send('deep-link-uri', uri)
+  } else {
+    pendingDeepLinkUri = uri
+  }
+}
+
+const gotSingleInstanceLock = app.requestSingleInstanceLock()
+if (!gotSingleInstanceLock && (app.isPackaged || pendingDeepLinkUri !== null)) {
+  app.quit()
+}
+
+app.on('second-instance', (_event, argv) => {
+  const uri = extractDeepLinkUri(argv)
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow.isMinimized()) mainWindow.restore()
+    mainWindow.focus()
+  }
+  if (uri) forwardDeepLinkUri(uri)
+})
+
+app.on('open-url', (event, url) => {
+  event.preventDefault()
+  const uri = extractDeepLinkUri([url])
+  if (uri) forwardDeepLinkUri(uri)
+})
 
 const windowStatePath = dataPath(WindowStateFilename)
 
@@ -173,6 +206,14 @@ const createWindow = (): void => {
   } else {
     mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
   }
+
+  mainWindow.webContents.on('did-finish-load', () => {
+    if (pendingDeepLinkUri && mainWindow && !mainWindow.isDestroyed()) {
+      const uri = pendingDeepLinkUri
+      pendingDeepLinkUri = null
+      mainWindow.webContents.send('deep-link-uri', uri)
+    }
+  })
 }
 
 // Dark mode
@@ -241,6 +282,16 @@ app.whenReady().then(() => {
   // its own AUMID, and overriding it detaches the window from its Start entry.
   if (!process.windowsStore) {
     electronApp.setAppUserModelId('org.pshenmic.dashdesktop')
+  }
+
+  try {
+    if (process.defaultApp && process.argv.length >= 2) {
+      app.setAsDefaultProtocolClient('dash', process.execPath, [process.argv[1]])
+    } else {
+      app.setAsDefaultProtocolClient('dash')
+    }
+  } catch (err) {
+    log.warn('failed to register dash: protocol handler:', err)
   }
 
   initAppMenu({ getMainWindow: () => mainWindow, customTitleBar })

@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
-import { Button, Text } from "@renderer/components/dash-ui-kit-extended";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { Button, PlusIcon, Text } from "@renderer/components/dash-ui-kit-extended";
+import { QrCodeIcon } from "@renderer/components/dash-ui-kit-extended/icons";
+import Alert from "@renderer/components/ui/Alert";
 import P2pSyncAlert from "@renderer/components/ui/P2pSyncAlert";
 import PasswordField from "@renderer/components/ui/PasswordField";
 import RetryButton from "@renderer/components/ui/RetryButton";
@@ -78,13 +80,15 @@ import { ShieldedSyncPhase } from "@renderer/enums/ShieldedSyncPhase";
 import { ShieldedSpendPhase } from "@renderer/enums/ShieldedSpendPhase";
 import { AssetLockFundingPhase } from "@renderer/enums/AssetLockFundingPhase";
 import { AssetLockFundingKind } from "@renderer/enums/AssetLockFundingKind";
+import { AlertTone } from "@renderer/enums/AlertTone";
 import { SegmentedControlAppearance } from "@renderer/enums/SegmentedControlAppearance";
 import { SendMode } from "@renderer/enums/SendMode";
 import { API } from "@renderer/api";
-import { AssetLockFundingState, ShieldedSpendState } from "@renderer/api/types";
+import { AssetLockFundingState, ParsedPaymentUri, ShieldedSpendState } from "@renderer/api/types";
 import type { AdvancedSendRoute, SendDraft } from "@renderer/types/SendDraft";
 import type { CoinControlSelection } from "@renderer/types/CoinControl";
 import type { SendPreviewRequest } from "@renderer/types/SendTransactionPreview";
+import type { PendingUriLocationState, UriBannerData } from "@renderer/types/Uri";
 import { sendPreviewParams, sendPreviewRequestKey } from "@renderer/utils/sendTransactionPreview";
 import { AUTOMATIC_COIN_CONTROL, COIN_CONTROL_INVALID_MESSAGE } from "@renderer/constants/coinControl";
 import { DASH_UNIT } from "@renderer/constants/balance";
@@ -101,6 +105,14 @@ import { withParams } from "@renderer/utils/searchParams";
 import { isEmphasizedCopy } from "@renderer/utils/pageHeader";
 import SignTransactionPanel from "./SignTransactionPanel";
 import { CHIP_VALUE, SURFACE_SECTION } from "@renderer/constants/surfaces";
+import { QR_ACCEPTED_IMAGE_TYPES, URI_BANNER_COPY } from "@renderer/constants/uri";
+import {
+  destinationKindForUriClass,
+  extractUriBanner,
+  findDuplicateRecipients,
+  isPaymentUriCandidate,
+  uriRejectionMessage,
+} from "@renderer/utils/uriRouting";
 import { coreSendChangeTo } from "@renderer/utils/changeAddress";
 import { INVALID_WALLET_PASSWORD_MESSAGE, sendPageData, WITHDRAWAL_SUCCESS_NOTE } from "@renderer/constants";
 import { AUTOMATIC_PLATFORM_SELECTION, AUTOMATIC_SOURCE_LABELS, DESTINATION_PLACEHOLDERS, INVALID_DESTINATION_MESSAGES, OPERATION_FUNDING_KINDS, UNFINISHED_FUNDING_LABELS } from "@renderer/constants/sendPages";
@@ -131,6 +143,9 @@ import ShieldConfirmModal from "@renderer/components/modal/ShieldConfirmModal";
 import ShieldedSpendModal from "@renderer/components/modal/ShieldedSpendModal";
 import ShieldedUnlockModal from "@renderer/components/modal/ShieldedUnlockModal";
 import DismissAssetLockFundingModal from "@renderer/components/modal/DismissAssetLockFundingModal";
+import QrScanModal from "@renderer/components/modal/QrScanModal";
+import Bip70PaymentSheet from "@renderer/components/modal/Bip70PaymentSheet";
+import DuplicateRecipientsModal from "@renderer/components/modal/DuplicateRecipientsModal";
 
 export default function TransferHub(): React.JSX.Element {
   const { status } = useAuth()
@@ -144,6 +159,8 @@ function WalletTransferHub(): React.JSX.Element {
   const network = status?.network ?? null
 
   const [searchParams, setSearchParams] = useSearchParams()
+  const location = useLocation()
+  const navigate = useNavigate()
   const pageMode: TransferPageMode = searchParams.get(TRANSFER_MODE_PARAM) === 'sign' ? 'sign' : 'send'
   const changePageMode = (nextMode: TransferPageMode): void => {
     if (nextMode === pageMode) return
@@ -189,6 +206,13 @@ function WalletTransferHub(): React.JSX.Element {
   const [resumeOpen, setResumeOpen] = useState(false)
   const [dismissConfirmOpen, setDismissConfirmOpen] = useState(false)
   const [dismissBusy, setDismissBusy] = useState(false)
+  const [qrOpen, setQrOpen] = useState(false)
+  const [bip70Uri, setBip70Uri] = useState<string | null>(null)
+  const [uriBanner, setUriBanner] = useState<UriBannerData | null>(null)
+  const [dragOverUri, setDragOverUri] = useState(false)
+  const [duplicateConfirmOpen, setDuplicateConfirmOpen] = useState(false)
+  const [pendingDuplicateAction, setPendingDuplicateAction] = useState<'preview' | 'submit' | null>(null)
+  const duplicateBypassRef = useRef(false)
 
   useEffect(() => {
     if (passwordError && !verifying) document.getElementById(SIMPLE_SEND_PASSWORD_ID)?.focus()
@@ -655,6 +679,7 @@ function WalletTransferHub(): React.JSX.Element {
     setRecipientsOpen(false)
     setPreviewOpen(false)
     setReview(null)
+    setUriBanner(null)
     const resetDraft = resetCurrentSendRoute(draftRef.current)
     draftRef.current = resetDraft
     setDraftState(resetDraft)
@@ -730,6 +755,8 @@ function WalletTransferHub(): React.JSX.Element {
         validate={address => isValidDestinationAddress(toKind, address, network)}
         invalid={destinationError != null}
         onChange={setToValue}
+        onUriPaste={uri => { void handlePaymentUri(uri) }}
+        onScanQr={() => setQrOpen(true)}
         data={{ ...sendPageData.recipient, placeholder: destinationPlaceholder }}
         ownOptions={ownRecipients}
         ownOptionsHeading={toKind === DestinationKind.Identity ? 'Your identities' : 'Your addresses'}
@@ -739,8 +766,34 @@ function WalletTransferHub(): React.JSX.Element {
       />
     )
   }
+  const uriBannerElement = uriBanner ? (
+    <Alert
+      tone={AlertTone.Info}
+      icon={<QrCodeIcon size={16} color="currentColor" />}
+      title={URI_BANNER_COPY.title}
+      description={
+        <span className="flex flex-col gap-0.5 break-words">
+          {uriBanner.label && <span><strong>{URI_BANNER_COPY.labelField}:</strong> {uriBanner.label}</span>}
+          {uriBanner.message && <span><strong>{URI_BANNER_COPY.messageField}:</strong> {uriBanner.message}</span>}
+          {uriBanner.memo && <span><strong>{URI_BANNER_COPY.memoField}:</strong> {uriBanner.memo}</span>}
+          {uriBanner.user && <span><strong>{URI_BANNER_COPY.userField}:</strong> {uriBanner.user}</span>}
+        </span>
+      }
+      actions={
+        <button
+          type="button"
+          onClick={() => setUriBanner(null)}
+          className="cursor-pointer text-xs font-medium dash-text-primary hover:opacity-70"
+        >
+          {URI_BANNER_COPY.dismiss}
+        </button>
+      }
+    />
+  ) : null
+
   const routeStep = (
     <>
+      {uriBannerElement}
       <TransferRouteCards
         from={<>
           <SourcePicker
@@ -1090,6 +1143,165 @@ function WalletTransferHub(): React.JSX.Element {
   const simpleSubmit = simpleSendSubmit({operation, sourceValid: signingSourceValid, password, verifying, prover})
   const presetPassword = advanced || previewOpen ? undefined : password
 
+  const activeDuplicateSummary = useMemo(
+    () => (advancedMulti && toKind !== DestinationKind.PlatformAddress
+      ? findDuplicateRecipients(activeRecipients)
+      : { duplicates: [], hasDuplicates: false }),
+    [advancedMulti, toKind, activeRecipients],
+  )
+
+  const applyParsedUri = useCallback((parsed: ParsedPaymentUri): void => {
+    const nextDestKind = destinationKindForUriClass(parsed.addressClass)
+    const nextAmount = parsed.amountDuffs !== null && parsed.amountDuffs > 0n ? davToDash(parsed.amountDuffs) : ''
+    amountInput.resetDraft()
+    updateDraft(current => {
+      const targetOp = resolveOperation(current.fromKind, nextDestKind)
+      if (current.advanced && targetOp != null) {
+        const currentRoute = getAdvancedSendRoute(current, targetOp)
+        const first = currentRoute.recipients[0] ?? { id: 'first', address: '', amount: '' }
+        const rest = currentRoute.recipients.slice(1)
+        return {
+          ...current,
+          toKind: nextDestKind,
+          toValue: parsed.address,
+          amount: nextAmount,
+          acked: false,
+          advancedRoutes: {
+            ...current.advancedRoutes,
+            [targetOp]: {
+              ...currentRoute,
+              recipients: [{ ...first, address: parsed.address, amount: nextAmount }, ...rest],
+            },
+          },
+        }
+      }
+      return {
+        ...current,
+        toKind: nextDestKind,
+        toValue: parsed.address,
+        amount: nextAmount,
+        acked: false,
+      }
+    })
+    setUriBanner(extractUriBanner(parsed))
+    if (pageMode === 'sign') changePageMode('send')
+  }, [amountInput, pageMode])
+
+  const handlePaymentUri = useCallback(async (rawText: string): Promise<void> => {
+    const trimmed = rawText.trim()
+    if (!trimmed) return
+    if (!isPaymentUriCandidate(trimmed)) {
+      if (trimmed.length > 0) {
+        if (draftRef.current.advanced && operation != null) {
+          const currentRoute = getAdvancedSendRoute(draftRef.current, operation)
+          const first = currentRoute.recipients[0] ?? { id: 'first', address: '', amount: '' }
+          updateAdvancedRoute({
+            recipients: [{ ...first, address: trimmed }, ...currentRoute.recipients.slice(1)],
+          })
+        } else {
+          setToValue(trimmed)
+        }
+        setUriBanner(null)
+        if (pageMode === 'sign') changePageMode('send')
+      }
+      return
+    }
+    if (!network) {
+      toast.error('No active network selected.')
+      return
+    }
+    try {
+      const parsed = await API.parsePaymentUri(trimmed, network)
+      if (parsed.kind === 'paymentRequest') {
+        if (pageMode === 'sign') changePageMode('send')
+        setBip70Uri(parsed.uri)
+        return
+      }
+      if (parsed.kind === 'accepted') {
+        applyParsedUri(parsed.uri)
+        return
+      }
+      toast.error(uriRejectionMessage(parsed.reason, parsed.detail))
+    } catch (err) {
+      toast.error(getErrorMessage(err))
+    }
+  }, [network, operation, pageMode, applyParsedUri])
+
+  useEffect(() => {
+    const state = location.state as PendingUriLocationState | null
+    const incoming = state?.paymentUri
+    if (!incoming || !network) return
+    navigate(location.pathname + location.search, { replace: true, state: null })
+    void handlePaymentUri(incoming)
+  }, [location.state, location.pathname, location.search, network, navigate, handlePaymentUri])
+
+  const handleQuickAddRecipient = (): void => {
+    if (!walletId) return
+    if (pageMode === 'sign') changePageMode('send')
+    const currentOp = resolveOperation(draftRef.current.fromKind, draftRef.current.toKind)
+    if (!draftRef.current.advanced) {
+      const next = setSendAdvanced(draftRef.current, true)
+      if (currentOp != null) {
+        const route = getAdvancedSendRoute(next, currentOp)
+        const updatedRecipients = route.recipients[0]?.address.trim()
+          ? [...route.recipients, { id: crypto.randomUUID(), address: '', amount: '' }]
+          : route.recipients
+        const withRow: SendDraft = {
+          ...next,
+          advancedRoutes: {
+            ...next.advancedRoutes,
+            [currentOp]: { ...route, recipients: updatedRecipients },
+          },
+        }
+        draftRef.current = withRow
+        setDraftState(withRow)
+        saveSendDraft(walletId, withRow)
+      } else {
+        draftRef.current = next
+        setDraftState(next)
+        saveSendDraft(walletId, next)
+      }
+    } else if (currentOp != null) {
+      const route = getAdvancedSendRoute(draftRef.current, currentOp)
+      if (route.recipients.length < recipientLimit && route.recipients[0]?.address.trim()) {
+        updateAdvancedRoute({
+          recipients: [...route.recipients, { id: crypto.randomUUID(), address: '', amount: '' }],
+        })
+      }
+    }
+    setRecipientsOpen(true)
+  }
+
+  const handleSendDrop = async (event: React.DragEvent<HTMLDivElement>): Promise<void> => {
+    event.preventDefault()
+    setDragOverUri(false)
+    const file = event.dataTransfer.files?.[0]
+    if (file && (QR_ACCEPTED_IMAGE_TYPES.has(file.type) || /\.(png|jpe?g|bmp|webp)$/i.test(file.name))) {
+      try {
+        const bytes = new Uint8Array(await file.arrayBuffer())
+        const res = await API.scanQrFromImage(bytes)
+        if (res.texts[0]) void handlePaymentUri(res.texts[0])
+      } catch (err) {
+        toast.error(getErrorMessage(err))
+      }
+      return
+    }
+    const text = (event.dataTransfer.getData('text/uri-list') || event.dataTransfer.getData('text/plain')).trim()
+    if (text && isPaymentUriCandidate(text)) {
+      void handlePaymentUri(text)
+    }
+  }
+
+  const confirmDuplicatesAndContinue = (): void => {
+    setDuplicateConfirmOpen(false)
+    const action = pendingDuplicateAction
+    setPendingDuplicateAction(null)
+    duplicateBypassRef.current = true
+    if (action === 'preview') showPreview()
+    else if (action === 'submit') signTransaction()
+    duplicateBypassRef.current = false
+  }
+
   const closePreview = (): void => {
     setPreviewOpen(false)
     setReview(null)
@@ -1097,6 +1309,11 @@ function WalletTransferHub(): React.JSX.Element {
 
   const showPreview = (): void => {
     if (!canSubmit || !walletId || !operation || !previewParams) return
+    if (activeDuplicateSummary.hasDuplicates && !duplicateBypassRef.current) {
+      setPendingDuplicateAction('preview')
+      setDuplicateConfirmOpen(true)
+      return
+    }
     setPreviewOpen(true)
     setReview({
       id: ++previewSequence.current,
@@ -1110,7 +1327,13 @@ function WalletTransferHub(): React.JSX.Element {
   }
 
   const signTransaction = (): void => {
-    if (signingSourceValid) setConfirmOpen(true)
+    if (!signingSourceValid) return
+    if (activeDuplicateSummary.hasDuplicates && !duplicateBypassRef.current) {
+      setPendingDuplicateAction('submit')
+      setDuplicateConfirmOpen(true)
+      return
+    }
+    setConfirmOpen(true)
   }
 
   const submitSimpleSend = async (): Promise<void> => {
@@ -1249,7 +1472,31 @@ function WalletTransferHub(): React.JSX.Element {
       </div>
       {pageMode === 'send' && (
         <div className="flex shrink-0 flex-col items-end gap-2">
-          <div className="flex h-10 items-center gap-3">
+          <div className="flex h-10 items-center gap-2">
+            {recipientLimit > 1 && (
+              <Button
+                type="button"
+                variant="outline"
+                colorScheme="primary-light"
+                size="compact"
+                onClick={handleQuickAddRecipient}
+                className="gap-1.5 rounded-xl"
+              >
+                <PlusIcon size={12} color="currentColor" />
+                Add Recipient
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              colorScheme="primary-light"
+              size="compact"
+              onClick={() => setQrOpen(true)}
+              className="gap-1.5 rounded-xl"
+            >
+              <QrCodeIcon size={14} color="currentColor" />
+              Scan QR
+            </Button>
             <SegmentedControl
               appearance={SegmentedControlAppearance.Pill}
               ariaLabel={SEND_MODE_LABEL}
@@ -1276,7 +1523,22 @@ function WalletTransferHub(): React.JSX.Element {
   }
 
   return (
-    <div className={"relative flex flex-col h-[calc(var(--app-vh)-8rem)] pb-4"} inert={confirmOpen || verifying || notesUnlockOpen || resumeOpen || dismissConfirmOpen}>
+    <div
+      className={`relative flex flex-col h-[calc(var(--app-vh)-8rem)] pb-4 ${dragOverUri ? 'ring-2 ring-inset ring-dash-brand/50 dark:ring-dash-mint/50 rounded-2xl' : ''}`}
+      inert={confirmOpen || verifying || notesUnlockOpen || resumeOpen || dismissConfirmOpen}
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes('text/plain') || e.dataTransfer.types.includes('text/uri-list') || e.dataTransfer.types.includes('Files')) {
+          e.preventDefault()
+          setDragOverUri(true)
+        }
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+          setDragOverUri(false)
+        }
+      }}
+      onDrop={(e) => { void handleSendDrop(e) }}
+    >
       {previewOpen && review && <SendTransactionPreview
         data={preview.data}
         loading={preview.loading}
@@ -1570,6 +1832,36 @@ function WalletTransferHub(): React.JSX.Element {
         isOpen={notesUnlockOpen}
         onClose={() => setNotesUnlockOpen(false)}
         walletId={walletId}
+      />
+
+      <QrScanModal
+        open={qrOpen}
+        onClose={() => setQrOpen(false)}
+        onResult={text => { void handlePaymentUri(text) }}
+      />
+
+      <Bip70PaymentSheet
+        open={bip70Uri !== null}
+        walletId={walletId}
+        uri={bip70Uri}
+        onClose={() => setBip70Uri(null)}
+        onFallbackAddress={applyParsedUri}
+        onPaid={() => {
+          if (walletId) {
+            refreshBalance(walletId)
+            refreshTransactions(walletId)
+          }
+        }}
+      />
+
+      <DuplicateRecipientsModal
+        open={duplicateConfirmOpen}
+        duplicates={activeDuplicateSummary.duplicates}
+        onClose={() => {
+          setDuplicateConfirmOpen(false)
+          setPendingDuplicateAction(null)
+        }}
+        onConfirm={confirmDuplicatesAndContinue}
       />
     </div>
   )

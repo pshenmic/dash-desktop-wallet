@@ -46,6 +46,8 @@ export interface RecipientInputProps {
   ownOptionsError?: string | null
   onRetryOwnOptions?: () => void
   hideAddressBook?: boolean
+  onUriPaste?: (uri: string) => void
+  onScanQr?: () => void
 }
 
 export interface SendRecipientError {

@@ -15,8 +15,10 @@ import { isValidDestinationAddress } from '@renderer/utils/destinationAddress'
 import { autocompleteContacts } from '@renderer/utils/matchingContacts'
 import { availableOwnRecipientOptions, matchingOwnOptions, recipientAddressBadge } from '@renderer/utils/ownRecipients'
 import { capSendAmount, recipientPercent, recipientRemainingDuffs, recipientSliderAmount, recipientTotalDuffs } from '@renderer/utils/sendRecipients'
+import { findDuplicateRecipients } from '@renderer/utils/uriRouting'
 import AllocationAmountRow from '@renderer/components/ui/AllocationAmountRow'
 import CreditsAmount from '@renderer/components/ui/CreditsAmount'
+import CustomBadge from '@renderer/components/ui/CustomBadge'
 import DenominationChips from '@renderer/components/ui/DenominationChips'
 import RecipientInput from './RecipientInput'
 
@@ -52,6 +54,18 @@ export default function SendRecipientsEditor({
   const addRecipient = (): void => {
     onChange([...recipients, {id: crypto.randomUUID(), address: '', amount: ''}])
   }
+  const clearAllRecipients = (): void => {
+    onChange([{id: crypto.randomUUID(), address: '', amount: ''}])
+  }
+  const duplicateSummary = findDuplicateRecipients(
+    recipients,
+    destination === DestinationKind.PlatformAddress,
+  )
+  const duplicateKeys = new Set(
+    duplicateSummary.duplicates.map((addr) =>
+      destination === DestinationKind.PlatformAddress ? addr.toLowerCase() : addr,
+    ),
+  )
 
   return (
     <div className={`mx-auto flex w-full max-w-170 min-w-0 flex-col ${SURFACE_PANEL}`}>
@@ -67,6 +81,15 @@ export default function SendRecipientsEditor({
         </div>
         <div className="ml-auto flex flex-wrap items-center justify-end gap-4">
           {headerAction}
+          {recipients.length > 1 && (
+            <button
+              type="button"
+              onClick={clearAllRecipients}
+              className="shrink-0 cursor-pointer text-xs font-medium dash-text-primary hover:opacity-70 focus-visible:ring-2 focus-visible:ring-dash-brand/40 dark:focus-visible:ring-dash-mint/40"
+            >
+              Clear All
+            </button>
+          )}
           {limit > 1 && (
             <button
               type="button"
@@ -152,10 +175,21 @@ export default function SendRecipientsEditor({
               />
             )
 
+          const normalizedRecipientAddr =
+            destination === DestinationKind.PlatformAddress
+              ? recipient.address.trim().toLowerCase()
+              : recipient.address.trim()
+          const isDuplicate = normalizedRecipientAddr.length > 0 && duplicateKeys.has(normalizedRecipientAddr)
+
           return (
             <section key={recipient.id} className="flex min-w-0 flex-col gap-3 rounded-[.875rem] dash-block px-4 py-3.5">
               <div className="flex items-center justify-between gap-3">
-                <Text size={12} weight="medium" color="brand" opacity={50}>{recipientLabel}</Text>
+                <div className="flex items-center gap-2">
+                  <Text size={12} weight="medium" color="brand" opacity={50}>{recipientLabel}</Text>
+                  {isDuplicate && destination !== DestinationKind.PlatformAddress && (
+                    <CustomBadge text="Duplicate" variant="warning" size="xs" />
+                  )}
+                </div>
                 {recipients.length > 1 && (
                   <button
                     type="button"
