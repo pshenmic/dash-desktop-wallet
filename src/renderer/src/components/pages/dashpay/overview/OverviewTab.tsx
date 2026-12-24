@@ -3,6 +3,12 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Button } from '@renderer/components/dash-ui-kit-extended'
 import { ContactsIcon } from '@renderer/components/dash-ui-kit-extended/icons'
 import EnableDashPayModal from '@renderer/components/pages/dashpay/keys/EnableDashPayModal'
+import ClaimInvitationModal from '@renderer/components/pages/dashpay/profile/ClaimInvitationModal'
+import EditProfileModal from '@renderer/components/pages/dashpay/profile/EditProfileModal'
+import ProfileCard from '@renderer/components/pages/dashpay/profile/ProfileCard'
+import ShareUsernameModal from '@renderer/components/pages/dashpay/profile/ShareUsernameModal'
+import TipAddressesCard from '@renderer/components/pages/dashpay/profile/TipAddressesCard'
+import { useDashPayProfile } from '@renderer/hooks/useDashPayEnhancements'
 import { DASHPAY_PARAMS, DASHPAY_ROUTES, DASHPAY_TOP_UP_HREF, OVERVIEW_PREVIEW_LIMIT } from '@renderer/constants/dashPay'
 import {
   DASHPAY_REGISTER_IDENTITY_HREF,
@@ -46,6 +52,10 @@ export default function OverviewTab({
   const { contacts, loading: contactsLoading } = useDashPayContacts(walletId)
   const { usernames: walletUsernames, usernamesKnown } = useDashPayUsernames(walletId)
   const [enabling, setEnabling] = useState(false)
+  const [editingProfile, setEditingProfile] = useState(false)
+  const [sharing, setSharing] = useState(false)
+  const [claimingInvite, setClaimingInvite] = useState(false)
+  const { profile, loading: profileLoading, setProfile } = useDashPayProfile(walletId, identity?.identifier ?? null)
   const walletIdentifiers = useWalletIdentifiers(identities)
   const enableModal = enabling && identity != null && (
     <EnableDashPayModal open onClose={() => setEnabling(false)} identity={identity} />
@@ -181,6 +191,40 @@ export default function OverviewTab({
           />
         )}
       </div>
+      {identity != null && (
+        <div className={'mt-4 flex flex-col gap-4'}>
+          <ProfileCard
+            identifier={identity.identifier}
+            username={identity.usernames[0] ?? null}
+            profile={profile}
+            loading={profileLoading}
+            onEdit={() => setEditingProfile(true)}
+            onShare={() => setSharing(true)}
+            onClaimInvite={() => setClaimingInvite(true)}
+          />
+          <TipAddressesCard
+            walletId={walletId}
+            identifier={identity.identifier}
+            tipAddresses={profile?.tipAddresses ?? null}
+            onUpdated={nextTip => {
+              if (profile != null) setProfile({ ...profile, tipAddresses: nextTip })
+              else setProfile({
+                identifier: identity.identifier,
+                documentId: null,
+                revision: null,
+                displayName: null,
+                publicMessage: null,
+                avatarUrl: null,
+                avatarHash: null,
+                avatarFingerprint: null,
+                avatarDataUrl: null,
+                tipAddresses: nextTip,
+                updatedAt: nextTip.updatedAt,
+              })
+            }}
+          />
+        </div>
+      )}
     </div>
   )
 
@@ -188,6 +232,29 @@ export default function OverviewTab({
     <>
       {content}
       {enableModal}
+      {identity != null && (
+        <>
+          <EditProfileModal
+            open={editingProfile}
+            walletId={walletId}
+            identifier={identity.identifier}
+            profile={profile}
+            onClose={() => setEditingProfile(false)}
+            onSaved={setProfile}
+          />
+          <ShareUsernameModal
+            open={sharing}
+            identifier={identity.identifier}
+            username={identity.usernames[0] ?? null}
+            onClose={() => setSharing(false)}
+          />
+        </>
+      )}
+      <ClaimInvitationModal
+        open={claimingInvite}
+        walletId={walletId}
+        onClose={() => setClaimingInvite(false)}
+      />
     </>
   )
 }

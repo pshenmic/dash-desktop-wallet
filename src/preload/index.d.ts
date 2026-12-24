@@ -815,6 +815,21 @@ declare global {
       scanQrFromImage: (data: Uint8Array) => Promise<QrScanResultDTO>
       captureScreenForQr: () => Promise<ScreenCaptureResultDTO | null>
       onDeepLinkUri: (cb: (uri: string) => void) => () => void
+      getDashPayProfile: (walletId: string, identifier: string) => Promise<unknown>
+      updateDashPayProfile: (walletId: string, identifier: string, update: { displayName: string | null; publicMessage: string | null; avatarUrl: string | null; avatarHash: string | null; avatarFingerprint: string | null }, password: string) => Promise<unknown>
+      fetchAvatarPreview: (url: string) => Promise<unknown>
+      getTipAddresses: (walletId: string, identifier: string) => Promise<unknown>
+      setTipAddress: (walletId: string, identifier: string, kind: 'core' | 'platform' | 'shielded', address: string | null, password: string) => Promise<unknown>
+      getDashPayNotifications: (walletId: string) => Promise<unknown[]>
+      markDashPayNotificationsRead: (walletId: string, ids?: string[]) => Promise<unknown[]>
+      inspectAppConnectUri: (walletId: string, uri: string) => Promise<unknown>
+      approveAppConnect: (walletId: string, identifier: string, uri: string, password: string) => Promise<unknown>
+      getConnectedApps: (walletId: string) => Promise<unknown[]>
+      disconnectApp: (walletId: string, grantId: string, password: string) => Promise<unknown[]>
+      stashDashPayLink: (network: Network, uri: string) => Promise<unknown>
+      listStashedLinks: (network: Network) => Promise<unknown[]>
+      inspectInvitation: (walletId: string, input: string) => Promise<unknown>
+      claimInvitation: (walletId: string, input: string, desiredUsername: string | null, password: string) => Promise<unknown>
     }
     darkMode: {
       get: () => Promise<boolean>

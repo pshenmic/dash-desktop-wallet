@@ -1137,3 +1137,137 @@ export interface ScreenCaptureResult {
   width: number
   height: number
 }
+
+export type TipAddressKindDto = 'core' | 'platform' | 'shielded'
+
+export interface TipAddressesDto {
+  core: string | null
+  platform: string | null
+  shielded: string | null
+  updatedAt: number | null
+}
+
+export interface DashPayProfileDto {
+  identifier: string
+  documentId: string | null
+  revision: number | null
+  displayName: string | null
+  publicMessage: string | null
+  avatarUrl: string | null
+  avatarHash: string | null
+  avatarFingerprint: string | null
+  avatarDataUrl: string | null
+  tipAddresses: TipAddressesDto
+  updatedAt: number | null
+}
+
+export interface DashPayProfileUpdateDto {
+  displayName: string | null
+  publicMessage: string | null
+  avatarUrl: string | null
+  avatarHash: string | null
+  avatarFingerprint: string | null
+}
+
+export interface AvatarPreviewDto {
+  url: string
+  dataUrl: string
+  mimeType: string
+  byteLength: number
+  avatarHash: string
+  avatarFingerprint: string
+  width: number | null
+  height: number | null
+}
+
+export type DashPayNotificationKindDto =
+  | 'contact_request'
+  | 'contact_accepted'
+  | 'payment_received'
+  | 'invitation'
+  | 'app_connect'
+
+export interface DashPayNotificationDto {
+  id: string
+  walletId: string
+  identityId: string
+  kind: DashPayNotificationKindDto
+  title: string
+  body: string
+  counterpartyId: string | null
+  txid: string | null
+  readAt: number | null
+  createdAt: number
+}
+
+export interface AppConnectKeySpecDto {
+  purpose: 'AUTHENTICATION' | 'ENCRYPTION' | 'DECRYPTION' | 'TRANSFER'
+  securityLevel: 'MASTER' | 'CRITICAL' | 'HIGH' | 'MEDIUM'
+  contractId: string | null
+  documentType: string | null
+}
+
+export interface AppConnectGrantDto {
+  id: string
+  walletId: string
+  identityId: string
+  appName: string
+  origin: string | null
+  contractId: string | null
+  keyIds: number[]
+  status: 'active' | 'revoked'
+  createdAt: number
+  revokedAt: number | null
+}
+
+export interface AppConnectInspectionDto {
+  kind: 'connect' | 'sign'
+  valid: boolean
+  error: string | null
+  network: 'mainnet' | 'testnet' | null
+  appName: string | null
+  origin: string | null
+  contractId: string | null
+  contractFound: boolean | null
+  contractOwnerId: string | null
+  callbackUrl: string | null
+  requestedKeys: AppConnectKeySpecDto[]
+  expiresAt: number | null
+  expired: boolean
+  transitionBytes: number | null
+  transitionHash: string | null
+  summary: string
+}
+
+export interface AppConnectApprovalResultDto {
+  grant: AppConnectGrantDto
+  stHash: string | null
+}
+
+export type StashedLinkKindDto = 'payment' | 'contact' | 'invitation'
+
+export interface StashedLinkDto {
+  id: string
+  network: 'mainnet' | 'testnet'
+  kind: StashedLinkKindDto
+  stashedAt: number
+  expiresAt: number
+}
+
+export interface InvitationInspectionDto {
+  status: 'valid' | 'claimed' | 'expired' | 'invalid'
+  reason: string | null
+  network: 'mainnet' | 'testnet' | null
+  inviterId: string | null
+  inviterUsername: string | null
+  fundingDuffs: bigint | null
+  contestedAllowed: boolean
+  expiresAt: number | null
+  stashedId: string | null
+}
+
+export interface InvitationClaimResultDto {
+  identifier: string
+  username: string | null
+  stHash: string | null
+}

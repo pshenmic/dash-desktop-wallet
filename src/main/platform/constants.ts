@@ -113,6 +113,9 @@ export function laneFor(request: PlatformRequestMessage): string | null {
     case 'identityWithdrawal':
     case 'identityUpdateKeys':
     case 'dashPayContactRequestSend':
+    case 'dashPayProfileUpdate':
+    case 'dashPayAppConnectApprove':
+    case 'dashPayAppConnectRevoke':
     case 'usernameRegister':
       return `${request.network}:identity:${request.payload.identifier}`
 
@@ -135,6 +138,10 @@ export function laneFor(request: PlatformRequestMessage): string | null {
     case 'contestedResources':
     case 'dashPayContactRequests':
     case 'dashPayContactKey':
+    case 'dashPayProfileGet':
+    case 'dashPayContractInfo':
+    case 'dashPayInvitationInspect':
+    case 'dashPayInvitationClaim':
     case 'identityScan':
     case 'nodeStatus':
     case 'activeDapiUrls':

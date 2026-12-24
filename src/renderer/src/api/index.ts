@@ -1,6 +1,6 @@
 import { WalletTxDto } from '@renderer/types/WalletTransaction'
 import { TransferOperation } from '../enums/TransferOperation'
-import { AddressKeyInfoDto, UsernameDto, UsernameSearchResultDto, IdentityKeysUpdateDto, IdentityPrivateKeyDto, DashPayContactDto, DashPayPaymentDto, AssetLockFundingKind, AssetLockFundingState, ConnectionType, Contact, DapiUrlStatus, ExchangeRatesResult, IdentityCreateResult, LogFileContent, LogFileInfo, LogLevel, Network, PaymentRequestDto, PeerInfo, PeerMode, PlatformAddressDto, PlatformSendResult, PreferencesJSON, SendResult, ShieldResult, ShieldedNotesInfo, ShieldedPoolInfo, ShieldedSpendState, ShieldedStatus, ShieldedSyncState, FeeParams, OperationFee, PreviewParams, TransactionPreview, TxLockStatus, WalletHistory, CoreRecipient, CoreSpendSource, PlatformSpendSource, PlatformRecipient, ShieldedRecipient, ShieldedSpendSource, ListedUtxo, MasternodeDto, MasternodeCollateralDto, NetworkMasternodeDto, MasternodeIdentityInfoDto, ImportedMasternodeKeyDto, MasternodeKeyRole, MasternodeRegistrationDto, MasternodeRegistrationPreviewDto, MasternodeRegistrationResult, MasternodeRegistrarUpdateDto, MasternodeServiceUpdateDto, MasternodeUpdateResult, RevocationReason, SharedRegistrationConsentResultDto, SharedRegistrationFundingPreviewDto, ProposalDto, ProposalTally, ContestedResourceDto, ContestedResourceVoteRequest, ContestedResourceVoteChoice, VoteOutcome, VoteResult, SignTransactionInputDto, VerifyMessageResultDto, TaxCategory, TransactionNoteDto, SecuritySettings, SecuritySettingsUpdate, EnrollQuickUnlockParams, UnlockWithQuickAuthParams, QuickAuthResult, SessionSpendPurpose, SessionSpendAuthorization, PaymentUriParseResult, Bip70OpenResult, Bip70PaymentResult, QrScanResult, ScreenCaptureResult } from './types'
+import { AddressKeyInfoDto, UsernameDto, UsernameSearchResultDto, IdentityKeysUpdateDto, IdentityPrivateKeyDto, DashPayContactDto, DashPayPaymentDto, AssetLockFundingKind, AssetLockFundingState, ConnectionType, Contact, DapiUrlStatus, ExchangeRatesResult, IdentityCreateResult, LogFileContent, LogFileInfo, LogLevel, Network, PaymentRequestDto, PeerInfo, PeerMode, PlatformAddressDto, PlatformSendResult, PreferencesJSON, SendResult, ShieldResult, ShieldedNotesInfo, ShieldedPoolInfo, ShieldedSpendState, ShieldedStatus, ShieldedSyncState, FeeParams, OperationFee, PreviewParams, TransactionPreview, TxLockStatus, WalletHistory, CoreRecipient, CoreSpendSource, PlatformSpendSource, PlatformRecipient, ShieldedRecipient, ShieldedSpendSource, ListedUtxo, MasternodeDto, MasternodeCollateralDto, NetworkMasternodeDto, MasternodeIdentityInfoDto, ImportedMasternodeKeyDto, MasternodeKeyRole, MasternodeRegistrationDto, MasternodeRegistrationPreviewDto, MasternodeRegistrationResult, MasternodeRegistrarUpdateDto, MasternodeServiceUpdateDto, MasternodeUpdateResult, RevocationReason, SharedRegistrationConsentResultDto, SharedRegistrationFundingPreviewDto, ProposalDto, ProposalTally, ContestedResourceDto, ContestedResourceVoteRequest, ContestedResourceVoteChoice, VoteOutcome, VoteResult, SignTransactionInputDto, VerifyMessageResultDto, TaxCategory, TransactionNoteDto, SecuritySettings, SecuritySettingsUpdate, EnrollQuickUnlockParams, UnlockWithQuickAuthParams, QuickAuthResult, SessionSpendPurpose, SessionSpendAuthorization, PaymentUriParseResult, Bip70OpenResult, Bip70PaymentResult, QrScanResult, ScreenCaptureResult, DashPayProfileDto, DashPayProfileUpdateDto, AvatarPreviewDto, TipAddressesDto, TipAddressKindDto, DashPayNotificationDto, AppConnectInspectionDto, AppConnectApprovalResultDto, AppConnectGrantDto, StashedLinkDto, InvitationInspectionDto, InvitationClaimResultDto } from './types'
 
 export class API {
   private static get api() {
@@ -616,5 +616,86 @@ export class API {
 
   static onDeepLinkUri(cb: (uri: string) => void): () => void {
     return this.api.onDeepLinkUri(cb)
+  }
+
+  static async getDashPayProfile(walletId: string, identifier: string): Promise<DashPayProfileDto> {
+    return this.api.getDashPayProfile(walletId, identifier) as Promise<DashPayProfileDto>
+  }
+
+  static async updateDashPayProfile(
+    walletId: string,
+    identifier: string,
+    update: DashPayProfileUpdateDto,
+    password: string,
+  ): Promise<DashPayProfileDto> {
+    return this.api.updateDashPayProfile(walletId, identifier, update, password) as Promise<DashPayProfileDto>
+  }
+
+  static async fetchAvatarPreview(url: string): Promise<AvatarPreviewDto> {
+    return this.api.fetchAvatarPreview(url) as Promise<AvatarPreviewDto>
+  }
+
+  static async getTipAddresses(walletId: string, identifier: string): Promise<TipAddressesDto> {
+    return this.api.getTipAddresses(walletId, identifier) as Promise<TipAddressesDto>
+  }
+
+  static async setTipAddress(
+    walletId: string,
+    identifier: string,
+    kind: TipAddressKindDto,
+    address: string | null,
+    password: string,
+  ): Promise<TipAddressesDto> {
+    return this.api.setTipAddress(walletId, identifier, kind, address, password) as Promise<TipAddressesDto>
+  }
+
+  static async getDashPayNotifications(walletId: string): Promise<DashPayNotificationDto[]> {
+    return this.api.getDashPayNotifications(walletId) as Promise<DashPayNotificationDto[]>
+  }
+
+  static async markDashPayNotificationsRead(walletId: string, ids?: string[]): Promise<DashPayNotificationDto[]> {
+    return this.api.markDashPayNotificationsRead(walletId, ids) as Promise<DashPayNotificationDto[]>
+  }
+
+  static async inspectAppConnectUri(walletId: string, uri: string): Promise<AppConnectInspectionDto> {
+    return this.api.inspectAppConnectUri(walletId, uri) as Promise<AppConnectInspectionDto>
+  }
+
+  static async approveAppConnect(
+    walletId: string,
+    identifier: string,
+    uri: string,
+    password: string,
+  ): Promise<AppConnectApprovalResultDto> {
+    return this.api.approveAppConnect(walletId, identifier, uri, password) as Promise<AppConnectApprovalResultDto>
+  }
+
+  static async getConnectedApps(walletId: string): Promise<AppConnectGrantDto[]> {
+    return this.api.getConnectedApps(walletId) as Promise<AppConnectGrantDto[]>
+  }
+
+  static async disconnectApp(walletId: string, grantId: string, password: string): Promise<AppConnectGrantDto[]> {
+    return this.api.disconnectApp(walletId, grantId, password) as Promise<AppConnectGrantDto[]>
+  }
+
+  static async stashDashPayLink(network: Network, uri: string): Promise<StashedLinkDto> {
+    return this.api.stashDashPayLink(network, uri) as Promise<StashedLinkDto>
+  }
+
+  static async listStashedLinks(network: Network): Promise<StashedLinkDto[]> {
+    return this.api.listStashedLinks(network) as Promise<StashedLinkDto[]>
+  }
+
+  static async inspectInvitation(walletId: string, input: string): Promise<InvitationInspectionDto> {
+    return this.api.inspectInvitation(walletId, input) as Promise<InvitationInspectionDto>
+  }
+
+  static async claimInvitation(
+    walletId: string,
+    input: string,
+    desiredUsername: string | null,
+    password: string,
+  ): Promise<InvitationClaimResultDto> {
+    return this.api.claimInvitation(walletId, input, desiredUsername, password) as Promise<InvitationClaimResultDto>
   }
 }

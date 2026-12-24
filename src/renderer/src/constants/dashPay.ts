@@ -70,6 +70,7 @@ export const DASHPAY_TAB_LABELS: Record<DashPayTab, string> = {
   [DashPayTab.Overview]: 'Overview',
   [DashPayTab.Contacts]: 'Contacts',
   [DashPayTab.Usernames]: 'Usernames',
+  [DashPayTab.Apps]: 'Apps',
 }
 
 export const CONTACT_SEGMENT_LABELS: Record<ContactSegment, string> = {

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import ContactDetail from '@renderer/components/pages/dashpay/contacts/ContactDetail'
 import ContactsTab from '@renderer/components/pages/dashpay/contacts/ContactsTab'
+import ConnectedAppsTab from '@renderer/components/pages/dashpay/apps/ConnectedAppsTab'
 import OverviewTab from '@renderer/components/pages/dashpay/overview/OverviewTab'
 import UsernamesTab from '@renderer/components/pages/dashpay/usernames/UsernamesTab'
 import NoResults from '@renderer/components/ui/NoResults'
@@ -193,6 +194,14 @@ export default function DashPayPage({ walletId }: DashPayPageProps): React.JSX.E
       disabled: tabsDisabled,
       content: identity != null && readiness != null && body(
         <UsernamesTab walletId={walletId} identity={identity} readiness={readiness} now={now} />
+      ),
+    },
+    {
+      value: DashPayTab.Apps,
+      label: DASHPAY_TAB_LABELS[DashPayTab.Apps],
+      disabled: tabsDisabled,
+      content: identity != null && readiness != null && body(
+        <ConnectedAppsTab walletId={walletId} identifier={identity.identifier} />
       ),
     },
   ]

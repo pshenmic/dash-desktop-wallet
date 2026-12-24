@@ -28,6 +28,9 @@ import {contestedResourceVote} from './operations/governance/vote'
 import {dashPayContactRequestSend} from './operations/dashpay/send'
 import {dashPayContactRequests} from './operations/dashpay/requests'
 import {dashPayContactKey} from './operations/dashpay/key'
+import {dashPayProfileGet, dashPayProfileUpdate} from './operations/dashpay/profile'
+import {dashPayAppConnectApprove, dashPayAppConnectRevoke, dashPayContractInfo} from './operations/dashpay/appConnect'
+import {dashPayInvitationClaim, dashPayInvitationInspect} from './operations/dashpay/invitation'
 import {identityScan} from './operations/identity/scan'
 import {identityNonce} from './operations/identity/nonce'
 import {identityWithdrawal} from './operations/identity/withdrawal'
@@ -245,6 +248,13 @@ export class PlatformService {
       case 'dashPayContactRequestSend': return dashPayContactRequestSend(request.payload, ctx)
       case 'dashPayContactRequests': return dashPayContactRequests(request.payload, ctx)
       case 'dashPayContactKey': return dashPayContactKey(request.payload, ctx)
+      case 'dashPayProfileGet': return dashPayProfileGet(request.payload, ctx)
+      case 'dashPayProfileUpdate': return dashPayProfileUpdate(request.payload, ctx)
+      case 'dashPayContractInfo': return dashPayContractInfo(request.payload, ctx)
+      case 'dashPayAppConnectApprove': return dashPayAppConnectApprove(request.payload, ctx)
+      case 'dashPayAppConnectRevoke': return dashPayAppConnectRevoke(request.payload, ctx)
+      case 'dashPayInvitationInspect': return dashPayInvitationInspect(request.payload, ctx)
+      case 'dashPayInvitationClaim': return dashPayInvitationClaim(request.payload, ctx)
       case 'identityScan': return identityScan(request.payload, ctx)
       case 'nodeStatus': return nodeStatus(ctx)
       case 'activeDapiUrls': return probeActiveDapiUrls(this.registry.activeDapiUrls(network), network)
