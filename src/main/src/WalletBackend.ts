@@ -75,6 +75,16 @@ import {SendTransactionHandler} from "./api/wallet/sendTransaction";
 import {SignTransactionHandler} from "./api/wallet/signTransaction";
 import {SignMessageHandler} from "./api/tools/signMessage";
 import {VerifyMessageHandler} from "./api/tools/verifyMessage";
+import {CreateWalletBackupHandler} from './api/backup/createWalletBackup'
+import {InspectWalletFileHandler} from './api/backup/inspectWalletFile'
+import {RestoreWalletBackupHandler} from './api/backup/restoreWalletBackup'
+import {ListAutomaticBackupsHandler} from './api/backup/listAutomaticBackups'
+import {GetBackupPolicyHandler} from './api/backup/getBackupPolicy'
+import {SetBackupPolicyHandler} from './api/backup/setBackupPolicy'
+import {OpenBackupsFolderHandler} from './api/backup/openBackupsFolder'
+import {ImportDashCoreWalletHandler} from './api/backup/importDashCoreWallet'
+import {ExportDashCoreWalletHandler} from './api/backup/exportDashCoreWallet'
+import {BackupService} from './services/wallet/BackupService'
 import {GetTxLockStatusHandler} from "./api/wallet/getTxLockStatus";
 import {EstimateFeeHandler} from "./api/wallet/estimateFee";
 import {PreviewTransactionHandler} from "./api/wallet/previewTransaction";
@@ -211,6 +221,7 @@ export class WalletBackend {
   private contestedResourceService?: ContestedResourceService
   private walletCredentialsService?: WalletCredentialsService
   private messageSigningService?: MessageSigningService
+  private backupService?: BackupService
   private identityService?: IdentityService
   private logService?: LogService
 
@@ -219,11 +230,11 @@ export class WalletBackend {
   private identityDAO?: IdentityDAO
 
   private initHandlers(): void {
-    if (!this.walletService || !this.platformAddressService || !this.platformHistoryService || !this.platformTransferService || !this.feeService || !this.applicationService || !this.walletSyncService || !this.ratesService || !this.contactService || !this.shieldedService || !this.assetLockService || !this.addressDAO || !this.walletDAO || !this.identityDAO || !this.identityRegistrationService || !this.coreDiscoveryService || !this.coreLockService || !this.walletCredentialsService || !this.messageSigningService || !this.identityService || !this.logService || !this.platformWorkerService || !this.masternodeService || !this.paymentRequestService || !this.governanceService || !this.contestedResourceService) {
+    if (!this.walletService || !this.platformAddressService || !this.platformHistoryService || !this.platformTransferService || !this.feeService || !this.applicationService || !this.walletSyncService || !this.ratesService || !this.contactService || !this.shieldedService || !this.assetLockService || !this.addressDAO || !this.walletDAO || !this.identityDAO || !this.identityRegistrationService || !this.coreDiscoveryService || !this.coreLockService || !this.walletCredentialsService || !this.messageSigningService || !this.backupService || !this.identityService || !this.logService || !this.platformWorkerService || !this.masternodeService || !this.paymentRequestService || !this.governanceService || !this.contestedResourceService) {
       throw new Error('Services not initialized. Call start() first.')
     }
 
-    registerHandler('createWallet', new CreateWalletHandler(this.walletService, this.shieldedService).handle)
+    registerHandler('createWallet', new CreateWalletHandler(this.walletService, this.shieldedService, this.backupService).handle)
     registerHandler('deleteWallet', new DeleteWalletHandler(this.walletService, this.masternodeService).handle)
     registerHandler('getAllWallets', new GetAllWalletsHandler(this.walletService).handle)
     registerHandler('selectWallet', new SelectWallet(this.walletService, this.coreDiscoveryService, this.masternodeService).handle)
@@ -278,6 +289,15 @@ export class WalletBackend {
     registerHandler('signTransaction', new SignTransactionHandler(this.walletService).handle)
     registerHandler('signMessage', new SignMessageHandler(this.messageSigningService).handle)
     registerHandler('verifyMessage', new VerifyMessageHandler(this.messageSigningService).handle)
+    registerHandler('createWalletBackup', new CreateWalletBackupHandler(this.backupService).handle)
+    registerHandler('inspectWalletFile', new InspectWalletFileHandler(this.backupService).handle)
+    registerHandler('restoreWalletBackup', new RestoreWalletBackupHandler(this.backupService).handle)
+    registerHandler('listAutomaticBackups', new ListAutomaticBackupsHandler(this.backupService).handle)
+    registerHandler('getBackupPolicy', new GetBackupPolicyHandler(this.backupService).handle)
+    registerHandler('setBackupPolicy', new SetBackupPolicyHandler(this.backupService).handle)
+    registerHandler('openBackupsFolder', new OpenBackupsFolderHandler(this.backupService).handle)
+    registerHandler('importDashCoreWallet', new ImportDashCoreWalletHandler(this.backupService).handle)
+    registerHandler('exportDashCoreWallet', new ExportDashCoreWalletHandler(this.backupService).handle)
     registerHandler('getTxLockStatus', new GetTxLockStatusHandler(this.coreLockService).handle)
     registerHandler('estimateFee', new EstimateFeeHandler(this.feeService).handle)
     registerHandler('previewTransaction', new PreviewTransactionHandler(this.feeService).handle)
@@ -293,7 +313,7 @@ export class WalletBackend {
     registerHandler('resumeAssetLockFunding', new ResumeAssetLockFundingHandler(this.assetLockService, this.platformTransferService, this.shieldedService, this.identityRegistrationService).handle)
     registerHandler('dismissAssetLockFunding', new DismissAssetLockFundingHandler(this.assetLockService).handle)
     registerHandler('shieldToPool', new ShieldToPoolHandler(this.platformTransferService).handle)
-    registerHandler('verifyWalletPassword', new VerifyWalletPasswordHandler(this.walletCredentialsService).handle)
+    registerHandler('verifyWalletPassword', new VerifyWalletPasswordHandler(this.walletCredentialsService, this.backupService).handle)
     registerHandler('exportMnemonic', new ExportMnemonicHandler(this.walletCredentialsService).handle)
     registerHandler('exportKeyByAddress', new ExportKeyByAddressHandler(this.walletCredentialsService).handle)
     registerHandler('verifyWalletMnemonic', new VerifyWalletMnemonicHandler(this.walletCredentialsService).handle)
@@ -417,6 +437,8 @@ export class WalletBackend {
     const shieldedPoolDAO = new ShieldedPoolDAO(knex)
     this.platformHistoryService = new PlatformHistoryService(walletDAO, identityDAO, platformAddressDAO, platformTransactionDAO, shieldedNoteDAO, shieldedPoolDAO)
     this.walletService = new WalletService(walletDAO, addressDAO, transactionDAO, paymentRequestDAO, identityDAO, platformTransactionDAO, shieldedAddressDAO, masternodeKeyDAO, masternodeDAO, this.identityService, this.platformHistoryService, this.walletSyncService, this.platformWorkerService, providers, this.coreDiscoveryService, coreTransactionService, preferences, calibratedIterations)
+    this.backupService = new BackupService(knex, walletDAO, addressDAO, this.walletCredentialsService, this.walletService, preferences)
+    await this.backupService.cleanupExportStagingFiles()
     this.paymentRequestService = new PaymentRequestService(paymentRequestDAO, this.walletService.lockAddressUtxos)
     this.assetLockService = new AssetLockService(walletDAO, new AssetLockDAO(knex), this.coreLockService, this.platformWorkerService)
     this.shieldedService = new ShieldedService(walletDAO, identityDAO, shieldedNoteDAO, shieldedPoolDAO, shieldedAddressDAO, this.platformWorkerService, this.assetLockService, this.platformHistoryService, preferences)

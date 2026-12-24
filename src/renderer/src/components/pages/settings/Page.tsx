@@ -27,6 +27,7 @@ import Modal from '@renderer/components/ui/Modal'
 import ModalActions from '@renderer/components/ui/ModalActions'
 import DeleteWallet from '@renderer/components/modal/DeleteWallet'
 import ExportMnemonic from '@renderer/components/modal/ExportMnemonic'
+import BackupsSection from './BackupsSection'
 import { useNavigate } from 'react-router-dom'
 
 function SettingsActionRow({
@@ -229,6 +230,8 @@ export default function Settings(): React.JSX.Element {
             onClick={handleExport}
           />
         </div>
+
+        <BackupsSection walletId={walletId} network={network} />
 
         <SectionLabel>Appearance</SectionLabel>
         <div className="flex flex-col gap-[.625rem]">

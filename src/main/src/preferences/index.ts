@@ -2,6 +2,7 @@ import fs from "fs/promises";
 import {z} from 'zod'
 import {GeneralPreferences, GeneralPreferencesJSON, GeneralPreferencesSchema} from "./general";
 import {NetworkPreferences, NetworkPreferencesSchema, renameLegacyPeerFields} from "./network";
+import {BackupPreferences, BackupPreferencesSchema} from "./backup";
 import {describePreferenceChanges} from '../utils/preferenceChanges'
 import {Logger} from '../utils/logger'
 
@@ -10,12 +11,13 @@ const log = new Logger('preferences')
 export const PreferencesSchema = z.object({
   general: GeneralPreferencesSchema,
   network: NetworkPreferencesSchema,
+  backup: BackupPreferencesSchema.optional(),
 })
 
 export type PreferencesJSON = z.infer<typeof PreferencesSchema> & { version: number }
 
 export class Preferences {
-  static readonly CURRENT_VERSION = 11
+  static readonly CURRENT_VERSION = 12
 
   // =====================================================
   // ANY CHANGES IN PREFERENCES REQUIRE BUMP VERSION ABOVE
@@ -23,6 +25,8 @@ export class Preferences {
   general!: GeneralPreferences
 
   network!: NetworkPreferences
+
+  backup!: BackupPreferences
 
   private path: string | null = null
 
@@ -123,6 +127,11 @@ export class Preferences {
       ? NetworkPreferences.fromObject(rawNetwork.data)
       : defaults.network
 
+    const rawBackup = BackupPreferencesSchema.safeParse(raw.backup)
+    instance.backup = rawBackup.success
+      ? BackupPreferences.fromObject(rawBackup.data)
+      : defaults.backup
+
     return instance
   }
 
@@ -139,6 +148,7 @@ export class Preferences {
       version: this.version,
       general: this.general.toJSON(),
       network: this.network.toJSON(),
+      backup: this.backup.toJSON(),
     }
   }
 
@@ -156,12 +166,15 @@ export class Preferences {
     }
 
     const changes = describePreferenceChanges(
-      {general: this.general, network: this.network},
-      parsed.data,
+      {general: this.general, network: this.network, backup: this.backup},
+      {...parsed.data, backup: parsed.data.backup ?? this.backup.toJSON()},
     )
 
     this.general = GeneralPreferences.fromObject(parsed.data.general)
     this.network = NetworkPreferences.fromObject(parsed.data.network)
+    if (parsed.data.backup !== undefined) {
+      this.backup = BackupPreferences.fromObject(parsed.data.backup)
+    }
 
     if (changes.length > 0) log.info(`changed — ${changes.join('; ')}`)
 
@@ -183,6 +196,7 @@ export class Preferences {
     instance.version = Preferences.CURRENT_VERSION
     instance.general = GeneralPreferences.default()
     instance.network = NetworkPreferences.default()
+    instance.backup = BackupPreferences.default()
 
     return instance
   }

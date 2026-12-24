@@ -1,6 +1,6 @@
 import { WalletTxDto } from '@renderer/types/WalletTransaction'
 import { TransferOperation } from '../enums/TransferOperation'
-import { AddressKeyInfoDto, UsernameDto, UsernameSearchResultDto, IdentityKeysUpdateDto, IdentityPrivateKeyDto, DashPayContactDto, DashPayPaymentDto, AssetLockFundingKind, AssetLockFundingState, ConnectionType, Contact, DapiUrlStatus, ExchangeRatesResult, IdentityCreateResult, LogFileContent, LogFileInfo, LogLevel, Network, PaymentRequestDto, PeerInfo, PeerMode, PlatformAddressDto, PlatformSendResult, PreferencesJSON, SendResult, ShieldResult, ShieldedNotesInfo, ShieldedPoolInfo, ShieldedSpendState, ShieldedStatus, ShieldedSyncState, FeeParams, OperationFee, PreviewParams, TransactionPreview, TxLockStatus, WalletHistory, CoreRecipient, CoreSpendSource, PlatformSpendSource, PlatformRecipient, ShieldedRecipient, ShieldedSpendSource, ListedUtxo, MasternodeDto, MasternodeCollateralDto, NetworkMasternodeDto, MasternodeIdentityInfoDto, ImportedMasternodeKeyDto, MasternodeKeyRole, MasternodeRegistrationDto, MasternodeRegistrationPreviewDto, MasternodeRegistrationResult, MasternodeRegistrarUpdateDto, MasternodeServiceUpdateDto, MasternodeUpdateResult, RevocationReason, SharedRegistrationConsentResultDto, SharedRegistrationFundingPreviewDto, ProposalDto, ProposalTally, ContestedResourceDto, ContestedResourceVoteRequest, ContestedResourceVoteChoice, VoteOutcome, VoteResult, SignTransactionInputDto, VerifyMessageResultDto} from './types'
+import { AddressKeyInfoDto, AutomaticBackupEntryDto, BackupFileInspectionDto, BackupPolicyDto, BackupResultDto, CoreExportFormat, CoreExportResultDto, CoreImportOptionsDto, CoreImportResultDto, RestoreBackupResultDto, UsernameDto, UsernameSearchResultDto, IdentityKeysUpdateDto, IdentityPrivateKeyDto, DashPayContactDto, DashPayPaymentDto, AssetLockFundingKind, AssetLockFundingState, ConnectionType, Contact, DapiUrlStatus, ExchangeRatesResult, IdentityCreateResult, LogFileContent, LogFileInfo, LogLevel, Network, PaymentRequestDto, PeerInfo, PeerMode, PlatformAddressDto, PlatformSendResult, PreferencesJSON, SendResult, ShieldResult, ShieldedNotesInfo, ShieldedPoolInfo, ShieldedSpendState, ShieldedStatus, ShieldedSyncState, FeeParams, OperationFee, PreviewParams, TransactionPreview, TxLockStatus, WalletHistory, CoreRecipient, CoreSpendSource, PlatformSpendSource, PlatformRecipient, ShieldedRecipient, ShieldedSpendSource, ListedUtxo, MasternodeDto, MasternodeCollateralDto, NetworkMasternodeDto, MasternodeIdentityInfoDto, ImportedMasternodeKeyDto, MasternodeKeyRole, MasternodeRegistrationDto, MasternodeRegistrationPreviewDto, MasternodeRegistrationResult, MasternodeRegistrarUpdateDto, MasternodeServiceUpdateDto, MasternodeUpdateResult, RevocationReason, SharedRegistrationConsentResultDto, SharedRegistrationFundingPreviewDto, ProposalDto, ProposalTally, ContestedResourceDto, ContestedResourceVoteRequest, ContestedResourceVoteChoice, VoteOutcome, VoteResult, SignTransactionInputDto, VerifyMessageResultDto} from './types'
 
 export class API {
   private static get api() {
@@ -542,5 +542,41 @@ export class API {
 
   static async addShieldedAddress(walletId: string, password: string): Promise<string[]> {
     return this.api.addShieldedAddress(walletId, password)
+  }
+
+  static async createWalletBackup(walletId: string, password: string, targetPath?: string): Promise<BackupResultDto | null> {
+    return this.api.createWalletBackup(walletId, password, targetPath)
+  }
+
+  static async inspectWalletFile(filePath?: string): Promise<BackupFileInspectionDto | null> {
+    return this.api.inspectWalletFile(filePath)
+  }
+
+  static async restoreWalletBackup(filePath: string, passphrase: string, expectedNetwork?: Network): Promise<RestoreBackupResultDto> {
+    return this.api.restoreWalletBackup(filePath, passphrase, expectedNetwork)
+  }
+
+  static async listAutomaticBackups(walletId?: string): Promise<AutomaticBackupEntryDto[]> {
+    return this.api.listAutomaticBackups(walletId)
+  }
+
+  static async getBackupPolicy(): Promise<BackupPolicyDto> {
+    return this.api.getBackupPolicy()
+  }
+
+  static async setBackupPolicy(keep: number): Promise<BackupPolicyDto> {
+    return this.api.setBackupPolicy(keep)
+  }
+
+  static async openBackupsFolder(): Promise<string> {
+    return this.api.openBackupsFolder()
+  }
+
+  static async importDashCoreWallet(filePath: string, network: Network, password: string, options?: CoreImportOptionsDto): Promise<CoreImportResultDto> {
+    return this.api.importDashCoreWallet(filePath, network, password, options)
+  }
+
+  static async exportDashCoreWallet(walletId: string, format: CoreExportFormat, password: string, targetPath?: string): Promise<CoreExportResultDto | null> {
+    return this.api.exportDashCoreWallet(walletId, format, password, targetPath)
   }
 }
