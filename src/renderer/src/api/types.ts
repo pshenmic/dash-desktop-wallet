@@ -1259,3 +1259,89 @@ export type ConsoleExecuteResultDto =
       redactedLine: string
       purpose?: string
     }
+export type BackupFileKind =
+  | 'dwBackup'
+  | 'walletDatBdb'
+  | 'walletDatSqlite'
+  | 'dumpWallet'
+  | 'importDescriptorsJson'
+  | 'psbt'
+  | 'unknown'
+
+export type CoreExportFormat = 'dumpWallet' | 'importDescriptorsJson'
+
+export interface BackupFileInspectionDto {
+  path: string
+  kind: BackupFileKind
+  network: Network | null
+  walletCount: number
+  walletIds: string[]
+  createdAt: number | null
+  automatic: boolean
+  encrypted: boolean | null
+  appVersion: string | null
+  keyCount: number | null
+  hasHd: boolean | null
+  error: string | null
+}
+
+export interface AutomaticBackupEntryDto {
+  path: string
+  fileName: string
+  walletId: string
+  network: Network
+  createdAt: number
+  sizeBytes: number
+  automatic: boolean
+}
+
+export interface BackupFailureRecordDto {
+  walletId: string
+  failedAt: number
+  reason: string
+}
+
+export interface BackupPolicyDto {
+  keep: number
+  failures: BackupFailureRecordDto[]
+  directory: string
+}
+
+export interface BackupResultDto {
+  path: string
+  walletId: string
+  network: Network
+  createdAt: number
+  sizeBytes: number
+}
+
+export interface RestoreBackupResultDto {
+  walletIds: string[]
+  restoredTables: number
+  restoredRows: number
+  network: Network
+}
+
+export interface CoreImportOptionsDto {
+  label?: string | null
+  filePassphrase?: string | null
+}
+
+export interface CoreImportResultDto {
+  walletId: string
+  kind: BackupFileKind
+  network: Network
+  labelsImported: number
+  keysImported: number
+  keysNotImported: number
+  scriptsNotImported: number
+  warnings: string[]
+}
+
+export interface CoreExportResultDto {
+  path: string
+  walletId: string
+  format: CoreExportFormat
+  keyCount: number
+  warnings: string[]
+}

@@ -98,6 +98,8 @@ type EnrollQuickUnlockParams =
 type UnlockWithQuickAuthParams =
   | { walletId: string; mode: 'pin'; pin: string }
   | { walletId: string; mode: 'os' }
+type CoreExportFormat = 'dumpWallet' | 'importDescriptorsJson'
+type CoreImportOptions = { label?: string | null; filePassphrase?: string | null }
 
 export const apiDefinitions = (ipcRenderer) => ({
   createWallet: (seedphrase: string, network: Network, password: string) => ipcRenderer.invoke('createWallet', seedphrase, network, password),
@@ -228,6 +230,16 @@ export const apiDefinitions = (ipcRenderer) => ({
   listLogFiles: () => ipcRenderer.invoke('listLogFiles'),
   getLogFile: (name: string) => ipcRenderer.invoke('getLogFile', name),
   showLogFileInFolder: (name: string) => ipcRenderer.invoke('showLogFileInFolder', name),
+
+  createWalletBackup: (walletId: string, password: string, targetPath?: string) => ipcRenderer.invoke('createWalletBackup', walletId, password, targetPath),
+  inspectWalletFile: (filePath?: string) => ipcRenderer.invoke('inspectWalletFile', filePath),
+  restoreWalletBackup: (filePath: string, passphrase: string, expectedNetwork?: Network) => ipcRenderer.invoke('restoreWalletBackup', filePath, passphrase, expectedNetwork),
+  listAutomaticBackups: (walletId?: string) => ipcRenderer.invoke('listAutomaticBackups', walletId),
+  getBackupPolicy: () => ipcRenderer.invoke('getBackupPolicy'),
+  setBackupPolicy: (keep: number) => ipcRenderer.invoke('setBackupPolicy', keep),
+  openBackupsFolder: () => ipcRenderer.invoke('openBackupsFolder'),
+  importDashCoreWallet: (filePath: string, network: Network, password: string, options?: CoreImportOptions) => ipcRenderer.invoke('importDashCoreWallet', filePath, network, password, options),
+  exportDashCoreWallet: (walletId: string, format: CoreExportFormat, password: string, targetPath?: string) => ipcRenderer.invoke('exportDashCoreWallet', walletId, format, password, targetPath),
 
   getContacts: (network?: Network) => ipcRenderer.invoke('getContacts', network),
   addContact: (label: string, address: string, network: Network) => ipcRenderer.invoke('addContact', label, address, network),

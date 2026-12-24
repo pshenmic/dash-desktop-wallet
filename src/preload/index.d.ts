@@ -649,6 +649,93 @@ interface SessionSpendAuthorizationDTO {
   limitDuffs: bigint
   reason: 'authorized' | 'secretRevealAlwaysRequiresPassword' | 'noSession' | 'limitDisabled' | 'limitExceeded'
 }
+// Mirrors src/main/src/types/Backup.
+type BackupFileKindDTO =
+  | 'dwBackup'
+  | 'walletDatBdb'
+  | 'walletDatSqlite'
+  | 'dumpWallet'
+  | 'importDescriptorsJson'
+  | 'psbt'
+  | 'unknown'
+
+type CoreExportFormatDTO = 'dumpWallet' | 'importDescriptorsJson'
+
+interface BackupFileInspectionDTO {
+  path: string
+  kind: BackupFileKindDTO
+  network: Network | null
+  walletCount: number
+  walletIds: string[]
+  createdAt: number | null
+  automatic: boolean
+  encrypted: boolean | null
+  appVersion: string | null
+  keyCount: number | null
+  hasHd: boolean | null
+  error: string | null
+}
+
+interface AutomaticBackupEntryDTO {
+  path: string
+  fileName: string
+  walletId: string
+  network: Network
+  createdAt: number
+  sizeBytes: number
+  automatic: boolean
+}
+
+interface BackupFailureRecordDTO {
+  walletId: string
+  failedAt: number
+  reason: string
+}
+
+interface BackupPolicyDTO {
+  keep: number
+  failures: BackupFailureRecordDTO[]
+  directory: string
+}
+
+interface BackupResultDTO {
+  path: string
+  walletId: string
+  network: Network
+  createdAt: number
+  sizeBytes: number
+}
+
+interface RestoreBackupResultDTO {
+  walletIds: string[]
+  restoredTables: number
+  restoredRows: number
+  network: Network
+}
+
+interface CoreImportOptionsDTO {
+  label?: string | null
+  filePassphrase?: string | null
+}
+
+interface CoreImportResultDTO {
+  walletId: string
+  kind: BackupFileKindDTO
+  network: Network
+  labelsImported: number
+  keysImported: number
+  keysNotImported: number
+  scriptsNotImported: number
+  warnings: string[]
+}
+
+interface CoreExportResultDTO {
+  path: string
+  walletId: string
+  format: CoreExportFormatDTO
+  keyCount: number
+  warnings: string[]
+}
 
 // Mirrors src/main/src/types/Menu, which the bundles do not share.
 type AppMenuCommand =
@@ -910,6 +997,15 @@ declare global {
       listLogFiles: () => Promise<{ name: string; size: number; modifiedAt: number; rotated: boolean }[]>
       getLogFile: (name: string) => Promise<{ name: string; content: string; size: number; modifiedAt: number; rotated: boolean }>
       showLogFileInFolder: (name: string) => Promise<void>
+      createWalletBackup: (walletId: string, password: string, targetPath?: string) => Promise<BackupResultDTO | null>
+      inspectWalletFile: (filePath?: string) => Promise<BackupFileInspectionDTO | null>
+      restoreWalletBackup: (filePath: string, passphrase: string, expectedNetwork?: Network) => Promise<RestoreBackupResultDTO>
+      listAutomaticBackups: (walletId?: string) => Promise<AutomaticBackupEntryDTO[]>
+      getBackupPolicy: () => Promise<BackupPolicyDTO>
+      setBackupPolicy: (keep: number) => Promise<BackupPolicyDTO>
+      openBackupsFolder: () => Promise<string>
+      importDashCoreWallet: (filePath: string, network: Network, password: string, options?: CoreImportOptionsDTO) => Promise<CoreImportResultDTO>
+      exportDashCoreWallet: (walletId: string, format: CoreExportFormatDTO, password: string, targetPath?: string) => Promise<CoreExportResultDTO | null>
       getContacts: (network?: Network) => Promise<unknown>
       addContact: (label: string, address: string, network: Network) => Promise<void>
       deleteContact: (id: number) => Promise<void>

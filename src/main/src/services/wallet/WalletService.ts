@@ -127,7 +127,12 @@ export class WalletService {
     this.pbkdf2Iterations = pbkdf2Iterations
   }
 
-  async createWallet(seedphrase: string, network: Network, password: string): Promise<string> {
+  async createWallet(
+    seedphrase: string,
+    network: Network,
+    password: string,
+    options?: { walletId?: string; label?: string | null },
+  ): Promise<string> {
     const wordCount = seedphrase.trim().split(/\s+/).length
     if (![12, 15, 18, 21, 24].includes(wordCount)) {
       throw new Error('Seedphrase must be 12, 15, 18, 21, or 24 words')
@@ -137,13 +142,13 @@ export class WalletService {
       throw new Error('Invalid network ("mainnet", "testnet")')
     }
 
-    const walletId = randomBytes(4).toString('hex')
+    const walletId = options?.walletId ?? randomBytes(4).toString('hex')
     const encryptedMnemonic = encryptMnemonic(seedphrase, password, this.pbkdf2Iterations)
 
     const seed = this.keyPair.mnemonicToSeed(seedphrase)
     const providerKeys = masternodeKeys(seed, network)
 
-    await this.walletDAO.saveWallet(encryptedMnemonic, walletId, network, null)
+    await this.walletDAO.saveWallet(encryptedMnemonic, walletId, network, options?.label ?? null)
 
     const hdKey = this.keyPair.seedToHdKey(seed, network)
     const coinType = COIN_TYPE[network]
