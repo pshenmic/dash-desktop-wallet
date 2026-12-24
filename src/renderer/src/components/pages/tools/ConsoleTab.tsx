@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { API } from '@renderer/api'
 import type { ConsoleCommandInfoDto, ConsoleExecuteResultDto } from '@renderer/api/types'
-import { Button, InfoCircleIcon, Text } from '@renderer/components/dash-ui-kit-extended'
+import { Button, HighlightedIdentifier, InfoCircleIcon, Text } from '@renderer/components/dash-ui-kit-extended'
 import Alert from '@renderer/components/ui/Alert'
 import CopyButton from '@renderer/components/ui/CopyButton'
 import Modal from '@renderer/components/ui/Modal'
@@ -67,6 +67,10 @@ export default function ConsoleTab({ walletId }: ConsoleTabProps): React.JSX.Ele
   const [authPassword, setAuthPassword] = useState('')
   const [authError, setAuthError] = useState<string | null>(null)
   const [authSubmitting, setAuthSubmitting] = useState(false)
+  const [copiedOutput, setCopiedOutput] = useState(false)
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+
+  useEffect(() => () => clearTimeout(copyTimerRef.current), [])
 
   useEffect(() => {
     let active = true
@@ -105,6 +109,14 @@ export default function ConsoleTab({ walletId }: ConsoleTabProps): React.JSX.Ele
 
   const secret = holdsSensitiveConsoleInput(line)
   const transcript = useMemo(() => formatConsoleTranscript(entries), [entries])
+
+  const handleCopyOutput = (): void => {
+    if (entries.length === 0) return
+    void navigator.clipboard.writeText(transcript)
+    setCopiedOutput(true)
+    clearTimeout(copyTimerRef.current)
+    copyTimerRef.current = setTimeout(() => setCopiedOutput(false), 1200)
+  }
 
   const appendEntry = (kind: ConsoleEntryKind, text: string, isJson = false): void => {
     setEntries((prev) => [...prev, { id: nextIdRef.current++, kind, text, isJson }])
@@ -311,9 +323,9 @@ export default function ConsoleTab({ walletId }: ConsoleTabProps): React.JSX.Ele
           <span className={'inline-flex items-center rounded-full bg-dash-brand/10 px-2.5 py-1 text-[0.6875rem] font-semibold uppercase tracking-[0.04em] dash-text-primary dark:bg-dash-mint/12'}>
             {network}
           </span>
-          <span className={'font-mono text-xs dash-text-muted break-all'}>
+          <HighlightedIdentifier className={'font-mono! text-xs! break-all text-dash-primary-dark-blue/55 dark:text-white/55'}>
             {walletId}
-          </span>
+          </HighlightedIdentifier>
         </div>
 
         <div className={'flex items-center gap-2'}>
@@ -337,12 +349,15 @@ export default function ConsoleTab({ walletId }: ConsoleTabProps): React.JSX.Ele
               {CONSOLE_COPY.largerFontText}
             </button>
           </div>
-          <CopyButton
-            text={transcript}
-            label={CONSOLE_COPY.copyOutputButton}
+          <button
+            type={'button'}
+            aria-label={CONSOLE_COPY.copyOutputButton}
             disabled={entries.length === 0}
-            className={`${CHIP_ACTION} h-7 px-2`}
-          />
+            onClick={handleCopyOutput}
+            className={`${CHIP_ACTION} disabled:opacity-35 disabled:cursor-not-allowed`}
+          >
+            {copiedOutput ? CONSOLE_COPY.copiedButton : CONSOLE_COPY.copyButton}
+          </button>
           <button
             type={'button'}
             onClick={clearConsole}
@@ -371,7 +386,7 @@ export default function ConsoleTab({ walletId }: ConsoleTabProps): React.JSX.Ele
         {entries.map((entry) => {
           if (entry.kind === 'welcome' || entry.kind === 'info') {
             return (
-              <div key={entry.id} className={'dash-text-muted text-[0.92em]'}>
+              <div key={entry.id} className={'text-[0.92em] text-dash-primary-dark-blue/55 dark:text-white/55'}>
                 {entry.text}
               </div>
             )
@@ -447,7 +462,7 @@ export default function ConsoleTab({ walletId }: ConsoleTabProps): React.JSX.Ele
                   <span className={'font-mono text-xs font-semibold dash-text-primary'}>
                     {cmd.name}
                   </span>
-                  <span className={'truncate font-mono text-[0.6875rem] dash-text-muted'}>
+                  <span className={'truncate font-mono text-[0.6875rem] text-dash-primary-dark-blue/55 dark:text-white/55'}>
                     {cmd.usage}
                   </span>
                 </button>
@@ -509,7 +524,7 @@ export default function ConsoleTab({ walletId }: ConsoleTabProps): React.JSX.Ele
               {parseError}
             </span>
           ) : (
-            <span className={'text-[0.6875rem] dash-text-muted'}>
+            <span className={'text-[0.6875rem] text-dash-primary-dark-blue/55 dark:text-white/55'}>
               {CONSOLE_COPY.hints}
             </span>
           )}

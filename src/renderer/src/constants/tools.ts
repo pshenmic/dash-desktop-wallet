@@ -87,6 +87,8 @@ export const CONSOLE_COPY = {
   runningButton: 'Running…',
   clearButton: 'Clear',
   copyOutputButton: 'Copy output',
+  copyButton: 'Copy',
+  copiedButton: 'Copied',
   copyEntryLabel: 'Copy',
   smallerFontLabel: 'Decrease font size',
   largerFontLabel: 'Increase font size',
