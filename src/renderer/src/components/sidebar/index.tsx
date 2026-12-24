@@ -5,6 +5,7 @@ import { IconProps } from "../dash-ui-kit-extended/icons";
 import SidebarHeader from "./SidebarHeader";
 import SidebarNavGroup from "../ui/NavGroup";
 import { useDebugMode } from "@renderer/hooks/useDebugMode";
+import { useI18n } from "@renderer/contexts/I18nContext";
 import { isNavItemVisible } from "@renderer/utils/appMenu";
 
 const iconMap: Record<string, React.FC<IconProps>> = {
@@ -32,10 +33,11 @@ const asideStyles = cva(
     flex-col
     min-w-[16.125rem]
     bg-white dark:bg-transparent
-    dark:border-r-1 dark:border-white/32
-    rounded-r-[2rem]
+    dark:border-e-1 dark:border-white/32
+    rounded-e-[2rem]
     shrink-0
     shadow-[8px_0_64px_0_rgba(12,28,51,0.08)]
+    rtl:shadow-[-8px_0_64px_0_rgba(12,28,51,0.08)]
     transition-[margin-left]
     duration-300
     ease
@@ -45,6 +47,7 @@ const asideStyles = cva(
 
 export default function Sidebar(): React.JSX.Element {
   const debugMode = useDebugMode()
+  const { t } = useI18n()
 
   return (
     <aside className={asideStyles()}>
@@ -58,7 +61,10 @@ export default function Sidebar(): React.JSX.Element {
               items={group.items
                 .filter((item) => isNavItemVisible(item, debugMode))
                 .map((item) => ({
-                  items: item,
+                  items: {
+                    ...item,
+                    label: t(`nav.${item.id}`),
+                  },
                   icon: iconMap[item.id]
                 }))}
             />

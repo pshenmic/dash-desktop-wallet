@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-
 import TitleBar from "./components/titleBar/TitleBar"
 import AboutModal from "./components/titleBar/AboutModal"
 import OpenUriModal from "./components/modal/OpenUriModal"
+import SupportReportModal from "./components/modal/SupportReportModal"
 import { useAppMenuCommands } from "./hooks/useAppMenuCommands"
 import { API } from "./api"
 import { DEEP_LINK_URI_STATE_KEY } from "./constants/uri"
@@ -55,9 +56,15 @@ function AppContent(): React.JSX.Element {
   const warmup = useWarmupGate(location.pathname)
   const [aboutOpen, setAboutOpen] = useState(false)
   const [openUriOpen, setOpenUriOpen] = useState(false)
+  const [supportReportOpen, setSupportReportOpen] = useState(false)
   const [pendingDeepLink, setPendingDeepLink] = useState<string | null>(null)
 
-  useAppMenuCommands(() => setAboutOpen(true), () => setOpenUriOpen(true))
+  useAppMenuCommands(
+    () => setAboutOpen(true),
+    () => setOpenUriOpen(true),
+    () => navigate('/settings?checkUpdates=1'),
+    () => setSupportReportOpen(true),
+  )
 
   const routePaymentUri = (uri: string): void => {
     navigate('/send', { state: { [DEEP_LINK_URI_STATE_KEY]: uri } })
@@ -162,6 +169,7 @@ function AppContent(): React.JSX.Element {
         {content}
       </div>
       <AboutModal open={aboutOpen} onClose={() => setAboutOpen(false)} />
+      <SupportReportModal open={supportReportOpen} onClose={() => setSupportReportOpen(false)} />
       <OpenUriModal
         open={openUriOpen && isAuthenticated}
         onClose={() => setOpenUriOpen(false)}

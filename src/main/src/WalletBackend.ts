@@ -189,6 +189,12 @@ import {ExportKeyByAddressHandler} from './api/wallet/exportKeyByAddress'
 import {VerifyWalletMnemonicHandler} from "./api/wallet/verifyWalletMnemonic";
 import {ResetWalletPasswordHandler} from "./api/wallet/resetWalletPassword";
 import {SetLanguageHandler} from "./api/setLanguage";
+import {SetDisplayUnitHandler} from "./api/setDisplayUnit";
+import {GetUpdateSettingsHandler} from "./api/updates/getUpdateSettings";
+import {SetUpdateSettingsHandler} from "./api/updates/setUpdateSettings";
+import {CheckForUpdatesHandler} from "./api/updates/checkForUpdates";
+import {GetProtocolCompatibilityHandler} from "./api/updates/getProtocolCompatibility";
+import {UpdateService} from "./services/app/UpdateService";
 import {SetLogLevelHandler} from "./api/setLogLevel";
 import {GetPreferencesHandler} from "./api/getPreferences";
 import {ResetPreferencesHandler} from "./api/resetPreferences";
@@ -367,6 +373,7 @@ export class WalletBackend {
   private dashPaySocialService?: DashPaySocialService
   private usernameMarketplaceService?: UsernameMarketplaceService
   private logService?: LogService
+  private updateService?: UpdateService
   private securityService?: SecurityService
   private pendingSystemLockListener?: (reason: SystemPowerLockReason) => void
   private bip70Service?: Bip70Service
@@ -390,7 +397,7 @@ export class WalletBackend {
   private identityDAO?: IdentityDAO
 
   private initHandlers(): void {
-    if (!this.walletService || !this.transactionNoteService || !this.platformAddressService || !this.platformHistoryService || !this.platformTokenService || !this.platformTransferService || !this.feeService || !this.applicationService || !this.walletSyncService || !this.ratesService || !this.dexService || !this.contactService || !this.shieldedService || !this.assetLockService || !this.addressDAO || !this.walletDAO || !this.identityDAO || !this.identityRegistrationService || !this.coreDiscoveryService || !this.coreLockService || !this.walletCredentialsService || !this.messageSigningService || !this.psbtService || !this.consoleService || !this.backupService || !this.walletRepairService || !this.identityService || !this.dashPaySocialService || !this.usernameMarketplaceService || !this.logService || !this.securityService || !this.platformWorkerService || !this.masternodeService || !this.paymentRequestService || !this.governanceService || !this.contestedResourceService || !this.bip70Service || !this.qrScanService || !this.exploreDirectoryService || !this.giftCardService || !this.coinJoinService) {
+    if (!this.walletService || !this.transactionNoteService || !this.platformAddressService || !this.platformHistoryService || !this.platformTokenService || !this.platformTransferService || !this.feeService || !this.applicationService || !this.walletSyncService || !this.ratesService || !this.dexService || !this.contactService || !this.shieldedService || !this.assetLockService || !this.addressDAO || !this.walletDAO || !this.identityDAO || !this.identityRegistrationService || !this.coreDiscoveryService || !this.coreLockService || !this.walletCredentialsService || !this.messageSigningService || !this.psbtService || !this.consoleService || !this.backupService || !this.walletRepairService || !this.identityService || !this.dashPaySocialService || !this.usernameMarketplaceService || !this.logService || !this.updateService || !this.securityService || !this.platformWorkerService || !this.masternodeService || !this.paymentRequestService || !this.governanceService || !this.contestedResourceService || !this.bip70Service || !this.qrScanService || !this.exploreDirectoryService || !this.giftCardService || !this.coinJoinService) {
       throw new Error('Services not initialized. Call start() first.')
     }
 
@@ -546,6 +553,11 @@ export class WalletBackend {
     registerHandler('resetWalletPassword', new ResetWalletPasswordHandler(this.walletCredentialsService).handle)
     registerHandler('getPreferences', new GetPreferencesHandler(this.applicationService).handle)
     registerHandler('setLanguage', new SetLanguageHandler(this.applicationService).handle)
+    registerHandler('setDisplayUnit', new SetDisplayUnitHandler(this.applicationService).handle)
+    registerHandler('getUpdateSettings', new GetUpdateSettingsHandler(this.updateService).handle)
+    registerHandler('setUpdateSettings', new SetUpdateSettingsHandler(this.updateService).handle)
+    registerHandler('checkForUpdates', new CheckForUpdatesHandler(this.updateService).handle)
+    registerHandler('getProtocolCompatibility', new GetProtocolCompatibilityHandler(this.updateService).handle)
     registerHandler('setLogLevel', new SetLogLevelHandler(this.applicationService, this.walletSyncService, this.platformWorkerService).handle)
     registerHandler('setFiatCurrency', new SetFiatCurrencyHandler(this.applicationService).handle)
     registerHandler('setPlatformFeeMultiplier', new SetPlatformFeeMultiplierHandler(this.applicationService).handle)
@@ -673,6 +685,7 @@ export class WalletBackend {
     this.ratesService = new RatesService()
     this.contactService = new ContactService(contactDAO)
     this.logService = new LogService(dataPath(LogsFolderName))
+    this.updateService = new UpdateService(preferences, walletDAO, this.walletSyncService)
     const shieldedAddressDAO = new ShieldedAddressDAO(knex)
     this.platformWorkerService = new PlatformWorkerService(preferences)
     this.platformWorkerService.start()

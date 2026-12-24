@@ -14,7 +14,6 @@ import { useDebugMode, setDebugMode } from '@renderer/hooks/useDebugMode'
 import { CURRENCY_OPTIONS, LOG_LEVEL_OPTIONS, THEME_OPTIONS, ZOOM_OPTIONS } from '@renderer/constants/settingsPage'
 import { SETTINGS_INLINE_INPUT } from '@renderer/constants/settingsControls'
 import { SURFACE_PANEL } from '@renderer/constants/surfaces'
-import { PAGE_HEADERS } from '@renderer/constants/pageHeaders'
 import type { SettingsRowProps } from '@renderer/types/Settings'
 import { useExportTransactions } from '@renderer/hooks/useExportTransactions'
 import { getErrorMessage } from '@renderer/utils/error'
@@ -32,7 +31,14 @@ import CoinJoinSection from '@renderer/components/pages/settings/CoinJoinSection
 import { COINJOIN_COPY } from '@renderer/constants/coinjoin'
 import { SECURITY_COPY } from '@renderer/constants/security'
 import BackupsSection from './BackupsSection'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useI18n } from '@renderer/contexts/I18nContext'
+import { useDisplayUnit } from '@renderer/contexts/DisplayUnitContext'
+import { DISPLAY_UNIT_OPTIONS, DISPLAY_UNIT_PREVIEW_DUFFS } from '@renderer/constants/displayUnits'
+import LanguageSelect from './LanguageSelect'
+import UpdatesSupportSection from './UpdatesSupportSection'
+import SupportReportModal from '@renderer/components/modal/SupportReportModal'
+import type { DisplayUnit } from '@renderer/api/types'
 
 function SettingsActionRow({
   title,
@@ -74,9 +80,24 @@ function SectionLabel({ children }: { children: string }): React.JSX.Element {
 
 export default function Settings(): React.JSX.Element {
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
   const { status } = useAuth()
+  const { locale, locales, setLocale, t } = useI18n()
+  const { displayUnit, setDisplayUnit, formatAmount } = useDisplayUnit()
   const walletId = status?.selectedWalletId ?? null
   const network = status?.network ?? null
+
+  const [supportReportOpen, setSupportReportOpen] = useState(false)
+  const [updateCheckTrigger, setUpdateCheckTrigger] = useState(0)
+
+  useEffect(() => {
+    if (searchParams.get('checkUpdates') === '1') {
+      setUpdateCheckTrigger((n) => n + 1)
+      const next = new URLSearchParams(searchParams)
+      next.delete('checkUpdates')
+      setSearchParams(next, { replace: true })
+    }
+  }, [searchParams, setSearchParams])
 
   const themePreference = useThemePreference()
   const zoomPreference = useZoomPreference()
@@ -185,20 +206,32 @@ export default function Settings(): React.JSX.Element {
     void exportTransactions()
   }
 
+  const themeOptions = useMemo(
+    () => THEME_OPTIONS.map((option) => ({
+      ...option,
+      label: option.value === 'light'
+        ? t('settings.themeLight')
+        : option.value === 'dark'
+          ? t('settings.themeDark')
+          : t('settings.themeSystem'),
+    })),
+    [t],
+  )
+
   return (
     <div className="w-full px-12 pb-12">
-      <PageHeader title={PAGE_HEADERS.settings.title} subtitle={PAGE_HEADERS.settings.subtitle} />
+      <PageHeader title={t('pages.settings.title')} subtitle={t('pages.settings.subtitle')} />
       <div className={SURFACE_PANEL}>
-        <SectionLabel>Wallet</SectionLabel>
+        <SectionLabel>{t('settings.sectionWallet')}</SectionLabel>
         <div className="flex flex-col gap-[.625rem]">
           <SettingsActionRow
-            title="Wallet name"
+            title={t('settings.walletName')}
             control={
               <div className="flex items-center gap-2">
                 <Input
                   id="wallet-name"
                   type="text"
-                  placeholder="Wallet name"
+                  placeholder={t('settings.walletName')}
                   value={walletName}
                   variant="filled"
                   colorScheme="light"
@@ -212,23 +245,23 @@ export default function Settings(): React.JSX.Element {
                   colorScheme="primary-light"
                   size="compact"
                 >
-                  {renamePending ? 'Saving…' : 'Save'}
+                  {renamePending ? t('common.saving') : t('common.save')}
                 </Button>
               </div>
             }
           />
           <SettingsActionRow
-            title="Recovery phrase"
-            description="View this wallet's recovery phrase."
-            actionLabel="Reveal phrase"
+            title={t('settings.recoveryPhrase')}
+            description={t('settings.recoveryPhraseDesc')}
+            actionLabel={t('settings.revealPhrase')}
             disabled={walletId === null}
             onClick={() => setIsMnemonicOpen(true)}
           />
           <SettingsActionRow
-            title="Export transactions"
-            description="Save this wallet's transaction history as a CSV file."
-            actionLabel="Export CSV"
-            pendingLabel="Exporting…"
+            title={t('settings.exportTransactions')}
+            description={t('settings.exportTransactionsDesc')}
+            actionLabel={t('settings.exportCsv')}
+            pendingLabel={t('settings.exporting')}
             pending={exportPending}
             disabled={walletId === null}
             onClick={handleExport}
@@ -242,21 +275,56 @@ export default function Settings(): React.JSX.Element {
         <SectionLabel>{COINJOIN_COPY.settingsSectionTitle}</SectionLabel>
         <CoinJoinSection walletId={walletId} />
 
-        <SectionLabel>Appearance</SectionLabel>
+        <SectionLabel>{t('settings.sectionLanguageDisplay')}</SectionLabel>
         <div className="flex flex-col gap-[.625rem]">
           <SettingsActionRow
-            title="Theme"
+            title={t('settings.language')}
+            control={
+              <LanguageSelect
+                locales={locales}
+                value={locale}
+                onChange={(code) => {
+                  void setLocale(code).catch((err) => {
+                    toast.error(getErrorMessage(err))
+                  })
+                }}
+              />
+            }
+          />
+          <SettingsActionRow
+            title={t('settings.displayUnit')}
+            description={t('settings.displayUnitPreview', {
+              sample: formatAmount(DISPLAY_UNIT_PREVIEW_DUFFS, network, { trimTrailingZeros: false }),
+            })}
+            control={
+              <SegmentedControl<DisplayUnit>
+                options={DISPLAY_UNIT_OPTIONS}
+                value={displayUnit}
+                onChange={(unit) => {
+                  void setDisplayUnit(unit).catch((err) => {
+                    toast.error(getErrorMessage(err))
+                  })
+                }}
+              />
+            }
+          />
+        </div>
+
+        <SectionLabel>{t('settings.sectionAppearance')}</SectionLabel>
+        <div className="flex flex-col gap-[.625rem]">
+          <SettingsActionRow
+            title={t('settings.theme')}
             control={
               <SegmentedControl
-                options={THEME_OPTIONS}
+                options={themeOptions}
                 value={themePreference}
                 onChange={setThemePreference}
               />
             }
           />
           <SettingsActionRow
-            title="Interface scale"
-            description="Scale the whole interface, including fonts."
+            title={t('settings.interfaceScale')}
+            description={t('settings.interfaceScaleDesc')}
             control={
               <SegmentedControl
                 options={ZOOM_OPTIONS}
@@ -266,7 +334,7 @@ export default function Settings(): React.JSX.Element {
             }
           />
           <SettingsActionRow
-            title="Display currency"
+            title={t('settings.displayCurrency')}
             control={
               <SegmentedControl
                 options={CURRENCY_OPTIONS}
@@ -277,12 +345,18 @@ export default function Settings(): React.JSX.Element {
           />
         </div>
 
-        <SectionLabel>Logging</SectionLabel>
+        <SectionLabel>{t('settings.sectionUpdatesSupport')}</SectionLabel>
+        <UpdatesSupportSection
+          onOpenSupportReport={() => setSupportReportOpen(true)}
+          checkTrigger={updateCheckTrigger}
+        />
+
+        <SectionLabel>{t('settings.sectionLogging')}</SectionLabel>
         <div className="flex flex-col gap-[.625rem]">
           <SettingsActionRow
-            title="Log level"
+            title={t('settings.logLevel')}
             control={logLevelLoading ? (
-              <Text size={12} color="brand" opacity={50}>Loading…</Text>
+              <Text size={12} color="brand" opacity={50}>{t('common.loading')}</Text>
             ) : logLevel === null ? (
               <Button
                 onClick={() => setLogLevelLoadAttempt((attempt) => attempt + 1)}
@@ -290,11 +364,11 @@ export default function Settings(): React.JSX.Element {
                 colorScheme="primary-light"
                 size="compact"
               >
-                Retry
+                {t('common.retry')}
               </Button>
             ) : (
               <fieldset
-                aria-label="Log level"
+                aria-label={t('settings.logLevel')}
                 aria-busy={logLevelPending}
                 disabled={logLevelPending}
                 className="m-0 shrink-0 border-0 p-0 disabled:opacity-50"
@@ -308,26 +382,26 @@ export default function Settings(): React.JSX.Element {
             )}
           />
           <SettingsActionRow
-            title="Application logs"
-            description="Review diagnostic logs and save a file to share with support."
-            actionLabel="View logs"
+            title={t('settings.applicationLogs')}
+            description={t('settings.applicationLogsDesc')}
+            actionLabel={t('settings.viewLogs')}
             onClick={() => navigate('/settings/logs')}
           />
         </div>
 
-        <SectionLabel>Connection</SectionLabel>
+        <SectionLabel>{t('settings.sectionConnection')}</SectionLabel>
         <div className="flex flex-col gap-[.625rem]">
           <SettingsActionRow
-            title="Connection settings"
-            description="Choose the wallet data source and manage P2P synchronization."
-            actionLabel="Open Connection Settings"
+            title={t('settings.connectionSettings')}
+            description={t('settings.connectionSettingsDesc')}
+            actionLabel={t('settings.openConnectionSettings')}
             onClick={() => navigate('/connection-settings')}
           />
           <SettingsActionRow
-            title="Clear sync data"
-            description="Deletes downloaded chain data and transaction history for this network. Wallets are kept."
-            actionLabel="Clear sync data"
-            pendingLabel="Clearing…"
+            title={t('settings.clearSyncData')}
+            description={t('settings.clearSyncDataDesc')}
+            actionLabel={t('settings.clearSyncData')}
+            pendingLabel={t('settings.clearing')}
             pending={clearPending}
             disabled={network === null}
             destructive
@@ -335,27 +409,27 @@ export default function Settings(): React.JSX.Element {
           />
         </div>
 
-        <SectionLabel>Maintenance</SectionLabel>
+        <SectionLabel>{t('settings.sectionMaintenance')}</SectionLabel>
         <div className="flex flex-col gap-[.625rem]">
           <SettingsActionRow
-            title="Advanced mode"
-            description="Show developer pages like the Shielded debug view."
+            title={t('settings.advancedMode')}
+            description={t('settings.advancedModeDesc')}
             control={
               <SwitchControl
                 checked={debugMode}
-                label="Advanced mode"
+                label={t('settings.advancedMode')}
                 onChange={setDebugMode}
               />
             }
           />
         </div>
 
-        <SectionLabel>Danger zone</SectionLabel>
+        <SectionLabel>{t('settings.sectionDangerZone')}</SectionLabel>
         <div className="flex flex-col gap-[.625rem]">
           <SettingsActionRow
-            title="Delete wallet"
-            description="Permanently remove this wallet from this device. Make sure you have its recovery phrase backed up first."
-            actionLabel="Delete wallet"
+            title={t('settings.deleteWallet')}
+            description={t('settings.deleteWalletDesc')}
+            actionLabel={t('settings.deleteWallet')}
             disabled={walletId === null}
             destructive
             onClick={openDelete}
@@ -390,6 +464,11 @@ export default function Settings(): React.JSX.Element {
         isOpen={isMnemonicOpen}
         onClose={() => setIsMnemonicOpen(false)}
         walletId={walletId}
+      />
+
+      <SupportReportModal
+        open={supportReportOpen}
+        onClose={() => setSupportReportOpen(false)}
       />
     </div>
   )

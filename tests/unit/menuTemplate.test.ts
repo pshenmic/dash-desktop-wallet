@@ -80,7 +80,10 @@ describe('buildMenuTemplate', () => {
     // Unlocked-agnostic items remain enabled when locked
     expect(findByLabel(lockedTools, 'Connection Settings')?.enabled).not.toBe(false)
     expect(findByLabel(lockedTools, 'Application Logs')?.enabled).not.toBe(false)
-    expect(findByLabel(submenuOf(findTopMenu(locked, 'help')), 'About Dash Desktop Wallet')?.enabled).not.toBe(false)
+    const lockedHelp = submenuOf(findTopMenu(locked, 'help'))
+    expect(findByLabel(lockedHelp, 'Check for Updates…')?.enabled).not.toBe(false)
+    expect(findByLabel(lockedHelp, 'Generate Support Report…')?.enabled).not.toBe(false)
+    expect(findByLabel(lockedHelp, 'About Dash Desktop Wallet')?.enabled).not.toBe(false)
   })
 
   it('hides commands listed in hiddenCommands', () => {

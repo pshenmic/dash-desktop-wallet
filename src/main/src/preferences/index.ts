@@ -1,6 +1,8 @@
 import fs from "fs/promises";
 import {z} from 'zod'
+import {DISPLAY_UNITS, SUPPORTED_LANGUAGES, UPDATE_CHANNELS} from '../constants/app'
 import {GeneralPreferences, GeneralPreferencesJSON, GeneralPreferencesSchema} from "./general";
+import type {SupportedLanguage} from '../types/Updates'
 import {NetworkPreferences, NetworkPreferencesSchema, renameLegacyPeerFields} from "./network";
 import {SecurityPreferences, SecurityPreferencesSchema} from "./security";
 import {BackupPreferences, BackupPreferencesSchema} from "./backup";
@@ -21,7 +23,7 @@ export const PreferencesSchema = z.object({
 export type PreferencesJSON = z.infer<typeof PreferencesSchema> & { version: number }
 
 export class Preferences {
-  static readonly CURRENT_VERSION = 13
+  static readonly CURRENT_VERSION = 14
 
   // =====================================================
   // ANY CHANGES IN PREFERENCES REQUIRE BUMP VERSION ABOVE
@@ -113,14 +115,26 @@ export class Preferences {
 
     const instance = new Preferences()
     instance.version = Preferences.CURRENT_VERSION
+    const validLanguage: SupportedLanguage = (SUPPORTED_LANGUAGES as readonly string[]).includes(rawGeneral.language ?? '')
+      ? (rawGeneral.language as SupportedLanguage)
+      : defaults.general.language
+    const validDisplayUnit = (DISPLAY_UNITS as readonly string[]).includes(rawGeneral.displayUnit ?? '')
+      ? rawGeneral.displayUnit!
+      : defaults.general.displayUnit
+    const validUpdateChannel = (UPDATE_CHANNELS as readonly string[]).includes(rawGeneral.updateChannel ?? '')
+      ? rawGeneral.updateChannel!
+      : defaults.general.updateChannel
     instance.general = new GeneralPreferences(
-      rawGeneral.language ?? defaults.general.language,
+      validLanguage,
       rawGeneral.currency ?? defaults.general.currency,
       rawGeneral.connectionType ?? defaults.general.connectionType,
       platformFeeMultiplier,
       rawGeneral.coreFeeMultiplier ?? defaults.general.coreFeeMultiplier,
       rawGeneral.logLevel ?? defaults.general.logLevel,
       rawGeneral.collectMetrics ?? defaults.general.collectMetrics,
+      validDisplayUnit,
+      typeof rawGeneral.updateCheckEnabled === 'boolean' ? rawGeneral.updateCheckEnabled : defaults.general.updateCheckEnabled,
+      validUpdateChannel,
     )
 
     // Hand-edited far more often than the rest of the file, so a malformed

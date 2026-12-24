@@ -18,8 +18,8 @@ import {
   DASHPAY_TAB_LABELS,
 } from '@renderer/constants/dashPay'
 import { OVERVIEW_COPY } from '@renderer/constants/dashPayOverview'
-import { PAGE_HEADERS } from '@renderer/constants/pageHeaders'
 import { SCROLL_CONTAINER_ID } from '@renderer/constants/scrollIndicator'
+import { useI18n } from '@renderer/contexts/I18nContext'
 import { SURFACE_PANEL } from '@renderer/constants/surfaces'
 import { ActiveIdentitySource, ContactSegment, ContactSort, DashPayTab } from '@renderer/enums/DashPay'
 import { NoResultsTone } from '@renderer/enums/NoResultsTone'
@@ -35,6 +35,7 @@ import { enumParam, withParams } from '@renderer/utils/searchParams'
 import IdentitySwitcher from './IdentitySwitcher'
 
 export default function DashPayPage({ walletId }: DashPayPageProps): React.JSX.Element {
+  const { t } = useI18n()
   const { identities, identity, readiness, source, loading, err, retry, select } = useActiveIdentity()
   const { contacts } = useDashPayContacts(walletId)
   const [searchParams, setSearchParams] = useSearchParams()
@@ -221,8 +222,8 @@ export default function DashPayPage({ walletId }: DashPayPageProps): React.JSX.E
       {liveRegion}
       <div className={'px-12'}>
         <PageHeader
-          title={PAGE_HEADERS.dashpay.title}
-          subtitle={PAGE_HEADERS.dashpay.subtitle}
+          title={t('pages.dashpay.title')}
+          subtitle={t('pages.dashpay.subtitle')}
           actions={(loading || err != null || identities.length > 0) && (
             <IdentitySwitcher
               ref={switcherRef}

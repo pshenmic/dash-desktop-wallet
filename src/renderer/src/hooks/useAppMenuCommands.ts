@@ -20,7 +20,12 @@ import { setPsbtPrefill } from '@renderer/utils/psbtPrefill'
 import { deriveHiddenMenuCommands } from '@renderer/utils/appMenu'
 import { stepZoomPreference } from '@renderer/utils/zoom'
 
-export function useAppMenuCommands(onOpenAbout: () => void, onOpenUri: () => void): void {
+export function useAppMenuCommands(
+  onOpenAbout: () => void,
+  onOpenUri: () => void,
+  onCheckForUpdates?: () => void,
+  onOpenSupportReport?: () => void,
+): void {
   const navigate = useNavigate()
   const { isAuthenticated, lock } = useAuth()
 
@@ -158,6 +163,12 @@ export function useAppMenuCommands(onOpenAbout: () => void, onOpenUri: () => voi
         return
       case 'toggle-advanced-mode':
         setDebugMode(!debugMode)
+        return
+      case 'check-for-updates':
+        onCheckForUpdates?.()
+        return
+      case 'generate-support-report':
+        onOpenSupportReport?.()
         return
       case 'about':
         onOpenAbout()

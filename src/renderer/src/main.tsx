@@ -11,6 +11,8 @@ import { HashRouter } from 'react-router-dom'
 import { ThemeProvider } from 'dash-ui-kit/react'
 import { ToastContainer } from './components/ui/Toast'
 import { AuthProvider } from './contexts/AuthContext'
+import { DisplayUnitProvider } from './contexts/DisplayUnitContext'
+import { I18nProvider } from './contexts/I18nContext'
 import { ThemeController } from './hooks/useThemeController'
 import { ZoomController } from './hooks/useZoomController'
 import { initialResolvedTheme } from './utils/theme'
@@ -22,11 +24,15 @@ createRoot(document.getElementById('root')!).render(
       <ThemeController />
       <ZoomController />
       <HashRouter>
-        <AuthProvider>
-          <App />
-          <ToastContainer />
-        </AuthProvider>
-    </HashRouter>
+        <I18nProvider>
+          <DisplayUnitProvider>
+            <AuthProvider>
+              <App />
+              <ToastContainer />
+            </AuthProvider>
+          </DisplayUnitProvider>
+        </I18nProvider>
+      </HashRouter>
     </ThemeProvider>
   </StrictMode>
 )

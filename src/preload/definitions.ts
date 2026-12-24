@@ -143,6 +143,10 @@ type EnrollQuickUnlockParams =
 type UnlockWithQuickAuthParams =
   | { walletId: string; mode: 'pin'; pin: string }
   | { walletId: string; mode: 'os' }
+type DisplayUnit = 'DASH' | 'mDASH' | 'uDASH' | 'duffs'
+type UpdateChannel = 'stable' | 'candidate'
+type UpdateSettingsPatch = { enabled?: boolean; channel?: UpdateChannel }
+
 type CoreExportFormat = 'dumpWallet' | 'importDescriptorsJson'
 type CoreImportOptions = { label?: string | null; filePassphrase?: string | null }
 type DexDirection = 'buy' | 'sell'
@@ -339,6 +343,11 @@ export const apiDefinitions = (ipcRenderer) => ({
   // preferencess
   getPreferences: () => ipcRenderer.invoke('getPreferences'),
   setLanguage: (language: string) => ipcRenderer.invoke('setLanguage', language),
+  setDisplayUnit: (displayUnit: DisplayUnit) => ipcRenderer.invoke('setDisplayUnit', displayUnit),
+  getUpdateSettings: () => ipcRenderer.invoke('getUpdateSettings'),
+  setUpdateSettings: (patch: UpdateSettingsPatch) => ipcRenderer.invoke('setUpdateSettings', patch),
+  checkForUpdates: (force?: boolean) => ipcRenderer.invoke('checkForUpdates', force),
+  getProtocolCompatibility: (walletId?: string | null) => ipcRenderer.invoke('getProtocolCompatibility', walletId),
   setLogLevel: (level: string) => ipcRenderer.invoke('setLogLevel', level),
   setFiatCurrency: (currency: string) => ipcRenderer.invoke('setFiatCurrency', currency),
   setConnectionType: (connectionType: 'p2p' | 'rpc') => ipcRenderer.invoke('setConnectionType', connectionType),

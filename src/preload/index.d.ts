@@ -1252,6 +1252,49 @@ interface NodeInfoDTO {
   lastError: string | null
 }
 
+// Mirrors src/main/src/types/Updates.
+type DisplayUnitDTO = 'DASH' | 'mDASH' | 'uDASH' | 'duffs'
+type UpdateChannelDTO = 'stable' | 'candidate'
+type UpdateCheckStatusDTO = 'idle' | 'upToDate' | 'updateAvailable' | 'rateLimited' | 'error'
+
+interface UpdateReleaseInfoDTO {
+  version: string
+  tagName: string
+  name: string | null
+  htmlUrl: string
+  publishedAt: string | null
+  prerelease: boolean
+  notes: string | null
+}
+
+interface UpdateSettingsDTO {
+  enabled: boolean
+  channel: UpdateChannelDTO
+}
+
+interface UpdateSettingsPatchDTO {
+  enabled?: boolean
+  channel?: UpdateChannelDTO
+}
+
+interface UpdateCheckResultDTO {
+  status: UpdateCheckStatusDTO
+  currentVersion: string
+  channel: UpdateChannelDTO
+  checkedAt: number
+  latest: UpdateReleaseInfoDTO | null
+  error: string | null
+}
+
+interface ProtocolCompatibilityDTO {
+  supportedVersion: number
+  networkVersion: number | null
+  network: Network | null
+  advisory: boolean
+  releasesUrl: string
+  checkedAt: number
+}
+
 // Mirrors src/main/src/types/Menu, which the bundles do not share.
 type AppMenuCommand =
   | 'lock-wallet' | 'open-uri' | 'load-psbt' | 'export-transactions' | 'open-settings' | 'toggle-balances' | 'toggle-discreet-mode'
@@ -1260,7 +1303,7 @@ type AppMenuCommand =
   | 'go-dashboard' | 'go-transactions' | 'go-send' | 'go-receive' | 'go-addresses'
   | 'go-identities' | 'go-dashpay' | 'go-explore' | 'go-swap' | 'go-coinjoin' | 'go-tools' | 'go-back' | 'go-forward'
   | 'tools-sign-verify' | 'tools-psbt' | 'tools-console' | 'tools-information' | 'tools-peers' | 'tools-repair' | 'tools-address-book'
-  | 'connection-settings' | 'application-logs' | 'toggle-advanced-mode' | 'about'
+  | 'connection-settings' | 'application-logs' | 'toggle-advanced-mode' | 'check-for-updates' | 'generate-support-report' | 'about'
 
 type AppMenuState = {
   unlocked: boolean
@@ -1776,6 +1819,11 @@ declare global {
       broadcastTransaction: (txHex: string) => Promise<unknown>
       getPreferences: () => Promise<unknown>
       setLanguage: (language: string) => Promise<void>
+      setDisplayUnit: (displayUnit: DisplayUnitDTO) => Promise<void>
+      getUpdateSettings: () => Promise<UpdateSettingsDTO>
+      setUpdateSettings: (patch: UpdateSettingsPatchDTO) => Promise<UpdateSettingsDTO>
+      checkForUpdates: (force?: boolean) => Promise<UpdateCheckResultDTO>
+      getProtocolCompatibility: (walletId?: string | null) => Promise<ProtocolCompatibilityDTO>
       setLogLevel: (level: string) => Promise<void>
       setFiatCurrency: (currency: string) => Promise<void>
       setConnectionType: (connectionType: 'p2p' | 'rpc') => Promise<void>

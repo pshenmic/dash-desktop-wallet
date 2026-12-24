@@ -11,11 +11,13 @@ import { toast } from '@renderer/components/ui/Toast'
 import { LOG_POLL_INTERVAL } from '@renderer/constants/logsPage'
 import { LOG_LINE_LEVEL_CLASS, LOG_VIEWER_BORDER, LOG_VIEWER_EMPTY_TEXTS, LOG_VIEWER_SECONDARY_TEXT } from '@renderer/constants/logsViewer'
 import { PAGE_HEADERS } from '@renderer/constants/pageHeaders'
+import { useI18n } from '@renderer/contexts/I18nContext'
 import { SURFACE_PANEL, SURFACE_ROW } from '@renderer/constants/surfaces'
 import { currentLogFile, formatFileSize, parseLogLines } from '@renderer/utils/logs'
 
 export default function LogsPage(): React.JSX.Element {
   const navigate = useNavigate()
+  const { t } = useI18n()
   const [activeTab, setActiveTab] = useState('current')
   const [files, setFiles] = useState<LogFileInfo[]>([])
   const [current, setCurrent] = useState<LogFileContent | null>(null)
@@ -84,8 +86,8 @@ export default function LogsPage(): React.JSX.Element {
   return (
     <div className="w-full px-12 pb-8">
       <PageHeader
-        title={PAGE_HEADERS.logs.title}
-        subtitle={PAGE_HEADERS.logs.subtitle}
+        title={t('pages.logs.title')}
+        subtitle={t('pages.logs.subtitle')}
         onBack={() => navigate('/settings')}
         backLabel={PAGE_HEADERS.logs.back}
         actions={<>

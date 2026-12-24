@@ -85,6 +85,9 @@ export function buildMenuTemplate({
     { label: 'Dash Documentation', click: () => actions.openExternal(MENU_EXTERNAL_URLS.docs) },
     { label: 'Report an Issue', click: () => actions.openExternal(MENU_EXTERNAL_URLS.issues) },
     { label: 'Release Notes', click: () => actions.openExternal(MENU_EXTERNAL_URLS.releases) },
+    { type: 'separator' },
+    cmd('Check for Updates…', 'check-for-updates'),
+    cmd('Generate Support Report…', 'generate-support-report'),
   ]
 
   if (!isDarwin) {

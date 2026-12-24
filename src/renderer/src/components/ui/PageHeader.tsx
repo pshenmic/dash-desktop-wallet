@@ -27,7 +27,7 @@ export default function PageHeader({
               title={backLabel}
               className={"flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg dash-block dash-text-default outline-none hover:bg-dash-primary-dark-blue/8 dark:hover:bg-white/8 focus-visible:ring-2 focus-visible:ring-dash-brand dark:focus-visible:ring-dash-mint"}
             >
-              <ArrowIcon size={16} color={"currentColor"} />
+              <ArrowIcon size={16} color={"currentColor"} className={"rtl:rotate-180"} />
             </button>
           )}
           {icon}

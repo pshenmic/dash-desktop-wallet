@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '@renderer/contexts/AuthContext'
+import { useI18n } from '@renderer/contexts/I18nContext'
 import { HighlightedIdentifier, Text, ShieldSmallIcon, Button } from '@renderer/components/dash-ui-kit-extended'
 import PageHeader from '@renderer/components/ui/PageHeader'
 import CopyButton from '@renderer/components/ui/CopyButton'
@@ -13,7 +14,6 @@ import CreditsAmount from '@renderer/components/ui/CreditsAmount'
 import { ShieldedSyncState } from '@renderer/api/types'
 import { ShieldedSyncPhase } from '@renderer/enums/ShieldedSyncPhase'
 import { shieldedPage } from '@renderer/constants/shieldedPage'
-import { PAGE_HEADERS } from '@renderer/constants/pageHeaders'
 import { SURFACE_PANEL, SURFACE_SECTION } from '@renderer/constants/surfaces'
 import { PROGRESS_FILL, PROGRESS_TRACK } from '@renderer/constants/progressBar'
 import { ADDRESS_ROW_IDENTIFIER_CLASS } from '@renderer/constants/addressRow'
@@ -75,6 +75,7 @@ function SyncCard({ sync, onSync }: { sync: ShieldedSyncState; onSync: () => voi
 
 export default function ShieldedPage(): React.JSX.Element {
   const { status } = useAuth()
+  const { t } = useI18n()
   const navigate = useNavigate()
   const network = status?.network ?? null
   const walletId = status?.selectedWalletId ?? null
@@ -101,8 +102,8 @@ export default function ShieldedPage(): React.JSX.Element {
   return (
     <div className={"flex flex-col px-12 pb-10"}>
       <PageHeader
-        title={PAGE_HEADERS.shielded.title}
-        subtitle={PAGE_HEADERS.shielded.subtitle}
+        title={t('pages.shielded.title')}
+        subtitle={t('pages.shielded.subtitle')}
         icon={<ShieldSmallIcon size={24} className={"text-dash-brand dark:text-dash-mint"} />}
         actions={<ProverPill status={prover} />}
       />

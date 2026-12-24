@@ -6,10 +6,10 @@ import NoResults from '@renderer/components/ui/NoResults'
 import PageHeader from '@renderer/components/ui/PageHeader'
 import PartialDataNotice from '@renderer/components/ui/PartialDataNotice'
 import { dashboardPage, RECENT_TX_LIMIT } from '@renderer/constants'
-import { PAGE_HEADERS } from '@renderer/constants/pageHeaders'
 import type { DashboardContentProps } from '@renderer/types/WalletTransaction'
 import { mergeWalletTransactions } from '@renderer/utils/walletTransactions'
 import { useBalanceVisibility } from '@renderer/hooks/useBalanceVisibility'
+import { useI18n } from '@renderer/contexts/I18nContext'
 import HeroBalance from './HeroBalance'
 import WalletAnalytics from './WalletAnalytics'
 import RecentTransactions from './RecentTransactions'
@@ -67,11 +67,12 @@ export default function DashboardContent({ groups, platform, platformFailed, loa
   )
 
   const hideAmounts = !isBalanceVisible
+  const { t } = useI18n()
   const hasActivity = recentTransactions.length > 0
 
   return (
     <div className={"px-12 pb-8 phase-fade-in"}>
-      <PageHeader title={PAGE_HEADERS.dashboard.title} subtitle={PAGE_HEADERS.dashboard.subtitle} />
+      <PageHeader title={t('pages.dashboard.title')} subtitle={t('pages.dashboard.subtitle')} />
       <div className={"flex flex-col gap-4"}>
         <PartialDataNotice platformFailed={platformFailed} />
         <HeroBalance />

@@ -6,9 +6,9 @@ import PageTabs from '@renderer/components/ui/PageTabs'
 import { CONTESTED_RESOURCES_REFRESH_MS, DAO_PARAMS, DAO_TAB_LABELS } from '@renderer/constants/dao'
 import { GOVERNANCE_CLOCK_COPY, PROPOSALS_PAGE_SIZE } from '@renderer/constants/governanceProposals'
 import { CONTESTS_PAGE_SIZE } from '@renderer/constants/nameContests'
-import { PAGE_HEADERS } from '@renderer/constants/pageHeaders'
 import { SURFACE_PANEL } from '@renderer/constants/surfaces'
 import { useAuth } from '@renderer/contexts/AuthContext'
+import { useI18n } from '@renderer/contexts/I18nContext'
 import { DaoTab } from '@renderer/enums/Dao'
 import { ContestSegment, ContestSort, ProposalSegment, ProposalSort } from '@renderer/enums/Masternodes'
 import { refreshContestedResources } from '@renderer/hooks/useContestedResources'
@@ -32,6 +32,7 @@ import ProposalsTab from './proposals/ProposalsTab'
 
 export default function DaoPage({ walletId }: DaoPageProps): React.JSX.Element {
   const { status } = useAuth()
+  const { t } = useI18n()
   const network = status?.network ?? undefined
   const now = useNow()
   const location = useLocation()
@@ -177,8 +178,8 @@ export default function DaoPage({ walletId }: DaoPageProps): React.JSX.Element {
         ) : (
           <>
             <PageHeader
-              title={PAGE_HEADERS.dao.title}
-              subtitle={PAGE_HEADERS.dao.subtitle}
+              title={t('pages.dao.title')}
+              subtitle={t('pages.dao.subtitle')}
               actions={(
                 <Button type={'button'} size={'compact'} colorScheme={'primary'} onClick={openCreate}>
                   {GOVERNANCE_CLOCK_COPY.createButton}
