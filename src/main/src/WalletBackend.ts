@@ -20,6 +20,7 @@ import { PlatformAddressService } from './services/platform/PlatformAddressServi
 import { PlatformHistoryService } from './services/platform/PlatformHistoryService'
 import { PlatformTransferService } from './services/platform/PlatformTransferService'
 import { ApplicationService } from './services/app/ApplicationService'
+import { SecurityService } from './services/app/SecurityService'
 import {Preferences} from "./preferences";
 import { CreateWalletHandler } from './api/wallet/createWallet'
 import { GetWalletAddressesHandler } from './api/wallet/getAddresses'
@@ -176,9 +177,17 @@ import {LogService} from './services/app/LogService'
 import {ListLogFiles} from './api/logs/listLogFiles'
 import {GetLogFileHandler} from './api/logs/getLogFile'
 import {ShowLogFileInFolderHandler} from './api/logs/showLogFileInFolder'
+import {GetSecuritySettingsHandler} from './api/security/getSecuritySettings'
+import {SetSecuritySettingsHandler} from './api/security/setSecuritySettings'
+import {EnrollQuickUnlockHandler} from './api/security/enrollQuickUnlock'
+import {DisableQuickUnlockHandler} from './api/security/disableQuickUnlock'
+import {UnlockWithQuickAuthHandler} from './api/security/unlockWithQuickAuth'
+import {CheckSessionSpendAuthorizationHandler} from './api/security/checkSessionSpendAuthorization'
+import {ClearUnlockSessionHandler} from './api/security/clearUnlockSession'
 import {registerHandler} from './utils/ipcHandler'
 import {Logger} from './utils/logger'
 import {Network} from './types/Network'
+import type {SystemPowerLockReason} from './types/Security'
 
 const prevout = new Logger('prevout')
 const locks = new Logger('locks')
@@ -209,13 +218,26 @@ export class WalletBackend {
   private walletCredentialsService?: WalletCredentialsService
   private identityService?: IdentityService
   private logService?: LogService
+  private securityService?: SecurityService
+  private pendingSystemLockListener?: (reason: SystemPowerLockReason) => void
+
+  setSystemLockListener(listener: (reason: SystemPowerLockReason) => void): void {
+    this.pendingSystemLockListener = listener
+    if (this.securityService) {
+      this.securityService.onSystemLock = listener
+    }
+  }
+
+  handleSystemPowerEvent(reason: SystemPowerLockReason): void {
+    this.securityService?.handleSystemPowerEvent(reason)
+  }
 
   private walletDAO?: WalletDAO
   private addressDAO?: AddressDAO
   private identityDAO?: IdentityDAO
 
   private initHandlers(): void {
-    if (!this.walletService || !this.platformAddressService || !this.platformHistoryService || !this.platformTransferService || !this.feeService || !this.applicationService || !this.walletSyncService || !this.ratesService || !this.contactService || !this.shieldedService || !this.assetLockService || !this.addressDAO || !this.walletDAO || !this.identityDAO || !this.identityRegistrationService || !this.coreDiscoveryService || !this.coreLockService || !this.walletCredentialsService || !this.identityService || !this.logService || !this.platformWorkerService || !this.masternodeService || !this.paymentRequestService || !this.governanceService || !this.contestedResourceService) {
+    if (!this.walletService || !this.platformAddressService || !this.platformHistoryService || !this.platformTransferService || !this.feeService || !this.applicationService || !this.walletSyncService || !this.ratesService || !this.contactService || !this.shieldedService || !this.assetLockService || !this.addressDAO || !this.walletDAO || !this.identityDAO || !this.identityRegistrationService || !this.coreDiscoveryService || !this.coreLockService || !this.walletCredentialsService || !this.identityService || !this.logService || !this.securityService || !this.platformWorkerService || !this.masternodeService || !this.paymentRequestService || !this.governanceService || !this.contestedResourceService) {
       throw new Error('Services not initialized. Call start() first.')
     }
 
@@ -287,7 +309,7 @@ export class WalletBackend {
     registerHandler('resumeAssetLockFunding', new ResumeAssetLockFundingHandler(this.assetLockService, this.platformTransferService, this.shieldedService, this.identityRegistrationService).handle)
     registerHandler('dismissAssetLockFunding', new DismissAssetLockFundingHandler(this.assetLockService).handle)
     registerHandler('shieldToPool', new ShieldToPoolHandler(this.platformTransferService).handle)
-    registerHandler('verifyWalletPassword', new VerifyWalletPasswordHandler(this.walletCredentialsService).handle)
+    registerHandler('verifyWalletPassword', new VerifyWalletPasswordHandler(this.walletCredentialsService, this.securityService).handle)
     registerHandler('exportMnemonic', new ExportMnemonicHandler(this.walletCredentialsService).handle)
     registerHandler('exportKeyByAddress', new ExportKeyByAddressHandler(this.walletCredentialsService).handle)
     registerHandler('verifyWalletMnemonic', new VerifyWalletMnemonicHandler(this.walletCredentialsService).handle)
@@ -348,6 +370,13 @@ export class WalletBackend {
     registerHandler('listLogFiles', new ListLogFiles(this.logService).handle)
     registerHandler('getLogFile', new GetLogFileHandler(this.logService).handle)
     registerHandler('showLogFileInFolder', new ShowLogFileInFolderHandler(this.logService).handle)
+    registerHandler('getSecuritySettings', new GetSecuritySettingsHandler(this.securityService).handle)
+    registerHandler('setSecuritySettings', new SetSecuritySettingsHandler(this.securityService).handle)
+    registerHandler('enrollQuickUnlock', new EnrollQuickUnlockHandler(this.securityService).handle)
+    registerHandler('disableQuickUnlock', new DisableQuickUnlockHandler(this.securityService).handle)
+    registerHandler('unlockWithQuickAuth', new UnlockWithQuickAuthHandler(this.securityService).handle)
+    registerHandler('checkSessionSpendAuthorization', new CheckSessionSpendAuthorizationHandler(this.securityService).handle)
+    registerHandler('clearUnlockSession', new ClearUnlockSessionHandler(this.securityService).handle)
   }
 
   async start(): Promise<void> {
@@ -404,6 +433,10 @@ export class WalletBackend {
     this.walletSyncService.watchedProvidersOf = masternodeDAO.getFollowedProTxHashes
     const platformAddressDAO = new PlatformAddressDAO(knex)
     this.walletCredentialsService = new WalletCredentialsService(walletDAO, addressDAO, platformAddressDAO, masternodeKeyDAO, calibratedIterations)
+    this.securityService = new SecurityService(preferences, this.walletCredentialsService)
+    if (this.pendingSystemLockListener) {
+      this.securityService.onSystemLock = this.pendingSystemLockListener
+    }
     this.identityService = new IdentityService(walletDAO, identityDAO, masternodeIdentityDAO, dashPayCache, this.platformWorkerService)
     const shieldedNoteDAO = new ShieldedNoteDAO(knex)
     const platformTransactionDAO = new PlatformTransactionDAO(knex)
@@ -541,6 +574,7 @@ export class WalletBackend {
   }
 
   async shutdown(): Promise<void> {
+    this.securityService?.shutdown()
     await this.walletSyncService?.shutdown()
     await this.platformWorkerService?.shutdown()
   }

@@ -12,6 +12,8 @@ const addressBookHarness = vi.hoisted(() => ({
 vi.mock('@renderer/components/dash-ui-kit-extended', () => ({ PlusIcon: 'svg', Text: 'span' }))
 vi.mock('@renderer/contexts/AuthContext', () => ({ useAuth: () => ({ status: { network: 'testnet' } }) }))
 vi.mock('@renderer/hooks/useAddressBook', () => ({ useAddressBook: () => ({ contacts: addressBookHarness.contacts }) }))
+vi.mock('@renderer/hooks/useBalanceVisibility', () => ({ useBalanceVisibility: () => ({ isBalanceVisible: true, toggleBalanceVisibility: vi.fn(), setBalanceVisible: vi.fn() }) }))
+vi.mock('@renderer/components/ui/SensitiveValue', () => ({ default: ({ children }: { children: ReactNode }) => children }))
 vi.mock('@renderer/components/ui/AllocationAmountRow', () => ({ default: 'allocation-row' }))
 vi.mock('@renderer/components/ui/CreditsAmount', () => ({ default: 'span' }))
 vi.mock('@renderer/components/pages/transfer/RecipientInput', () => ({ default: 'recipient-input' }))

@@ -4,6 +4,8 @@ import { Button, HighlightedIdentifier, Text, Tooltip } from '@renderer/componen
 import { FilterIcon, LockIcon, RefreshIcon } from '@renderer/components/dash-ui-kit-extended/icons'
 import AddressQrModal from '@renderer/components/modal/AddressQrModal'
 import { useFiat } from '@renderer/hooks/useFiat'
+import { useBalanceVisibility } from '@renderer/hooks/useBalanceVisibility'
+import SensitiveValue from '@renderer/components/ui/SensitiveValue'
 import Checkbox from '@renderer/components/ui/Checkbox'
 import CheckRow from '@renderer/components/ui/CheckRow'
 import CopyButton from '@renderer/components/ui/CopyButton'
@@ -532,6 +534,7 @@ function Empty({text}: CoinControlEmptyProps): React.JSX.Element {
 }
 
 function InputDetails({label, amount, address, outpoint, fiat, actions, lockAction, dimmed = false}: CoinControlInputDetailsProps): React.JSX.Element {
+  const { isBalanceVisible } = useBalanceVisibility()
   const dim = dimmed ? 'opacity-40' : ''
   return (
     <div className={'min-w-0 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 text-left'}>
@@ -555,8 +558,18 @@ function InputDetails({label, amount, address, outpoint, fiat, actions, lockActi
         )}
       </div>
       <div className={`pointer-events-auto flex flex-wrap items-center justify-end gap-2 ${dim}`}>
-        <Text reset size={14} weight={'bold'} color={'brand'} className={'whitespace-nowrap text-right tabular-nums'}>{amount}</Text>
-        {fiat && <span className={'rounded-md dash-block-accent-12 px-2 py-[.3125rem] text-[.625rem] leading-none font-medium dash-text-primary whitespace-nowrap'}>{formatApproxFiat(fiat)}</span>}
+        <Text reset size={14} weight={'bold'} color={'brand'} className={'whitespace-nowrap text-right tabular-nums'}>
+          <SensitiveValue hidden={!isBalanceVisible} size={'compact'} label={'Amount hidden'}>
+            {amount}
+          </SensitiveValue>
+        </Text>
+        {fiat && (
+          <span className={'rounded-md dash-block-accent-12 px-2 py-[.3125rem] text-[.625rem] leading-none font-medium dash-text-primary whitespace-nowrap'}>
+            <SensitiveValue hidden={!isBalanceVisible} size={'subtext'} label={'Fiat amount hidden'}>
+              {formatApproxFiat(fiat)}
+            </SensitiveValue>
+          </span>
+        )}
       </div>
       {label && <Text reset size={10} weight={'medium'} color={'brand'} opacity={dimmed ? 20 : 50} className={'col-start-2 whitespace-nowrap text-right tabular-nums leading-[120%]'}>{label}</Text>}
     </div>

@@ -55,6 +55,9 @@ describe('buildMenuTemplate', () => {
 
     expect(findByLabel(submenuOf(findTopMenu(locked, 'view')), 'Hide Balances')?.enabled).toBe(false)
     expect(findByLabel(submenuOf(findTopMenu(unlocked, 'view')), 'Hide Balances')?.enabled).toBe(true)
+    expect(findByLabel(submenuOf(findTopMenu(locked, 'view')), 'Discreet Mode')?.enabled).toBe(false)
+    expect(findByLabel(submenuOf(findTopMenu(unlocked, 'view')), 'Discreet Mode')?.enabled).toBe(true)
+    expect(findByLabel(submenuOf(findTopMenu(unlocked, 'view')), 'Discreet Mode')?.accelerator).toBe('CmdOrCtrl+Shift+D')
 
     const lockedGo = submenuOf(findTopMenu(locked, 'go'))
     const unlockedGo = submenuOf(findTopMenu(unlocked, 'go'))

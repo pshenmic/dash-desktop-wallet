@@ -14,6 +14,8 @@ import { DASH_UNIT } from '@renderer/constants/balance'
 import { RECEIVE_INVOICE_ADDRESS_LABELS } from '@renderer/constants/receiveInvoice'
 import { RECEIVE_MODAL_COPY } from '@renderer/constants/receivePage'
 import { useAuth } from '@renderer/contexts/AuthContext'
+import { useBalanceVisibility } from '@renderer/hooks/useBalanceVisibility'
+import SensitiveValue from '@renderer/components/ui/SensitiveValue'
 import { ModalSize } from '@renderer/enums/ModalSize'
 import { useFiat } from '@renderer/hooks/useFiat'
 import type { ReceiveRequestModalProps } from '@renderer/types/ReceiveRequest'
@@ -26,6 +28,7 @@ export default function ReceiveRequestModal({
   onClose,
 }: ReceiveRequestModalProps): React.JSX.Element | null {
   const { status } = useAuth()
+  const { isBalanceVisible } = useBalanceVisibility()
   const { format: formatFiat, rateReady } = useFiat()
 
   if (!request) return null
@@ -105,12 +108,16 @@ export default function ReceiveRequestModal({
                 </Text>
                 <div className={"flex items-center gap-2"}>
                   <Text size={12} weight={"bold"} color={"brand"}>
-                    <DashBigNumber>{amountDash}</DashBigNumber>
-                    <span className={"font-normal"}>{` ${DASH_UNIT}`}</span>
+                    <SensitiveValue hidden={!isBalanceVisible} size={"compact"} label={"Amount hidden"}>
+                      <DashBigNumber>{amountDash}</DashBigNumber>
+                      <span className={"font-normal"}>{` ${DASH_UNIT}`}</span>
+                    </SensitiveValue>
                   </Text>
                   {rateReady && (
                     <span className={ADDRESS_ROW_FIAT_CLASS}>
-                      {formatApproxFiat(formatFiat(request.amountDuffs))}
+                      <SensitiveValue hidden={!isBalanceVisible} size={"subtext"} label={"Fiat amount hidden"}>
+                        {formatApproxFiat(formatFiat(request.amountDuffs))}
+                      </SensitiveValue>
                     </span>
                   )}
                   <CopyButton text={amountDash} className={"shrink-0"} />

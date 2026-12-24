@@ -12,6 +12,7 @@ function readVisibility(): boolean {
 }
 
 let visible = readVisibility()
+let launchPreferenceApplied = false
 let listeners: Array<() => void> = []
 
 function emit(): void {
@@ -29,7 +30,8 @@ function getSnapshot(): boolean {
   return visible
 }
 
-function setVisibilityGlobal(next: boolean): void {
+export function setBalanceVisibility(next: boolean): void {
+  if (visible === next) return
   visible = next
   try {
     localStorage.setItem(LS_BALANCE_VISIBLE, String(next))
@@ -37,8 +39,25 @@ function setVisibilityGlobal(next: boolean): void {
   emit()
 }
 
-export function useBalanceVisibility(): { isBalanceVisible: boolean; toggleBalanceVisibility: () => void } {
+export function applyHideBalancesOnLaunch(hideBalancesOnLaunch: boolean): void {
+  if (launchPreferenceApplied) return
+  launchPreferenceApplied = true
+  if (hideBalancesOnLaunch) {
+    setBalanceVisibility(false)
+  }
+}
+
+export function resetLaunchBalanceVisibilityFlag(): void {
+  launchPreferenceApplied = false
+}
+
+export function useBalanceVisibility(): {
+  isBalanceVisible: boolean
+  toggleBalanceVisibility: () => void
+  setBalanceVisible: (next: boolean) => void
+} {
   const isBalanceVisible = useSyncExternalStore(subscribe, getSnapshot)
-  const toggleBalanceVisibility = useCallback(() => setVisibilityGlobal(!visible), [])
-  return { isBalanceVisible, toggleBalanceVisibility }
+  const toggleBalanceVisibility = useCallback(() => setBalanceVisibility(!visible), [])
+  const setBalanceVisible = useCallback((next: boolean) => setBalanceVisibility(next), [])
+  return { isBalanceVisible, toggleBalanceVisibility, setBalanceVisible }
 }

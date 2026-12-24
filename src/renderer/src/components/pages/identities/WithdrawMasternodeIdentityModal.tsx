@@ -8,7 +8,9 @@ import Alert from '@renderer/components/ui/Alert'
 import AmountUnitSwitch from '@renderer/components/ui/AmountUnitSwitch'
 import CreditsAmount from '@renderer/components/ui/CreditsAmount'
 import RetryButton from '@renderer/components/ui/RetryButton'
+import SensitiveValue from '@renderer/components/ui/SensitiveValue'
 import Spinner from '@renderer/components/ui/Spinner'
+import { useBalanceVisibility } from '@renderer/hooks/useBalanceVisibility'
 import { FIELD_INVALID } from '@renderer/constants/addressField'
 import {
   FIAT_CURRENCY_PREFIX_CLASS,
@@ -55,6 +57,7 @@ export default function WithdrawMasternodeIdentityModal({
   const { status } = useAuth()
   const network = status?.network ?? null
   const { format: formatFiat, rateReady, currency } = useFiat()
+  const { isBalanceVisible } = useBalanceVisibility()
 
   const {
     options,
@@ -179,11 +182,15 @@ export default function WithdrawMasternodeIdentityModal({
           </Text>
           <div className={'flex items-baseline gap-2'}>
             <Text size={14} weight={'extrabold'} color={'brand'}>
-              <CreditsAmount credits={identity.balance.amount} compact showFiat={false} align={'end'} />
+              <SensitiveValue hidden={!isBalanceVisible} size={'compact'} label={'Balance hidden'}>
+                <CreditsAmount credits={identity.balance.amount} compact showFiat={false} align={'end'} />
+              </SensitiveValue>
             </Text>
             {availableApprox && (
               <Text size={12} weight={'medium'} color={'brand'} opacity={50} className={'tabular-nums'}>
-                {availableApprox}
+                <SensitiveValue hidden={!isBalanceVisible} size={'subtext'} label={'Fiat balance hidden'}>
+                  {availableApprox}
+                </SensitiveValue>
               </Text>
             )}
           </div>

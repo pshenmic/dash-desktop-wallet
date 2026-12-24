@@ -1,6 +1,6 @@
 import { WalletTxDto } from '@renderer/types/WalletTransaction'
 import { TransferOperation } from '../enums/TransferOperation'
-import { AddressKeyInfoDto, UsernameDto, UsernameSearchResultDto, IdentityKeysUpdateDto, IdentityPrivateKeyDto, DashPayContactDto, DashPayPaymentDto, AssetLockFundingKind, AssetLockFundingState, ConnectionType, Contact, DapiUrlStatus, ExchangeRatesResult, IdentityCreateResult, LogFileContent, LogFileInfo, LogLevel, Network, PaymentRequestDto, PeerInfo, PeerMode, PlatformAddressDto, PlatformSendResult, PreferencesJSON, SendResult, ShieldResult, ShieldedNotesInfo, ShieldedPoolInfo, ShieldedSpendState, ShieldedStatus, ShieldedSyncState, FeeParams, OperationFee, PreviewParams, TransactionPreview, TxLockStatus, WalletHistory, CoreRecipient, CoreSpendSource, PlatformSpendSource, PlatformRecipient, ShieldedRecipient, ShieldedSpendSource, ListedUtxo, MasternodeDto, MasternodeCollateralDto, NetworkMasternodeDto, MasternodeIdentityInfoDto, ImportedMasternodeKeyDto, MasternodeKeyRole, MasternodeRegistrationDto, MasternodeRegistrationPreviewDto, MasternodeRegistrationResult, MasternodeRegistrarUpdateDto, MasternodeServiceUpdateDto, MasternodeUpdateResult, RevocationReason, SharedRegistrationConsentResultDto, SharedRegistrationFundingPreviewDto, ProposalDto, ProposalTally, ContestedResourceDto, ContestedResourceVoteRequest, ContestedResourceVoteChoice, VoteOutcome, VoteResult, SignTransactionInputDto} from './types'
+import { AddressKeyInfoDto, UsernameDto, UsernameSearchResultDto, IdentityKeysUpdateDto, IdentityPrivateKeyDto, DashPayContactDto, DashPayPaymentDto, AssetLockFundingKind, AssetLockFundingState, ConnectionType, Contact, DapiUrlStatus, ExchangeRatesResult, IdentityCreateResult, LogFileContent, LogFileInfo, LogLevel, Network, PaymentRequestDto, PeerInfo, PeerMode, PlatformAddressDto, PlatformSendResult, PreferencesJSON, SendResult, ShieldResult, ShieldedNotesInfo, ShieldedPoolInfo, ShieldedSpendState, ShieldedStatus, ShieldedSyncState, FeeParams, OperationFee, PreviewParams, TransactionPreview, TxLockStatus, WalletHistory, CoreRecipient, CoreSpendSource, PlatformSpendSource, PlatformRecipient, ShieldedRecipient, ShieldedSpendSource, ListedUtxo, MasternodeDto, MasternodeCollateralDto, NetworkMasternodeDto, MasternodeIdentityInfoDto, ImportedMasternodeKeyDto, MasternodeKeyRole, MasternodeRegistrationDto, MasternodeRegistrationPreviewDto, MasternodeRegistrationResult, MasternodeRegistrarUpdateDto, MasternodeServiceUpdateDto, MasternodeUpdateResult, RevocationReason, SharedRegistrationConsentResultDto, SharedRegistrationFundingPreviewDto, ProposalDto, ProposalTally, ContestedResourceDto, ContestedResourceVoteRequest, ContestedResourceVoteChoice, VoteOutcome, VoteResult, SignTransactionInputDto, SecuritySettings, SecuritySettingsUpdate, EnrollQuickUnlockParams, UnlockWithQuickAuthParams, QuickAuthResult, SessionSpendPurpose, SessionSpendAuthorization } from './types'
 
 export class API {
   private static get api() {
@@ -534,5 +534,38 @@ export class API {
 
   static async addShieldedAddress(walletId: string, password: string): Promise<string[]> {
     return this.api.addShieldedAddress(walletId, password)
+  }
+
+  static async getSecuritySettings(walletId?: string | null): Promise<SecuritySettings> {
+    return this.api.getSecuritySettings(walletId) as Promise<SecuritySettings>
+  }
+
+  static async setSecuritySettings(update: SecuritySettingsUpdate, walletId?: string | null): Promise<SecuritySettings> {
+    return this.api.setSecuritySettings(update, walletId) as Promise<SecuritySettings>
+  }
+
+  static async enrollQuickUnlock(params: EnrollQuickUnlockParams): Promise<QuickAuthResult> {
+    return this.api.enrollQuickUnlock(params) as Promise<QuickAuthResult>
+  }
+
+  static async disableQuickUnlock(walletId?: string | null, mode?: 'os' | 'pin'): Promise<SecuritySettings> {
+    return this.api.disableQuickUnlock(walletId, mode) as Promise<SecuritySettings>
+  }
+
+  static async unlockWithQuickAuth(params: UnlockWithQuickAuthParams): Promise<QuickAuthResult> {
+    return this.api.unlockWithQuickAuth(params) as Promise<QuickAuthResult>
+  }
+
+  static async checkSessionSpendAuthorization(
+    walletId: string,
+    amountDuffs: bigint,
+    purpose?: SessionSpendPurpose,
+    consume?: boolean,
+  ): Promise<SessionSpendAuthorization> {
+    return this.api.checkSessionSpendAuthorization(walletId, amountDuffs, purpose, consume) as Promise<SessionSpendAuthorization>
+  }
+
+  static async clearUnlockSession(walletId?: string | null): Promise<void> {
+    return this.api.clearUnlockSession(walletId)
   }
 }

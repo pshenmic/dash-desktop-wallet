@@ -18,6 +18,8 @@ import { toast } from "@renderer/components/ui/Toast";
 import { useAuth } from "@renderer/contexts/AuthContext";
 import { useConnectionModeContext } from "@renderer/contexts/ConnectionModeContext";
 import { useFiat } from "@renderer/hooks/useFiat";
+import { useBalanceVisibility } from "@renderer/hooks/useBalanceVisibility";
+import SensitiveValue from "@renderer/components/ui/SensitiveValue";
 import { useFiatAmountInput } from "@renderer/hooks/useFiatAmountInput";
 import { useWalletBalance, refreshBalance } from "@renderer/hooks/useWalletBalance";
 import { refreshTransactions } from "@renderer/hooks/useWalletTransactions";
@@ -223,6 +225,7 @@ function WalletTransferHub(): React.JSX.Element {
   }
 
   const { format: formatFiat, rateReady } = useFiat()
+  const { isBalanceVisible } = useBalanceVisibility()
   const { balance } = useWalletBalance(walletId ?? undefined)
   const { receiving, change, loading: coreAddressesLoading, err: coreAddressesError } = useAdresses(walletId ?? undefined)
   const { contacts, err: contactsError } = useAddressBook()
@@ -886,25 +889,53 @@ function WalletTransferHub(): React.JSX.Element {
     const exceedsBalance = amountDuffs > 0n && amountDuffs > balanceDuffs
     sourceBalanceDisplay = (
       <Text size={12} weight={"medium"} color={exceedsBalance ? "red" : "brand"} opacity={exceedsBalance ? 100 : 50}>
-        {exceedsBalance ? 'Amount exceeds balance' : `Balance: ${davToDashCompact(balanceDuffs)} Dash`}
+        {exceedsBalance ? 'Amount exceeds balance' : (
+          <>
+            Balance:{' '}
+            <SensitiveValue hidden={!isBalanceVisible} size={"compact"} label={"Balance hidden"}>
+              {`${davToDashCompact(balanceDuffs)} Dash`}
+            </SensitiveValue>
+          </>
+        )}
       </Text>
     )
   } else if (availableCredits !== null) {
-    sourceBalanceDisplay = <Text size={12} weight={"medium"} color={"brand"} opacity={50}>Available: <CreditsAmount credits={availableCredits} /></Text>
+    sourceBalanceDisplay = (
+      <Text size={12} weight={"medium"} color={"brand"} opacity={50}>
+        Available:{' '}
+        <SensitiveValue hidden={!isBalanceVisible} size={"compact"} label={"Balance hidden"}>
+          <CreditsAmount credits={availableCredits} />
+        </SensitiveValue>
+      </Text>
+    )
   }
 
   let totalSourceBalanceDuffs: bigint | null = null
   if (isCoreOperation) totalSourceBalanceDuffs = balanceDuffs
   else if (availableCredits != null) totalSourceBalanceDuffs = creditsToDuffs(availableCredits)
   const totalSourceBalanceDisplay = totalSourceBalanceDuffs == null ? sourceBalanceDisplay : (
-    <span><DashBigNumber>{davToDashCompact(totalSourceBalanceDuffs, 2)}</DashBigNumber><span className="font-normal"> {DASH_UNIT}</span></span>
+    <SensitiveValue hidden={!isBalanceVisible} size={"compact"} label={"Balance hidden"}>
+      <span><DashBigNumber>{davToDashCompact(totalSourceBalanceDuffs, 2)}</DashBigNumber><span className="font-normal"> {DASH_UNIT}</span></span>
+    </SensitiveValue>
   )
 
   let feeDisplay = <Text size={12} weight={"medium"} color={"brand"} opacity={50}>—</Text>
   if (isCoreOperation) {
-    feeDisplay = <Text size={12} weight={"medium"} color={"brand"} className={"tabular-nums"}>{davToDash(totalFeeDuffs)} Dash</Text>
+    feeDisplay = (
+      <Text size={12} weight={"medium"} color={"brand"} className={"tabular-nums"}>
+        <SensitiveValue hidden={!isBalanceVisible} size={"subtext"} label={"Fee hidden"}>
+          {`${davToDash(totalFeeDuffs)} Dash`}
+        </SensitiveValue>
+      </Text>
+    )
   } else if (feeErr === null && feeCredits !== null) {
-    feeDisplay = <Text size={12} weight={"medium"} color={"brand"} className={"tabular-nums"}><CreditsAmount credits={feeCredits} compact align={"end"} /></Text>
+    feeDisplay = (
+      <Text size={12} weight={"medium"} color={"brand"} className={"tabular-nums"}>
+        <SensitiveValue hidden={!isBalanceVisible} size={"subtext"} label={"Fee hidden"}>
+          <CreditsAmount credits={feeCredits} compact align={"end"} />
+        </SensitiveValue>
+      </Text>
+    )
   } else if (feeErr === null && feeLoading) {
     feeDisplay = <Spinner size={14} />
   }
@@ -976,7 +1007,9 @@ function WalletTransferHub(): React.JSX.Element {
           {sourceBalanceDisplay}
           {rateReady && totalSourceBalanceDuffs != null && (
             <Text size={12} weight={"medium"} color={"blue-mint"} className={"tabular-nums"}>
-              {formatApproxFiat(formatFiat(totalSourceBalanceDuffs))}
+              <SensitiveValue hidden={!isBalanceVisible} size={"subtext"} label={"Fiat balance hidden"}>
+                {formatApproxFiat(formatFiat(totalSourceBalanceDuffs))}
+              </SensitiveValue>
             </Text>
           )}
         </div>
@@ -1349,7 +1382,13 @@ function WalletTransferHub(): React.JSX.Element {
                   <Text size={12} weight="medium" color="brand" opacity={50}>Balance:</Text>
                   {totalSourceBalanceDisplay}
                 </div>
-                {rateReady && totalSourceBalanceDuffs != null && <span className={`shrink-0 ${CHIP_VALUE} dash-text-primary`}>{formatApproxFiat(formatFiat(totalSourceBalanceDuffs))}</span>}
+                {rateReady && totalSourceBalanceDuffs != null && (
+                  <span className={`shrink-0 ${CHIP_VALUE} dash-text-primary`}>
+                    <SensitiveValue hidden={!isBalanceVisible} size={"subtext"} label={"Fiat balance hidden"}>
+                      {formatApproxFiat(formatFiat(totalSourceBalanceDuffs))}
+                    </SensitiveValue>
+                  </span>
+                )}
               </div>
             </TransactionSummary>
           </div>

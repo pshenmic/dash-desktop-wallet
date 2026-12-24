@@ -728,10 +728,24 @@ export interface DapiUrlStatus {
   error: string | null
 }
 
+export type AutoLockMinutes = 0 | 1 | 5 | 15 | 30 | 60
+export type QuickUnlockMode = 'none' | 'os' | 'pin'
+export type SessionSpendPurpose = 'spend' | 'secretReveal'
+export type SystemPowerLockReason = 'suspend' | 'lock-screen'
+
+export interface SecurityPreferencesJSON {
+  autoLockMinutes: AutoLockMinutes
+  lockOnSleep: boolean
+  spendingLimitDuffs: number
+  quickUnlockMode: QuickUnlockMode
+  hideBalancesOnLaunch: boolean
+}
+
 export interface PreferencesJSON {
   version: number
   general: GeneralPreferencesJSON
   network: NetworkPreferencesJSON
+  security?: SecurityPreferencesJSON
 }
 
 export type ExchangeRates = Record<string, number>
@@ -956,4 +970,56 @@ export interface ShieldedSpendState {
   stHash: string | null
   identityId: string | null
   error: string | null
+}
+
+export interface SecuritySettings {
+  autoLockMinutes: AutoLockMinutes
+  lockOnSleep: boolean
+  spendingLimitDuffs: bigint
+  quickUnlockMode: QuickUnlockMode
+  hideBalancesOnLaunch: boolean
+  osAuthAvailable: boolean
+  osAuthProvider: string | null
+  pinEnrolled: boolean
+  osEnrolled: boolean
+  pinLockedUntilMs: number | null
+  pinFailedAttempts: number
+  pinAttemptsUntilLockout: number
+  sessionActive: boolean
+  sessionSpentDuffs: bigint
+}
+
+export interface SecuritySettingsUpdate {
+  autoLockMinutes?: AutoLockMinutes
+  lockOnSleep?: boolean
+  spendingLimitDuffs?: bigint
+  quickUnlockMode?: QuickUnlockMode
+  hideBalancesOnLaunch?: boolean
+}
+
+export type EnrollQuickUnlockParams =
+  | { walletId: string; password: string; mode: 'pin'; pin: string }
+  | { walletId: string; password: string; mode: 'os' }
+
+export type UnlockWithQuickAuthParams =
+  | { walletId: string; mode: 'pin'; pin: string }
+  | { walletId: string; mode: 'os' }
+
+export interface QuickAuthResult {
+  ok: boolean
+  error?: string
+  waitSecs?: number
+  lockedUntilMs?: number | null
+  wiped?: boolean
+  failedAttempts?: number
+  attemptsUntilLockout?: number
+}
+
+export interface SessionSpendAuthorization {
+  authorized: boolean
+  requirePassword: boolean
+  remainingDuffs: bigint
+  sessionSpentDuffs: bigint
+  limitDuffs: bigint
+  reason: 'authorized' | 'secretRevealAlwaysRequiresPassword' | 'noSession' | 'limitDisabled' | 'limitExceeded'
 }

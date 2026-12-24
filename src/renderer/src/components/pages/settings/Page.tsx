@@ -27,6 +27,8 @@ import Modal from '@renderer/components/ui/Modal'
 import ModalActions from '@renderer/components/ui/ModalActions'
 import DeleteWallet from '@renderer/components/modal/DeleteWallet'
 import ExportMnemonic from '@renderer/components/modal/ExportMnemonic'
+import SecuritySection from '@renderer/components/pages/settings/SecuritySection'
+import { SECURITY_COPY } from '@renderer/constants/security'
 import { useNavigate } from 'react-router-dom'
 
 function SettingsActionRow({
@@ -229,6 +231,9 @@ export default function Settings(): React.JSX.Element {
             onClick={handleExport}
           />
         </div>
+
+        <SectionLabel>{SECURITY_COPY.sectionTitle}</SectionLabel>
+        <SecuritySection walletId={walletId} />
 
         <SectionLabel>Appearance</SectionLabel>
         <div className="flex flex-col gap-[.625rem]">

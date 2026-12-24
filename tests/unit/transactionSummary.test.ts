@@ -20,6 +20,8 @@ vi.mock('@renderer/components/ui/Checkbox', () => ({default: 'input'}))
 vi.mock('@renderer/components/ui/CreditsAmount', () => ({default: 'credits-amount'}))
 vi.mock('@renderer/components/ui/DropdownField', () => ({default: 'select'}))
 vi.mock('@renderer/components/ui/Spinner', () => ({default: 'progress'}))
+vi.mock('@renderer/hooks/useBalanceVisibility', () => ({useBalanceVisibility: () => ({isBalanceVisible: true, toggleBalanceVisibility: vi.fn(), setBalanceVisible: vi.fn()})}))
+vi.mock('@renderer/components/ui/SensitiveValue', () => ({default: ({children}: {children: ReactNode}) => children}))
 
 import TransactionSummary from '../../src/renderer/src/components/pages/transfer/TransactionSummary'
 

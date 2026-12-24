@@ -21,7 +21,16 @@ const appMenu: AppMenuBridge = {
 if (process.contextIsolated) {
   try {
     contextBridge.exposeInMainWorld('electron', electronAPI)
-    contextBridge.exposeInMainWorld('electronAPI', apiDefinitions(ipcRenderer))
+    contextBridge.exposeInMainWorld('electronAPI', {
+      ...apiDefinitions(ipcRenderer),
+      onSystemLock: (cb: (reason: 'suspend' | 'lock-screen') => void) => {
+        const listener = (_event: IpcRendererEvent, reason: 'suspend' | 'lock-screen'): void => cb(reason)
+        ipcRenderer.on('security:system-lock', listener)
+        return () => {
+          ipcRenderer.removeListener('security:system-lock', listener)
+        }
+      },
+    })
     contextBridge.exposeInMainWorld('darkMode', {
       get: () => ipcRenderer.invoke('dark-mode:get'),
       system: () => ipcRenderer.invoke('dark-mode:system'),
