@@ -1,5 +1,9 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useWalletTransactions } from '@renderer/hooks/useWalletTransactions'
+import { useIdentities } from '@renderer/hooks/useIdentities'
+import { useTransactionNotes } from '@renderer/hooks/useTransactionNotes'
+import ExportTransactionsModal from '@renderer/components/pages/transactions/ExportTransactionsModal'
 import TransactionsList from "@renderer/components/pages/transactions/TransactionsList"
 import TransactionDetail from "@renderer/components/pages/transactions/TransactionDetail"
 import PlatformTransactionDetail from '@renderer/components/pages/transactions/PlatformTransactionDetail'
@@ -9,6 +13,7 @@ import { TRANSACTIONS_REFRESH_MS } from '@renderer/constants/platformTransaction
 import { SCROLL_CONTAINER_ID } from '@renderer/constants/scrollIndicator'
 import { TRANSACTIONS_PAGE_SIZE } from '@renderer/constants/transactionsPage'
 import type { SelectedTransaction, TxFilter } from '@renderer/types/WalletTransaction'
+import { mergeWalletTransactions } from '@renderer/utils/walletTransactions'
 
 export default function TransactionsPage(): React.JSX.Element {
   const { status } = useAuth()
@@ -17,11 +22,41 @@ export default function TransactionsPage(): React.JSX.Element {
 
 function TransactionsContent(): React.JSX.Element {
   const { status } = useAuth()
-  const history = useWalletTransactions(status?.selectedWalletId ?? undefined, TRANSACTIONS_REFRESH_MS)
+  const walletId = status?.selectedWalletId ?? undefined
+  const [searchParams, setSearchParams] = useSearchParams()
+  const history = useWalletTransactions(walletId, TRANSACTIONS_REFRESH_MS)
+  const { identities } = useIdentities(walletId)
+  const { notes, saveNote } = useTransactionNotes(walletId)
   const [selectedTransaction, setSelectedTransaction] = useState<SelectedTransaction | null>(null)
   const [filter, setFilter] = useState<TxFilter>(DEFAULT_TX_FILTER)
   const [visibleCount, setVisibleCount] = useState(TRANSACTIONS_PAGE_SIZE)
+  const exportOpen = searchParams.get('export') === '1'
   const listScrollTop = useRef<number | null>(null)
+
+  const coreTransactions = useMemo(
+    () => history.groups.flatMap((group) => group.transactions),
+    [history.groups],
+  )
+  const mergedTransactions = useMemo(
+    () => mergeWalletTransactions(coreTransactions, history.platform, identities, notes),
+    [coreTransactions, history.platform, identities, notes],
+  )
+
+  const openExport = (): void => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev)
+      next.set('export', '1')
+      return next
+    }, { replace: true })
+  }
+
+  const closeExport = (): void => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev)
+      next.delete('export')
+      return next
+    }, { replace: true })
+  }
 
   useLayoutEffect(() => {
     const container = document.getElementById(SCROLL_CONTAINER_ID)
@@ -47,13 +82,15 @@ function TransactionsContent(): React.JSX.Element {
 
   if (selectedTransaction?.kind === 'core') {
     const selected = selectedTransaction.transaction
-    const transaction = history.groups.flatMap(group => group.transactions)
+    const transaction = coreTransactions
       .find(candidate => candidate.id === selected.id) ?? selected
     return (
       <div className={"flex flex-col"}>
         <TransactionDetail
           transaction={transaction}
           onBack={() => setSelectedTransaction(null)}
+          noteEntry={notes.get(transaction.id.toLowerCase()) ?? null}
+          onSaveNote={saveNote}
         />
       </div>
     )
@@ -64,7 +101,14 @@ function TransactionsContent(): React.JSX.Element {
     : undefined
 
   if (platformTransaction) {
-    return <PlatformTransactionDetail transaction={platformTransaction} onBack={() => setSelectedTransaction(null)} />
+    return (
+      <PlatformTransactionDetail
+        transaction={platformTransaction}
+        onBack={() => setSelectedTransaction(null)}
+        noteEntry={notes.get(platformTransaction.hash.toLowerCase()) ?? null}
+        onSaveNote={saveNote}
+      />
+    )
   }
 
   return (
@@ -76,6 +120,16 @@ function TransactionsContent(): React.JSX.Element {
         onTransactionClick={openTransaction}
         visibleCount={visibleCount}
         onShowMore={() => setVisibleCount(count => count + TRANSACTIONS_PAGE_SIZE)}
+        notes={notes}
+        onExportClick={openExport}
+      />
+      <ExportTransactionsModal
+        open={exportOpen}
+        onClose={closeExport}
+        network={status?.network ?? null}
+        transactions={mergedTransactions}
+        platform={history.platform}
+        notes={notes}
       />
     </div>
   )

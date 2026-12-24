@@ -1,4 +1,5 @@
-import type { PlatformTransaction } from '@renderer/api/types'
+import type { PlatformTransaction, TransactionNoteDto } from '@renderer/api/types'
+import { TAX_CATEGORY_LABELS } from '@renderer/constants/transactionNotes'
 import type { IdentityApiDto } from '@renderer/hooks/useIdentities'
 import type { TransactionCardAmount, TransactionCardDisplay, TransactionCardItem, WalletHistoryGroup, WalletHistoryItem, WalletHistoryWindow, WalletTxDto, WalletTxItem, WalletTxStatus } from '@renderer/types/WalletTransaction'
 import { formatCreationDate } from './date'
@@ -35,30 +36,57 @@ export function mergeWalletTransactions(
   core: WalletTxItem[],
   platform: PlatformTransaction[],
   identities: Pick<IdentityApiDto, 'identifier' | 'usernames'>[] = [],
+  notes?: ReadonlyMap<string, TransactionNoteDto>,
 ): WalletHistoryItem[] {
   const namesById = new Map(identities.map(identity => [identity.identifier, identity.usernames]))
   const transactions: WalletHistoryItem[] = [
     ...core.map<WalletHistoryItem>((tx) => {
       const normalizedType = normalizeTransactionType(tx.txType)
+      const noteEntry = notes?.get(tx.id.toLowerCase())
+      const taxCategory = noteEntry?.taxCategory ?? null
+      const note = noteEntry?.note ?? null
       return {
         ...tx,
         kind: 'core',
         date: platformTransactionDateValue(tx.date),
         type: normalizedType !== null ? `core:${normalizedType}` : null,
         selection: { kind: 'core', transaction: tx },
-        searchValues: [tx.id, tx.txType, tx.typeLabel, tx.labelValue, ...tx.vin.map((input) => input.addr), ...tx.vout.map((output) => output.address)],
+        note,
+        taxCategory,
+        searchValues: [
+          tx.id,
+          tx.txType,
+          tx.typeLabel,
+          tx.labelValue,
+          note,
+          taxCategory ? TAX_CATEGORY_LABELS[taxCategory] : null,
+          ...tx.vin.map((input) => input.addr),
+          ...tx.vout.map((output) => output.address),
+        ],
       }
     }),
     ...platform.map<WalletHistoryItem>((tx) => {
       const card = mapPlatformTransaction(tx)
       const trimmedType = tx.type.trim()
       const participants = [...tx.sender, ...tx.recipient].map(participant => participant.source)
+      const noteEntry = notes?.get(tx.hash.toLowerCase())
+      const taxCategory = noteEntry?.taxCategory ?? null
+      const note = noteEntry?.note ?? null
       return {
         ...card,
         kind: 'platform',
         type: trimmedType !== '' ? `platform:${trimmedType}` : null,
         selection: { kind: 'platform', hash: tx.hash },
-        searchValues: [tx.hash, tx.type, card.title, ...participants],
+        note,
+        taxCategory,
+        searchValues: [
+          tx.hash,
+          tx.type,
+          card.title,
+          note,
+          taxCategory ? TAX_CATEGORY_LABELS[taxCategory] : null,
+          ...participants,
+        ],
         searchNames: participants.flatMap(identifier => namesById.get(identifier) ?? []),
       }
     }),

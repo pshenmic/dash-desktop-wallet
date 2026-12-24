@@ -7,7 +7,6 @@ import { IDENTITIES_ROUTES } from '@renderer/constants/identities'
 import { useAuth } from '@renderer/contexts/AuthContext'
 import { useBalanceVisibility } from '@renderer/hooks/useBalanceVisibility'
 import { setDebugMode, useDebugMode } from '@renderer/hooks/useDebugMode'
-import { useExportTransactions } from '@renderer/hooks/useExportTransactions'
 import { setThemePreference, useThemePreference } from '@renderer/hooks/useThemeController'
 import { setZoomPreference, useZoomPreference } from '@renderer/hooks/useZoomController'
 import type { AppMenuCommand } from '@renderer/types/AppMenu'
@@ -16,15 +15,12 @@ import { stepZoomPreference } from '@renderer/utils/zoom'
 
 export function useAppMenuCommands(onOpenAbout: () => void): void {
   const navigate = useNavigate()
-  const { status, isAuthenticated, lock } = useAuth()
-  const walletId = status?.selectedWalletId ?? null
-  const network = status?.network ?? null
+  const { isAuthenticated, lock } = useAuth()
 
   const debugMode = useDebugMode()
   const themePreference = useThemePreference()
   const zoomPreference = useZoomPreference()
   const { isBalanceVisible, toggleBalanceVisibility } = useBalanceVisibility()
-  const { exportTransactions } = useExportTransactions(walletId, network)
 
   const hiddenCommands = useMemo(
     () => deriveHiddenMenuCommands(navGroups, NAV_ITEM_COMMANDS, debugMode),
@@ -48,7 +44,7 @@ export function useAppMenuCommands(onOpenAbout: () => void): void {
         if (isAuthenticated) lock()
         return
       case 'export-transactions':
-        if (isAuthenticated) void exportTransactions()
+        if (isAuthenticated) navigate('/transactions?export=1')
         return
       case 'open-settings':
         if (isAuthenticated) navigate('/settings')

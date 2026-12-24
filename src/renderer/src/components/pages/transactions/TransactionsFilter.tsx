@@ -5,7 +5,7 @@ import { TOOLBAR_CONTROL_CLASS } from '@renderer/constants/listToolbar'
 import { useClickOutside } from '@renderer/hooks/useClickOutside'
 import { changeTxFilterSource, transactionTypeOptions } from '@renderer/utils/transactionFilters'
 import type { FilterSectionProps, TransactionsFilterProps } from '@renderer/types/WalletTransaction'
-import { TX_BALANCE_CHANGE_OPTIONS, TX_FILTER_LABELS, TX_SOURCE_OPTIONS } from '@renderer/constants/transactionFilters'
+import { TX_BALANCE_CHANGE_OPTIONS, TX_FILTER_LABELS, TX_SOURCE_OPTIONS, TX_TAX_CATEGORY_FILTER_OPTIONS } from '@renderer/constants/transactionFilters'
 import { POPOVER, POPOVER_OPTION } from '@renderer/constants/surfaces'
 
 function FilterSection<T extends string>({ label, options, selected, onSelect }: FilterSectionProps<T>): React.JSX.Element {
@@ -68,6 +68,12 @@ export default function TransactionsFilter(props: TransactionsFilterProps): Reac
             options={transactionTypeOptions(props.core, props.platform, props.filter.source)}
             selected={props.filter.type}
             onSelect={(type) => props.onChange({ ...props.filter, type })}
+          />
+          <FilterSection
+            label={TX_FILTER_LABELS.taxCategory}
+            options={TX_TAX_CATEGORY_FILTER_OPTIONS}
+            selected={props.filter.taxCategory}
+            onSelect={(taxCategory) => props.onChange({ ...props.filter, taxCategory })}
           />
         </div>
       )}

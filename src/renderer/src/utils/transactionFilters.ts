@@ -1,5 +1,5 @@
 import { TxBalanceChangeFilter } from '../enums/TxBalanceChangeFilter'
-import { BALANCE_CHANGE_BY_DIRECTION, TX_BALANCE_CHANGE_OPTIONS, TX_FILTER_CHIP_FIELDS, TX_FILTER_LABELS, TX_SOURCE_OPTIONS, TX_STATUS_OPTIONS } from '../constants/transactionFilters'
+import { BALANCE_CHANGE_BY_DIRECTION, TX_BALANCE_CHANGE_OPTIONS, TX_FILTER_CHIP_FIELDS, TX_FILTER_LABELS, TX_SOURCE_OPTIONS, TX_STATUS_OPTIONS, TX_TAX_CATEGORY_FILTER_OPTIONS } from '../constants/transactionFilters'
 import type { PlatformTransaction } from '../api/types'
 import type { FilterOption, HistoryTransactionType, TxFilter, TxFilterChip, TxTotals, WalletHistoryItem, WalletTxItem } from '../types/WalletTransaction'
 import { duffsToCredits } from './balance'
@@ -50,6 +50,7 @@ export function activeTxFilterChips(filter: TxFilter): TxFilterChip[] {
     source: TX_SOURCE_OPTIONS,
     balanceChange: TX_BALANCE_CHANGE_OPTIONS,
     status: TX_STATUS_OPTIONS,
+    taxCategory: TX_TAX_CATEGORY_FILTER_OPTIONS,
   }
   const chips: TxFilterChip[] = []
   for (const field of TX_FILTER_CHIP_FIELDS) {
@@ -77,6 +78,10 @@ export function matchesTxFilter(tx: WalletHistoryItem, filter: TxFilter): boolea
   if (filter.balanceChange !== TxBalanceChangeFilter.All && balanceChange !== filter.balanceChange) return false
   if (filter.type !== 'all' && tx.type !== filter.type) return false
   if (filter.status !== 'all' && tx.status !== filter.status) return false
+  if (filter.taxCategory !== 'all') {
+    if (filter.taxCategory === 'none' && tx.taxCategory != null) return false
+    if (filter.taxCategory !== 'none' && tx.taxCategory !== filter.taxCategory) return false
+  }
   const search = filter.search.trim().toLowerCase()
   const label = stripDpnsInput(search)
   return label === '' || tx.searchValues.some((value) => value?.toLowerCase().includes(search))
