@@ -116,7 +116,7 @@ Each feature branch writes `feature-docs/<slug>.md` and stores its Dark + Light 
 
 #### Batch 4 — Marketplace, Governance & Masternodes (3 parallel features)
 - [x] **1.11** `username-marketplace` — DPNS Username Marketplace (Browse, List, Buy, Trade History) & Direct Transfer *(no migration)*
-- [ ] **1.12** `governance-proposal-creation` — Governance Proposal Creation Wizard, My Proposals & Superblock Budget Clock *(migration `0033`)*
+- [x] **1.12** `governance-proposal-creation` — Governance Proposal Creation Wizard, My Proposals & Superblock Budget Clock *(migration `0033`)*
 - [x] **1.13** `masternode-enhancements` — EvoNode Rewards View & Batch Withdraw All, Watch-Only ProTxHash, Key Rotation Wizard & Shared Maintenance *(migration `0034`)*
 
 ### Wave 2 — Complex, External & Hardware Integrations (7 Features, 2 Batches)
