@@ -26,6 +26,7 @@ import {
   MASTERNODE_COLLATERAL_DUFFS,
   MASTERNODE_STATUS_PILLS,
   MASTERNODE_STATUS_PILL_CLASSES,
+  MASTERNODE_TYPE_PILL_CLASSES,
   NODE_SEGMENT_LABELS,
   POSE_BANNED_MASTERNODE_STATUS,
   REGISTERING_MASTERNODE_STATUS,
@@ -408,6 +409,12 @@ export function masternodeStatusPillClass(status: string): string {
 export function masternodeType(type: string): Pick<CustomBadgeProps, 'variant' | 'text'> {
   if (type === EVO_MASTERNODE_TYPE) return { variant: 'accent', text: MASTERNODE_LIST_COPY.evoTypeLabel }
   return { variant: 'muted', text: type === REGULAR_MASTERNODE_TYPE ? MASTERNODE_LIST_COPY.regularTypeLabel : type }
+}
+
+export function masternodeTypePillClass(type: string): string {
+  return type === EVO_MASTERNODE_TYPE
+    ? MASTERNODE_TYPE_PILL_CLASSES[EVO_MASTERNODE_TYPE]
+    : MASTERNODE_TYPE_PILL_CLASSES.default
 }
 
 export function masternodeTypeIconToneClass(type: string): string {

@@ -5,13 +5,13 @@ import { DUFFS_PER_DASH } from '@renderer/constants/balance'
 import {
   MANAGE_KEYS_COPY,
   MASTERNODE_LIST_COPY,
+  MASTERNODE_TYPE_ICON_SIZES,
   MASTERNODE_TYPE_ICON_TONES,
   NODES_TAB_COPY,
   NODE_CARD_COPY,
   NODE_DETAIL_COPY,
   NODE_ROLE_DOT_TONE_CLASSES,
   NODE_ROLE_PILL_TONE_CLASSES,
-  NODE_TABLE_COLUMNS,
   REMOVE_IMPORTED_KEYS_COPY,
   UNMATCHED_IMPORTED_KEYS_COPY,
 } from '@renderer/constants/masternodeNodes'
@@ -20,7 +20,7 @@ import {
   EVO_MASTERNODE_TYPE,
   MASTERNODES_HEADER_COPY,
   MASTERNODE_STATUS_PILL_CLASSES,
-  MASTERNODE_TABLE_GRID,
+  MASTERNODE_TYPE_PILL_CLASSES,
   REGISTERING_MASTERNODE_STATUS,
   REGULAR_MASTERNODE_TYPE,
   UNKNOWN_MASTERNODE_STATUS,
@@ -82,6 +82,7 @@ import {
   masternodeStatusPillClass,
   masternodeType,
   masternodeTypeIconToneClass,
+  masternodeTypePillClass,
   nodeAccessDisplay,
   nodeCardTitle,
   nodeCollateralDisplay,
@@ -1552,11 +1553,12 @@ describe('Shared ownership badge, role pill tones, type icon tones, and table co
     expect(masternodeTypeIconToneClass('FutureType')).toBe(MASTERNODE_TYPE_ICON_TONES.unknown)
   })
 
-  it('defines the 5-column list header and grid layout', () => {
-    expect(NODE_TABLE_COLUMNS).toEqual(['ProTxHash', 'Service', 'Type', 'Status', 'Stake'])
-    expect(MASTERNODE_TABLE_GRID).toBe(
-      'grid grid-cols-[minmax(11.75rem,2.2fr)_minmax(6.75rem,1.08fr)_minmax(3.75rem,0.6fr)_minmax(4.375rem,0.72fr)_minmax(5.5rem,0.9fr)] items-center gap-2',
-    )
+  it('defines row icon sizing and maps masternode types to pill tone classes', () => {
+    expect(MASTERNODE_TYPE_ICON_SIZES.row).toEqual({ containerClass: 'size-8 rounded-full', iconSize: 15 })
+    expect(masternodeTypePillClass(EVO_MASTERNODE_TYPE)).toBe(MASTERNODE_TYPE_PILL_CLASSES[EVO_MASTERNODE_TYPE])
+    expect(masternodeTypePillClass(REGULAR_MASTERNODE_TYPE)).toBe(MASTERNODE_TYPE_PILL_CLASSES.default)
+    expect(masternodeTypePillClass(UNKNOWN_MASTERNODE_TYPE)).toBe(MASTERNODE_TYPE_PILL_CLASSES.default)
+    expect(masternodeTypePillClass('FutureType')).toBe(MASTERNODE_TYPE_PILL_CLASSES.default)
   })
 })
 

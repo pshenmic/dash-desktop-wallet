@@ -76,7 +76,7 @@ export interface MasternodesNavigationState {
   fromList: boolean
 }
 
-export type MasternodeTypeIconSize = 'sm' | 'md' | 'xl'
+export type MasternodeTypeIconSize = 'sm' | 'row' | 'md' | 'xl'
 
 export interface MasternodeTypeIconProps {
   type: string

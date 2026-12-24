@@ -35,8 +35,6 @@ export const MASTERNODE_UNMATCHED_KEYS_ERROR = 'Failed to load unmatched importe
 export const MASTERNODE_REFRESH_MS = 15_000
 export const UNIX_SECOND_MS = 1_000
 
-export const MASTERNODE_TABLE_GRID = 'grid grid-cols-[minmax(11.75rem,2.2fr)_minmax(6.75rem,1.08fr)_minmax(3.75rem,0.6fr)_minmax(4.375rem,0.72fr)_minmax(5.5rem,0.9fr)] items-center gap-2'
-
 export const ENABLED_MASTERNODE_STATUS = 'ENABLED'
 export const POSE_BANNED_MASTERNODE_STATUS = 'POSE_BANNED'
 export const REGISTERING_MASTERNODE_STATUS = 'REGISTERING'
@@ -63,6 +61,10 @@ export const PENDING_DISSOLVES_STORAGE_PREFIX = 'masternodes.pendingDissolve'
 export const PENDING_DISSOLVE_TTL_MS = 6 * 60 * 60 * 1000
 export const REGULAR_MASTERNODE_TYPE = 'Regular'
 export const EVO_MASTERNODE_TYPE = 'Evo'
+export const MASTERNODE_TYPE_PILL_CLASSES = {
+  [EVO_MASTERNODE_TYPE]: 'bg-dash-brand/8 text-dash-brand dark:bg-dash-mint/12 dark:text-dash-mint',
+  default: 'bg-dash-primary-dark-blue/4 text-dash-primary-dark-blue dark:bg-white/8 dark:text-white',
+} as const
 export const UNKNOWN_MASTERNODE_TYPE = 'Unknown'
 export const UNASSIGNED_SERVICE_ADDRESS = '0.0.0.0:0'
 export const PUBLIC_IPV4_SAMPLE = '45.67.89.10'

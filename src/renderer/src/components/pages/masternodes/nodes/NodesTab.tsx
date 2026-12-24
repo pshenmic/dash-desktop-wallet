@@ -8,9 +8,7 @@ import {
   MASTERNODE_CARDS_GRID,
   MASTERNODE_LIST_COPY,
   NODES_TAB_COPY,
-  NODE_TABLE_COLUMNS,
 } from '@renderer/constants/masternodeNodes'
-import { MASTERNODE_TABLE_GRID } from '@renderer/constants/masternodes'
 import { useConnectionModeContext } from '@renderer/contexts/ConnectionModeContext'
 import { MasternodesTab, MasternodeViewMode, NodeSegment } from '@renderer/enums/Masternodes'
 import { NoResultsTone } from '@renderer/enums/NoResultsTone'
@@ -78,7 +76,7 @@ export default function NodesTab({
   if (showSkeleton) {
     body = viewMode === MasternodeViewMode.Cards
       ? <ListSkeleton rows={4} className={MASTERNODE_CARDS_GRID} rowClassName={'h-[10.5rem] rounded-[1.25rem]'} />
-      : <ListSkeleton rows={4} rowClassName={'h-[3.25rem] rounded-xl'} />
+      : <ListSkeleton rows={4} rowClassName={'h-[3.875rem] rounded-xl'} />
   } else if (err && !hasNodes) {
     body = (
       <NoResults
@@ -117,19 +115,10 @@ export default function NodesTab({
     )
   } else {
     body = (
-      <div className={'overflow-x-auto'}>
-        <div className={'min-w-[35.5rem]'}>
-          <div className={`${MASTERNODE_TABLE_GRID} px-3 pb-2 text-[0.625rem] font-medium text-dash-primary-dark-blue/48 dark:text-white/48`}>
-            {NODE_TABLE_COLUMNS.map((label, index) => (
-              <span key={label} className={index >= 2 ? 'text-right' : undefined}>{label}</span>
-            ))}
-          </div>
-          <div className={'flex flex-col gap-2'}>
-            {view.items.map(node => (
-              <NodeTableRow key={node.proTxHash} node={node} labelsByAddress={labelsByAddress} walletAddresses={walletAddresses} now={now} onOpen={onOpenNode} />
-            ))}
-          </div>
-        </div>
+      <div className={'flex flex-col gap-2'}>
+        {view.items.map(node => (
+          <NodeTableRow key={node.proTxHash} node={node} labelsByAddress={labelsByAddress} walletAddresses={walletAddresses} now={now} onOpen={onOpenNode} />
+        ))}
       </div>
     )
   }

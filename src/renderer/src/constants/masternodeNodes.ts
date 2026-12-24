@@ -74,8 +74,6 @@ export const ADD_MASTERNODE_MODAL_COPY = {
   importDescription: 'Paste Owner, Voting (WIF) or Operator (BLS) private keys to discover and manage existing nodes.',
 } as const
 
-export const NODE_TABLE_COLUMNS = ['ProTxHash', 'Service', 'Type', 'Status', 'Stake'] as const
-
 export const MASTERNODE_LIST_COPY = {
   searchPlaceholder: 'Search by ProTxHash, service or address',
   filtersButton: 'Filters',
@@ -104,9 +102,12 @@ export const MASTERNODE_TYPE_FILTER_OPTIONS: ReadonlyArray<{ value: MasternodeTy
 
 export const MASTERNODE_TYPE_ICON_SIZES: Record<MasternodeTypeIconSize, { containerClass: string; iconSize: number }> = {
   sm: { containerClass: 'size-5 rounded-full', iconSize: 12 },
+  row: { containerClass: 'size-8 rounded-full', iconSize: 15 },
   md: { containerClass: 'size-10 rounded-xl', iconSize: 20 },
   xl: { containerClass: 'size-16 rounded-full', iconSize: 26 },
 }
+
+export const MASTERNODE_ROW_REGULAR_ICON_SURFACE = 'bg-white! dark:bg-white/10!'
 
 export const MASTERNODE_TYPE_ICON_TONES = {
   evo: 'bg-dash-brand/12 text-dash-brand dark:bg-dash-mint/12 dark:text-dash-mint',
