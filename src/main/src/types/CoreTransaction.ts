@@ -44,6 +44,7 @@ export interface BuildTransferParams {
   changeAddress: string
   inputTotal: bigint
   feeDuffs: bigint
+  memo?: string
 }
 
 export interface BuildSignedTransferParams extends BuildTransferParams {

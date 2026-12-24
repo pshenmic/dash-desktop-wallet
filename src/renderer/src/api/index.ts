@@ -1,6 +1,6 @@
 import { WalletTxDto } from '@renderer/types/WalletTransaction'
 import { TransferOperation } from '../enums/TransferOperation'
-import { AddressKeyInfoDto, AutomaticBackupEntryDto, BackupFileInspectionDto, BackupPolicyDto, BackupResultDto, CoreExportFormat, CoreExportResultDto, CoreImportOptionsDto, CoreImportResultDto, RestoreBackupResultDto, UsernameDto, UsernameSearchResultDto, MarketplaceBrowseQueryDto, MarketplaceBrowseResultDto, MarketplaceDetailResultDto, MarketplaceTradeResultDto, IdentityKeysUpdateDto, IdentityPrivateKeyDto, DashPayContactDto, DashPayPaymentDto, AssetLockFundingKind, AssetLockFundingState, ConnectionType, Contact, ConsoleCommandInfoDto, ConsoleExecuteResultDto, DapiUrlStatus, ExchangeRatesResult, IdentityCreateResult, LogFileContent, LogFileInfo, LogLevel, Network, PaymentRequestDto, PeerInfo, PeerMode, PlatformAddressDto, PlatformSendResult, PreferencesJSON, SendResult, ShieldResult, ShieldedNotesInfo, ShieldedPoolInfo, ShieldedSpendState, ShieldedStatus, ShieldedSyncState, FeeParams, OperationFee, PreviewParams, TransactionPreview, TxLockStatus, WalletHistory, CoreRecipient, CoreSpendSource, PlatformSpendSource, PlatformRecipient, ShieldedRecipient, ShieldedSpendSource, ListedUtxo, MasternodeDto, MasternodeCollateralDto, NetworkMasternodeDto, MasternodeIdentityInfoDto, ImportedMasternodeKeyDto, MasternodeKeyRole, MasternodeRegistrationDto, MasternodeRegistrationPreviewDto, MasternodeRegistrationResult, MasternodeRegistrarUpdateDto, MasternodeServiceUpdateDto, MasternodeUpdateResult, RevocationReason, SharedRegistrationConsentResultDto, SharedRegistrationFundingPreviewDto, WatchedMasternodeDto, MasternodeRewardsSummaryDto, WithdrawAllItemRequestDto, WithdrawAllDestination, WithdrawAllResultDto, MasternodeWithdrawalDto, SharedStandbyCreateResultDto, SharedStandbyFileInspectionDto, StandbyDissolveVariant, SharedStandbyBroadcastResultDto, MasternodeKeyRotationPreviewDto, ProposalDto, ProposalTally, GovernanceClockInfoDto, MyProposalDto, ProposalDraftDto, ProposalPreviewDto, ContestedResourceDto, ContestedResourceVoteRequest, ContestedResourceVoteChoice, VoteOutcome, VoteResult, SignTransactionInputDto, VerifyMessageResultDto, TaxCategory, TransactionNoteDto, SecuritySettings, SecuritySettingsUpdate, EnrollQuickUnlockParams, UnlockWithQuickAuthParams, QuickAuthResult, SessionSpendPurpose, SessionSpendAuthorization, PaymentUriParseResult, Bip70OpenResult, Bip70PaymentResult, QrScanResult, ScreenCaptureResult, CreatePsbtResult, DecodePsbtResult, SignPsbtResult, FinalizePsbtResult, BroadcastPsbtResult, PsbtFileResult, DashPayProfileDto, DashPayProfileUpdateDto, AvatarPreviewDto, TipAddressesDto, TipAddressKindDto, DashPayNotificationDto, AppConnectInspectionDto, AppConnectApprovalResultDto, AppConnectGrantDto, StashedLinkDto, InvitationInspectionDto, InvitationClaimResultDto, PlatformTokenBalance, PlatformTokenHistory, PlatformTokenInfo, TransferPlatformTokenParams, TransferPlatformTokenResult, DetailedPeerInfo, NodeInfo, RescanStart, RescanState } from './types'
+import { AddressKeyInfoDto, AutomaticBackupEntryDto, BackupFileInspectionDto, BackupPolicyDto, BackupResultDto, CoreExportFormat, CoreExportResultDto, CoreImportOptionsDto, CoreImportResultDto, RestoreBackupResultDto, UsernameDto, UsernameSearchResultDto, MarketplaceBrowseQueryDto, MarketplaceBrowseResultDto, MarketplaceDetailResultDto, MarketplaceTradeResultDto, IdentityKeysUpdateDto, IdentityPrivateKeyDto, DashPayContactDto, DashPayPaymentDto, AssetLockFundingKind, AssetLockFundingState, ConnectionType, Contact, ConsoleCommandInfoDto, ConsoleExecuteResultDto, DapiUrlStatus, DexCatalogDto, DexOrderDto, DexQuoteComparisonDto, DexQuoteRequestDto, CreateDexSwapOrderParamsDto, ExecuteDexSellSwapParamsDto, ExecuteDexSellSwapResultDto, ExchangeRatesResult, IdentityCreateResult, LogFileContent, LogFileInfo, LogLevel, Network, PaymentRequestDto, PeerInfo, PeerMode, PlatformAddressDto, PlatformSendResult, PreferencesJSON, SendResult, ShieldResult, ShieldedNotesInfo, ShieldedPoolInfo, ShieldedSpendState, ShieldedStatus, ShieldedSyncState, FeeParams, OperationFee, PreviewParams, TransactionPreview, TxLockStatus, WalletHistory, CoreRecipient, CoreSpendSource, PlatformSpendSource, PlatformRecipient, ShieldedRecipient, ShieldedSpendSource, ListedUtxo, MasternodeDto, MasternodeCollateralDto, NetworkMasternodeDto, MasternodeIdentityInfoDto, ImportedMasternodeKeyDto, MasternodeKeyRole, MasternodeRegistrationDto, MasternodeRegistrationPreviewDto, MasternodeRegistrationResult, MasternodeRegistrarUpdateDto, MasternodeServiceUpdateDto, MasternodeUpdateResult, RevocationReason, SharedRegistrationConsentResultDto, SharedRegistrationFundingPreviewDto, WatchedMasternodeDto, MasternodeRewardsSummaryDto, WithdrawAllItemRequestDto, WithdrawAllDestination, WithdrawAllResultDto, MasternodeWithdrawalDto, SharedStandbyCreateResultDto, SharedStandbyFileInspectionDto, StandbyDissolveVariant, SharedStandbyBroadcastResultDto, MasternodeKeyRotationPreviewDto, ProposalDto, ProposalTally, GovernanceClockInfoDto, MyProposalDto, ProposalDraftDto, ProposalPreviewDto, ContestedResourceDto, ContestedResourceVoteRequest, ContestedResourceVoteChoice, VoteOutcome, VoteResult, SignTransactionInputDto, VerifyMessageResultDto, TaxCategory, TransactionNoteDto, SecuritySettings, SecuritySettingsUpdate, EnrollQuickUnlockParams, UnlockWithQuickAuthParams, QuickAuthResult, SessionSpendPurpose, SessionSpendAuthorization, PaymentUriParseResult, Bip70OpenResult, Bip70PaymentResult, QrScanResult, ScreenCaptureResult, CreatePsbtResult, DecodePsbtResult, SignPsbtResult, FinalizePsbtResult, BroadcastPsbtResult, PsbtFileResult, DashPayProfileDto, DashPayProfileUpdateDto, AvatarPreviewDto, TipAddressesDto, TipAddressKindDto, DashPayNotificationDto, AppConnectInspectionDto, AppConnectApprovalResultDto, AppConnectGrantDto, StashedLinkDto, InvitationInspectionDto, InvitationClaimResultDto, PlatformTokenBalance, PlatformTokenHistory, PlatformTokenInfo, TransferPlatformTokenParams, TransferPlatformTokenResult, DetailedPeerInfo, NodeInfo, RescanStart, RescanState } from './types'
 
 export class API {
   private static get api() {
@@ -936,5 +936,29 @@ export class API {
 
   static async transferPlatformToken(walletId: string, params: TransferPlatformTokenParams, password: string): Promise<TransferPlatformTokenResult> {
     return this.api.transferPlatformToken(walletId, params, password) as Promise<TransferPlatformTokenResult>
+  }
+
+  static async getDexAssets(walletId: string): Promise<DexCatalogDto> {
+    return this.api.getDexAssets(walletId)
+  }
+
+  static async getDexQuote(walletId: string, request: DexQuoteRequestDto): Promise<DexQuoteComparisonDto> {
+    return this.api.getDexQuote(walletId, request)
+  }
+
+  static async createDexSwapOrder(walletId: string, params: CreateDexSwapOrderParamsDto): Promise<DexOrderDto> {
+    return this.api.createDexSwapOrder(walletId, params)
+  }
+
+  static async executeDexSellSwap(walletId: string, params: ExecuteDexSellSwapParamsDto, password: string): Promise<ExecuteDexSellSwapResultDto> {
+    return this.api.executeDexSellSwap(walletId, params, password)
+  }
+
+  static async getDexOrders(walletId: string): Promise<DexOrderDto[]> {
+    return this.api.getDexOrders(walletId)
+  }
+
+  static async refreshDexOrderStatus(walletId: string, orderId: string): Promise<DexOrderDto> {
+    return this.api.refreshDexOrderStatus(walletId, orderId)
   }
 }

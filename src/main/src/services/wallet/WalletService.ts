@@ -688,6 +688,24 @@ export class WalletService {
     return this.sendWithRaw(walletId, password, async () => recipients, source, changeTo)
   }
 
+  async sendTransactionWithMemo(
+    walletId: string,
+    toAddress: string,
+    amountDuffs: bigint,
+    memo: string | null,
+    password: string,
+  ): Promise<SendResult> {
+    const {result} = await this.sendWithRaw(
+      walletId,
+      password,
+      async () => [{address: toAddress, amountDuffs}],
+      undefined,
+      undefined,
+      memo ?? undefined,
+    )
+    return result
+  }
+
   private async signingKeys(wallet: Wallet): Promise<Map<string, SigningKey>> {
     const [grouped, keys, imported] = await Promise.all([
       this.addressDAO.getAddressesByWalletId(wallet.walletId),
@@ -807,6 +825,7 @@ export class WalletService {
     resolveRecipients: (wallet: Wallet, seed: Uint8Array) => Promise<CoreRecipient[]>,
     source?: CoreSpendSource,
     changeTo?: string,
+    memo?: string,
   ): Promise<{result: SendResult; rawTx: Uint8Array}> {
     const {tx, inputTotal, changeAddress, recipients, amountDuffs} = await withUnlockedWallet(this.walletDAO, walletId, password, async ({wallet, seed}) => {
       const recipients = await resolveRecipients(wallet, seed)
@@ -821,12 +840,13 @@ export class WalletService {
       const provider = this.providers.forWallet(walletId, network)
       await provider.ensureReady()
       const {coreFeeMultiplier} = this.preferences.general
+      const memoPayloadBytes = memo != null && memo.length > 0 ? new TextEncoder().encode(memo).length + 12 : 0
       const {transferInputs, inputTotal, changeAddress, feeDuffs} =
         selectTransferInputs(
           grouped,
           await this.providers.spendableUtxos(walletId, network, source),
           amountDuffs,
-          inputsCount => coreFeeDuffsFor(coreFeeMultiplier, inputsCount, outputs.length, true),
+          inputsCount => coreFeeDuffsFor(coreFeeMultiplier, inputsCount, outputs.length, true, memoPayloadBytes),
           source,
           changeTo,
         )
@@ -839,6 +859,7 @@ export class WalletService {
         feeDuffs,
         seed,
         network,
+        memo,
       })
       return {tx, inputTotal, changeAddress, recipients, amountDuffs}
     })
@@ -848,7 +869,8 @@ export class WalletService {
 
     const outputTotal = tx.outputs.reduce((sum, output) => sum + output.satoshis, 0n)
     const actualFee = inputTotal - outputTotal
-    const hasChange = tx.outputs.length > recipients.length
+    const memoOutputs = memo != null && memo.length > 0 ? 1 : 0
+    const hasChange = tx.outputs.length > recipients.length + memoOutputs
 
     return {
       result: {
