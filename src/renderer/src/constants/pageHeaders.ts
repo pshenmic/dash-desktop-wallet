@@ -88,6 +88,10 @@ export const PAGE_HEADERS = {
     title: 'Tools',
     subtitle: 'Sign and verify Dash messages and inspect wallet utilities.',
   },
+  explore: {
+    title: 'Explore',
+    subtitle: 'Gift cards and ways to spend Dash.',
+  },
   proposalDetail: {
     back: 'Back to Proposals',
   },

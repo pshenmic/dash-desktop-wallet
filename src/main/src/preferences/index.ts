@@ -4,6 +4,7 @@ import {GeneralPreferences, GeneralPreferencesJSON, GeneralPreferencesSchema} fr
 import {NetworkPreferences, NetworkPreferencesSchema, renameLegacyPeerFields} from "./network";
 import {SecurityPreferences, SecurityPreferencesSchema} from "./security";
 import {BackupPreferences, BackupPreferencesSchema} from "./backup";
+import {GiftCardPreferences, GiftCardPreferencesSchema} from "./giftCards";
 import {describePreferenceChanges} from '../utils/preferenceChanges'
 import {Logger} from '../utils/logger'
 
@@ -14,6 +15,7 @@ export const PreferencesSchema = z.object({
   network: NetworkPreferencesSchema,
   security: SecurityPreferencesSchema.default(() => SecurityPreferences.default().toJSON()),
   backup: BackupPreferencesSchema.optional(),
+  giftCards: GiftCardPreferencesSchema.optional(),
 })
 
 export type PreferencesJSON = z.infer<typeof PreferencesSchema> & { version: number }
@@ -30,6 +32,7 @@ export class Preferences {
 
   security!: SecurityPreferences
   backup!: BackupPreferences
+  giftCards!: GiftCardPreferences
 
   private path: string | null = null
 
@@ -143,6 +146,11 @@ export class Preferences {
       ? BackupPreferences.fromObject(rawBackup.data)
       : defaults.backup
 
+    const rawGiftCards = GiftCardPreferencesSchema.safeParse(raw.giftCards)
+    instance.giftCards = rawGiftCards.success
+      ? GiftCardPreferences.fromObject(rawGiftCards.data)
+      : defaults.giftCards
+
     return instance
   }
 
@@ -161,6 +169,7 @@ export class Preferences {
       network: this.network.toJSON(),
       security: this.security.toJSON(),
       backup: this.backup.toJSON(),
+      giftCards: this.giftCards.toJSON(),
     }
   }
 
@@ -188,6 +197,9 @@ export class Preferences {
     if (parsed.data.backup !== undefined) {
       this.backup = BackupPreferences.fromObject(parsed.data.backup)
     }
+    if (parsed.data.giftCards !== undefined) {
+      this.giftCards = GiftCardPreferences.fromObject(parsed.data.giftCards)
+    }
 
     if (changes.length > 0) log.info(`changed — ${changes.join('; ')}`)
 
@@ -211,6 +223,7 @@ export class Preferences {
     instance.network = NetworkPreferences.default()
     instance.security = SecurityPreferences.default()
     instance.backup = BackupPreferences.default()
+    instance.giftCards = GiftCardPreferences.default()
 
     return instance
   }

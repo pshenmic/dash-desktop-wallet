@@ -1,6 +1,6 @@
 import { WalletTxDto } from '@renderer/types/WalletTransaction'
 import { TransferOperation } from '../enums/TransferOperation'
-import { AddressKeyInfoDto, AutomaticBackupEntryDto, BackupFileInspectionDto, BackupPolicyDto, BackupResultDto, CoreExportFormat, CoreExportResultDto, CoreImportOptionsDto, CoreImportResultDto, RestoreBackupResultDto, UsernameDto, UsernameSearchResultDto, IdentityKeysUpdateDto, IdentityPrivateKeyDto, DashPayContactDto, DashPayPaymentDto, AssetLockFundingKind, AssetLockFundingState, ConnectionType, Contact, ConsoleCommandInfoDto, ConsoleExecuteResultDto, DapiUrlStatus, ExchangeRatesResult, IdentityCreateResult, LogFileContent, LogFileInfo, LogLevel, Network, PaymentRequestDto, PeerInfo, PeerMode, PlatformAddressDto, PlatformSendResult, PreferencesJSON, SendResult, ShieldResult, ShieldedNotesInfo, ShieldedPoolInfo, ShieldedSpendState, ShieldedStatus, ShieldedSyncState, FeeParams, OperationFee, PreviewParams, TransactionPreview, TxLockStatus, WalletHistory, CoreRecipient, CoreSpendSource, PlatformSpendSource, PlatformRecipient, ShieldedRecipient, ShieldedSpendSource, ListedUtxo, MasternodeDto, MasternodeCollateralDto, NetworkMasternodeDto, MasternodeIdentityInfoDto, ImportedMasternodeKeyDto, MasternodeKeyRole, MasternodeRegistrationDto, MasternodeRegistrationPreviewDto, MasternodeRegistrationResult, MasternodeRegistrarUpdateDto, MasternodeServiceUpdateDto, MasternodeUpdateResult, RevocationReason, SharedRegistrationConsentResultDto, SharedRegistrationFundingPreviewDto, ProposalDto, ProposalTally, ContestedResourceDto, ContestedResourceVoteRequest, ContestedResourceVoteChoice, VoteOutcome, VoteResult, SignTransactionInputDto, VerifyMessageResultDto, TaxCategory, TransactionNoteDto, SecuritySettings, SecuritySettingsUpdate, EnrollQuickUnlockParams, UnlockWithQuickAuthParams, QuickAuthResult, SessionSpendPurpose, SessionSpendAuthorization, PaymentUriParseResult, Bip70OpenResult, Bip70PaymentResult, QrScanResult, ScreenCaptureResult, CreatePsbtResult, DecodePsbtResult, SignPsbtResult, FinalizePsbtResult, BroadcastPsbtResult, PsbtFileResult } from './types'
+import { AddressKeyInfoDto, AutomaticBackupEntryDto, BackupFileInspectionDto, BackupPolicyDto, BackupResultDto, CoreExportFormat, CoreExportResultDto, CoreImportOptionsDto, CoreImportResultDto, RestoreBackupResultDto, UsernameDto, UsernameSearchResultDto, IdentityKeysUpdateDto, IdentityPrivateKeyDto, DashPayContactDto, DashPayPaymentDto, AssetLockFundingKind, AssetLockFundingState, ConnectionType, Contact, ConsoleCommandInfoDto, ConsoleExecuteResultDto, DapiUrlStatus, ExchangeRatesResult, IdentityCreateResult, LogFileContent, LogFileInfo, LogLevel, Network, PaymentRequestDto, PeerInfo, PeerMode, PlatformAddressDto, PlatformSendResult, PreferencesJSON, SendResult, ShieldResult, ShieldedNotesInfo, ShieldedPoolInfo, ShieldedSpendState, ShieldedStatus, ShieldedSyncState, FeeParams, OperationFee, PreviewParams, TransactionPreview, TxLockStatus, WalletHistory, CoreRecipient, CoreSpendSource, PlatformSpendSource, PlatformRecipient, ShieldedRecipient, ShieldedSpendSource, ListedUtxo, MasternodeDto, MasternodeCollateralDto, NetworkMasternodeDto, MasternodeIdentityInfoDto, ImportedMasternodeKeyDto, MasternodeKeyRole, MasternodeRegistrationDto, MasternodeRegistrationPreviewDto, MasternodeRegistrationResult, MasternodeRegistrarUpdateDto, MasternodeServiceUpdateDto, MasternodeUpdateResult, RevocationReason, SharedRegistrationConsentResultDto, SharedRegistrationFundingPreviewDto, ProposalDto, ProposalTally, ContestedResourceDto, ContestedResourceVoteRequest, ContestedResourceVoteChoice, VoteOutcome, VoteResult, SignTransactionInputDto, VerifyMessageResultDto, TaxCategory, TransactionNoteDto, SecuritySettings, SecuritySettingsUpdate, EnrollQuickUnlockParams, UnlockWithQuickAuthParams, QuickAuthResult, SessionSpendPurpose, SessionSpendAuthorization, PaymentUriParseResult, Bip70OpenResult, Bip70PaymentResult, QrScanResult, ScreenCaptureResult, CreatePsbtResult, DecodePsbtResult, SignPsbtResult, FinalizePsbtResult, BroadcastPsbtResult, PsbtFileResult, GiftCardProviderId, GiftCardEmailProviderId, GiftCardProviderStatusDto, GiftCardAuthResultDto, GiftCardCatalogResultDto, CreateGiftCardQuoteParamsDto, GiftCardQuoteDto, PurchaseGiftCardParamsDto, GiftCardOrderDto } from './types'
 
 export class API {
   private static get api() {
@@ -692,5 +692,49 @@ export class API {
 
   static async exportDashCoreWallet(walletId: string, format: CoreExportFormat, password: string, targetPath?: string): Promise<CoreExportResultDto | null> {
     return this.api.exportDashCoreWallet(walletId, format, password, targetPath)
+  }
+
+  static async getGiftCardProviders(walletId: string): Promise<GiftCardProviderStatusDto[]> {
+    return this.api.getGiftCardProviders(walletId)
+  }
+
+  static async setGiftCardProviderEnabled(walletId: string, provider: GiftCardProviderId, enabled: boolean): Promise<GiftCardProviderStatusDto[]> {
+    return this.api.setGiftCardProviderEnabled(walletId, provider, enabled)
+  }
+
+  static async giftCardRequestAuthCode(walletId: string, provider: GiftCardEmailProviderId, email: string): Promise<GiftCardAuthResultDto> {
+    return this.api.giftCardRequestAuthCode(walletId, provider, email)
+  }
+
+  static async giftCardVerifyAuthCode(walletId: string, provider: GiftCardEmailProviderId, email: string, code: string): Promise<GiftCardAuthResultDto> {
+    return this.api.giftCardVerifyAuthCode(walletId, provider, email, code)
+  }
+
+  static async giftCardStartBitrefillOAuth(walletId: string): Promise<GiftCardAuthResultDto> {
+    return this.api.giftCardStartBitrefillOAuth(walletId)
+  }
+
+  static async giftCardSignOut(walletId: string, provider: GiftCardProviderId): Promise<GiftCardAuthResultDto> {
+    return this.api.giftCardSignOut(walletId, provider)
+  }
+
+  static async getGiftCardCatalog(walletId: string, query?: string): Promise<GiftCardCatalogResultDto> {
+    return this.api.getGiftCardCatalog(walletId, query)
+  }
+
+  static async createGiftCardQuote(walletId: string, params: CreateGiftCardQuoteParamsDto): Promise<GiftCardQuoteDto> {
+    return this.api.createGiftCardQuote(walletId, params)
+  }
+
+  static async purchaseGiftCard(walletId: string, params: PurchaseGiftCardParamsDto): Promise<GiftCardOrderDto> {
+    return this.api.purchaseGiftCard(walletId, params)
+  }
+
+  static async getGiftCardOrders(walletId: string): Promise<GiftCardOrderDto[]> {
+    return this.api.getGiftCardOrders(walletId)
+  }
+
+  static async refreshGiftCardOrder(walletId: string, provider: GiftCardProviderId, orderId: string): Promise<GiftCardOrderDto> {
+    return this.api.refreshGiftCardOrder(walletId, provider, orderId)
   }
 }

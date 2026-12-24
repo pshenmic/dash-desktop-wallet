@@ -1345,3 +1345,133 @@ export interface CoreExportResultDto {
   keyCount: number
   warnings: string[]
 }
+
+export type GiftCardProviderId = 'ctx' | 'piggy' | 'cardsrelay' | 'bitrefill'
+export type GiftCardEmailProviderId = 'ctx' | 'piggy' | 'cardsrelay'
+export type GiftCardAuthKind = 'signedOut' | 'codeSent' | 'signedIn'
+export type GiftCardOrderStatus =
+  | 'awaiting_payment'
+  | 'processing'
+  | 'complete'
+  | 'cancelled'
+  | 'refunded'
+  | 'expired'
+  | 'unknown'
+export type GiftCardBarcodeFormat = 'code128' | 'code39' | 'ean13' | 'upca' | 'qr' | 'other'
+
+export interface GiftCardBarcodeDto {
+  format: GiftCardBarcodeFormat
+  content: string
+}
+
+export interface GiftCardRedemptionDto {
+  code: string | null
+  pin: string | null
+  claimLink: string | null
+  instructions: string | null
+  barcode: GiftCardBarcodeDto | null
+  extras: Array<{ label: string; value: string }>
+}
+
+export interface GiftCardProviderStatusDto {
+  provider: GiftCardProviderId
+  name: string
+  enabled: boolean
+  supportedOnNetwork: boolean
+  authKind: GiftCardAuthKind
+  email: string | null
+  supportsGuestCheckout: boolean
+  requiresOAuth: boolean
+  mainnetOnly: boolean
+}
+
+export interface GiftCardAuthResultDto {
+  provider: GiftCardProviderId
+  authKind: GiftCardAuthKind
+  email: string | null
+}
+
+export interface GiftCardProviderOfferDto {
+  provider: GiftCardProviderId
+  merchantId: string
+  productId?: number
+  productName?: string
+  currency: string
+  fixedValuesCents: number[]
+  minCents: number | null
+  maxCents: number | null
+  wholeDollarsOnly: boolean
+  discountBps: number | null
+  instantDelivery: boolean
+  signedIn: boolean
+  logoUrl?: string | null
+}
+
+export interface GiftCardCatalogItemDto {
+  key: string
+  name: string
+  currency: string
+  bestDiscountBps: number | null
+  minCents: number | null
+  maxCents: number | null
+  fixedValuesCents: number[]
+  hasRange: boolean
+  hasFixed: boolean
+  wholeDollarsOnly: boolean
+  logoUrl: string | null
+  offers: GiftCardProviderOfferDto[]
+}
+
+export interface GiftCardCatalogResultDto {
+  merchants: GiftCardCatalogItemDto[]
+  errors: Array<{ provider: GiftCardProviderId; message: string }>
+}
+
+export interface CreateGiftCardQuoteParamsDto {
+  provider: GiftCardProviderId
+  merchantId: string
+  merchantName: string
+  faceCents: number
+  currency: string
+  productId?: number
+  discountBps?: number
+  guestEmail?: string
+}
+
+export interface GiftCardQuoteDto {
+  orderId: string
+  provider: GiftCardProviderId
+  merchantId: string
+  merchantName: string
+  faceCents: number
+  currency: string
+  paymentCents: number | null
+  dashDuffs: bigint
+  discountBps: number
+  invoiceAddress: string
+  expiresAt: number
+}
+
+export interface PurchaseGiftCardParamsDto {
+  provider: GiftCardProviderId
+  orderId: string
+  password: string
+}
+
+export interface GiftCardOrderDto {
+  orderId: string
+  provider: GiftCardProviderId
+  merchantId: string
+  merchantName: string
+  faceCents: number
+  currency: string
+  dashDuffs: bigint
+  discountBps: number
+  txid: string | null
+  status: GiftCardOrderStatus
+  invoiceAddress: string | null
+  expiresAt: number | null
+  redemption: GiftCardRedemptionDto | null
+  createdAt: number
+  updatedAt: number
+}

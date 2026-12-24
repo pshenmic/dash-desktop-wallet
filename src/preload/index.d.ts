@@ -1040,6 +1040,17 @@ declare global {
       scanQrFromFile: () => Promise<QrScanResultDTO | null>
       scanQrFromImage: (data: Uint8Array) => Promise<QrScanResultDTO>
       captureScreenForQr: () => Promise<ScreenCaptureResultDTO | null>
+      getGiftCardProviders: (walletId: string) => Promise<GiftCardProviderStatusDTO[]>
+      setGiftCardProviderEnabled: (walletId: string, provider: GiftCardProviderIdDTO, enabled: boolean) => Promise<GiftCardProviderStatusDTO[]>
+      giftCardRequestAuthCode: (walletId: string, provider: GiftCardEmailProviderIdDTO, email: string) => Promise<GiftCardAuthResultDTO>
+      giftCardVerifyAuthCode: (walletId: string, provider: GiftCardEmailProviderIdDTO, email: string, code: string) => Promise<GiftCardAuthResultDTO>
+      giftCardStartBitrefillOAuth: (walletId: string) => Promise<GiftCardAuthResultDTO>
+      giftCardSignOut: (walletId: string, provider: GiftCardProviderIdDTO) => Promise<GiftCardAuthResultDTO>
+      getGiftCardCatalog: (walletId: string, query?: string) => Promise<GiftCardCatalogResultDTO>
+      createGiftCardQuote: (walletId: string, params: CreateGiftCardQuoteParamsDTO) => Promise<GiftCardQuoteDTO>
+      purchaseGiftCard: (walletId: string, params: PurchaseGiftCardParamsDTO) => Promise<GiftCardOrderDTO>
+      getGiftCardOrders: (walletId: string) => Promise<GiftCardOrderDTO[]>
+      refreshGiftCardOrder: (walletId: string, provider: GiftCardProviderIdDTO, orderId: string) => Promise<GiftCardOrderDTO>
       onDeepLinkUri: (cb: (uri: string) => void) => () => void
     }
     darkMode: {
@@ -1049,4 +1060,127 @@ declare global {
     }
     appMenu: AppMenuBridge
   }
+}
+
+type GiftCardProviderIdDTO = 'ctx' | 'piggy' | 'cardsrelay' | 'bitrefill'
+type GiftCardEmailProviderIdDTO = 'ctx' | 'piggy' | 'cardsrelay'
+type GiftCardAuthKindDTO = 'signedOut' | 'codeSent' | 'signedIn'
+type GiftCardOrderStatusDTO = 'awaiting_payment' | 'processing' | 'complete' | 'cancelled' | 'refunded' | 'expired' | 'unknown'
+type GiftCardBarcodeFormatDTO = 'code128' | 'code39' | 'ean13' | 'upca' | 'qr' | 'other'
+
+interface GiftCardBarcodeDTO {
+  format: GiftCardBarcodeFormatDTO
+  content: string
+}
+
+interface GiftCardRedemptionDTO {
+  code: string | null
+  pin: string | null
+  claimLink: string | null
+  instructions: string | null
+  barcode: GiftCardBarcodeDTO | null
+  extras: Array<{ label: string; value: string }>
+}
+
+interface GiftCardProviderStatusDTO {
+  provider: GiftCardProviderIdDTO
+  name: string
+  enabled: boolean
+  supportedOnNetwork: boolean
+  authKind: GiftCardAuthKindDTO
+  email: string | null
+  supportsGuestCheckout: boolean
+  requiresOAuth: boolean
+  mainnetOnly: boolean
+}
+
+interface GiftCardAuthResultDTO {
+  provider: GiftCardProviderIdDTO
+  authKind: GiftCardAuthKindDTO
+  email: string | null
+}
+
+interface GiftCardProviderOfferDTO {
+  provider: GiftCardProviderIdDTO
+  merchantId: string
+  productId?: number
+  productName?: string
+  currency: string
+  fixedValuesCents: number[]
+  minCents: number | null
+  maxCents: number | null
+  wholeDollarsOnly: boolean
+  discountBps: number | null
+  instantDelivery: boolean
+  signedIn: boolean
+  logoUrl?: string | null
+}
+
+interface GiftCardCatalogItemDTO {
+  key: string
+  name: string
+  currency: string
+  bestDiscountBps: number | null
+  minCents: number | null
+  maxCents: number | null
+  fixedValuesCents: number[]
+  hasRange: boolean
+  hasFixed: boolean
+  wholeDollarsOnly: boolean
+  logoUrl: string | null
+  offers: GiftCardProviderOfferDTO[]
+}
+
+interface GiftCardCatalogResultDTO {
+  merchants: GiftCardCatalogItemDTO[]
+  errors: Array<{ provider: GiftCardProviderIdDTO; message: string }>
+}
+
+interface CreateGiftCardQuoteParamsDTO {
+  provider: GiftCardProviderIdDTO
+  merchantId: string
+  merchantName: string
+  faceCents: number
+  currency: string
+  productId?: number
+  discountBps?: number
+  guestEmail?: string
+}
+
+interface GiftCardQuoteDTO {
+  orderId: string
+  provider: GiftCardProviderIdDTO
+  merchantId: string
+  merchantName: string
+  faceCents: number
+  currency: string
+  paymentCents: number | null
+  dashDuffs: bigint
+  discountBps: number
+  invoiceAddress: string
+  expiresAt: number
+}
+
+interface PurchaseGiftCardParamsDTO {
+  provider: GiftCardProviderIdDTO
+  orderId: string
+  password: string
+}
+
+interface GiftCardOrderDTO {
+  orderId: string
+  provider: GiftCardProviderIdDTO
+  merchantId: string
+  merchantName: string
+  faceCents: number
+  currency: string
+  dashDuffs: bigint
+  discountBps: number
+  txid: string | null
+  status: GiftCardOrderStatusDTO
+  invoiceAddress: string | null
+  expiresAt: number | null
+  redemption: GiftCardRedemptionDTO | null
+  createdAt: number
+  updatedAt: number
 }

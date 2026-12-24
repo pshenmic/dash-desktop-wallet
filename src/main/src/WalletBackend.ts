@@ -211,6 +211,19 @@ import {SubmitBip70PaymentHandler} from './api/bip70/submitBip70Payment'
 import {ScanQrFromFileHandler} from './api/qr/scanQrFromFile'
 import {ScanQrFromImageHandler} from './api/qr/scanQrFromImage'
 import {CaptureScreenForQrHandler} from './api/qr/captureScreenForQr'
+import {GiftCardDAO} from './database/GiftCardDAO'
+import {GiftCardService} from './services/app/GiftCardService'
+import {GetGiftCardProvidersHandler} from './api/giftCards/getGiftCardProviders'
+import {SetGiftCardProviderEnabledHandler} from './api/giftCards/setGiftCardProviderEnabled'
+import {GiftCardRequestAuthCodeHandler} from './api/giftCards/giftCardRequestAuthCode'
+import {GiftCardVerifyAuthCodeHandler} from './api/giftCards/giftCardVerifyAuthCode'
+import {GiftCardStartBitrefillOAuthHandler} from './api/giftCards/giftCardStartBitrefillOAuth'
+import {GiftCardSignOutHandler} from './api/giftCards/giftCardSignOut'
+import {GetGiftCardCatalogHandler} from './api/giftCards/getGiftCardCatalog'
+import {CreateGiftCardQuoteHandler} from './api/giftCards/createGiftCardQuote'
+import {PurchaseGiftCardHandler} from './api/giftCards/purchaseGiftCard'
+import {GetGiftCardOrdersHandler} from './api/giftCards/getGiftCardOrders'
+import {RefreshGiftCardOrderHandler} from './api/giftCards/refreshGiftCardOrder'
 import {ListLogFiles} from './api/logs/listLogFiles'
 import {GetLogFileHandler} from './api/logs/getLogFile'
 import {ShowLogFileInFolderHandler} from './api/logs/showLogFileInFolder'
@@ -264,6 +277,7 @@ export class WalletBackend {
   private pendingSystemLockListener?: (reason: SystemPowerLockReason) => void
   private bip70Service?: Bip70Service
   private qrScanService?: QrScanService
+  private giftCardService?: GiftCardService
 
   setSystemLockListener(listener: (reason: SystemPowerLockReason) => void): void {
     this.pendingSystemLockListener = listener
@@ -281,7 +295,7 @@ export class WalletBackend {
   private identityDAO?: IdentityDAO
 
   private initHandlers(): void {
-    if (!this.walletService || !this.transactionNoteService || !this.platformAddressService || !this.platformHistoryService || !this.platformTransferService || !this.feeService || !this.applicationService || !this.walletSyncService || !this.ratesService || !this.contactService || !this.shieldedService || !this.assetLockService || !this.addressDAO || !this.walletDAO || !this.identityDAO || !this.identityRegistrationService || !this.coreDiscoveryService || !this.coreLockService || !this.walletCredentialsService || !this.messageSigningService || !this.psbtService || !this.consoleService || !this.backupService || !this.identityService || !this.logService || !this.securityService || !this.platformWorkerService || !this.masternodeService || !this.paymentRequestService || !this.governanceService || !this.contestedResourceService || !this.bip70Service || !this.qrScanService) {
+    if (!this.walletService || !this.transactionNoteService || !this.platformAddressService || !this.platformHistoryService || !this.platformTransferService || !this.feeService || !this.applicationService || !this.walletSyncService || !this.ratesService || !this.contactService || !this.shieldedService || !this.assetLockService || !this.addressDAO || !this.walletDAO || !this.identityDAO || !this.identityRegistrationService || !this.coreDiscoveryService || !this.coreLockService || !this.walletCredentialsService || !this.messageSigningService || !this.psbtService || !this.consoleService || !this.backupService || !this.identityService || !this.logService || !this.securityService || !this.platformWorkerService || !this.masternodeService || !this.paymentRequestService || !this.governanceService || !this.contestedResourceService || !this.bip70Service || !this.qrScanService || !this.giftCardService) {
       throw new Error('Services not initialized. Call start() first.')
     }
 
@@ -450,6 +464,17 @@ export class WalletBackend {
     registerHandler('scanQrFromFile', new ScanQrFromFileHandler(this.qrScanService).handle)
     registerHandler('scanQrFromImage', new ScanQrFromImageHandler(this.qrScanService).handle)
     registerHandler('captureScreenForQr', new CaptureScreenForQrHandler(this.qrScanService).handle)
+    registerHandler('getGiftCardProviders', new GetGiftCardProvidersHandler(this.giftCardService).handle)
+    registerHandler('setGiftCardProviderEnabled', new SetGiftCardProviderEnabledHandler(this.giftCardService).handle)
+    registerHandler('giftCardRequestAuthCode', new GiftCardRequestAuthCodeHandler(this.giftCardService).handle)
+    registerHandler('giftCardVerifyAuthCode', new GiftCardVerifyAuthCodeHandler(this.giftCardService).handle)
+    registerHandler('giftCardStartBitrefillOAuth', new GiftCardStartBitrefillOAuthHandler(this.giftCardService).handle)
+    registerHandler('giftCardSignOut', new GiftCardSignOutHandler(this.giftCardService).handle)
+    registerHandler('getGiftCardCatalog', new GetGiftCardCatalogHandler(this.giftCardService).handle)
+    registerHandler('createGiftCardQuote', new CreateGiftCardQuoteHandler(this.giftCardService).handle)
+    registerHandler('purchaseGiftCard', new PurchaseGiftCardHandler(this.giftCardService).handle)
+    registerHandler('getGiftCardOrders', new GetGiftCardOrdersHandler(this.giftCardService).handle)
+    registerHandler('refreshGiftCardOrder', new RefreshGiftCardOrderHandler(this.giftCardService).handle)
   }
 
   async start(): Promise<void> {
@@ -526,6 +551,8 @@ export class WalletBackend {
     this.paymentRequestService = new PaymentRequestService(paymentRequestDAO, this.walletService.lockAddressUtxos)
     this.bip70Service = new Bip70Service(walletDAO, this.walletService)
     this.qrScanService = new QrScanService()
+    const giftCardDAO = new GiftCardDAO(knex)
+    this.giftCardService = new GiftCardService(walletDAO, giftCardDAO, preferences, this.walletService)
     this.assetLockService = new AssetLockService(walletDAO, new AssetLockDAO(knex), this.coreLockService, this.platformWorkerService)
     this.shieldedService = new ShieldedService(walletDAO, identityDAO, shieldedNoteDAO, shieldedPoolDAO, shieldedAddressDAO, this.platformWorkerService, this.assetLockService, this.platformHistoryService, preferences)
     this.platformAddressService = new PlatformAddressService(walletDAO, platformAddressDAO, this.platformWorkerService)

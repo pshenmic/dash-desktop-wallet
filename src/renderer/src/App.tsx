@@ -26,6 +26,7 @@ import DashPayAddContactPage from "./pages/DashPayAddContact"
 import DaoPage from "./pages/Dao"
 import MasternodesPage from "./pages/Masternodes"
 import ToolsPage from "./pages/Tools"
+import ExplorePage from "./pages/Explore"
 import AddressesPage from "./pages/Addresses"
 import SettingsPage from "./pages/Settings"
 import LogsPage from "./pages/Logs"
@@ -41,6 +42,7 @@ import { DASHPAY_ROUTES } from "./constants/dashPay"
 import { IDENTITIES_ROUTES } from "./constants/identities"
 import { MASTERNODES_ROUTE } from "./constants/masternodes"
 import { TOOLS_ROUTE } from "./constants/tools"
+import { EXPLORE_ROUTE } from "./constants/giftCards"
 
 function AppContent(): React.JSX.Element {
   const { isAuthenticated, isLockingOut } = useAuth()
@@ -137,6 +139,7 @@ function AppContent(): React.JSX.Element {
                 <Route path={MASTERNODES_ROUTE} element={<MasternodesPage />} />
                 <Route path={DAO_ROUTE} element={<DaoPage />} />
                 <Route path={TOOLS_ROUTE} element={<ToolsPage />} />
+                <Route path={EXPLORE_ROUTE} element={<ExplorePage />} />
                 <Route path={"/settings"} element={<SettingsPage />} />
                 <Route path={"/settings/logs"} element={<LogsPage />} />
                 <Route path={"/connection-settings"} element={<ConnectionSettingsPage />} />
