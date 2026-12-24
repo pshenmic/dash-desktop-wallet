@@ -107,7 +107,7 @@ Each feature branch writes `feature-docs/<slug>.md` and stores its Dark + Light 
 #### Batch 2 — Tools Expansion & Backups (3 parallel features; after Batch 1 lands `Tools` hub)
 - [x] **1.5** `tools-psbt` — Full BIP-174 PSBT Operations (Create, Decode, Sign, Combine, Finalize, Broadcast) *(no migration)*
 - [x] **1.6** `tools-console` — Dash Core-Compatible Debug & Wallet Console *(no migration)*
-- [ ] **1.7** `backups-core-compat` — Encrypted `.dwbackup` Backups, Automatic Backups & Dash Core Import/Export (`wallet.dat`, `dumpwallet`, `importdescriptors`) *(no migration)*
+- [x] **1.7** `backups-core-compat` — Encrypted `.dwbackup` Backups, Automatic Backups & Dash Core Import/Export (`wallet.dat`, `dumpwallet`, `importdescriptors`) *(no migration)*
 
 #### Batch 3 — Wallet Repair/Peers & DashPay / Platform Tokens (3 parallel features)
 - [ ] **1.8** `wallet-tools-repair` — Node/Network Information, Live Peers Inspector, Wallet Repair (Rescan / Abandon / Stuck Locks) & Address Book Manager *(no migration)*
