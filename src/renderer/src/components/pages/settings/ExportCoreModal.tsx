@@ -94,7 +94,7 @@ export default function ExportCoreModal({
         </div>
       ) : (
         <div className="mt-4 flex flex-col gap-4">
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2" role="radiogroup" aria-label="Export format">
+          <div className="grid grid-cols-1 gap-2.5" role="radiogroup" aria-label="Export format">
             {CORE_EXPORT_FORMATS.map((option) => {
               const selected = format === option.value
               const Icon = option.value === 'dumpWallet' ? DocumentIcon : KeyIcon
@@ -106,7 +106,7 @@ export default function ExportCoreModal({
                   aria-checked={selected}
                   disabled={busy}
                   onClick={() => setFormat(option.value)}
-                  className={`flex cursor-pointer items-center gap-3 rounded-2xl border p-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                  className={`flex w-full cursor-pointer items-center gap-3 rounded-2xl border p-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
                     selected ? BACKUPS_COPY.tileSelectedClass : BACKUPS_COPY.tileIdleClass
                   }`}
                 >
@@ -117,11 +117,11 @@ export default function ExportCoreModal({
                   >
                     <Icon size={18} color="currentColor" />
                   </span>
-                  <div className="min-w-0 flex-1">
-                    <Text size={14} weight="medium" color="default" className="block">
+                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <Text as="span" size={14} weight="medium" color="default" className="leading-snug">
                       {option.title}
                     </Text>
-                    <Text size={12} weight="normal" color="brand" opacity={50} className="block">
+                    <Text as="span" size={12} weight="normal" color="brand" opacity={50} className="leading-snug">
                       {option.subtitle}
                     </Text>
                   </div>
