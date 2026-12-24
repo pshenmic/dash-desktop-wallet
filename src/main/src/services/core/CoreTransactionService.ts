@@ -33,8 +33,10 @@ import {
 import {
   BuildAssetLockParams,
   BuildDissolveTxParams,
+  BuildProposalCollateralParams,
   BuildProviderTxParams,
   BuildSignedAssetLockParams,
+  BuildSignedProposalCollateralParams,
   BuildSignedProviderTxParams,
   BuildSignedTransferParams,
   BuildTransferParams,
@@ -45,6 +47,7 @@ import {
 } from '../../types/CoreTransaction'
 import {MasternodeRegistration, MasternodeServiceUpdate, MasternodeType, ProviderKeyIds, RevocationReason} from '../../types/Masternode'
 import {buildAssetLockOutputs} from '../../utils/assetLockTx'
+import {buildProposalCollateralScript} from '../../utils/governanceProposal'
 import {derivePath256} from '../../utils/dashPayKeys'
 import {serviceAddressParts} from '../../utils/providerTx'
 
@@ -117,6 +120,21 @@ export class CoreTransactionService {
     const transaction = this.buildAssetLock(params)
     transaction.sign(await this.privateKeys(params.inputs, params.seed, params.network))
 
+    return transaction
+  }
+
+  buildProposalCollateral(params: BuildProposalCollateralParams): SDKTransaction {
+    const {inputs, proposalHash, amountDuffs, changeAddress, inputTotal, feeDuffs} = params
+    const transaction = new SDKTransaction()
+    this.addInputs(transaction, inputs)
+    transaction.addOutput(new Output(amountDuffs, buildProposalCollateralScript(proposalHash)))
+    this.addChange(transaction, inputTotal - amountDuffs - feeDuffs, changeAddress)
+    return transaction
+  }
+
+  async buildSignedProposalCollateral(params: BuildSignedProposalCollateralParams): Promise<SDKTransaction> {
+    const transaction = this.buildProposalCollateral(params)
+    transaction.sign(await this.privateKeys(params.inputs, params.seed, params.network))
     return transaction
   }
 

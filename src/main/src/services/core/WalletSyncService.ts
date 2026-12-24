@@ -27,7 +27,7 @@ import {peerOverridesKey} from '../../../p2p/net/peerOverrides'
 import {ScanCursorGate} from '../../utils/scanCursorGate'
 import {Preferences} from '../../preferences'
 import {Network} from '../../types/Network'
-import {GovernanceVote, Proposal, VoteRelay} from '../../types/Governance'
+import {GovernanceVote, GovObjRelayResult, Proposal, VoteRelay} from '../../types/Governance'
 import {ListedMasternodes, NetworkMasternode} from '../../types/Masternode'
 import {Transaction as SDKTransaction} from 'dash-core-sdk'
 import {Logger} from '../../utils/logger'
@@ -89,6 +89,7 @@ export class WalletSyncService {
   // caller: an unanswered probe is not evidence that a peer is unreachable.
   private pendingProbes = new Map<string, {resolve: (result: PeerProbeResult) => void; reject: (err: Error) => void}>()
   private pendingVoteRelays = new Map<string, {resolve: (relay: VoteRelay) => void; reject: (err: Error) => void}>()
+  private pendingGovObjRelays = new Map<string, {resolve: (relay: GovObjRelayResult) => void; reject: (err: Error) => void}>()
   onWalletActivity: ((walletId: string) => void) | null = null
   private activityDebounce: ReturnType<typeof setTimeout> | null = null
   onGapExhausted: ((gap: GapExhausted) => void) | null = null
@@ -211,6 +212,10 @@ export class WalletSyncService {
         relay.reject(new Error(`p2p utility process exited (code=${code}) before vote ${requestId} was relayed${crashDetail}`))
       }
       this.pendingVoteRelays.clear()
+      for (const [requestId, relay] of this.pendingGovObjRelays) {
+        relay.reject(new Error(`p2p utility process exited (code=${code}) before govobj ${requestId} was relayed${crashDetail}`))
+      }
+      this.pendingGovObjRelays.clear()
       this.notifyPhase('stopped')
       this.status = {
         phase: 'stopped',
@@ -341,6 +346,11 @@ export class WalletSyncService {
     } else if (data.type === 'voteRelayed') {
       const relay = this.pendingVoteRelays.get(data.requestId)
       this.pendingVoteRelays.delete(data.requestId)
+      if (data.errorMessage == null) relay?.resolve({peers: data.peers, accepted: data.accepted})
+      else relay?.reject(new Error(data.errorMessage))
+    } else if (data.type === 'govObjRelayed') {
+      const relay = this.pendingGovObjRelays.get(data.requestId)
+      this.pendingGovObjRelays.delete(data.requestId)
       if (data.errorMessage == null) relay?.resolve({peers: data.peers, accepted: data.accepted})
       else relay?.reject(new Error(data.errorMessage))
     } else if (data.type === 'error') {
@@ -571,6 +581,16 @@ export class WalletSyncService {
     return new Promise<VoteRelay>((resolve, reject) => {
       this.pendingVoteRelays.set(requestId, {resolve, reject})
       this.send({type: 'relayVote', requestId, vote})
+    })
+  }
+
+  relayGovObj = async (govObj: Uint8Array): Promise<GovObjRelayResult> => {
+    if (this.lockListenNetwork) await this.startLockListen(this.lockListenNetwork, this.lockListenWalletId)
+    if (!this.child) throw new Error('relayGovObj: p2p transport not started — no wallet selected')
+    const requestId = randomUUID()
+    return new Promise<GovObjRelayResult>((resolve, reject) => {
+      this.pendingGovObjRelays.set(requestId, {resolve, reject})
+      this.send({type: 'relayGovObj', requestId, govObj})
     })
   }
 

@@ -155,6 +155,12 @@ export interface P2PRelayVoteMessage {
   vote: Uint8Array
 }
 
+export interface P2PRelayGovObjMessage {
+  type: 'relayGovObj'
+  requestId: string
+  govObj: Uint8Array
+}
+
 export type P2PCommand =
   | P2PStartMessage
   | P2PListenMessage
@@ -172,6 +178,7 @@ export type P2PCommand =
   | P2PSyncProposalsMessage
   | P2PSyncProposalVotesMessage
   | P2PRelayVoteMessage
+  | P2PRelayGovObjMessage
 
 // ── Events (utility -> main) ────────────────────────────────────────────────
 
@@ -311,6 +318,14 @@ export interface P2PVoteRelayedMessage {
   errorMessage: string | null
 }
 
+export interface P2PGovObjRelayedMessage {
+  type: 'govObjRelayed'
+  requestId: string
+  peers: number
+  accepted: number
+  errorMessage: string | null
+}
+
 // A mempool tx paying one of our addresses, seen on the lock pool before any
 // block carries it. Recorded unconfirmed; its isdlock is what makes it final.
 export interface P2PIncomingTxMessage {
@@ -348,3 +363,4 @@ export type P2PEvent =
   | P2PProposalsMessage
   | P2PProposalVotesMessage
   | P2PVoteRelayedMessage
+  | P2PGovObjRelayedMessage

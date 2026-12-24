@@ -82,6 +82,7 @@ describe('governance sync', () => {
         proposals: (_network, list) => proposals.push(list),
         proposalVotes: (_network, _hash, list) => votes.push(list),
         voteRelayed: (requestId, count, accepted, error) => relayed.push([requestId, count, accepted, error]),
+        govObjRelayed: () => undefined,
       },
     })
   })

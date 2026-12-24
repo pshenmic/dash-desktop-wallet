@@ -38,6 +38,15 @@ type MasternodeServiceUpdate = {
 type RevocationReason = 'notSpecified' | 'termination' | 'compromisedKeys' | 'changeOfKeys'
 // Mirrors VoteOutcome in src/main/src/types/Governance.
 type VoteOutcome = 'yes' | 'no' | 'abstain'
+type ProposalDraft = {
+  name: string
+  url: string
+  paymentAddress: string
+  paymentAmountDuffs: bigint
+  paymentCount: number
+  firstSuperblockHeight: number
+  coins?: Array<{ txid: string; vout: number }>
+}
 // Mirrors ContestedResourceVoteRequest and ContestedResourceVoteChoice there.
 type ContestedResourceVoteRequest = { contractId: string; documentTypeName: string; indexName: string; indexValues: string[] }
 type ContestedResourceVoteChoice = { kind: 'towardsIdentity'; identifier: string } | { kind: 'lock' } | { kind: 'abstain' }
@@ -138,6 +147,12 @@ export const apiDefinitions = (ipcRenderer) => ({
   dissolveSharedMasternode: (walletId: string, proTxHash: string, password: string) => ipcRenderer.invoke('dissolveSharedMasternode', walletId, proTxHash, password),
   getGovernanceProposals: (walletId: string) => ipcRenderer.invoke('getGovernanceProposals', walletId),
   refreshGovernance: (walletId: string, proposalHash?: string) => ipcRenderer.invoke('refreshGovernance', walletId, proposalHash),
+  getGovernanceClockInfo: (walletId: string) => ipcRenderer.invoke('getGovernanceClockInfo', walletId),
+  getMyProposals: (walletId: string) => ipcRenderer.invoke('getMyProposals', walletId),
+  previewProposal: (walletId: string, draft: ProposalDraft) => ipcRenderer.invoke('previewProposal', walletId, draft),
+  createProposal: (walletId: string, draft: ProposalDraft, password: string) => ipcRenderer.invoke('createProposal', walletId, draft, password),
+  submitProposalObject: (walletId: string, id: string) => ipcRenderer.invoke('submitProposalObject', walletId, id),
+  dismissMyProposal: (walletId: string, id: string) => ipcRenderer.invoke('dismissMyProposal', walletId, id),
   getContestedResources: (walletId: string) => ipcRenderer.invoke('getContestedResources', walletId),
   voteContestedResource: (walletId: string, proTxHash: string, resource: ContestedResourceVoteRequest, choice: ContestedResourceVoteChoice, password: string) => ipcRenderer.invoke('voteContestedResource', walletId, proTxHash, resource, choice, password),
   getProposalTally: (walletId: string, proposalHash: string) => ipcRenderer.invoke('getProposalTally', walletId, proposalHash),

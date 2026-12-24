@@ -13,6 +13,7 @@ import { MasternodeKeyDAO } from './database/MasternodeKeyDAO'
 import { DashPayCache } from './database/DashPayCache'
 import { TransactionDAO } from './database/TransactionDAO'
 import { TransactionNoteDAO } from './database/TransactionNoteDAO'
+import { ProposalDAO } from './database/ProposalDAO'
 import { ContactDAO } from './database/ContactDAO'
 import { PaymentRequestDAO } from './database/PaymentRequestDAO'
 import { WalletService } from './services/wallet/WalletService'
@@ -55,6 +56,12 @@ import { VoteContestedResourceHandler } from './api/governance/voteContestedReso
 import { GetProposalTallyHandler } from './api/governance/getProposalTally'
 import { VoteProposalHandler } from './api/governance/voteProposal'
 import { RefreshGovernanceHandler } from './api/governance/refreshGovernance'
+import { GetGovernanceClockInfoHandler } from './api/governance/getGovernanceClockInfo'
+import { GetMyProposalsHandler } from './api/governance/getMyProposals'
+import { PreviewProposalHandler } from './api/governance/previewProposal'
+import { CreateProposalHandler } from './api/governance/createProposal'
+import { SubmitProposalObjectHandler } from './api/governance/submitProposalObject'
+import { DismissMyProposalHandler } from './api/governance/dismissMyProposal'
 import { GetUsernamesHandler } from './api/wallet/getUsernames'
 import { RefreshDashPayHandler } from './api/wallet/refreshDashPay'
 import { RegisterUsernameHandler } from './api/wallet/registerUsername'
@@ -309,6 +316,12 @@ export class WalletBackend {
     registerHandler('getProposalTally', new GetProposalTallyHandler(this.governanceService).handle)
     registerHandler('voteProposal', new VoteProposalHandler(this.governanceService).handle)
     registerHandler('refreshGovernance', new RefreshGovernanceHandler(this.governanceService).handle)
+    registerHandler('getGovernanceClockInfo', new GetGovernanceClockInfoHandler(this.governanceService).handle)
+    registerHandler('getMyProposals', new GetMyProposalsHandler(this.governanceService).handle)
+    registerHandler('previewProposal', new PreviewProposalHandler(this.governanceService).handle)
+    registerHandler('createProposal', new CreateProposalHandler(this.governanceService).handle)
+    registerHandler('submitProposalObject', new SubmitProposalObjectHandler(this.governanceService).handle)
+    registerHandler('dismissMyProposal', new DismissMyProposalHandler(this.governanceService).handle)
     registerHandler('getContestedResources', new GetContestedResourcesHandler(this.contestedResourceService).handle)
     registerHandler('voteContestedResource', new VoteContestedResourceHandler(this.contestedResourceService).handle)
     registerHandler('getUsernames', new GetUsernamesHandler(this.identityService).handle)
@@ -476,13 +489,14 @@ export class WalletBackend {
     const prevOuts = new CorePrevOutService(walletDAO, transactionDAO)
     const masternodeDAO = new MasternodeDAO(knex)
     const masternodeIdentityDAO = new MasternodeIdentityDAO(knex)
+    const proposalDAO = new ProposalDAO(knex)
     const providers = new WalletProviderFactory(walletDAO, addressDAO, transactionDAO, this.applicationService, this.walletSyncService, prevOuts, masternodeDAO)
     const coreTransactionService = new CoreTransactionService()
     this.coreDiscoveryService = new CoreDiscoveryService(walletDAO, addressDAO, identityDAO, dashPayCache, transactionDAO, this.walletSyncService, providers)
     this.coreLockService = new CoreLockService(walletDAO, addressDAO, this.walletSyncService, coreTransactionService, providers, preferences)
     const masternodeKeyDAO = new MasternodeKeyDAO(knex)
     this.masternodeService = new MasternodeService(walletDAO, masternodeKeyDAO, masternodeDAO, masternodeIdentityDAO, transactionDAO, providers, addressDAO, coreTransactionService, this.walletSyncService, preferences)
-    this.governanceService = new GovernanceService(walletDAO, providers, this.masternodeService, this.walletSyncService)
+    this.governanceService = new GovernanceService(walletDAO, providers, this.masternodeService, this.walletSyncService, proposalDAO, addressDAO, coreTransactionService, preferences)
     this.contestedResourceService = new ContestedResourceService(walletDAO, this.masternodeService, this.platformWorkerService)
     this.walletSyncService.watchedProvidersOf = masternodeDAO.getFollowedProTxHashes
     const platformAddressDAO = new PlatformAddressDAO(knex)
@@ -553,6 +567,8 @@ export class WalletBackend {
         discoveryLog.error('masternode discovery failed:', err))
       governanceService.refresh(selected.walletId).catch(err =>
         discoveryLog.error('governance refresh failed:', err))
+      governanceService.pollMyProposals(selected.walletId).catch(err =>
+        discoveryLog.error('proposal polling failed:', err))
     }
     this.walletSyncService.onWalletActivity = (walletId) => {
       discovery.discoverCoreAddresses(walletId).catch(err =>

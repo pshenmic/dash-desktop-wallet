@@ -28,7 +28,7 @@ import {MasternodeList} from './masternodeList'
 import {Governance} from './governance'
 import type {ChainLock, HeaderSyncWorkerStatus} from '../types/headerSync'
 import type {CFilterSyncWorkerStatus} from '../types/cfilterSync'
-import {P2PAddWatchAddressesMessage, P2PBroadcastMessage, P2PListenMessage, P2PRelayVoteMessage, P2PReseedUtxosMessage, P2PStartMessage, P2PWatchProvidersMessage, P2PWatchTxsMessage} from '../types/messages'
+import {P2PAddWatchAddressesMessage, P2PBroadcastMessage, P2PListenMessage, P2PRelayGovObjMessage, P2PRelayVoteMessage, P2PReseedUtxosMessage, P2PStartMessage, P2PWatchProvidersMessage, P2PWatchTxsMessage} from '../types/messages'
 import type {PayoutUpdate} from '../types/masternodeList'
 import {Network} from '../../src/types/Network'
 import {BroadcastResult} from '../types/broadcast'
@@ -151,6 +151,14 @@ export class SyncService {
       this.governance.voteRelay.relay(cmd.requestId, cmd.vote)
     } catch (err) {
       this.events.voteRelayed(cmd.requestId, 0, 0, err instanceof Error ? err.message : String(err))
+    }
+  }
+
+  relayGovObj = (cmd: P2PRelayGovObjMessage): void => {
+    try {
+      this.governance.govObjRelay.relay(cmd.requestId, cmd.govObj)
+    } catch (err) {
+      this.events.govObjRelayed(cmd.requestId, 0, 0, err instanceof Error ? err.message : String(err))
     }
   }
 
@@ -297,6 +305,7 @@ export class SyncService {
     this.lockPool.on('peergovobj', this.governance.onObject)
     this.lockPool.on('peergovobjvote', this.governance.onVote)
     this.lockPool.on('peergetdata', this.governance.voteRelay.onGetData)
+    this.lockPool.on('peergetdata', this.governance.govObjRelay.onGetData)
     this.lockPool.on('peerready', this.governance.onPeerReady)
     // Nothing else emits status while the bulk layer is down, so lock-pool
     // churn is a lazy-mode wallet's only signal.

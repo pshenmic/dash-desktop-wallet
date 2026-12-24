@@ -28,4 +28,5 @@ export interface SyncServiceEvents {
   proposals: (network: Network, proposals: Proposal[]) => void
   proposalVotes: (network: Network, proposalHash: string, votes: GovernanceVote[]) => void
   voteRelayed: (requestId: string, peers: number, accepted: number, errorMessage: string | null) => void
+  govObjRelayed: (requestId: string, peers: number, accepted: number, errorMessage: string | null) => void
 }

@@ -1,4 +1,11 @@
-import type { MasternodeDto, Network, ProposalDto, VoteOutcome } from '@renderer/api/types'
+import type {
+  GovernanceClockInfoDto,
+  MasternodeDto,
+  MyProposalDto,
+  Network,
+  ProposalDto,
+  VoteOutcome,
+} from '@renderer/api/types'
 import type { ProposalSegment } from '@renderer/enums/Masternodes'
 
 export interface ProposalFilterOptions {
@@ -40,3 +47,29 @@ export interface VoteOutcomeOption {
   label: string
   hint: string
 }
+
+export interface GovernanceClockCardProps {
+  clock: GovernanceClockInfoDto | null
+  loading: boolean
+  now: number
+}
+
+export interface MyProposalsListProps {
+  walletId: string
+  proposals: MyProposalDto[]
+  loading: boolean
+  err: string | null
+  onRetry: () => void
+  onOpenProposal: (hash: string) => void
+  onCreateProposal: () => void
+}
+
+export interface CreateProposalWizardProps {
+  walletId: string
+  network: Network | undefined
+  clock: GovernanceClockInfoDto | null
+  onBack: () => void
+  onCreated: () => void
+}
+
+export type ProposalPayoutMode = 'new' | 'existing' | 'custom'

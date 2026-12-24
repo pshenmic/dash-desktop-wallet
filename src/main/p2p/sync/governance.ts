@@ -20,6 +20,7 @@ import {governanceVote, isStaleProposal, proposalOf} from '../../src/utils/gover
 import type {GovernanceVote, Proposal} from '../../src/types/Governance'
 import {Logger} from '../../src/utils/logger'
 import {VoteRelay} from './voteRelay'
+import {GovObjRelay} from './govObjRelay'
 
 const log = new Logger('governance')
 
@@ -52,9 +53,11 @@ export class Governance {
   private unsavedVotes = new Map<string, Map<string, Uint8Array>>()
   private flushTimer: ReturnType<typeof setTimeout> | null = null
   readonly voteRelay: VoteRelay
+  readonly govObjRelay: GovObjRelay
 
   constructor(private readonly opts: GovernanceOptions) {
     this.voteRelay = new VoteRelay(opts)
+    this.govObjRelay = new GovObjRelay(opts)
   }
 
   // Drops what ended before the current superblock cycle, its votes with it.
@@ -105,6 +108,7 @@ export class Governance {
     this.waiting.clear()
     this.requested.clear()
     this.voteRelay.resetPool()
+    this.govObjRelay.resetPool()
   }
 
   // Answers from chain.db at once.
@@ -212,10 +216,11 @@ export class Governance {
   }
 
   onObject = (peer: Peer, msg: GovObjMessage): void => {
-    const store = this.store
-    if (store == null) return
     const object = msg.object
     const hash = object.hash()
+    if (this.govObjRelay.confirmed(peer, hash)) return
+    const store = this.store
+    if (store == null) return
     const proposal = proposalOf(object)
     if (!this.requested.delete(hash)) return
     if (proposal == null || isStaleProposal(proposal, nowSeconds(), store.network)) {
