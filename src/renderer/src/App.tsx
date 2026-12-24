@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-
 import TitleBar from "./components/titleBar/TitleBar"
 import AboutModal from "./components/titleBar/AboutModal"
 import OpenUriModal from "./components/modal/OpenUriModal"
+import TrezorPromptModal from "./components/modal/TrezorPromptModal"
 import { useAppMenuCommands } from "./hooks/useAppMenuCommands"
 import { API } from "./api"
 import { DEEP_LINK_URI_STATE_KEY } from "./constants/uri"
@@ -161,6 +162,7 @@ function AppContent(): React.JSX.Element {
         onClose={() => setOpenUriOpen(false)}
         onOpenUri={routePaymentUri}
       />
+      <TrezorPromptModal />
     </div>
   )
 }

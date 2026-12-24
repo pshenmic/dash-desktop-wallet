@@ -15,6 +15,9 @@ export async function unlockWallet(walletDAO: WalletDAO, walletId: string, passw
   if (wallet == null) {
     throw new Error('Wallet not found')
   }
+  if (wallet.isWatchOnly) {
+    throw new Error('Hardware wallets do not store a recovery phrase. Confirm on your Trezor device.')
+  }
 
   let mnemonic: string
   try {

@@ -14,5 +14,6 @@ export interface SendConfirmModalProps {
   changeTo?: string
   sourceValid?: boolean
   presetPassword?: string
+  isHardwareWallet?: boolean
   onSuccess: () => void
 }

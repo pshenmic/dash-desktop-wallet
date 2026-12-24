@@ -39,6 +39,8 @@ import {
   suggestedPsbtFilename,
 } from '@renderer/utils/psbt'
 import { consumePsbtPrefill } from '@renderer/utils/psbtPrefill'
+import { TREZOR_COPY } from '@renderer/constants/trezor'
+import { useActiveHardwareWallet, withTrezorPromptPolling } from '@renderer/hooks/useTrezorPrompt'
 
 const BANNER_TONES: Record<PsbtActionBanner['tone'], AlertTone> = {
   success: AlertTone.Success,
@@ -49,6 +51,7 @@ const BANNER_TONES: Record<PsbtActionBanner['tone'], AlertTone> = {
 
 export default function PsbtTab({ walletId }: PsbtTabProps): React.JSX.Element {
   const formId = useId()
+  const { isHardware } = useActiveHardwareWallet(walletId)
   const [pasteInput, setPasteInput] = useState('')
   const [loaded, setLoaded] = useState<LoadedPsbtState | null>(null)
   const [loading, setLoading] = useState(false)
@@ -143,6 +146,29 @@ export default function PsbtTab({ walletId }: PsbtTabProps): React.JSX.Element {
     setSignOpen(false)
     setCombineOpen(false)
     setBroadcastOpen(false)
+  }
+
+  const handleSignOnTrezor = async (): Promise<void> => {
+    if (loaded == null || walletId == null || busyAction != null) return
+    setBusyAction('sign')
+    setBanner(null)
+    try {
+      const signed = await withTrezorPromptPolling(() => API.signTrezorTransaction(walletId, loaded.psbtBytes))
+      const decoded = await API.decodePsbt(walletId, signed.psbtBytes)
+      setLoaded({
+        psbtBase64: decoded.psbtBase64,
+        psbtHex: decoded.psbtHex,
+        psbtBytes: decoded.psbtBytes,
+        analysis: decoded.analysis,
+        rawTxHex: signed.rawTxHex,
+        finalizedTxid: signed.txid,
+      })
+      setBanner({ tone: 'success', text: PSBT_COPY.signedComplete })
+    } catch (error) {
+      setBanner({ tone: 'error', text: formatPsbtError(error, PSBT_COPY.loadFailedError) })
+    } finally {
+      setBusyAction(null)
+    }
   }
 
   const handleSign = async (): Promise<void> => {
@@ -488,6 +514,10 @@ export default function PsbtTab({ walletId }: PsbtTabProps): React.JSX.Element {
             size={'compact'}
             disabled={!canSign}
             onClick={() => {
+              if (isHardware) {
+                void handleSignOnTrezor()
+                return
+              }
               setSignError(null)
               setSignPassword('')
               setSignOpen(true)
@@ -495,7 +525,9 @@ export default function PsbtTab({ walletId }: PsbtTabProps): React.JSX.Element {
             className={'gap-1.5 rounded-xl normal-case!'}
           >
             <SignIcon size={14} color={'currentColor'} />
-            {busyAction === 'sign' ? PSBT_COPY.signingButton : PSBT_COPY.signButton}
+            {busyAction === 'sign'
+              ? (isHardware ? TREZOR_COPY.signingOnTrezor : PSBT_COPY.signingButton)
+              : (isHardware ? TREZOR_COPY.signOnTrezor : PSBT_COPY.signButton)}
           </Button>
           <Button
             type={'button'}

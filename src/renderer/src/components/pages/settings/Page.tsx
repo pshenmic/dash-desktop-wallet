@@ -30,6 +30,8 @@ import ExportMnemonic from '@renderer/components/modal/ExportMnemonic'
 import SecuritySection from '@renderer/components/pages/settings/SecuritySection'
 import { SECURITY_COPY } from '@renderer/constants/security'
 import BackupsSection from './BackupsSection'
+import HardwareWalletsSection from './HardwareWalletsSection'
+import { TREZOR_COPY } from '@renderer/constants/trezor'
 import { useNavigate } from 'react-router-dom'
 
 function SettingsActionRow({
@@ -236,6 +238,9 @@ export default function Settings(): React.JSX.Element {
         <SectionLabel>{SECURITY_COPY.sectionTitle}</SectionLabel>
         <SecuritySection walletId={walletId} />
         <BackupsSection walletId={walletId} network={network} />
+
+        <SectionLabel>{TREZOR_COPY.sectionTitle}</SectionLabel>
+        <HardwareWalletsSection walletId={walletId} network={network} wallets={wallets} />
 
         <SectionLabel>Appearance</SectionLabel>
         <div className="flex flex-col gap-[.625rem]">

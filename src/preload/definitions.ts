@@ -316,6 +316,15 @@ export const apiDefinitions = (ipcRenderer) => ({
   scanQrFromFile: () => ipcRenderer.invoke('scanQrFromFile'),
   scanQrFromImage: (data: Uint8Array) => ipcRenderer.invoke('scanQrFromImage', data),
   captureScreenForQr: () => ipcRenderer.invoke('captureScreenForQr'),
+  listConnectedTrezorDevices: () => ipcRenderer.invoke('listConnectedTrezorDevices'),
+  pairTrezorWallet: (network: Network, label?: string | null) => ipcRenderer.invoke('pairTrezorWallet', network, label),
+  verifyTrezorAddress: (walletId: string, addressIndex: number) => ipcRenderer.invoke('verifyTrezorAddress', walletId, addressIndex),
+  signTrezorTransaction: (walletId: string, psbt: string | Uint8Array) => ipcRenderer.invoke('signTrezorTransaction', walletId, psbt),
+  signTrezorMessage: (walletId: string, address: string, message: string) => ipcRenderer.invoke('signTrezorMessage', walletId, address, message),
+  submitTrezorPin: (promptId: string, positions: string) => ipcRenderer.invoke('submitTrezorPin', promptId, positions),
+  submitTrezorPassphrase: (promptId: string, passphrase: string, confirmation?: string | null) => ipcRenderer.invoke('submitTrezorPassphrase', promptId, passphrase, confirmation),
+  cancelTrezorRequest: (promptId?: string | null) => ipcRenderer.invoke('cancelTrezorRequest', promptId),
+  getTrezorPromptState: () => ipcRenderer.invoke('getTrezorPromptState'),
   onDeepLinkUri: (cb: (uri: string) => void) => {
     const listener = (_event: unknown, uri: string): void => cb(uri)
     ipcRenderer.on('deep-link-uri', listener)

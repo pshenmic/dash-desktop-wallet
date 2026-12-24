@@ -247,6 +247,16 @@ import {SubmitBip70PaymentHandler} from './api/bip70/submitBip70Payment'
 import {ScanQrFromFileHandler} from './api/qr/scanQrFromFile'
 import {ScanQrFromImageHandler} from './api/qr/scanQrFromImage'
 import {CaptureScreenForQrHandler} from './api/qr/captureScreenForQr'
+import {TrezorService} from './services/core/TrezorService'
+import {ListConnectedTrezorDevicesHandler} from './api/trezor/listConnectedTrezorDevices'
+import {PairTrezorWalletHandler} from './api/trezor/pairTrezorWallet'
+import {VerifyTrezorAddressHandler} from './api/trezor/verifyTrezorAddress'
+import {SignTrezorTransactionHandler} from './api/trezor/signTrezorTransaction'
+import {SignTrezorMessageHandler} from './api/trezor/signTrezorMessage'
+import {SubmitTrezorPinHandler} from './api/trezor/submitTrezorPin'
+import {SubmitTrezorPassphraseHandler} from './api/trezor/submitTrezorPassphrase'
+import {CancelTrezorRequestHandler} from './api/trezor/cancelTrezorRequest'
+import {GetTrezorPromptStateHandler} from './api/trezor/getTrezorPromptState'
 import {ListLogFiles} from './api/logs/listLogFiles'
 import {GetLogFileHandler} from './api/logs/getLogFile'
 import {ShowLogFileInFolderHandler} from './api/logs/showLogFileInFolder'
@@ -303,6 +313,7 @@ export class WalletBackend {
   private pendingSystemLockListener?: (reason: SystemPowerLockReason) => void
   private bip70Service?: Bip70Service
   private qrScanService?: QrScanService
+  private trezorService?: TrezorService
 
   setSystemLockListener(listener: (reason: SystemPowerLockReason) => void): void {
     this.pendingSystemLockListener = listener
@@ -320,7 +331,7 @@ export class WalletBackend {
   private identityDAO?: IdentityDAO
 
   private initHandlers(): void {
-    if (!this.walletService || !this.transactionNoteService || !this.platformAddressService || !this.platformHistoryService || !this.platformTokenService || !this.platformTransferService || !this.feeService || !this.applicationService || !this.walletSyncService || !this.ratesService || !this.contactService || !this.shieldedService || !this.assetLockService || !this.addressDAO || !this.walletDAO || !this.identityDAO || !this.identityRegistrationService || !this.coreDiscoveryService || !this.coreLockService || !this.walletCredentialsService || !this.messageSigningService || !this.psbtService || !this.consoleService || !this.backupService || !this.walletRepairService || !this.identityService || !this.dashPaySocialService || !this.logService || !this.securityService || !this.platformWorkerService || !this.masternodeService || !this.paymentRequestService || !this.governanceService || !this.contestedResourceService || !this.bip70Service || !this.qrScanService) {
+    if (!this.walletService || !this.transactionNoteService || !this.platformAddressService || !this.platformHistoryService || !this.platformTokenService || !this.platformTransferService || !this.feeService || !this.applicationService || !this.walletSyncService || !this.ratesService || !this.contactService || !this.shieldedService || !this.assetLockService || !this.addressDAO || !this.walletDAO || !this.identityDAO || !this.identityRegistrationService || !this.coreDiscoveryService || !this.coreLockService || !this.walletCredentialsService || !this.messageSigningService || !this.psbtService || !this.consoleService || !this.backupService || !this.walletRepairService || !this.identityService || !this.dashPaySocialService || !this.logService || !this.securityService || !this.platformWorkerService || !this.masternodeService || !this.paymentRequestService || !this.governanceService || !this.contestedResourceService || !this.bip70Service || !this.qrScanService || !this.trezorService) {
       throw new Error('Services not initialized. Call start() first.')
     }
 
@@ -517,6 +528,15 @@ export class WalletBackend {
     registerHandler('scanQrFromFile', new ScanQrFromFileHandler(this.qrScanService).handle)
     registerHandler('scanQrFromImage', new ScanQrFromImageHandler(this.qrScanService).handle)
     registerHandler('captureScreenForQr', new CaptureScreenForQrHandler(this.qrScanService).handle)
+    registerHandler('listConnectedTrezorDevices', new ListConnectedTrezorDevicesHandler(this.trezorService).handle)
+    registerHandler('pairTrezorWallet', new PairTrezorWalletHandler(this.trezorService).handle)
+    registerHandler('verifyTrezorAddress', new VerifyTrezorAddressHandler(this.trezorService).handle)
+    registerHandler('signTrezorTransaction', new SignTrezorTransactionHandler(this.trezorService).handle)
+    registerHandler('signTrezorMessage', new SignTrezorMessageHandler(this.trezorService).handle)
+    registerHandler('submitTrezorPin', new SubmitTrezorPinHandler(this.trezorService).handle)
+    registerHandler('submitTrezorPassphrase', new SubmitTrezorPassphraseHandler(this.trezorService).handle)
+    registerHandler('cancelTrezorRequest', new CancelTrezorRequestHandler(this.trezorService).handle)
+    registerHandler('getTrezorPromptState', new GetTrezorPromptStateHandler(this.trezorService).handle)
   }
 
   async start(): Promise<void> {
@@ -581,6 +601,16 @@ export class WalletBackend {
       this.securityService.onSystemLock = this.pendingSystemLockListener
     }
     this.psbtService = new PsbtService(walletDAO, addressDAO, masternodeKeyDAO, transactionDAO, providers, coreTransactionService, this.walletSyncService, preferences)
+    const trezorDiscovery = this.coreDiscoveryService
+    this.trezorService = new TrezorService(walletDAO, addressDAO, {
+      onWalletPaired: async (walletId) => {
+        try {
+          await trezorDiscovery.discoverCoreAddresses(walletId)
+        } catch (err) {
+          discoveryLog.error('core address discovery after Trezor pairing failed:', err)
+        }
+      },
+    })
     this.identityService = new IdentityService(walletDAO, identityDAO, masternodeIdentityDAO, dashPayCache, this.platformWorkerService)
     const watchedTokenDAO = new WatchedTokenDAO(knex)
     this.platformTokenService = new PlatformTokenService(walletDAO, identityDAO, watchedTokenDAO, this.platformWorkerService)
