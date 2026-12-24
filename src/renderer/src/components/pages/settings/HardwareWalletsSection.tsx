@@ -165,18 +165,20 @@ export default function HardwareWalletsSection({
 
         <div className="h-px bg-dash-primary-dark-blue/8 dark:bg-white/10" />
 
-        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
-          <Input
-            id="trezor-wallet-label"
-            type="text"
-            variant="filled"
-            colorScheme="light"
-            placeholder={TREZOR_COPY.labelPlaceholder}
-            value={label}
-            disabled={pairing}
-            onChange={(e) => setLabel(e.target.value)}
-            className={`min-w-0 flex-1 ${SETTINGS_INLINE_INPUT}`}
-          />
+        <div className="flex items-center gap-2.5">
+          <div className="min-w-0 flex-1">
+            <Input
+              id="trezor-wallet-label"
+              type="text"
+              variant="filled"
+              colorScheme="light"
+              placeholder={TREZOR_COPY.labelPlaceholder}
+              value={label}
+              disabled={pairing}
+              onChange={(e) => setLabel(e.target.value)}
+              className={`w-full ${SETTINGS_INLINE_INPUT}`}
+            />
+          </div>
           <Button
             type="button"
             variant="solid"
@@ -184,7 +186,7 @@ export default function HardwareWalletsSection({
             size="compact"
             disabled={pairing}
             onClick={() => { void handlePair() }}
-            className="gap-2 rounded-xl normal-case! sm:w-48"
+            className="shrink-0 gap-2 rounded-xl normal-case!"
           >
             {pairing && <Spinner size={14} className="text-current" />}
             {pairing ? TREZOR_COPY.connectingButton : TREZOR_COPY.connectButton}
