@@ -111,7 +111,7 @@ Each feature branch writes `feature-docs/<slug>.md` and stores its Dark + Light 
 
 #### Batch 3 — Wallet Repair/Peers & DashPay / Platform Tokens (3 parallel features)
 - [ ] **1.8** `wallet-tools-repair` — Node/Network Information, Live Peers Inspector, Wallet Repair (Rescan / Abandon / Stuck Locks) & Address Book Manager *(no migration)*
-- [ ] **1.9** `dashpay-enhancements` — DashPay Profile/Avatar Editor, Notifications Feed, Share/QR, Tip Addresses, Invitations & App Connect / Signing *(migration `0031`)*
+- [x] **1.9** `dashpay-enhancements` — DashPay Profile/Avatar Editor, Notifications Feed, Share/QR, Tip Addresses, Invitations & App Connect / Signing *(migration `0031`)*
 - [ ] **1.10** `platform-tokens` — Dash Platform Tokens Watchlist, Proved Balances, History & Transfer *(migration `0032`)*
 
 #### Batch 4 — Marketplace, Governance & Masternodes (3 parallel features)
