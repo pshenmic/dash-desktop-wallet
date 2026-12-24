@@ -377,6 +377,55 @@ interface MasternodeDTO {
   shares: OwnedMasternodeShareDTO[] | null
 }
 
+type MarketplaceViewDTO = 'forSale' | 'all'
+type MarketplaceHistoryKindDTO = 'registered' | 'priceSet' | 'purchased' | 'transferred'
+
+interface MarketplaceNameDTO {
+  documentId: string
+  label: string
+  normalizedLabel: string
+  fullName: string
+  ownerId: string
+  creatorId: string | null
+  priceCredits: bigint | null
+  createdAtMs: number | null
+  updatedAtMs: number | null
+  transferredAtMs: number | null
+}
+
+interface MarketplaceHistoryEventDTO {
+  kind: MarketplaceHistoryKindDTO
+  atMs: number
+  priceCredits?: bigint
+  seller?: string
+  buyer?: string
+  from?: string
+  to?: string
+}
+
+interface MarketplaceBrowseQueryDTO {
+  prefix?: string
+  view?: MarketplaceViewDTO
+  limit?: number
+  startAfter?: string | null
+}
+
+interface MarketplaceBrowseResultDTO {
+  items: MarketplaceNameDTO[]
+  nextCursor: string | null
+  scannedCount: number
+}
+
+interface MarketplaceDetailResultDTO {
+  name: MarketplaceNameDTO
+  history: MarketplaceHistoryEventDTO[]
+}
+
+interface MarketplaceTradeResultDTO {
+  stHash: string
+  name: MarketplaceNameDTO
+}
+
 interface PaymentRequestDTO {
   id: number
   walletId: string
@@ -1190,6 +1239,11 @@ declare global {
       scanQrFromFile: () => Promise<QrScanResultDTO | null>
       scanQrFromImage: (data: Uint8Array) => Promise<QrScanResultDTO>
       captureScreenForQr: () => Promise<ScreenCaptureResultDTO | null>
+      browseMarketplaceUsernames: (walletId: string, query?: MarketplaceBrowseQueryDTO) => Promise<MarketplaceBrowseResultDTO>
+      getUsernameMarketplaceDetail: (walletId: string, normalizedLabel: string) => Promise<MarketplaceDetailResultDTO | null>
+      setUsernamePrice: (walletId: string, identityId: string, documentId: string, priceCredits: bigint | null, password: string) => Promise<MarketplaceTradeResultDTO>
+      purchaseUsername: (walletId: string, buyerIdentityId: string, documentId: string, priceCredits: bigint, password: string) => Promise<MarketplaceTradeResultDTO>
+      transferUsername: (walletId: string, ownerIdentityId: string, documentId: string, recipientIdentityId: string, password: string) => Promise<MarketplaceTradeResultDTO>
       onDeepLinkUri: (cb: (uri: string) => void) => () => void
       getDashPayProfile: (walletId: string, identifier: string) => Promise<unknown>
       updateDashPayProfile: (walletId: string, identifier: string, update: { displayName: string | null; publicMessage: string | null; avatarUrl: string | null; avatarHash: string | null; avatarFingerprint: string | null }, password: string) => Promise<unknown>

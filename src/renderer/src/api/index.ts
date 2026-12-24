@@ -1,6 +1,6 @@
 import { WalletTxDto } from '@renderer/types/WalletTransaction'
 import { TransferOperation } from '../enums/TransferOperation'
-import { AddressKeyInfoDto, AutomaticBackupEntryDto, BackupFileInspectionDto, BackupPolicyDto, BackupResultDto, CoreExportFormat, CoreExportResultDto, CoreImportOptionsDto, CoreImportResultDto, RestoreBackupResultDto, UsernameDto, UsernameSearchResultDto, IdentityKeysUpdateDto, IdentityPrivateKeyDto, DashPayContactDto, DashPayPaymentDto, AssetLockFundingKind, AssetLockFundingState, ConnectionType, Contact, ConsoleCommandInfoDto, ConsoleExecuteResultDto, DapiUrlStatus, ExchangeRatesResult, IdentityCreateResult, LogFileContent, LogFileInfo, LogLevel, Network, PaymentRequestDto, PeerInfo, PeerMode, PlatformAddressDto, PlatformSendResult, PreferencesJSON, SendResult, ShieldResult, ShieldedNotesInfo, ShieldedPoolInfo, ShieldedSpendState, ShieldedStatus, ShieldedSyncState, FeeParams, OperationFee, PreviewParams, TransactionPreview, TxLockStatus, WalletHistory, CoreRecipient, CoreSpendSource, PlatformSpendSource, PlatformRecipient, ShieldedRecipient, ShieldedSpendSource, ListedUtxo, MasternodeDto, MasternodeCollateralDto, NetworkMasternodeDto, MasternodeIdentityInfoDto, ImportedMasternodeKeyDto, MasternodeKeyRole, MasternodeRegistrationDto, MasternodeRegistrationPreviewDto, MasternodeRegistrationResult, MasternodeRegistrarUpdateDto, MasternodeServiceUpdateDto, MasternodeUpdateResult, RevocationReason, SharedRegistrationConsentResultDto, SharedRegistrationFundingPreviewDto, ProposalDto, ProposalTally, ContestedResourceDto, ContestedResourceVoteRequest, ContestedResourceVoteChoice, VoteOutcome, VoteResult, SignTransactionInputDto, VerifyMessageResultDto, TaxCategory, TransactionNoteDto, SecuritySettings, SecuritySettingsUpdate, EnrollQuickUnlockParams, UnlockWithQuickAuthParams, QuickAuthResult, SessionSpendPurpose, SessionSpendAuthorization, PaymentUriParseResult, Bip70OpenResult, Bip70PaymentResult, QrScanResult, ScreenCaptureResult, CreatePsbtResult, DecodePsbtResult, SignPsbtResult, FinalizePsbtResult, BroadcastPsbtResult, PsbtFileResult, DashPayProfileDto, DashPayProfileUpdateDto, AvatarPreviewDto, TipAddressesDto, TipAddressKindDto, DashPayNotificationDto, AppConnectInspectionDto, AppConnectApprovalResultDto, AppConnectGrantDto, StashedLinkDto, InvitationInspectionDto, InvitationClaimResultDto, PlatformTokenBalance, PlatformTokenHistory, PlatformTokenInfo, TransferPlatformTokenParams, TransferPlatformTokenResult, DetailedPeerInfo, NodeInfo, RescanStart, RescanState } from './types'
+import { AddressKeyInfoDto, AutomaticBackupEntryDto, BackupFileInspectionDto, BackupPolicyDto, BackupResultDto, CoreExportFormat, CoreExportResultDto, CoreImportOptionsDto, CoreImportResultDto, RestoreBackupResultDto, UsernameDto, UsernameSearchResultDto, MarketplaceBrowseQueryDto, MarketplaceBrowseResultDto, MarketplaceDetailResultDto, MarketplaceTradeResultDto, IdentityKeysUpdateDto, IdentityPrivateKeyDto, DashPayContactDto, DashPayPaymentDto, AssetLockFundingKind, AssetLockFundingState, ConnectionType, Contact, ConsoleCommandInfoDto, ConsoleExecuteResultDto, DapiUrlStatus, ExchangeRatesResult, IdentityCreateResult, LogFileContent, LogFileInfo, LogLevel, Network, PaymentRequestDto, PeerInfo, PeerMode, PlatformAddressDto, PlatformSendResult, PreferencesJSON, SendResult, ShieldResult, ShieldedNotesInfo, ShieldedPoolInfo, ShieldedSpendState, ShieldedStatus, ShieldedSyncState, FeeParams, OperationFee, PreviewParams, TransactionPreview, TxLockStatus, WalletHistory, CoreRecipient, CoreSpendSource, PlatformSpendSource, PlatformRecipient, ShieldedRecipient, ShieldedSpendSource, ListedUtxo, MasternodeDto, MasternodeCollateralDto, NetworkMasternodeDto, MasternodeIdentityInfoDto, ImportedMasternodeKeyDto, MasternodeKeyRole, MasternodeRegistrationDto, MasternodeRegistrationPreviewDto, MasternodeRegistrationResult, MasternodeRegistrarUpdateDto, MasternodeServiceUpdateDto, MasternodeUpdateResult, RevocationReason, SharedRegistrationConsentResultDto, SharedRegistrationFundingPreviewDto, ProposalDto, ProposalTally, ContestedResourceDto, ContestedResourceVoteRequest, ContestedResourceVoteChoice, VoteOutcome, VoteResult, SignTransactionInputDto, VerifyMessageResultDto, TaxCategory, TransactionNoteDto, SecuritySettings, SecuritySettingsUpdate, EnrollQuickUnlockParams, UnlockWithQuickAuthParams, QuickAuthResult, SessionSpendPurpose, SessionSpendAuthorization, PaymentUriParseResult, Bip70OpenResult, Bip70PaymentResult, QrScanResult, ScreenCaptureResult, CreatePsbtResult, DecodePsbtResult, SignPsbtResult, FinalizePsbtResult, BroadcastPsbtResult, PsbtFileResult, DashPayProfileDto, DashPayProfileUpdateDto, AvatarPreviewDto, TipAddressesDto, TipAddressKindDto, DashPayNotificationDto, AppConnectInspectionDto, AppConnectApprovalResultDto, AppConnectGrantDto, StashedLinkDto, InvitationInspectionDto, InvitationClaimResultDto, PlatformTokenBalance, PlatformTokenHistory, PlatformTokenInfo, TransferPlatformTokenParams, TransferPlatformTokenResult, DetailedPeerInfo, NodeInfo, RescanStart, RescanState } from './types'
 
 export class API {
   private static get api() {
@@ -298,6 +298,44 @@ export class API {
 
   static async registerUsername(walletId: string, identifier: string, label: string, password: string): Promise<UsernameDto> {
     return this.api.registerUsername(walletId, identifier, label, password) as Promise<UsernameDto>
+  }
+
+  static async browseMarketplaceUsernames(walletId: string, query?: MarketplaceBrowseQueryDto): Promise<MarketplaceBrowseResultDto> {
+    return this.api.browseMarketplaceUsernames(walletId, query) as Promise<MarketplaceBrowseResultDto>
+  }
+
+  static async getUsernameMarketplaceDetail(walletId: string, normalizedLabel: string): Promise<MarketplaceDetailResultDto | null> {
+    return this.api.getUsernameMarketplaceDetail(walletId, normalizedLabel) as Promise<MarketplaceDetailResultDto | null>
+  }
+
+  static async setUsernamePrice(
+    walletId: string,
+    identityId: string,
+    documentId: string,
+    priceCredits: bigint | null,
+    password: string,
+  ): Promise<MarketplaceTradeResultDto> {
+    return this.api.setUsernamePrice(walletId, identityId, documentId, priceCredits, password) as Promise<MarketplaceTradeResultDto>
+  }
+
+  static async purchaseUsername(
+    walletId: string,
+    buyerIdentityId: string,
+    documentId: string,
+    priceCredits: bigint,
+    password: string,
+  ): Promise<MarketplaceTradeResultDto> {
+    return this.api.purchaseUsername(walletId, buyerIdentityId, documentId, priceCredits, password) as Promise<MarketplaceTradeResultDto>
+  }
+
+  static async transferUsername(
+    walletId: string,
+    ownerIdentityId: string,
+    documentId: string,
+    recipientIdentityId: string,
+    password: string,
+  ): Promise<MarketplaceTradeResultDto> {
+    return this.api.transferUsername(walletId, ownerIdentityId, documentId, recipientIdentityId, password) as Promise<MarketplaceTradeResultDto>
   }
 
   // Price it with estimateFee('identityUpdateKeys', {identityId, keys: add, keyIds: disable}).

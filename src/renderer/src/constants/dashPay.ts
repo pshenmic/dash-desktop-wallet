@@ -71,6 +71,7 @@ export const DASHPAY_TAB_LABELS: Record<DashPayTab, string> = {
   [DashPayTab.Contacts]: 'Contacts',
   [DashPayTab.Usernames]: 'Usernames',
   [DashPayTab.Apps]: 'Apps',
+  [DashPayTab.Marketplace]: 'Marketplace',
 }
 
 export const CONTACT_SEGMENT_LABELS: Record<ContactSegment, string> = {
@@ -166,6 +167,7 @@ export const DASHPAY_CACHE_NAMESPACES = {
   usernameSearch: 'dashpay-username-search',
   contacts: 'dashpay-contacts',
   payments: 'dashpay-payments',
+  marketplace: 'dashpay-marketplace',
 } as const
 
 export const DASHPAY_LOAD_ERRORS = {

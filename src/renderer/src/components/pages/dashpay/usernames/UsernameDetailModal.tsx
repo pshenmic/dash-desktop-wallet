@@ -5,6 +5,7 @@ import Modal from '@renderer/components/ui/Modal'
 import ModalActions from '@renderer/components/ui/ModalActions'
 import UsernameStatusPill from './UsernameStatusPill'
 import { DAO_PARAMS, DAO_ROUTE } from '@renderer/constants/dao'
+import { MARKETPLACE_COPY } from '@renderer/constants/dashPayMarketplace'
 import { USERNAME_DETAIL_COPY, USERNAME_VOTE_FORMS } from '@renderer/constants/dashPayUsernames'
 import { HIGHLIGHTED_IDENTIFIER_CLASS } from '@renderer/constants/identifier'
 import { USERNAME_PRESENTATION } from '@renderer/constants/dpns'
@@ -39,6 +40,8 @@ export default function UsernameDetailModal({
   now,
   network,
   onRegister,
+  onSell,
+  onTransfer,
 }: UsernameDetailModalProps): React.JSX.Element | null {
   const navigate = useNavigate()
   if (row == null) return null
@@ -77,8 +80,10 @@ export default function UsernameDetailModal({
 
   const close: ModalAction = { label: USERNAME_DETAIL_COPY.close, onClick: onClose }
   let primary: ModalAction | null = null
+  let secondary: ModalAction | undefined = undefined
   if (row.presentation === UsernamePresentation.Missing) {
     primary = { label: USERNAME_DETAIL_COPY.register, onClick: () => onRegister(row) }
+    secondary = close
   } else if (voting) {
     primary = {
       label: USERNAME_DETAIL_COPY.viewInDao,
@@ -86,6 +91,17 @@ export default function UsernameDetailModal({
         onClose()
         navigate(`${DAO_ROUTE}?${withParams('', { [DAO_PARAMS.tab]: DaoTab.ContestedResources, [DAO_PARAMS.contest]: username.normalizedLabel })}`)
       },
+    }
+    secondary = close
+  } else if (row.presentation === UsernamePresentation.Registered && username?.documentId != null && (onSell != null || onTransfer != null)) {
+    if (onSell != null) {
+      primary = { label: MARKETPLACE_COPY.sell, onClick: () => { onClose(); onSell(row) } }
+      secondary = onTransfer != null
+        ? { label: MARKETPLACE_COPY.transfer, onClick: () => { onClose(); onTransfer(row) } }
+        : close
+    } else if (onTransfer != null) {
+      primary = { label: MARKETPLACE_COPY.transfer, onClick: () => { onClose(); onTransfer(row) } }
+      secondary = close
     }
   }
 
@@ -133,7 +149,7 @@ export default function UsernameDetailModal({
           ))}
         </div>
       )}
-      <ModalActions primary={primary ?? close} secondary={primary == null ? undefined : close} />
+      <ModalActions primary={primary ?? close} secondary={secondary} />
     </Modal>
   )
 }

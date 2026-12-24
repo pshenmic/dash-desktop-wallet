@@ -23,6 +23,8 @@ import {usernameStatus} from './operations/username/status'
 import {usernameRegister} from './operations/username/register'
 import {usernameSearch} from './operations/username/search'
 import {usernameContests} from './operations/username/contests'
+import {marketplaceBrowse, marketplaceDetail} from './operations/marketplace/browse'
+import {marketplacePurchase, marketplaceSetPrice, marketplaceTransfer} from './operations/marketplace/trade'
 import {contestedResources} from './operations/governance/contestedResources'
 import {contestedResourceVote} from './operations/governance/vote'
 import {dashPayContactRequestSend} from './operations/dashpay/send'
@@ -247,6 +249,11 @@ export class PlatformService {
       case 'usernameRegister': return usernameRegister(request.payload, ctx)
       case 'usernameSearch': return usernameSearch(request.payload, ctx)
       case 'usernameContests': return usernameContests(request.payload, ctx)
+      case 'marketplaceBrowse': return marketplaceBrowse(request.payload, ctx)
+      case 'marketplaceDetail': return marketplaceDetail(request.payload, ctx)
+      case 'marketplaceSetPrice': return marketplaceSetPrice(request.payload, ctx)
+      case 'marketplacePurchase': return marketplacePurchase(request.payload, ctx)
+      case 'marketplaceTransfer': return marketplaceTransfer(request.payload, ctx)
       case 'contestedResources': return contestedResources(request.payload, ctx)
       case 'contestedResourceVote': return contestedResourceVote(request.payload, ctx)
       case 'dashPayContactRequestSend': return dashPayContactRequestSend(request.payload, ctx)

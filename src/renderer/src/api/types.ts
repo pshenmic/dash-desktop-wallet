@@ -1615,3 +1615,53 @@ export interface NodeInfo {
   topWarning: NodeWarning | null
   lastError: string | null
 }
+
+export type MarketplaceView = 'forSale' | 'all'
+
+export type MarketplaceHistoryKind = 'registered' | 'priceSet' | 'purchased' | 'transferred'
+
+export interface MarketplaceNameDto {
+  documentId: string
+  label: string
+  normalizedLabel: string
+  fullName: string
+  ownerId: string
+  creatorId: string | null
+  priceCredits: bigint | null
+  createdAtMs: number | null
+  updatedAtMs: number | null
+  transferredAtMs: number | null
+}
+
+export interface MarketplaceHistoryEventDto {
+  kind: MarketplaceHistoryKind
+  atMs: number
+  priceCredits?: bigint
+  seller?: string
+  buyer?: string
+  from?: string
+  to?: string
+}
+
+export interface MarketplaceBrowseQueryDto {
+  prefix?: string
+  view?: MarketplaceView
+  limit?: number
+  startAfter?: string | null
+}
+
+export interface MarketplaceBrowseResultDto {
+  items: MarketplaceNameDto[]
+  nextCursor: string | null
+  scannedCount: number
+}
+
+export interface MarketplaceDetailResultDto {
+  name: MarketplaceNameDto
+  history: MarketplaceHistoryEventDto[]
+}
+
+export interface MarketplaceTradeResultDto {
+  stHash: string
+  name: MarketplaceNameDto
+}

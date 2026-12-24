@@ -73,6 +73,7 @@ export type RegisterUsernameProps = DashPayWizardProps
 export interface UsernamesTabProps {
   walletId: string
   identity: IdentityApiDto
+  identities: IdentityApiDto[]
   readiness: DashPayReadinessInfo
   now: number
 }

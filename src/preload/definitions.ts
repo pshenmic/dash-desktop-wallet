@@ -4,6 +4,13 @@ type RescanStart = { kind: 'birth' } | { kind: 'genesis' } | { kind: 'height'; h
 
 type Network = 'mainnet' | 'testnet'
 
+type MarketplaceBrowseQuery = {
+  prefix?: string
+  view?: 'forSale' | 'all'
+  limit?: number
+  startAfter?: string | null
+}
+
 type TaxCategory = 'income' | 'expense' | 'masternode_reward' | 'transfer' | 'gift' | 'mining' | 'trading'
 
 // Mirrors MasternodeKeyChain and ImportedMasternodeKey in src/main/src/types/Masternode.
@@ -316,6 +323,11 @@ export const apiDefinitions = (ipcRenderer) => ({
   scanQrFromFile: () => ipcRenderer.invoke('scanQrFromFile'),
   scanQrFromImage: (data: Uint8Array) => ipcRenderer.invoke('scanQrFromImage', data),
   captureScreenForQr: () => ipcRenderer.invoke('captureScreenForQr'),
+  browseMarketplaceUsernames: (walletId: string, query?: MarketplaceBrowseQuery) => ipcRenderer.invoke('browseMarketplaceUsernames', walletId, query),
+  getUsernameMarketplaceDetail: (walletId: string, normalizedLabel: string) => ipcRenderer.invoke('getUsernameMarketplaceDetail', walletId, normalizedLabel),
+  setUsernamePrice: (walletId: string, identityId: string, documentId: string, priceCredits: bigint | null, password: string) => ipcRenderer.invoke('setUsernamePrice', walletId, identityId, documentId, priceCredits, password),
+  purchaseUsername: (walletId: string, buyerIdentityId: string, documentId: string, priceCredits: bigint, password: string) => ipcRenderer.invoke('purchaseUsername', walletId, buyerIdentityId, documentId, priceCredits, password),
+  transferUsername: (walletId: string, ownerIdentityId: string, documentId: string, recipientIdentityId: string, password: string) => ipcRenderer.invoke('transferUsername', walletId, ownerIdentityId, documentId, recipientIdentityId, password),
   onDeepLinkUri: (cb: (uri: string) => void) => {
     const listener = (_event: unknown, uri: string): void => cb(uri)
     ipcRenderer.on('deep-link-uri', listener)

@@ -2,6 +2,7 @@ import { Text, Tooltip } from '@renderer/components/dash-ui-kit-extended'
 import CopyButton from '@renderer/components/ui/CopyButton'
 import CustomBadge from '@renderer/components/ui/CustomBadge'
 import { DASHPAY_CONTACT_ROW_CLASS } from '@renderer/constants/dashPay'
+import { MARKETPLACE_COPY } from '@renderer/constants/dashPayMarketplace'
 import { USERNAME_LIST_COPY, USERNAME_TYPE_COPY } from '@renderer/constants/dashPayUsernames'
 import { DPNS_NAME_SUFFIX } from '@renderer/constants/dpns'
 import { ROW_OPEN_OVERLAY_CLASS } from '@renderer/constants/listToolbar'
@@ -11,16 +12,31 @@ import type { UsernameRowProps } from '@renderer/types/DashPayUsernames'
 import { usernameCaption } from '@renderer/utils/usernames'
 import UsernameStatusPill from './UsernameStatusPill'
 
-export default function UsernameRow({ row, now, onOpen, onRegister }: UsernameRowProps): React.JSX.Element {
+export default function UsernameRow({ row, now, onOpen, onRegister, onSell, onTransfer }: UsernameRowProps): React.JSX.Element {
   const caption = usernameCaption(row, now)
   const registered = row.presentation === UsernamePresentation.Registered
+  const canTrade = registered && row.username?.documentId != null
 
   let action: React.JSX.Element | null = null
   if (registered) {
-    action = <CopyButton text={row.fullName} />
+    action = (
+      <div className={'flex items-center gap-1.5'}>
+        {canTrade && onSell != null && (
+          <button type={'button'} className={CHIP_ACTION} onClick={() => onSell(row)}>
+            {MARKETPLACE_COPY.sell}
+          </button>
+        )}
+        {canTrade && onTransfer != null && (
+          <button type={'button'} className={CHIP_ACTION} onClick={() => onTransfer(row)}>
+            {MARKETPLACE_COPY.transfer}
+          </button>
+        )}
+        <CopyButton text={row.fullName} />
+      </div>
+    )
   } else if (row.presentation === UsernamePresentation.Missing) {
     action = (
-      <button type={"button"} className={CHIP_ACTION} onClick={() => onRegister(row)}>
+      <button type={'button'} className={CHIP_ACTION} onClick={() => onRegister(row)}>
         {USERNAME_LIST_COPY.registerAgain}
       </button>
     )
