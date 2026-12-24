@@ -150,6 +150,7 @@ export function buildMenuTemplate({
       label: labelFor('Tools', '&Tools'),
       submenu: [
         cmd('Sign & Verify Message', 'tools-sign-verify', { locked: true }),
+        cmd('Debug Console', 'tools-console', { accelerator: 'CmdOrCtrl+Shift+C', locked: true }),
         { type: 'separator' },
         cmd('Connection Settings', 'connection-settings'),
         cmd('Application Logs', 'application-logs'),

@@ -103,6 +103,9 @@ export function useAppMenuCommands(onOpenAbout: () => void): void {
       case 'tools-sign-verify':
         if (isAuthenticated) navigate(`${TOOLS_ROUTE}?${TOOLS_PARAMS.tab}=${ToolsTab.SignVerify}`)
         return
+      case 'tools-console':
+        if (isAuthenticated) navigate(`${TOOLS_ROUTE}?${TOOLS_PARAMS.tab}=${ToolsTab.Console}`)
+        return
       case 'go-back':
         navigate(-1)
         return

@@ -20,6 +20,7 @@ export type AppMenuCommand =
   | 'go-back'
   | 'go-forward'
   | 'tools-sign-verify'
+  | 'tools-console'
   | 'connection-settings'
   | 'application-logs'
   | 'toggle-advanced-mode'

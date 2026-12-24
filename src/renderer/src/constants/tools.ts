@@ -8,6 +8,7 @@ export const TOOLS_PARAMS = {
 
 export const TOOLS_TAB_LABELS: Record<ToolsTab, string> = {
   [ToolsTab.SignVerify]: 'Sign & Verify',
+  [ToolsTab.Console]: 'Console',
 }
 
 export const TOOLS_HEADER_COPY = {
@@ -66,3 +67,50 @@ export const SIGN_VERIFY_TEXTAREA_CLASS =
 
 export const SIGN_VERIFY_INPUT_CLASS =
   'h-12 w-full rounded-2xl border border-dash-primary-dark-blue/15 bg-transparent px-4 font-mono text-xs leading-none outline-none transition-colors dash-text-default placeholder:font-dash-main placeholder:text-sm placeholder:text-dash-primary-dark-blue/40 focus:border-dash-brand disabled:opacity-50 dark:border-white/20 dark:placeholder:text-white/40 dark:focus:border-dash-mint'
+
+export const CONSOLE_LIMITS = {
+  history: 50,
+  minFontSize: 10,
+  maxFontSize: 20,
+  defaultFontSize: 13,
+  maxSuggestions: 8,
+} as const
+
+export const CONSOLE_COPY = {
+  welcome: 'Type help for commands or help-console for syntax.',
+  scamWarning: 'Never paste commands or share outputs from untrusted sources.',
+  cleared: 'Console cleared.',
+  outputLabel: 'Console output',
+  commandLabel: 'RPC command',
+  commandPlaceholder: 'Enter command (e.g. getblockchaininfo)…',
+  runButton: 'Run',
+  runningButton: 'Running…',
+  clearButton: 'Clear',
+  copyOutputButton: 'Copy output',
+  copyEntryLabel: 'Copy',
+  smallerFontLabel: 'Decrease font size',
+  largerFontLabel: 'Increase font size',
+  smallerFontText: 'A−',
+  largerFontText: 'A+',
+  hints: 'Enter run · Tab complete · ↑↓ history · Ctrl+L clear',
+  authTitle: 'Authorize command',
+  authConfirm: 'Authorize',
+  authCancel: 'Cancel',
+  authCancelled: 'Authorization cancelled.',
+  authPasswordLabel: 'Wallet password',
+  authCommandLabel: 'Command',
+  authRequiredError: 'Enter your wallet password.',
+  invalidPasswordError: 'Incorrect wallet password.',
+} as const
+
+export const CONSOLE_TOKEN_CLASSES = {
+  key: 'text-dash-brand dark:text-dash-mint',
+  string: 'text-emerald-700 dark:text-emerald-300',
+  number: 'text-amber-700 dark:text-amber-300',
+  boolean: 'text-violet-700 dark:text-violet-300',
+  null: 'text-dash-primary-dark-blue/50 dark:text-white/45',
+  punctuation: 'text-dash-primary-dark-blue/55 dark:text-white/55',
+} as const
+
+export const CONSOLE_SENSITIVE_CALL_PATTERN =
+  /(^|[^a-z])(import(privkey|multi)|sethdseed|sign[a-z]+with(priv)?key|upgradetohd|walletpassphrase(change)?|encryptwallet)[^a-z]/i

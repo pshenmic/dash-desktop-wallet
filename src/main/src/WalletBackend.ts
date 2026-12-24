@@ -75,6 +75,8 @@ import {SendTransactionHandler} from "./api/wallet/sendTransaction";
 import {SignTransactionHandler} from "./api/wallet/signTransaction";
 import {SignMessageHandler} from "./api/tools/signMessage";
 import {VerifyMessageHandler} from "./api/tools/verifyMessage";
+import {ExecuteConsoleCommandHandler} from "./api/tools/executeConsoleCommand";
+import {ListConsoleCommandsHandler} from "./api/tools/listConsoleCommands";
 import {GetTxLockStatusHandler} from "./api/wallet/getTxLockStatus";
 import {EstimateFeeHandler} from "./api/wallet/estimateFee";
 import {PreviewTransactionHandler} from "./api/wallet/previewTransaction";
@@ -172,6 +174,7 @@ import {IdentityService} from './services/platform/IdentityService'
 import {CoreLockService} from './services/core/CoreLockService'
 import {CoreTransactionService} from './services/core/CoreTransactionService'
 import {MessageSigningService} from './services/core/MessageSigningService'
+import {ConsoleService} from './services/app/ConsoleService'
 import {WalletProviderFactory} from './providers/WalletProviderFactory'
 import {HasSyncProgressHandler} from './api/walletSync/hasSyncProgress'
 import {BroadcastTransactionHandler} from './api/walletSync/broadcastTransaction'
@@ -211,6 +214,7 @@ export class WalletBackend {
   private contestedResourceService?: ContestedResourceService
   private walletCredentialsService?: WalletCredentialsService
   private messageSigningService?: MessageSigningService
+  private consoleService?: ConsoleService
   private identityService?: IdentityService
   private logService?: LogService
 
@@ -219,7 +223,7 @@ export class WalletBackend {
   private identityDAO?: IdentityDAO
 
   private initHandlers(): void {
-    if (!this.walletService || !this.platformAddressService || !this.platformHistoryService || !this.platformTransferService || !this.feeService || !this.applicationService || !this.walletSyncService || !this.ratesService || !this.contactService || !this.shieldedService || !this.assetLockService || !this.addressDAO || !this.walletDAO || !this.identityDAO || !this.identityRegistrationService || !this.coreDiscoveryService || !this.coreLockService || !this.walletCredentialsService || !this.messageSigningService || !this.identityService || !this.logService || !this.platformWorkerService || !this.masternodeService || !this.paymentRequestService || !this.governanceService || !this.contestedResourceService) {
+    if (!this.walletService || !this.platformAddressService || !this.platformHistoryService || !this.platformTransferService || !this.feeService || !this.applicationService || !this.walletSyncService || !this.ratesService || !this.contactService || !this.shieldedService || !this.assetLockService || !this.addressDAO || !this.walletDAO || !this.identityDAO || !this.identityRegistrationService || !this.coreDiscoveryService || !this.coreLockService || !this.walletCredentialsService || !this.messageSigningService || !this.consoleService || !this.identityService || !this.logService || !this.platformWorkerService || !this.masternodeService || !this.paymentRequestService || !this.governanceService || !this.contestedResourceService) {
       throw new Error('Services not initialized. Call start() first.')
     }
 
@@ -278,6 +282,8 @@ export class WalletBackend {
     registerHandler('signTransaction', new SignTransactionHandler(this.walletService).handle)
     registerHandler('signMessage', new SignMessageHandler(this.messageSigningService).handle)
     registerHandler('verifyMessage', new VerifyMessageHandler(this.messageSigningService).handle)
+    registerHandler('executeConsoleCommand', new ExecuteConsoleCommandHandler(this.consoleService).handle)
+    registerHandler('listConsoleCommands', new ListConsoleCommandsHandler(this.consoleService).handle)
     registerHandler('getTxLockStatus', new GetTxLockStatusHandler(this.coreLockService).handle)
     registerHandler('estimateFee', new EstimateFeeHandler(this.feeService).handle)
     registerHandler('previewTransaction', new PreviewTransactionHandler(this.feeService).handle)
@@ -417,6 +423,7 @@ export class WalletBackend {
     const shieldedPoolDAO = new ShieldedPoolDAO(knex)
     this.platformHistoryService = new PlatformHistoryService(walletDAO, identityDAO, platformAddressDAO, platformTransactionDAO, shieldedNoteDAO, shieldedPoolDAO)
     this.walletService = new WalletService(walletDAO, addressDAO, transactionDAO, paymentRequestDAO, identityDAO, platformTransactionDAO, shieldedAddressDAO, masternodeKeyDAO, masternodeDAO, this.identityService, this.platformHistoryService, this.walletSyncService, this.platformWorkerService, providers, this.coreDiscoveryService, coreTransactionService, preferences, calibratedIterations)
+    this.consoleService = new ConsoleService(this.walletService, this.walletSyncService, this.masternodeService, this.governanceService, this.messageSigningService, this.applicationService)
     this.paymentRequestService = new PaymentRequestService(paymentRequestDAO, this.walletService.lockAddressUtxos)
     this.assetLockService = new AssetLockService(walletDAO, new AssetLockDAO(knex), this.coreLockService, this.platformWorkerService)
     this.shieldedService = new ShieldedService(walletDAO, identityDAO, shieldedNoteDAO, shieldedPoolDAO, shieldedAddressDAO, this.platformWorkerService, this.assetLockService, this.platformHistoryService, preferences)
