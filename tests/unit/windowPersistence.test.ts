@@ -20,6 +20,8 @@ vi.mock('../../src/main/src/WalletBackend', () => ({
   WalletBackend: class {
     start = async (): Promise<void> => {}
     shutdown = async (): Promise<void> => {}
+    setSystemLockListener = vi.fn()
+    handleSystemPowerEvent = vi.fn()
   },
 }))
 vi.mock('../../../resources/logo.png?asset', () => ({ default: '' }))
@@ -74,6 +76,7 @@ const launch = async (): Promise<TestWindow> => {
     nativeTheme: new EventEmitter(),
     dialog: { showErrorBox: vi.fn() },
     shell: {},
+    powerMonitor: new EventEmitter(),
     Menu: { buildFromTemplate: vi.fn(() => ({ items: [] })), setApplicationMenu: vi.fn() },
     screen: {
       getPrimaryDisplay: () => ({ workAreaSize: { width: 1920, height: 1040 } }),

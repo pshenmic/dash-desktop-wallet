@@ -472,9 +472,67 @@ interface PlatformTransactionPartDTO {
   amount: bigint
 }
 
+// Mirrors src/main/src/types/Security.
+type AutoLockMinutes = 0 | 1 | 5 | 15 | 30 | 60
+type QuickUnlockMode = 'none' | 'os' | 'pin'
+type SessionSpendPurpose = 'spend' | 'secretReveal'
+type SystemPowerLockReason = 'suspend' | 'lock-screen'
+
+interface SecuritySettingsDTO {
+  autoLockMinutes: AutoLockMinutes
+  lockOnSleep: boolean
+  spendingLimitDuffs: bigint
+  quickUnlockMode: QuickUnlockMode
+  hideBalancesOnLaunch: boolean
+  osAuthAvailable: boolean
+  osAuthProvider: string | null
+  pinEnrolled: boolean
+  osEnrolled: boolean
+  pinLockedUntilMs: number | null
+  pinFailedAttempts: number
+  pinAttemptsUntilLockout: number
+  sessionActive: boolean
+  sessionSpentDuffs: bigint
+}
+
+interface SecuritySettingsUpdateDTO {
+  autoLockMinutes?: AutoLockMinutes
+  lockOnSleep?: boolean
+  spendingLimitDuffs?: bigint
+  quickUnlockMode?: QuickUnlockMode
+  hideBalancesOnLaunch?: boolean
+}
+
+type EnrollQuickUnlockParamsDTO =
+  | { walletId: string; password: string; mode: 'pin'; pin: string }
+  | { walletId: string; password: string; mode: 'os' }
+
+type UnlockWithQuickAuthParamsDTO =
+  | { walletId: string; mode: 'pin'; pin: string }
+  | { walletId: string; mode: 'os' }
+
+interface QuickAuthResultDTO {
+  ok: boolean
+  error?: string
+  waitSecs?: number
+  lockedUntilMs?: number | null
+  wiped?: boolean
+  failedAttempts?: number
+  attemptsUntilLockout?: number
+}
+
+interface SessionSpendAuthorizationDTO {
+  authorized: boolean
+  requirePassword: boolean
+  remainingDuffs: bigint
+  sessionSpentDuffs: bigint
+  limitDuffs: bigint
+  reason: 'authorized' | 'secretRevealAlwaysRequiresPassword' | 'noSession' | 'limitDisabled' | 'limitExceeded'
+}
+
 // Mirrors src/main/src/types/Menu, which the bundles do not share.
 type AppMenuCommand =
-  | 'lock-wallet' | 'export-transactions' | 'open-settings' | 'toggle-balances'
+  | 'lock-wallet' | 'export-transactions' | 'open-settings' | 'toggle-balances' | 'toggle-discreet-mode'
   | 'theme-system' | 'theme-light' | 'theme-dark'
   | 'zoom-in' | 'zoom-out' | 'zoom-reset'
   | 'go-dashboard' | 'go-transactions' | 'go-send' | 'go-receive' | 'go-addresses'
@@ -654,6 +712,14 @@ declare global {
       getShieldedAddress: (walletId: string, password?: string) => Promise<string | null>
       getShieldedAddresses: (walletId: string, password?: string) => Promise<string[] | null>
       addShieldedAddress: (walletId: string, password: string) => Promise<string[]>
+      getSecuritySettings: (walletId?: string | null) => Promise<SecuritySettingsDTO>
+      setSecuritySettings: (update: SecuritySettingsUpdateDTO, walletId?: string | null) => Promise<SecuritySettingsDTO>
+      enrollQuickUnlock: (params: EnrollQuickUnlockParamsDTO) => Promise<QuickAuthResultDTO>
+      disableQuickUnlock: (walletId?: string | null, mode?: 'os' | 'pin') => Promise<SecuritySettingsDTO>
+      unlockWithQuickAuth: (params: UnlockWithQuickAuthParamsDTO) => Promise<QuickAuthResultDTO>
+      checkSessionSpendAuthorization: (walletId: string, amountDuffs: bigint, purpose?: SessionSpendPurpose, consume?: boolean) => Promise<SessionSpendAuthorizationDTO>
+      clearUnlockSession: (walletId?: string | null) => Promise<void>
+      onSystemLock: (cb: (reason: SystemPowerLockReason) => void) => () => void
     }
     darkMode: {
       get: () => Promise<boolean>

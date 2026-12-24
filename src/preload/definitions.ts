@@ -81,6 +81,24 @@ type PlatformSpendSource =
   | { kind: 'address'; address: string }
   | { kind: 'inputs'; inputs: PlatformPickedInput[]; feeStrategy: PlatformFeeStep[] }
 
+// Mirrors src/main/src/types/Security.
+type AutoLockMinutes = 0 | 1 | 5 | 15 | 30 | 60
+type QuickUnlockMode = 'none' | 'os' | 'pin'
+type SessionSpendPurpose = 'spend' | 'secretReveal'
+type SecuritySettingsUpdate = {
+  autoLockMinutes?: AutoLockMinutes
+  lockOnSleep?: boolean
+  spendingLimitDuffs?: bigint
+  quickUnlockMode?: QuickUnlockMode
+  hideBalancesOnLaunch?: boolean
+}
+type EnrollQuickUnlockParams =
+  | { walletId: string; password: string; mode: 'pin'; pin: string }
+  | { walletId: string; password: string; mode: 'os' }
+type UnlockWithQuickAuthParams =
+  | { walletId: string; mode: 'pin'; pin: string }
+  | { walletId: string; mode: 'os' }
+
 export const apiDefinitions = (ipcRenderer) => ({
   createWallet: (seedphrase: string, network: Network, password: string) => ipcRenderer.invoke('createWallet', seedphrase, network, password),
   deleteWallet: (walletId: string) => ipcRenderer.invoke('deleteWallet', walletId),
@@ -223,4 +241,12 @@ export const apiDefinitions = (ipcRenderer) => ({
   getShieldedAddress: (walletId: string, password?: string) => ipcRenderer.invoke('getShieldedAddress', walletId, password),
   getShieldedAddresses: (walletId: string, password?: string) => ipcRenderer.invoke('getShieldedAddresses', walletId, password),
   addShieldedAddress: (walletId: string, password: string) => ipcRenderer.invoke('addShieldedAddress', walletId, password),
+
+  getSecuritySettings: (walletId?: string | null) => ipcRenderer.invoke('getSecuritySettings', walletId),
+  setSecuritySettings: (update: SecuritySettingsUpdate, walletId?: string | null) => ipcRenderer.invoke('setSecuritySettings', update, walletId),
+  enrollQuickUnlock: (params: EnrollQuickUnlockParams) => ipcRenderer.invoke('enrollQuickUnlock', params),
+  disableQuickUnlock: (walletId?: string | null, mode?: 'os' | 'pin') => ipcRenderer.invoke('disableQuickUnlock', walletId, mode),
+  unlockWithQuickAuth: (params: UnlockWithQuickAuthParams) => ipcRenderer.invoke('unlockWithQuickAuth', params),
+  checkSessionSpendAuthorization: (walletId: string, amountDuffs: bigint, purpose?: SessionSpendPurpose, consume?: boolean) => ipcRenderer.invoke('checkSessionSpendAuthorization', walletId, amountDuffs, purpose, consume),
+  clearUnlockSession: (walletId?: string | null) => ipcRenderer.invoke('clearUnlockSession', walletId),
 })

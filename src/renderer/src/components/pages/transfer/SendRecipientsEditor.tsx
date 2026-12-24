@@ -1,6 +1,8 @@
 import { PlusIcon, Text } from '@renderer/components/dash-ui-kit-extended'
 import { useAuth } from '@renderer/contexts/AuthContext'
 import { useAddressBook } from '@renderer/hooks/useAddressBook'
+import { useBalanceVisibility } from '@renderer/hooks/useBalanceVisibility'
+import SensitiveValue from '@renderer/components/ui/SensitiveValue'
 import { DestinationKind } from '@renderer/enums/DestinationKind'
 import { DESTINATION_PLACEHOLDERS, sendPageData } from '@renderer/constants/sendPages'
 import { SEND_AMOUNT_PATTERN } from '@renderer/constants/sendRecipients'
@@ -40,6 +42,7 @@ export default function SendRecipientsEditor({
 }: SendRecipientsEditorProps): React.JSX.Element {
   const {status} = useAuth()
   const { contacts } = useAddressBook()
+  const { isBalanceVisible } = useBalanceVisibility()
   const network = status?.network ?? null
   const isValidForDestination = (address: string): boolean => isValidDestinationAddress(destination, address, network)
   const recipientData = {...sendPageData.recipient, placeholder: DESTINATION_PLACEHOLDERS[destination][network ?? 'testnet']}
@@ -55,7 +58,12 @@ export default function SendRecipientsEditor({
       <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-3">
         <div className="text-sm font-medium dash-text-default">
           <span>Recipients ({recipients.length}/{limit})</span>
-          <span className="opacity-50"> · {davToDash(recipientTotalDuffs(recipients))} Dash</span>
+          <span className="opacity-50">
+            {' · '}
+            <SensitiveValue hidden={!isBalanceVisible} size="subtext" label="Total hidden">
+              {`${davToDash(recipientTotalDuffs(recipients))} Dash`}
+            </SensitiveValue>
+          </span>
         </div>
         <div className="ml-auto flex flex-wrap items-center justify-end gap-4">
           {headerAction}

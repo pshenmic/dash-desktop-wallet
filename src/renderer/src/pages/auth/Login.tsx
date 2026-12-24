@@ -4,11 +4,14 @@ import { Link, useNavigate } from 'react-router-dom'
 import { AUTH_CTA_CLASS, loginTexts, messages } from '@renderer/constants'
 import { useLogin } from '@renderer/hooks/useLogin'
 import { toast } from '@renderer/components/ui/Toast'
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { API } from '@renderer/api'
+import type { SecuritySettings } from '@renderer/api/types'
 import { useAuth } from '@renderer/contexts/AuthContext'
 import { toDropdownOptions } from '@renderer/utils/wallets'
 import AuthBackground from '@renderer/components/pages/auth/AuthBackground'
 import WalletSelect from '@renderer/components/ui/WalletSelect'
+import QuickPinModal from '@renderer/components/modal/QuickPinModal'
 
 export default function LoginPage(): React.JSX.Element {
   const { title, description, form, links } = loginTexts
@@ -28,6 +31,43 @@ export default function LoginPage(): React.JSX.Element {
     hasError,
     login,
   } = useLogin()
+
+  const [security, setSecurity] = useState<SecuritySettings | null>(null)
+  const [pinUnlockOpen, setPinUnlockOpen] = useState(false)
+  const [osUnlockPending, setOsUnlockPending] = useState(false)
+
+  useEffect(() => {
+    if (!selectedWalletId) {
+      setSecurity(null)
+      return
+    }
+    let cancelled = false
+    API.getSecuritySettings(selectedWalletId)
+      .then((next) => {
+        if (!cancelled) setSecurity(next)
+      })
+      .catch(() => {
+        if (!cancelled) setSecurity(null)
+      })
+    return () => { cancelled = true }
+  }, [selectedWalletId])
+
+  const handleOsUnlock = async (): Promise<void> => {
+    if (!selectedWalletId || osUnlockPending) return
+    setOsUnlockPending(true)
+    try {
+      const result = await API.unlockWithQuickAuth({ walletId: selectedWalletId, mode: 'os' })
+      if (result.ok) {
+        await loginSuccess()
+      } else {
+        toast.error(result.error ?? 'OS quick unlock failed.')
+      }
+    } catch {
+      toast.error('OS quick unlock failed.')
+    } finally {
+      setOsUnlockPending(false)
+    }
+  }
 
   useEffect(() => {
     if (isLoading) return
@@ -115,7 +155,53 @@ export default function LoginPage(): React.JSX.Element {
           >
             {form.submitButton}
           </Button>
+
+          {(security?.pinEnrolled || security?.osEnrolled) && (
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+              {security.pinEnrolled && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  colorScheme="primary"
+                  size="sm"
+                  onClick={() => setPinUnlockOpen(true)}
+                >
+                  Unlock with PIN
+                </Button>
+              )}
+              {security.osEnrolled && security.osAuthAvailable && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  colorScheme="primary"
+                  size="sm"
+                  disabled={osUnlockPending}
+                  onClick={() => { void handleOsUnlock() }}
+                >
+                  {osUnlockPending ? 'Unlocking…' : `Unlock with ${security.osAuthProvider ?? 'OS auth'}`}
+                </Button>
+              )}
+            </div>
+          )}
         </form>
+
+        <QuickPinModal
+          open={pinUnlockOpen}
+          mode="unlock"
+          walletId={selectedWalletId}
+          attemptsUntilLockout={security?.pinAttemptsUntilLockout ?? null}
+          lockedUntilMs={security?.pinLockedUntilMs ?? null}
+          onClose={() => setPinUnlockOpen(false)}
+          onSuccess={async () => {
+            if (selectedWalletId) {
+              const refreshed = await API.getSecuritySettings(selectedWalletId).catch(() => null)
+              setSecurity(refreshed)
+              if (refreshed?.sessionActive) {
+                await loginSuccess()
+              }
+            }
+          }}
+        />
 
         <div className={"flex items-center justify-center gap-[.9375rem] mt-6"}>
           <Link

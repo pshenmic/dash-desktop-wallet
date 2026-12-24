@@ -3,6 +3,7 @@ export type AppMenuCommand =
   | 'export-transactions'
   | 'open-settings'
   | 'toggle-balances'
+  | 'toggle-discreet-mode'
   | 'theme-system'
   | 'theme-light'
   | 'theme-dark'

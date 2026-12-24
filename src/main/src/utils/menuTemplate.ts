@@ -48,6 +48,12 @@ export function buildMenuTemplate({
       accelerator: 'CmdOrCtrl+Shift+H',
       locked: true,
     }),
+    cmd('Discreet Mode', 'toggle-discreet-mode', {
+      type: 'checkbox',
+      checked: state.balancesHidden,
+      accelerator: 'CmdOrCtrl+Shift+D',
+      locked: true,
+    }),
     {
       label: 'Theme',
       submenu: THEME_MENU_ITEMS.map((item) =>

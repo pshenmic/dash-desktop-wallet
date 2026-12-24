@@ -4,10 +4,12 @@ import Checkbox from '@renderer/components/ui/Checkbox'
 import CreditsAmount from '@renderer/components/ui/CreditsAmount'
 import DropdownField from '@renderer/components/ui/DropdownField'
 import RetryButton from '@renderer/components/ui/RetryButton'
+import SensitiveValue from '@renderer/components/ui/SensitiveValue'
 import Spinner from '@renderer/components/ui/Spinner'
 import { CHIP_ACTION, SURFACE_PANEL } from '@renderer/constants/surfaces'
 import { TX_SUMMARY_CARD_LABELS } from '@renderer/constants/txSummary'
 import { TransferOperation } from '@renderer/enums/TransferOperation'
+import { useBalanceVisibility } from '@renderer/hooks/useBalanceVisibility'
 import type { TransactionSummaryProps } from '@renderer/types/TransactionSummary'
 import { davToDash, duffsToCredits } from '@renderer/utils/balance'
 
@@ -15,6 +17,7 @@ export default function TransactionSummary({
   children, operation, isCoreOperation, amountDuffs, maxAmountDuffs, fee, route,
   hasManualPlatformInputs, amountError, canSubmit, onRouteChange, onCoinControl, onRetryFee, onReview,
 }: TransactionSummaryProps): React.JSX.Element {
+  const { isBalanceVisible } = useBalanceVisibility()
   const [optionsOpen, setOptionsOpen] = useState(false)
   const feeOptionsId = useId()
   const supportsOutputFee = operation === TransferOperation.AddressFundsTransfer
@@ -90,22 +93,38 @@ export default function TransactionSummary({
         <div className="flex flex-col gap-2.5">
           <div className="flex items-baseline justify-between gap-3">
             <Text size={12} weight="medium" color="brand" opacity={50}>{receiveLabel}</Text>
-            <Text size={12} weight="extrabold" color="brand" className="text-right tabular-nums">{receiveDisplay}</Text>
+            <Text size={12} weight="extrabold" color="brand" className="text-right tabular-nums">
+              <SensitiveValue hidden={!isBalanceVisible} size="compact" label="Amount hidden">
+                {receiveDisplay}
+              </SensitiveValue>
+            </Text>
           </div>
           <div className="flex items-center justify-between gap-3">
             <Text size={12} weight="medium" color="brand" opacity={50}>{TX_SUMMARY_CARD_LABELS.networkFee}</Text>
-            <span className="text-right tabular-nums">{feeDisplay}</span>
+            <span className="text-right tabular-nums">
+              <SensitiveValue hidden={!isBalanceVisible} size="compact" label="Fee hidden">
+                {feeDisplay}
+              </SensitiveValue>
+            </span>
           </div>
           {availableDisplay != null && (
             <div className="flex items-baseline justify-between gap-3">
               <Text size={12} weight="medium" color="brand" opacity={50}>Available to allocate</Text>
-              <Text size={12} weight="medium" color="brand" className="text-right tabular-nums">{availableDisplay}</Text>
+              <Text size={12} weight="medium" color="brand" className="text-right tabular-nums">
+                <SensitiveValue hidden={!isBalanceVisible} size="compact" label="Balance hidden">
+                  {availableDisplay}
+                </SensitiveValue>
+              </Text>
             </div>
           )}
         </div>
         <div className="flex items-baseline justify-between gap-3 rounded-[.625rem] dash-block-accent-5 px-3.5 py-2.5 text-xs dash-text-primary">
           <span>{TX_SUMMARY_CARD_LABELS.sendTotal}</span>
-          <span className="text-sm font-bold tabular-nums text-right">{debitDisplay}</span>
+          <span className="text-sm font-bold tabular-nums text-right">
+            <SensitiveValue hidden={!isBalanceVisible} size="compact" tone="accent" label="Total hidden">
+              {debitDisplay}
+            </SensitiveValue>
+          </span>
         </div>
         {feeOptionsOpen && <div id={feeOptionsId} className="flex w-full min-w-0 flex-col gap-3 border-t border-dash-primary-dark-blue/12 dark:border-white/12 pt-3">
           {supportsOutputFee && (

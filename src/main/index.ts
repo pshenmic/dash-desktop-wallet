@@ -1,4 +1,4 @@
-import { app, shell, BrowserWindow, nativeTheme, dialog, Menu, screen } from 'electron'
+import { app, shell, BrowserWindow, nativeTheme, dialog, Menu, screen, powerMonitor } from 'electron'
 import { writeFile } from 'fs/promises'
 import { readFileSync, writeFileSync } from 'fs'
 import { join } from 'path'
@@ -244,6 +244,18 @@ app.whenReady().then(() => {
   }
 
   initAppMenu({ getMainWindow: () => mainWindow, customTitleBar })
+
+  backend.setSystemLockListener((reason) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('security:system-lock', reason)
+    }
+  })
+  powerMonitor.on('suspend', () => {
+    backend.handleSystemPowerEvent('suspend')
+  })
+  powerMonitor.on('lock-screen', () => {
+    backend.handleSystemPowerEvent('lock-screen')
+  })
 
   app.on('browser-window-created', (_, window) => {
     // Allow Ctrl/Cmd+- through so the application menu accelerator handles zoom-out.

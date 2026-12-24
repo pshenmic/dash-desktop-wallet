@@ -3,6 +3,8 @@ import DashboardHeading from '@renderer/components/pages/dashboard/DashboardHead
 import Alert from '@renderer/components/ui/Alert'
 import CopyButton from '@renderer/components/ui/CopyButton'
 import CustomBadge from '@renderer/components/ui/CustomBadge'
+import SensitiveValue from '@renderer/components/ui/SensitiveValue'
+import { useBalanceVisibility } from '@renderer/hooks/useBalanceVisibility'
 import { DASH_UNIT } from '@renderer/constants/balance'
 import { MASTERNODE_META_SEPARATOR, NODE_SHARES_COPY, NODES_TAB_COPY } from '@renderer/constants/masternodeNodes'
 import { SURFACE_ROW, SURFACE_SECTION } from '@renderer/constants/surfaces'
@@ -21,6 +23,7 @@ import ShareBar from '@renderer/components/ui/ShareBar'
 
 export default function NodeSharesCard({ node, walletAddresses }: NodeSharesCardProps): React.JSX.Element {
   const { desired, setDesired } = useConnectionModeContext()
+  const { isBalanceVisible } = useBalanceVisibility()
   const summary = calculateShareSummary(node.shares, walletAddresses)
 
   return (
@@ -32,11 +35,15 @@ export default function NodeSharesCard({ node, walletAddresses }: NodeSharesCard
         {summary != null && (
           summary.ownedDuffs > 0n ? (
             <Text size={12} weight={'medium'} color={'brand'} opacity={70} className={'tabular-nums'}>
-              {`${NODE_SHARES_COPY.yourStake}: ${davToDash(summary.ownedDuffs)} / ${davToDash(summary.totalDuffs)} ${DASH_UNIT} (${formatSharePercent(summary.ownedRatio)})`}
+              <SensitiveValue hidden={!isBalanceVisible} size={'compact'} label={'Stake hidden'}>
+                {`${NODE_SHARES_COPY.yourStake}: ${davToDash(summary.ownedDuffs)} / ${davToDash(summary.totalDuffs)} ${DASH_UNIT} (${formatSharePercent(summary.ownedRatio)})`}
+              </SensitiveValue>
             </Text>
           ) : (
             <Text size={12} weight={'medium'} color={'brand'} opacity={50} className={'tabular-nums'}>
-              {`${NODE_SHARES_COPY.totalCollateral}: ${davToDash(summary.totalDuffs)} ${DASH_UNIT}${MASTERNODE_META_SEPARATOR}${NODE_SHARES_COPY.noOwnedShares}`}
+              <SensitiveValue hidden={!isBalanceVisible} size={'compact'} label={'Collateral hidden'}>
+                {`${NODE_SHARES_COPY.totalCollateral}: ${davToDash(summary.totalDuffs)} ${DASH_UNIT}${MASTERNODE_META_SEPARATOR}${NODE_SHARES_COPY.noOwnedShares}`}
+              </SensitiveValue>
             </Text>
           )
         )}
@@ -61,7 +68,9 @@ export default function NodeSharesCard({ node, walletAddresses }: NodeSharesCard
                   </div>
                   <div className={'flex shrink-0 items-baseline gap-2'}>
                     <Text size={14} weight={'extrabold'} color={'brand'} className={'tabular-nums'}>
-                      {`${davToDash(share.amountDuffs)} ${DASH_UNIT}`}
+                      <SensitiveValue hidden={!isBalanceVisible} size={'compact'} label={'Share amount hidden'}>
+                        {`${davToDash(share.amountDuffs)} ${DASH_UNIT}`}
+                      </SensitiveValue>
                     </Text>
                     <Text size={12} weight={'medium'} color={'brand'} opacity={50} className={'tabular-nums'}>
                       {formatSharePercent(ratio)}

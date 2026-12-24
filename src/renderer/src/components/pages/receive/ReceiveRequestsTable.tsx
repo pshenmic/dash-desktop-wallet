@@ -24,6 +24,8 @@ import { RECEIVE_HISTORY_COPY, RECEIVE_MODAL_COPY } from '@renderer/constants/re
 import { SURFACE_ROW } from '@renderer/constants/surfaces'
 import { NoResultsTone } from '@renderer/enums/NoResultsTone'
 import { useFiat } from '@renderer/hooks/useFiat'
+import { useBalanceVisibility } from '@renderer/hooks/useBalanceVisibility'
+import SensitiveValue from '@renderer/components/ui/SensitiveValue'
 import type { ReceiveRequestsTableProps } from '@renderer/types/ReceiveRequest'
 import { formatApproxFiat } from '@renderer/utils/approxFiat'
 import { corePaymentUri, receiveRequestAmountDash } from '@renderer/utils/receiveInvoice'
@@ -37,6 +39,7 @@ export default function ReceiveRequestsTable({
   onRetry,
 }: ReceiveRequestsTableProps): React.JSX.Element {
   const { format: formatFiat, rateReady } = useFiat()
+  const { isBalanceVisible } = useBalanceVisibility()
 
   const copyText = (text: string, message: string): void => {
     navigator.clipboard.writeText(text).then(() => {
@@ -137,12 +140,16 @@ export default function ReceiveRequestsTable({
                 {amountDash !== null && request.amountDuffs !== null ? (
                   <div className={"flex min-w-0 flex-wrap items-baseline gap-1.5 overflow-hidden"}>
                     <Text size={12} weight={"bold"} color={"brand"} className={"min-w-0 truncate"}>
-                      <DashBigNumber>{amountDash}</DashBigNumber>
-                      <span className={"font-normal"}>{` ${DASH_UNIT}`}</span>
+                      <SensitiveValue hidden={!isBalanceVisible} size={"compact"} label={"Amount hidden"}>
+                        <DashBigNumber>{amountDash}</DashBigNumber>
+                        <span className={"font-normal"}>{` ${DASH_UNIT}`}</span>
+                      </SensitiveValue>
                     </Text>
                     {rateReady && (
                       <span className={ADDRESS_ROW_FIAT_CLASS}>
-                        {formatApproxFiat(formatFiat(request.amountDuffs))}
+                        <SensitiveValue hidden={!isBalanceVisible} size={"subtext"} label={"Fiat amount hidden"}>
+                          {formatApproxFiat(formatFiat(request.amountDuffs))}
+                        </SensitiveValue>
                       </span>
                     )}
                   </div>

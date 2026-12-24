@@ -52,6 +52,7 @@ export function useAppMenuCommands(onOpenAbout: () => void): void {
         if (isAuthenticated) navigate('/settings')
         return
       case 'toggle-balances':
+      case 'toggle-discreet-mode':
         if (isAuthenticated) toggleBalanceVisibility()
         return
       case 'theme-system':

@@ -2,6 +2,7 @@ import fs from "fs/promises";
 import {z} from 'zod'
 import {GeneralPreferences, GeneralPreferencesJSON, GeneralPreferencesSchema} from "./general";
 import {NetworkPreferences, NetworkPreferencesSchema, renameLegacyPeerFields} from "./network";
+import {SecurityPreferences, SecurityPreferencesSchema} from "./security";
 import {describePreferenceChanges} from '../utils/preferenceChanges'
 import {Logger} from '../utils/logger'
 
@@ -10,12 +11,13 @@ const log = new Logger('preferences')
 export const PreferencesSchema = z.object({
   general: GeneralPreferencesSchema,
   network: NetworkPreferencesSchema,
+  security: SecurityPreferencesSchema.default(() => SecurityPreferences.default().toJSON()),
 })
 
 export type PreferencesJSON = z.infer<typeof PreferencesSchema> & { version: number }
 
 export class Preferences {
-  static readonly CURRENT_VERSION = 11
+  static readonly CURRENT_VERSION = 12
 
   // =====================================================
   // ANY CHANGES IN PREFERENCES REQUIRE BUMP VERSION ABOVE
@@ -23,6 +25,8 @@ export class Preferences {
   general!: GeneralPreferences
 
   network!: NetworkPreferences
+
+  security!: SecurityPreferences
 
   private path: string | null = null
 
@@ -123,6 +127,14 @@ export class Preferences {
       ? NetworkPreferences.fromObject(rawNetwork.data)
       : defaults.network
 
+    const rawSecurity = SecurityPreferencesSchema.safeParse(raw.security)
+    if (raw.security != null && !rawSecurity.success) {
+      log.error('invalid security preferences, falling back to defaults:', rawSecurity.error.issues.map(i => i.message).join(', '))
+    }
+    instance.security = rawSecurity.success
+      ? SecurityPreferences.fromObject(rawSecurity.data)
+      : defaults.security
+
     return instance
   }
 
@@ -139,6 +151,7 @@ export class Preferences {
       version: this.version,
       general: this.general.toJSON(),
       network: this.network.toJSON(),
+      security: this.security.toJSON(),
     }
   }
 
@@ -156,12 +169,13 @@ export class Preferences {
     }
 
     const changes = describePreferenceChanges(
-      {general: this.general, network: this.network},
+      {general: this.general, network: this.network, security: this.security},
       parsed.data,
     )
 
     this.general = GeneralPreferences.fromObject(parsed.data.general)
     this.network = NetworkPreferences.fromObject(parsed.data.network)
+    this.security = SecurityPreferences.fromObject(parsed.data.security)
 
     if (changes.length > 0) log.info(`changed — ${changes.join('; ')}`)
 
@@ -183,6 +197,7 @@ export class Preferences {
     instance.version = Preferences.CURRENT_VERSION
     instance.general = GeneralPreferences.default()
     instance.network = NetworkPreferences.default()
+    instance.security = SecurityPreferences.default()
 
     return instance
   }
