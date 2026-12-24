@@ -1,0 +1,3 @@
+export enum ToolsTab {
+  SignVerify = 'sign-verify',
+}

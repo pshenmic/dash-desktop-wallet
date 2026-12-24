@@ -169,6 +169,21 @@ export interface SignTransactionInputDto {
   address?: string
 }
 
+export type VerifyMessageOutcome =
+  | 'verified'
+  | 'invalidAddress'
+  | 'addressNoKey'
+  | 'malformedSignature'
+  | 'pubkeyNotRecovered'
+  | 'notSigned'
+
+export interface VerifyMessageResultDto {
+  outcome: VerifyMessageOutcome
+  valid: boolean
+  recoveredAddress: string | null
+  message: string
+}
+
 // An address narrows the automatic note selection; a picked note list is the
 // spend set itself, spent whole.
 export type ShieldedSpendSource =

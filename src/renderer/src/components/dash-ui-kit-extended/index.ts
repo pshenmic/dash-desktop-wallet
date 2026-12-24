@@ -64,4 +64,5 @@ export {
   EvoServerIcon,
   PercentIcon,
   CurrencySwapIcon,
+  ToolsIcon,
 } from './icons'

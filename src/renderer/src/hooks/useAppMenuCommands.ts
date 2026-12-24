@@ -4,6 +4,8 @@ import { navGroups } from '@renderer/constants'
 import { NAV_ITEM_COMMANDS } from '@renderer/constants/appMenu'
 import { DASHPAY_ROUTES } from '@renderer/constants/dashPay'
 import { IDENTITIES_ROUTES } from '@renderer/constants/identities'
+import { TOOLS_PARAMS, TOOLS_ROUTE } from '@renderer/constants/tools'
+import { ToolsTab } from '@renderer/enums/Tools'
 import { useAuth } from '@renderer/contexts/AuthContext'
 import { useBalanceVisibility } from '@renderer/hooks/useBalanceVisibility'
 import { setDebugMode, useDebugMode } from '@renderer/hooks/useDebugMode'
@@ -94,6 +96,12 @@ export function useAppMenuCommands(onOpenAbout: () => void): void {
         return
       case 'go-dashpay':
         if (isAuthenticated) navigate(DASHPAY_ROUTES.root)
+        return
+      case 'go-tools':
+        if (isAuthenticated) navigate(TOOLS_ROUTE)
+        return
+      case 'tools-sign-verify':
+        if (isAuthenticated) navigate(`${TOOLS_ROUTE}?${TOOLS_PARAMS.tab}=${ToolsTab.SignVerify}`)
         return
       case 'go-back':
         navigate(-1)

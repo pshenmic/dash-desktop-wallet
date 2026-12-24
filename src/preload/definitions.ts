@@ -138,6 +138,8 @@ export const apiDefinitions = (ipcRenderer) => ({
   setWalletLabel: (walletId: string, label: string | null) => ipcRenderer.invoke('setWalletLabel', walletId, label),
   sendTransaction: (walletId: string, recipients: CoreRecipient[], password: string, source?: CoreSpendSource, changeTo?: string) => ipcRenderer.invoke('sendTransaction', walletId, recipients, password, source, changeTo),
   signTransaction: (walletId: string, txHex: string, inputs: SignTransactionInput[], password: string) => ipcRenderer.invoke('signTransaction', walletId, txHex, inputs, password),
+  signMessage: (walletId: string, address: string, message: string, password: string): Promise<string> => ipcRenderer.invoke('signMessage', walletId, address, message, password),
+  verifyMessage: (address: string, message: string, signature: string, network: Network) => ipcRenderer.invoke('verifyMessage', address, message, signature, network),
   getTxLockStatus: (walletId: string, txid: string) => ipcRenderer.invoke('getTxLockStatus', walletId, txid),
   estimateFee: (walletId: string, operation: string, params: unknown) => ipcRenderer.invoke('estimateFee', walletId, operation, params),
   previewTransaction: (walletId: string, operation: string, params: unknown) => ipcRenderer.invoke('previewTransaction', walletId, operation, params),

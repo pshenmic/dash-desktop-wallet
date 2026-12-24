@@ -17,6 +17,22 @@ type CoreRecipient = { address: string; amountDuffs: bigint }
 // Mirrors SignTransactionInput in src/main/src/types/SigningKey.
 type SignTransactionInput = { inputIndex: number; address?: string }
 
+// Mirrors VerifyMessageOutcome and VerifyMessageResult in src/main/src/types/MessageSigning.
+type VerifyMessageOutcome =
+  | 'verified'
+  | 'invalidAddress'
+  | 'addressNoKey'
+  | 'malformedSignature'
+  | 'pubkeyNotRecovered'
+  | 'notSigned'
+
+interface VerifyMessageResultDTO {
+  outcome: VerifyMessageOutcome
+  valid: boolean
+  recoveredAddress: string | null
+  message: string
+}
+
 // Mirrors IdentityKeysUpdate in src/main/src/types/IdentityKeys.
 type IdentityKeysUpdate = { add: Array<{ purpose: string; securityLevel: string; contractBounds: { contractId: string; documentType: string | null } | null; totalBudget?: bigint | null; expiresAt?: number | null }>; disable: number[] }
 
@@ -451,7 +467,8 @@ type AppMenuCommand =
   | 'theme-system' | 'theme-light' | 'theme-dark'
   | 'zoom-in' | 'zoom-out' | 'zoom-reset'
   | 'go-dashboard' | 'go-transactions' | 'go-send' | 'go-receive' | 'go-addresses'
-  | 'go-identities' | 'go-dashpay' | 'go-back' | 'go-forward'
+  | 'go-identities' | 'go-dashpay' | 'go-tools' | 'go-back' | 'go-forward'
+  | 'tools-sign-verify'
   | 'connection-settings' | 'application-logs' | 'toggle-advanced-mode' | 'about'
 
 type AppMenuState = {
@@ -550,6 +567,8 @@ declare global {
       setWalletLabel: (walletId: string, label: string | null) => Promise<void>
       sendTransaction: (walletId: string, recipients: CoreRecipient[], password: string, source?: CoreSpendSource, changeTo?: string) => Promise<unknown>
       signTransaction: (walletId: string, txHex: string, inputs: SignTransactionInput[], password: string) => Promise<string>
+      signMessage: (walletId: string, address: string, message: string, password: string) => Promise<string>
+      verifyMessage: (address: string, message: string, signature: string, network: Network) => Promise<VerifyMessageResultDTO>
       getTxLockStatus: (walletId: string, txid: string) => Promise<unknown>
       estimateFee: (walletId: string, operation: string, params: unknown) => Promise<{ feeCredits: bigint | null; feeDuffs: bigint | null; maxDuffs: bigint | null; maxPerTx: bigint | null; noteLimit: number | null }>
       previewTransaction: (walletId: string, operation: string, params: unknown) => Promise<{ inputs: PreviewEntry[]; outputs: PreviewEntry[]; feeDuffs: bigint | null; feeCredits: bigint | null; unsignedHex: string | null }>

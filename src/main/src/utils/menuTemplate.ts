@@ -149,6 +149,8 @@ export function buildMenuTemplate({
       id: 'tools',
       label: labelFor('Tools', '&Tools'),
       submenu: [
+        cmd('Sign & Verify Message', 'tools-sign-verify', { locked: true }),
+        { type: 'separator' },
         cmd('Connection Settings', 'connection-settings'),
         cmd('Application Logs', 'application-logs'),
         { label: 'Open Data Folder', click: () => actions.openDataFolder() },
