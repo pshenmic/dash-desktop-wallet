@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useSearchParams, useNavigate } from "react-router-dom";
 import { Button, Text } from "@renderer/components/dash-ui-kit-extended";
 import P2pSyncAlert from "@renderer/components/ui/P2pSyncAlert";
 import PasswordField from "@renderer/components/ui/PasswordField";
@@ -96,6 +96,10 @@ import {
 } from "@renderer/constants/signTransaction";
 import type { TransferPageMode } from "@renderer/types/SignTransaction";
 import { withParams } from "@renderer/utils/searchParams";
+import { TOOLS_PARAMS, TOOLS_ROUTE } from "@renderer/constants/tools";
+import { PSBT_COPY } from "@renderer/constants/psbt";
+import { ToolsTab } from "@renderer/enums/Tools";
+import { setPsbtPrefill } from "@renderer/utils/psbtPrefill";
 import { isEmphasizedCopy } from "@renderer/utils/pageHeader";
 import SignTransactionPanel from "./SignTransactionPanel";
 import { CHIP_VALUE, SURFACE_SECTION } from "@renderer/constants/surfaces";
@@ -142,6 +146,7 @@ function WalletTransferHub(): React.JSX.Element {
   const network = status?.network ?? null
 
   const [searchParams, setSearchParams] = useSearchParams()
+  const navigate = useNavigate()
   const pageMode: TransferPageMode = searchParams.get(TRANSFER_MODE_PARAM) === 'sign' ? 'sign' : 'send'
   const changePageMode = (nextMode: TransferPageMode): void => {
     if (nextMode === pageMode) return
@@ -187,6 +192,7 @@ function WalletTransferHub(): React.JSX.Element {
   const [resumeOpen, setResumeOpen] = useState(false)
   const [dismissConfirmOpen, setDismissConfirmOpen] = useState(false)
   const [dismissBusy, setDismissBusy] = useState(false)
+  const [creatingPsbt, setCreatingPsbt] = useState(false)
 
   useEffect(() => {
     if (passwordError && !verifying) document.getElementById(SIMPLE_SEND_PASSWORD_ID)?.focus()
@@ -1076,6 +1082,22 @@ function WalletTransferHub(): React.JSX.Element {
     })
   }
 
+  const createUnsignedPsbt = async (): Promise<void> => {
+    if (!canSubmit || !walletId || operation !== TransferOperation.CoreSend || creatingPsbt) return
+    setCreatingPsbt(true)
+    try {
+      const result = await API.createPsbt(walletId, recipientsDuffs, coreSpendSource, changeTo)
+      void navigator.clipboard?.writeText(result.psbtBase64).catch(() => {})
+      setPsbtPrefill({ input: result.psbtBytes, notice: PSBT_COPY.createdToast })
+      toast.success(PSBT_COPY.createdToast)
+      navigate(`${TOOLS_ROUTE}?${TOOLS_PARAMS.tab}=${ToolsTab.Psbt}`)
+    } catch (error) {
+      toast.error(`**Could not create PSBT** ${getErrorMessage(error)}`)
+    } finally {
+      setCreatingPsbt(false)
+    }
+  }
+
   const signTransaction = (): void => {
     if (signingSourceValid) setConfirmOpen(true)
   }
@@ -1342,6 +1364,8 @@ function WalletTransferHub(): React.JSX.Element {
               onCoinControl={openCoinControl}
               onRetryFee={retryFee}
               onReview={showPreview}
+              onCreatePsbt={operation === TransferOperation.CoreSend ? () => { void createUnsignedPsbt() } : undefined}
+              creatingPsbt={creatingPsbt}
             >
               <EndpointKindIcon kind={fromKind} />
               <div className="mt-2 flex items-end justify-between gap-2">

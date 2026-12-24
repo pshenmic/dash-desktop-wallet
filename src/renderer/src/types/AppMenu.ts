@@ -1,5 +1,6 @@
 export type AppMenuCommand =
   | 'lock-wallet'
+  | 'load-psbt'
   | 'export-transactions'
   | 'open-settings'
   | 'toggle-balances'
@@ -20,6 +21,7 @@ export type AppMenuCommand =
   | 'go-back'
   | 'go-forward'
   | 'tools-sign-verify'
+  | 'tools-psbt'
   | 'connection-settings'
   | 'application-logs'
   | 'toggle-advanced-mode'

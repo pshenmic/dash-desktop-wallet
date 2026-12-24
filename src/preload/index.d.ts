@@ -33,6 +33,100 @@ interface VerifyMessageResultDTO {
   message: string
 }
 
+// Mirrors src/main/src/types/Psbt.
+type PsbtStatusDTO = 'missingInputInfo' | 'needsSignatures' | 'complete'
+type PsbtSignabilityDTO = 'noWallet' | 'noMatchingKeys' | 'canSign' | 'specialTransaction'
+type PsbtKeyRoleDTO = 'wallet' | 'change' | 'dashpay' | 'owner' | 'voting' | 'collateral' | 'external'
+
+interface PsbtInputAnalysisDTO {
+  index: number
+  txid: string
+  vout: number
+  valueDuffs: bigint | null
+  address: string | null
+  hasPrevTx: boolean
+  signed: boolean
+  partialSigCount: number
+  canSign: boolean
+  isMine: boolean
+  keyRole: PsbtKeyRoleDTO
+  isLocked: boolean
+  sighashType: number | null
+  bip32Paths: string[]
+}
+
+interface PsbtOutputAnalysisDTO {
+  index: number
+  valueDuffs: bigint
+  address: string | null
+  scriptHex: string
+  isMine: boolean
+  isChange: boolean
+}
+
+interface PsbtAnalysisDTO {
+  unsignedTxid: string
+  status: PsbtStatusDTO
+  signability: PsbtSignabilityDTO
+  isSpecial: boolean
+  inputs: PsbtInputAnalysisDTO[]
+  outputs: PsbtOutputAnalysisDTO[]
+  totalInputDuffs: bigint | null
+  totalOutputDuffs: bigint
+  feeDuffs: bigint | null
+  walletOutflowDuffs: bigint | null
+  unsignedInputCount: number
+  estimatedSizeBytes: number
+  feeRateDuffsPerKb: bigint | null
+  finalizedTxid: string | null
+  finalizedHex: string | null
+}
+
+interface PsbtFileResultDTO {
+  name: string
+  bytes: Uint8Array
+}
+
+interface CreatePsbtResultDTO {
+  psbtBase64: string
+  psbtHex: string
+  psbtBytes: Uint8Array
+  unsignedTxid: string
+  analysis: PsbtAnalysisDTO
+}
+
+interface DecodePsbtResultDTO {
+  psbtBase64: string
+  psbtHex: string
+  psbtBytes: Uint8Array
+  analysis: PsbtAnalysisDTO
+}
+
+interface SignPsbtResultDTO {
+  psbtBase64: string
+  psbtHex: string
+  psbtBytes: Uint8Array
+  signedCount: number
+  complete: boolean
+  analysis: PsbtAnalysisDTO
+}
+
+interface FinalizePsbtResultDTO {
+  psbtBase64: string
+  psbtHex: string
+  psbtBytes: Uint8Array
+  complete: boolean
+  rawTxHex: string | null
+  txid: string | null
+  analysis: PsbtAnalysisDTO
+}
+
+interface BroadcastPsbtResultDTO {
+  txid: string
+  unsignedTxid: string
+  peersAcked: number
+}
+
 // Mirrors IdentityKeysUpdate in src/main/src/types/IdentityKeys.
 type IdentityKeysUpdate = { add: Array<{ purpose: string; securityLevel: string; contractBounds: { contractId: string; documentType: string | null } | null; totalBudget?: bigint | null; expiresAt?: number | null }>; disable: number[] }
 
@@ -463,12 +557,12 @@ interface PlatformTransactionPartDTO {
 
 // Mirrors src/main/src/types/Menu, which the bundles do not share.
 type AppMenuCommand =
-  | 'lock-wallet' | 'export-transactions' | 'open-settings' | 'toggle-balances'
+  | 'lock-wallet' | 'load-psbt' | 'export-transactions' | 'open-settings' | 'toggle-balances'
   | 'theme-system' | 'theme-light' | 'theme-dark'
   | 'zoom-in' | 'zoom-out' | 'zoom-reset'
   | 'go-dashboard' | 'go-transactions' | 'go-send' | 'go-receive' | 'go-addresses'
   | 'go-identities' | 'go-dashpay' | 'go-tools' | 'go-back' | 'go-forward'
-  | 'tools-sign-verify'
+  | 'tools-sign-verify' | 'tools-psbt'
   | 'connection-settings' | 'application-logs' | 'toggle-advanced-mode' | 'about'
 
 type AppMenuState = {
@@ -569,6 +663,14 @@ declare global {
       signTransaction: (walletId: string, txHex: string, inputs: SignTransactionInput[], password: string) => Promise<string>
       signMessage: (walletId: string, address: string, message: string, password: string) => Promise<string>
       verifyMessage: (address: string, message: string, signature: string, network: Network) => Promise<VerifyMessageResultDTO>
+      createPsbt: (walletId: string, recipients: CoreRecipient[], source?: CoreSpendSource, changeTo?: string) => Promise<CreatePsbtResultDTO>
+      decodePsbt: (walletId: string | null, input: string | Uint8Array) => Promise<DecodePsbtResultDTO>
+      signPsbt: (walletId: string, input: string | Uint8Array, password: string) => Promise<SignPsbtResultDTO>
+      combinePsbts: (walletId: string | null, inputs: Array<string | Uint8Array>) => Promise<DecodePsbtResultDTO>
+      finalizePsbt: (walletId: string | null, input: string | Uint8Array) => Promise<FinalizePsbtResultDTO>
+      broadcastPsbt: (walletId: string, input: string | Uint8Array) => Promise<BroadcastPsbtResultDTO>
+      openPsbtFile: () => Promise<PsbtFileResultDTO | null>
+      savePsbtFile: (bytes: Uint8Array, suggestedName: string) => Promise<boolean>
       getTxLockStatus: (walletId: string, txid: string) => Promise<unknown>
       estimateFee: (walletId: string, operation: string, params: unknown) => Promise<{ feeCredits: bigint | null; feeDuffs: bigint | null; maxDuffs: bigint | null; maxPerTx: bigint | null; noteLimit: number | null }>
       previewTransaction: (walletId: string, operation: string, params: unknown) => Promise<{ inputs: PreviewEntry[]; outputs: PreviewEntry[]; feeDuffs: bigint | null; feeCredits: bigint | null; unsignedHex: string | null }>

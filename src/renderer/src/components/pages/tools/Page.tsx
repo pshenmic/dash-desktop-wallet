@@ -7,9 +7,11 @@ import { ToolsTab } from '@renderer/enums/Tools'
 import type { ToolsPageProps } from '@renderer/types/Tools'
 import { enumParam, withParams } from '@renderer/utils/searchParams'
 import SignVerifyTab from './SignVerifyTab'
+import PsbtTab from './PsbtTab'
 
 const TOOLS_TAB_ITEMS = [
   { value: ToolsTab.SignVerify, label: TOOLS_TAB_LABELS[ToolsTab.SignVerify] },
+  { value: ToolsTab.Psbt, label: TOOLS_TAB_LABELS[ToolsTab.Psbt] },
 ] as const
 
 export default function ToolsPage({ walletId }: ToolsPageProps): React.JSX.Element {
@@ -56,6 +58,7 @@ export default function ToolsPage({ walletId }: ToolsPageProps): React.JSX.Eleme
           </div>
 
           {tab === ToolsTab.SignVerify && <SignVerifyTab walletId={walletId} />}
+          {tab === ToolsTab.Psbt && <PsbtTab walletId={walletId} />}
         </div>
       </div>
     </div>

@@ -6,6 +6,7 @@ import DropdownField from '@renderer/components/ui/DropdownField'
 import RetryButton from '@renderer/components/ui/RetryButton'
 import Spinner from '@renderer/components/ui/Spinner'
 import { CHIP_ACTION, SURFACE_PANEL } from '@renderer/constants/surfaces'
+import { PSBT_COPY } from '@renderer/constants/psbt'
 import { TX_SUMMARY_CARD_LABELS } from '@renderer/constants/txSummary'
 import { TransferOperation } from '@renderer/enums/TransferOperation'
 import type { TransactionSummaryProps } from '@renderer/types/TransactionSummary'
@@ -13,7 +14,7 @@ import { davToDash, duffsToCredits } from '@renderer/utils/balance'
 
 export default function TransactionSummary({
   children, operation, isCoreOperation, amountDuffs, maxAmountDuffs, fee, route,
-  hasManualPlatformInputs, amountError, canSubmit, onRouteChange, onCoinControl, onRetryFee, onReview,
+  hasManualPlatformInputs, amountError, canSubmit, onRouteChange, onCoinControl, onRetryFee, onReview, onCreatePsbt, creatingPsbt,
 }: TransactionSummaryProps): React.JSX.Element {
   const [optionsOpen, setOptionsOpen] = useState(false)
   const feeOptionsId = useId()
@@ -145,6 +146,12 @@ export default function TransactionSummary({
       {subtractFee && !feeRecipientSelected && <Text size={12} weight="medium" color="red" className="px-1">Choose the recipient paying the fee.</Text>}
       {fee.error && <RetryButton onRetry={onRetryFee} label={TX_SUMMARY_CARD_LABELS.retryFee} />}
       <Button type="button" onClick={onReview} disabled={!canSubmit} colorScheme="lightBlue-mint" size="md" className="w-full h-[3.625rem]! rounded-[.9375rem] text-base">{TX_SUMMARY_CARD_LABELS.review}</Button>
+      {onCreatePsbt && (
+        <Button type="button" onClick={onCreatePsbt} disabled={!canSubmit || creatingPsbt} variant="outline" colorScheme="primary-light" size="sm" className="w-full h-11 rounded-[.9375rem] gap-2 normal-case!">
+          {creatingPsbt && <Spinner size={14} className="text-current" />}
+          {creatingPsbt ? PSBT_COPY.creatingUnsignedPsbt : PSBT_COPY.createUnsignedPsbt}
+        </Button>
+      )}
     </aside>
   )
 }

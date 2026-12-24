@@ -75,6 +75,14 @@ import {SendTransactionHandler} from "./api/wallet/sendTransaction";
 import {SignTransactionHandler} from "./api/wallet/signTransaction";
 import {SignMessageHandler} from "./api/tools/signMessage";
 import {VerifyMessageHandler} from "./api/tools/verifyMessage";
+import {CreatePsbtHandler} from "./api/tools/createPsbt";
+import {DecodePsbtHandler} from "./api/tools/decodePsbt";
+import {SignPsbtHandler} from "./api/tools/signPsbt";
+import {CombinePsbtsHandler} from "./api/tools/combinePsbts";
+import {FinalizePsbtHandler} from "./api/tools/finalizePsbt";
+import {BroadcastPsbtHandler} from "./api/tools/broadcastPsbt";
+import {OpenPsbtFileHandler} from "./api/tools/openPsbtFile";
+import {SavePsbtFileHandler} from "./api/tools/savePsbtFile";
 import {GetTxLockStatusHandler} from "./api/wallet/getTxLockStatus";
 import {EstimateFeeHandler} from "./api/wallet/estimateFee";
 import {PreviewTransactionHandler} from "./api/wallet/previewTransaction";
@@ -171,6 +179,7 @@ import {WalletCredentialsService} from './services/wallet/WalletCredentialsServi
 import {IdentityService} from './services/platform/IdentityService'
 import {CoreLockService} from './services/core/CoreLockService'
 import {CoreTransactionService} from './services/core/CoreTransactionService'
+import {PsbtService} from './services/core/PsbtService'
 import {MessageSigningService} from './services/core/MessageSigningService'
 import {WalletProviderFactory} from './providers/WalletProviderFactory'
 import {HasSyncProgressHandler} from './api/walletSync/hasSyncProgress'
@@ -211,6 +220,7 @@ export class WalletBackend {
   private contestedResourceService?: ContestedResourceService
   private walletCredentialsService?: WalletCredentialsService
   private messageSigningService?: MessageSigningService
+  private psbtService?: PsbtService
   private identityService?: IdentityService
   private logService?: LogService
 
@@ -219,7 +229,7 @@ export class WalletBackend {
   private identityDAO?: IdentityDAO
 
   private initHandlers(): void {
-    if (!this.walletService || !this.platformAddressService || !this.platformHistoryService || !this.platformTransferService || !this.feeService || !this.applicationService || !this.walletSyncService || !this.ratesService || !this.contactService || !this.shieldedService || !this.assetLockService || !this.addressDAO || !this.walletDAO || !this.identityDAO || !this.identityRegistrationService || !this.coreDiscoveryService || !this.coreLockService || !this.walletCredentialsService || !this.messageSigningService || !this.identityService || !this.logService || !this.platformWorkerService || !this.masternodeService || !this.paymentRequestService || !this.governanceService || !this.contestedResourceService) {
+    if (!this.walletService || !this.platformAddressService || !this.platformHistoryService || !this.platformTransferService || !this.feeService || !this.applicationService || !this.walletSyncService || !this.ratesService || !this.contactService || !this.shieldedService || !this.assetLockService || !this.addressDAO || !this.walletDAO || !this.identityDAO || !this.identityRegistrationService || !this.coreDiscoveryService || !this.coreLockService || !this.walletCredentialsService || !this.messageSigningService || !this.psbtService || !this.identityService || !this.logService || !this.platformWorkerService || !this.masternodeService || !this.paymentRequestService || !this.governanceService || !this.contestedResourceService) {
       throw new Error('Services not initialized. Call start() first.')
     }
 
@@ -278,6 +288,14 @@ export class WalletBackend {
     registerHandler('signTransaction', new SignTransactionHandler(this.walletService).handle)
     registerHandler('signMessage', new SignMessageHandler(this.messageSigningService).handle)
     registerHandler('verifyMessage', new VerifyMessageHandler(this.messageSigningService).handle)
+    registerHandler('createPsbt', new CreatePsbtHandler(this.psbtService).handle)
+    registerHandler('decodePsbt', new DecodePsbtHandler(this.psbtService).handle)
+    registerHandler('signPsbt', new SignPsbtHandler(this.psbtService).handle)
+    registerHandler('combinePsbts', new CombinePsbtsHandler(this.psbtService).handle)
+    registerHandler('finalizePsbt', new FinalizePsbtHandler(this.psbtService).handle)
+    registerHandler('broadcastPsbt', new BroadcastPsbtHandler(this.psbtService).handle)
+    registerHandler('openPsbtFile', new OpenPsbtFileHandler(this.psbtService).handle)
+    registerHandler('savePsbtFile', new SavePsbtFileHandler(this.psbtService).handle)
     registerHandler('getTxLockStatus', new GetTxLockStatusHandler(this.coreLockService).handle)
     registerHandler('estimateFee', new EstimateFeeHandler(this.feeService).handle)
     registerHandler('previewTransaction', new PreviewTransactionHandler(this.feeService).handle)
@@ -411,6 +429,7 @@ export class WalletBackend {
     const platformAddressDAO = new PlatformAddressDAO(knex)
     this.walletCredentialsService = new WalletCredentialsService(walletDAO, addressDAO, platformAddressDAO, masternodeKeyDAO, calibratedIterations)
     this.messageSigningService = new MessageSigningService(walletDAO, addressDAO, masternodeKeyDAO)
+    this.psbtService = new PsbtService(walletDAO, addressDAO, masternodeKeyDAO, transactionDAO, providers, coreTransactionService, this.walletSyncService, preferences)
     this.identityService = new IdentityService(walletDAO, identityDAO, masternodeIdentityDAO, dashPayCache, this.platformWorkerService)
     const shieldedNoteDAO = new ShieldedNoteDAO(knex)
     const platformTransactionDAO = new PlatformTransactionDAO(knex)
