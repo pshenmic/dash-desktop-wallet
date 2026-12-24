@@ -61,13 +61,20 @@ class TestWindow extends EventEmitter {
 const launch = async (): Promise<TestWindow> => {
   vi.resetModules()
   vi.doMock('electron', () => ({
-    app: Object.assign(new EventEmitter(), { whenReady: async () => {}, quit: vi.fn(), getVersion: () => '0.0.0', getLocale: () => 'en-US', getGPUInfo: async () => ({}) }),
+    app: Object.assign(new EventEmitter(), {
+      whenReady: async () => {},
+      quit: vi.fn(),
+      getVersion: () => '0.0.0',
+      getLocale: () => 'en-US',
+      getGPUInfo: async () => ({}),
+      commandLine: { hasSwitch: () => false },
+    }),
     BrowserWindow: TestWindow,
     ipcMain: { handle: vi.fn() },
     nativeTheme: new EventEmitter(),
     dialog: { showErrorBox: vi.fn() },
     shell: {},
-    Menu: {},
+    Menu: { buildFromTemplate: vi.fn(() => ({ items: [] })), setApplicationMenu: vi.fn() },
     screen: {
       getPrimaryDisplay: () => ({ workAreaSize: { width: 1920, height: 1040 } }),
       getAllDisplays: () => [

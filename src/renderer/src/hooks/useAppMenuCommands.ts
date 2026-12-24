@@ -1,0 +1,127 @@
+import { useEffect, useMemo, useRef } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { navGroups } from '@renderer/constants'
+import { NAV_ITEM_COMMANDS } from '@renderer/constants/appMenu'
+import { DASHPAY_ROUTES } from '@renderer/constants/dashPay'
+import { IDENTITIES_ROUTES } from '@renderer/constants/identities'
+import { useAuth } from '@renderer/contexts/AuthContext'
+import { useBalanceVisibility } from '@renderer/hooks/useBalanceVisibility'
+import { setDebugMode, useDebugMode } from '@renderer/hooks/useDebugMode'
+import { useExportTransactions } from '@renderer/hooks/useExportTransactions'
+import { setThemePreference, useThemePreference } from '@renderer/hooks/useThemeController'
+import { setZoomPreference, useZoomPreference } from '@renderer/hooks/useZoomController'
+import type { AppMenuCommand } from '@renderer/types/AppMenu'
+import { deriveHiddenMenuCommands } from '@renderer/utils/appMenu'
+import { stepZoomPreference } from '@renderer/utils/zoom'
+
+export function useAppMenuCommands(onOpenAbout: () => void): void {
+  const navigate = useNavigate()
+  const { status, isAuthenticated, lock } = useAuth()
+  const walletId = status?.selectedWalletId ?? null
+  const network = status?.network ?? null
+
+  const debugMode = useDebugMode()
+  const themePreference = useThemePreference()
+  const zoomPreference = useZoomPreference()
+  const { isBalanceVisible, toggleBalanceVisibility } = useBalanceVisibility()
+  const { exportTransactions } = useExportTransactions(walletId, network)
+
+  const hiddenCommands = useMemo(
+    () => deriveHiddenMenuCommands(navGroups, NAV_ITEM_COMMANDS, debugMode),
+    [debugMode],
+  )
+
+  useEffect(() => {
+    void window.appMenu?.setState({
+      unlocked: isAuthenticated,
+      advancedMode: debugMode,
+      theme: themePreference,
+      balancesHidden: !isBalanceVisible,
+      hiddenCommands,
+    })
+  }, [isAuthenticated, debugMode, themePreference, isBalanceVisible, hiddenCommands])
+
+  const handleCommandRef = useRef<(command: AppMenuCommand) => void>(() => {})
+  handleCommandRef.current = (command: AppMenuCommand): void => {
+    switch (command) {
+      case 'lock-wallet':
+        if (isAuthenticated) lock()
+        return
+      case 'export-transactions':
+        if (isAuthenticated) void exportTransactions()
+        return
+      case 'open-settings':
+        if (isAuthenticated) navigate('/settings')
+        return
+      case 'toggle-balances':
+        if (isAuthenticated) toggleBalanceVisibility()
+        return
+      case 'theme-system':
+        setThemePreference('system')
+        return
+      case 'theme-light':
+        setThemePreference('light')
+        return
+      case 'theme-dark':
+        setThemePreference('dark')
+        return
+      case 'zoom-in':
+        setZoomPreference(stepZoomPreference(zoomPreference, 'in'))
+        return
+      case 'zoom-out':
+        setZoomPreference(stepZoomPreference(zoomPreference, 'out'))
+        return
+      case 'zoom-reset':
+        setZoomPreference(stepZoomPreference(zoomPreference, 'reset'))
+        return
+      case 'go-dashboard':
+        if (isAuthenticated) navigate('/')
+        return
+      case 'go-transactions':
+        if (isAuthenticated) navigate('/transactions')
+        return
+      case 'go-send':
+        if (isAuthenticated) navigate('/send')
+        return
+      case 'go-receive':
+        if (isAuthenticated) navigate('/receive')
+        return
+      case 'go-addresses':
+        if (isAuthenticated) navigate('/addresses')
+        return
+      case 'go-identities':
+        if (isAuthenticated) navigate(IDENTITIES_ROUTES.root)
+        return
+      case 'go-dashpay':
+        if (isAuthenticated) navigate(DASHPAY_ROUTES.root)
+        return
+      case 'go-back':
+        navigate(-1)
+        return
+      case 'go-forward':
+        navigate(1)
+        return
+      case 'connection-settings':
+        if (isAuthenticated) navigate('/connection-settings')
+        return
+      case 'application-logs':
+        if (isAuthenticated) navigate('/settings/logs')
+        return
+      case 'toggle-advanced-mode':
+        setDebugMode(!debugMode)
+        return
+      case 'about':
+        onOpenAbout()
+        return
+    }
+  }
+
+  useEffect(() => {
+    const unsubscribe = window.appMenu?.onCommand((command) => {
+      handleCommandRef.current(command)
+    })
+    return () => {
+      unsubscribe?.()
+    }
+  }, [])
+}

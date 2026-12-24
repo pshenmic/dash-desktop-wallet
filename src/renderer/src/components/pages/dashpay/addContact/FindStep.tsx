@@ -57,7 +57,7 @@ export default function FindStep({
     groupRef.current?.querySelector<HTMLButtonElement>(`[data-identifier="${next.identifier}"]`)?.focus()
   }
 
-  const listHeight = readiness.readiness === DashPayReadiness.Ready ? 'max-h-[calc(100dvh-42rem)] min-h-48' : 'max-h-[calc(100dvh-47.5rem)] min-h-28'
+  const listHeight = readiness.readiness === DashPayReadiness.Ready ? 'max-h-[calc(var(--app-vh)-42rem)] min-h-48' : 'max-h-[calc(var(--app-vh)-47.5rem)] min-h-28'
 
   let panel: React.JSX.Element
   if (query.trim() === '') {

@@ -112,7 +112,7 @@ export default function P2pWarmupScreen({ gatePhase }: P2pWarmupScreenProps): Re
 
   return (
     <div
-      className={`fixed inset-0 z-50 flex flex-col justify-between overflow-hidden select-none overlay-fade-in transition-[opacity,transform] ease-out ${
+      className={`fixed inset-x-0 bottom-0 top-[var(--titlebar-h)] z-50 flex flex-col justify-between overflow-hidden select-none overlay-fade-in transition-[opacity,transform] ease-out ${
         isExiting ? 'pointer-events-none scale-[1.015] opacity-0' : 'scale-100 opacity-100'
       }`}
       style={{ transitionDuration: `${transitionDurationMs}ms` }}
