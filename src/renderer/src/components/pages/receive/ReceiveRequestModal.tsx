@@ -1,10 +1,15 @@
 import { Button, HighlightedIdentifier, Text } from '@renderer/components/dash-ui-kit-extended'
 import CopyButton from '@renderer/components/ui/CopyButton'
+import CustomBadge from '@renderer/components/ui/CustomBadge'
 import DashBigNumber from '@renderer/components/ui/DashBigNumber'
 import HashField from '@renderer/components/ui/HashField'
 import Modal from '@renderer/components/ui/Modal'
 import { toast } from '@renderer/components/ui/Toast'
-import { ADDRESS_ROW_FIAT_CLASS, ADDRESS_ROW_IDENTIFIER_CLASS } from '@renderer/constants/addressRow'
+import {
+  ADDRESS_ROW_FIAT_CLASS,
+  ADDRESS_ROW_IDENTIFIER_CLASS,
+  ADDRESS_ROW_LOCKED_BADGE,
+} from '@renderer/constants/addressRow'
 import { DASH_UNIT } from '@renderer/constants/balance'
 import { RECEIVE_INVOICE_ADDRESS_LABELS } from '@renderer/constants/receiveInvoice'
 import { RECEIVE_MODAL_COPY } from '@renderer/constants/receivePage'
@@ -25,6 +30,7 @@ export default function ReceiveRequestModal({
 
   if (!request) return null
 
+  const locksIncoming = request.kind === 'core' && request.lockIncoming
   const amountDash = receiveRequestAmountDash(request.amountDuffs)
   const paymentUri = corePaymentUri(request.address, amountDash, request.label)
   const modalTitle = request.label
@@ -74,6 +80,9 @@ export default function ReceiveRequestModal({
                 <HighlightedIdentifier className={`${ADDRESS_ROW_IDENTIFIER_CLASS} text-right`}>
                   {request.address}
                 </HighlightedIdentifier>
+                {locksIncoming && (
+                  <CustomBadge text={ADDRESS_ROW_LOCKED_BADGE} variant={"warning"} size={"xs"} className={"shrink-0"} />
+                )}
                 <CopyButton text={request.address} className={"shrink-0"} />
               </div>
             </div>

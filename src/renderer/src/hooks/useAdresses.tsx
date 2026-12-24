@@ -23,6 +23,14 @@ export function useAdresses(walletId: string | undefined, refreshIntervalMs?: nu
   return { receiving: data.receiving, change: data.change, loading, err }
 }
 
+export function useWalletAddressSet(walletId: string | undefined): ReadonlySet<string> {
+  const { receiving, change } = useAdresses(walletId)
+  return useMemo(
+    () => new Set([...receiving, ...change].map(entry => entry.address)),
+    [receiving, change],
+  )
+}
+
 export function prefetchAddresses(walletId: string): Promise<void> {
   return prefetchAsyncCache('addresses', walletId, () => fetchAddresses(walletId))
 }

@@ -12,6 +12,7 @@ import { useAuth } from '@renderer/contexts/AuthContext'
 import { TransferOperation } from '@renderer/enums/TransferOperation'
 import { TxEndpointKind } from '@renderer/enums/TxEndpointKind'
 import { refreshIdentities } from '@renderer/hooks/useIdentities'
+import { useNow } from '@renderer/hooks/useNow'
 import { useOperationFee } from '@renderer/hooks/useOperationFee'
 import type { DashPayNavigationState } from '@renderer/types/DashPay'
 import type { KeysAddedResult } from '@renderer/types/IdentityKeys'
@@ -30,7 +31,8 @@ export default function EnableDashPayModal({ open, onClose, identity }: EnableDa
   const network = status?.network ?? null
   const navigate = useNavigate()
   const location = useLocation()
-  const readiness = useMemo(() => dashPayReadiness(identity), [identity])
+  const now = useNow()
+  const readiness = useMemo(() => dashPayReadiness(identity, now), [identity, now])
   const keys = readiness.missingKeys
   const name = identityLabel(identity)
   const balance = identity.balance.amount

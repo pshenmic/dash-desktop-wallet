@@ -26,6 +26,10 @@ export interface IdentityKeyRequest {
   purpose: CreatableKeyPurpose
   securityLevel: CreatableKeySecurityLevel
   contractBounds: IdentityKeyBounds | null
+  // A key carrying either is a V1 key (platform v14+): it can spend at most
+  // this many credits and stops working at this millisecond timestamp.
+  totalBudget?: bigint | null
+  expiresAt?: number | null
 }
 
 // One identity update: keys to derive and add, and ids of keys to disable.
@@ -52,4 +56,7 @@ export interface IdentityKey {
   // When it was disabled, in milliseconds; null while it is in use.
   disabledAt: number | null
   contractBounds: IdentityKeyBounds | null
+  // Limits on a V1 key; both null unless it carries one.
+  totalBudget: bigint | null
+  expiresAt: number | null
 }

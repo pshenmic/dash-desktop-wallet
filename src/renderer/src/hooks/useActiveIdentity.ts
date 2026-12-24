@@ -7,6 +7,7 @@ import { readStoredIdentity, writeStoredIdentity } from '@renderer/utils/dashPay
 import { dashPayReadiness } from '@renderer/utils/dashPayReadiness'
 import { withParams } from '@renderer/utils/searchParams'
 import { refreshIdentities, useIdentities } from './useIdentities'
+import { useNow } from './useNow'
 
 export function useActiveIdentity() {
   const { status } = useAuth()
@@ -14,6 +15,7 @@ export function useActiveIdentity() {
   const { identities: unordered, loading, err } = useIdentities(walletId)
   const [searchParams, setSearchParams] = useSearchParams()
   const requested = searchParams.get(DASHPAY_PARAMS.identity)
+  const now = useNow()
 
   const identities = useMemo(
     () => [...unordered].sort((a, b) => a.identityIndex - b.identityIndex),
@@ -24,11 +26,12 @@ export function useActiveIdentity() {
       identities,
       requested,
       stored: walletId === undefined ? null : readStoredIdentity(walletId),
+      now,
     }),
-    [identities, requested, walletId]
+    [identities, requested, walletId, now]
   )
   const identity = resolution.identity
-  const readiness = useMemo(() => (identity == null ? null : dashPayReadiness(identity)), [identity])
+  const readiness = useMemo(() => (identity == null ? null : dashPayReadiness(identity, now)), [identity, now])
   const resolved = identity?.identifier ?? null
 
   useEffect(() => {

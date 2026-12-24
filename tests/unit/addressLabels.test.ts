@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { bech32m, createBase58check } from '@scure/base'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { DestinationKind } from '../../src/renderer/src/enums/DestinationKind'
-import { resolveAddressLabel } from '../../src/renderer/src/utils/addressLabels'
+import { resolveAddressLabel, matchesAddressQuery } from '../../src/renderer/src/utils/addressLabels'
 import { classifyDestinationAddress } from '../../src/renderer/src/utils/destinationAddress'
 
 const base58check = createBase58check(sha256)
@@ -55,5 +55,29 @@ describe('classifyDestinationAddress', () => {
   it('returns null for empty or unrecognized values', () => {
     expect(classifyDestinationAddress('   ', 'testnet')).toBeNull()
     expect(classifyDestinationAddress('not-an-address', 'testnet')).toBeNull()
+  })
+})
+
+describe('matchesAddressQuery', () => {
+  it('matches everything for empty or whitespace-only queries', () => {
+    expect(matchesAddressQuery(testnetCore, null, '')).toBe(true)
+    expect(matchesAddressQuery(testnetCore, 'Treasury', '   ')).toBe(true)
+  })
+
+  it('matches Core, Platform, and Shielded addresses case-insensitively', () => {
+    expect(matchesAddressQuery(testnetCore, null, testnetCore.slice(2, 10).toUpperCase())).toBe(true)
+    expect(matchesAddressQuery(testnetPlatform, null, 'tdash1')).toBe(true)
+    expect(matchesAddressQuery(shieldedAddress, null, shieldedAddress)).toBe(true)
+    expect(matchesAddressQuery(mainnetCore, null, 'missing-address')).toBe(false)
+  })
+
+  it('matches manual and Receive labels case-insensitively and ignores blank labels', () => {
+    const resolvedManual = resolveAddressLabel('Cold Storage', null)
+    const resolvedReceive = resolveAddressLabel('Manual', 'Invoice #42')
+    expect(matchesAddressQuery(testnetCore, resolvedManual.label, '  storage ')).toBe(true)
+    expect(matchesAddressQuery(testnetCore, resolvedReceive.label, 'invoice')).toBe(true)
+    expect(matchesAddressQuery(testnetCore, resolvedReceive.label, 'manual')).toBe(false)
+    expect(matchesAddressQuery(testnetCore, null, 'treasury')).toBe(false)
+    expect(matchesAddressQuery(testnetCore, '   ', '   treasury  ')).toBe(false)
   })
 })

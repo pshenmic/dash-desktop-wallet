@@ -20,7 +20,7 @@ export async function identityUpdateKeys(payload: Payload, ctx: OperationContext
   const existing = identity.getPublicKeys()
   const refusal = identityKeysUpdateError({add, disable}, existing.map(key => ({
     keyId: key.keyId, securityLevel: key.securityLevel, disabled: key.disabledAt != null,
-  })))
+  })), Date.now())
   if (refusal != null) throw new OperationError(refusal, 'internal')
 
   if (BigInt(identity.balance) < identityUpdateKeysFee({add, disable}, existing).feeCredits) {
@@ -43,7 +43,7 @@ export async function identityUpdateKeys(payload: Payload, ctx: OperationContext
 
   const inCreation = (signable?: Uint8Array): IdentityPublicKeyInCreationWASM[] => added.map(({keyId, key, privateKey, publicKey}) =>
     new IdentityPublicKeyInCreationWASM(keyId, key.purpose, key.securityLevel, 'ECDSA_SECP256K1', false, publicKey,
-      signable == null ? undefined : privateKey.sign(signable), contractBoundsWASM(key.contractBounds)))
+      signable == null ? undefined : privateKey.sign(signable), contractBoundsWASM(key.contractBounds), key.totalBudget ?? undefined, key.expiresAt ?? undefined))
 
   ctx.progress('signing', 0, 0)
   const identityNonce = await sdk.identities.getIdentityNonce(identifier) + 1n

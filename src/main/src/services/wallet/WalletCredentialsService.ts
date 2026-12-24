@@ -6,10 +6,11 @@ import {WalletDAO} from '../../database/WalletDAO'
 import {MasternodeKeyDAO} from '../../database/MasternodeKeyDAO'
 import {AddressKeyInfo} from '../../types/Address'
 import {Network} from '../../types/Network'
-import {COIN_TYPE, PLATFORM_ACCOUNT} from '../../constants/addresses'
+import {COIN_TYPE, MASTERNODE_PLATFORM_KEY_BATCH, MASTERNODE_PLATFORM_KEY_GAP, PLATFORM_ACCOUNT} from '../../constants/addresses'
 import {decryptMnemonic, encryptMnemonic} from '../../utils'
 import {coreAccountPath} from '../../utils/addressDiscovery'
 import {masternodeKeys} from '../../utils/masternodeKeys'
+import {platformNodeKeyRows} from '../../utils/platformNodeKeys'
 import {derivePath256} from '../../utils/dashPayKeys'
 import {requireWallet} from '../../utils/requireWallet'
 import {withUnlockedWallet} from '../../utils/walletSeed'
@@ -23,18 +24,18 @@ const log = new Logger('credentials')
 export class WalletCredentialsService {
   private walletDAO: WalletDAO
   private addressDAO: AddressDAO
-  private masternodeKeyDAO: MasternodeKeyDAO
   private platformAddressDAO: PlatformAddressDAO
+  private masternodeKeyDAO: MasternodeKeyDAO
   private pbkdf2Iterations: number
   // Derivation only — a DashPlatformSDK would build a gRPC pool and fetch the
   // evonode list to do local maths.
   private keyPair = new KeyPairController()
 
-  constructor(walletDAO: WalletDAO, addressDAO: AddressDAO, masternodeKeyDAO: MasternodeKeyDAO, platformAddressDAO: PlatformAddressDAO, pbkdf2Iterations: number) {
+  constructor(walletDAO: WalletDAO, addressDAO: AddressDAO, platformAddressDAO: PlatformAddressDAO, masternodeKeyDAO: MasternodeKeyDAO, pbkdf2Iterations: number) {
     this.walletDAO = walletDAO
     this.addressDAO = addressDAO
-    this.masternodeKeyDAO = masternodeKeyDAO
     this.platformAddressDAO = platformAddressDAO
+    this.masternodeKeyDAO = masternodeKeyDAO
     this.pbkdf2Iterations = pbkdf2Iterations
   }
 
@@ -86,16 +87,25 @@ export class WalletCredentialsService {
     }
 
     const isValid = await this.mnemonicMatchesWallet(walletId, wallet.network, decryptedMnemonic)
+    if (!isValid) return false
 
-    // Backfill for wallets created before the xpubs were persisted. This is the
-    // only routine path that holds the seed, so it is where they can be filled.
-    const hasMasternodeKeys = isValid && await this.masternodeKeyDAO.hasKeys(walletId)
-    if (isValid && (wallet.platformXpub == null || wallet.coreXpub == null || !hasMasternodeKeys)) {
+    // Backfill for wallets created before the xpubs or key material were
+    // persisted. This is the only routine path that holds the seed, so it is
+    // where they can be filled and where the platform key pool grows.
+    const hasMasternodeKeys = await this.walletDAO.hasMasternodeKeys(walletId)
+    const platformKeys = await this.masternodeKeyDAO.getPlatformNodeKeyStats(walletId)
+    if (wallet.platformXpub == null || wallet.coreXpub == null || !hasMasternodeKeys ||
+        platformKeys.unused < MASTERNODE_PLATFORM_KEY_GAP) {
       const seed = this.keyPair.mnemonicToSeed(decryptedMnemonic)
       const hdKey = this.keyPair.seedToHdKey(seed, wallet.network)
 
       if (!hasMasternodeKeys) {
-        await this.masternodeKeyDAO.saveKeys(walletId, masternodeKeys(seed, wallet.network))
+        await this.walletDAO.saveMasternodeKeys(walletId, masternodeKeys(seed, wallet.network))
+      }
+
+      if (platformKeys.unused < MASTERNODE_PLATFORM_KEY_GAP) {
+        await this.masternodeKeyDAO.savePlatformNodeKeys(walletId,
+          platformNodeKeyRows(seed, wallet.network, platformKeys.highest + 1, MASTERNODE_PLATFORM_KEY_BATCH))
       }
 
       if (wallet.platformXpub == null) {
@@ -109,7 +119,7 @@ export class WalletCredentialsService {
       }
     }
 
-    return isValid
+    return true
   }
 
   async verifyWalletMnemonic(walletId: string, mnemonic: string): Promise<boolean> {

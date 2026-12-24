@@ -1,4 +1,4 @@
-import {FinalCommitment, MnListDiff, MnType, NetInfoPurpose, NetInfoType} from 'dash-core-p2p'
+import {MnListDiff, MnType, NetInfoPurpose, NetInfoType} from 'dash-core-p2p'
 import type {NetAddress, SimplifiedMNListEntry} from 'dash-core-p2p'
 import {TransactionType, utils as sdkUtils} from 'dash-core-sdk'
 import type {Transaction} from 'dash-core-sdk'
@@ -8,8 +8,7 @@ import {hexToBytes} from '@noble/hashes/utils.js'
 import type {NetworkMasternode} from '../../src/types/Masternode'
 import type {Network} from '../../src/types/Network'
 import type {PayoutUpdate, ProviderRegistration} from '../types/masternodeList'
-import {wireToDisplayHex} from './byteOrder'
-import {hashHeaderRaw} from './pow'
+import {isZeroHash} from './byteOrder'
 
 // Null when the entries do not hash to the merkleRootMNList the coinbase commits to.
 export function evonodeDapiUrls(diff: MnListDiff): string[] | null {
@@ -30,33 +29,18 @@ export function quorumKey({llmqType, quorumHash}: {llmqType: number; quorumHash:
   return `${llmqType}:${quorumHash}`
 }
 
-// The quorum set after applying `diff` to `previous`, or null unless `header`
-// proves the diff's coinbase and that coinbase's merkleRootQuorums covers the set.
-export function committedQuorums(diff: MnListDiff, header: Uint8Array, previous: FinalCommitment[]): FinalCommitment[] | null {
-  const deleted = new Set(diff.deletedQuorums.map(quorumKey))
-  const quorums = [...previous.filter(quorum => !deleted.has(quorumKey(quorum))), ...diff.newQuorums]
-  return MnListDiff.calcMerkleRootQuorums(quorums) === diff.merkleRootQuorums &&
-    diff.calcBlockMerkleRoot() === wireToDisplayHex(header.subarray(36, 68)) ? quorums : null
-}
-
-// A full list (zero base) is trusted only when `header`, the block at its
-// coinbase height on our own chain, proves the coinbase and that coinbase's
-// merkleRootMNList covers every entry.
-export function listCommitted(diff: MnListDiff, header: Uint8Array): boolean {
-  return !/[^0]/.test(diff.baseBlockHash) &&
-    hashHeaderRaw(header) === diff.blockHash &&
-    diff.calcBlockMerkleRoot() === wireToDisplayHex(header.subarray(36, 68)) &&
-    diff.merkleRootMNList === MnListDiff.calcMerkleRootMNList(diff.mnList)
-}
-
 // Null unless `tx` is the ProRegTx of `proTxHash`. A null collateral outpoint
 // names an output of the ProRegTx itself, the only case its address is known.
 export function providerRegistration(tx: Transaction, proTxHash: string, height: number, network: Network): ProviderRegistration | null {
   if (tx.type !== TransactionType.TRANSACTION_PROVIDER_REGISTER || tx.hash() !== proTxHash) return null
   const payload = tx.extraPayload as ProRegTX
   const {txId, vOut} = payload.collateralOutpoint
-  const internal = !/[^0]/.test(txId)
+  const internal = isZeroHash(txId)
   const shares = payload.shares ?? []
+  const sharedPayout = shares
+    .map(share => (share.scriptReward.bytes().length > 0 ? share.scriptReward : share.scriptRefund).getAddress(network))
+    .filter((address): address is string => address != null)
+    .join(', ')
   return {
     height,
     isEvo: payload.type === MnType.Evo,
@@ -65,7 +49,7 @@ export function providerRegistration(tx: Transaction, proTxHash: string, height:
     collateralAddress: internal ? tx.outputs[vOut]?.getAddress(network) ?? null : null,
     // A shared registration's top-level owner key is null; its owners are the shares'.
     ownerAddress: shares.length > 0 ? null : payload.getOwnerAddress(network),
-    payouts: [{height, address: payload.getPayoutAddress(network) ?? null}],
+    payouts: [{height, address: shares.length > 0 ? sharedPayout || null : payload.getPayoutAddress(network) ?? null}],
     platformP2PPort: payload.platformP2PPort ?? null,
     shares: shares.map(share => ({ownerAddress: share.getOwnerAddress(network), amountDuffs: Number(share.amount)})),
   }
@@ -97,6 +81,7 @@ export function listedMasternode(entry: SimplifiedMNListEntry, registration: Pro
     collateralVout: registration?.collateralVout ?? null,
     collateralAddress: registration?.collateralAddress ?? null,
     serviceAddress: entry.address == null ? null : hostPort(entry.address),
+    countryCode: null,
     payeeAddress: registration?.payouts.at(-1)?.address ?? null,
     ownerAddress: registration?.ownerAddress ?? null,
     votingAddress: sdkUtils.publicKeyHashToAddress(hexToBytes(entry.keyIDVoting), network),

@@ -1,4 +1,5 @@
 import {COIN_TYPE, IDENTITY_SCAN_LIMIT} from '../constants/addresses'
+import {MAX_KEY_BUDGET_CREDITS} from '../constants/credits'
 import {Network} from '../types/Network'
 import {DerivedKeyHash, IdentityKeyDescriptor, IdentityKeysUpdate} from '../types/IdentityKeys'
 import {PlatformWorkerService} from '../services/platform/PlatformWorkerService'
@@ -55,11 +56,23 @@ export function matchIdentityKey(
 export function identityKeysUpdateError(
   {add, disable}: IdentityKeysUpdate,
   existing: Array<{keyId: number; securityLevel: string; disabled: boolean}>,
+  now: number,
 ): string | null {
   for (const keyId of disable) {
     const key = existing.find(candidate => candidate.keyId === keyId)
     if (key == null) return `This identity has no key ${keyId}`
     if (key.disabled) return `Key ${keyId} is already disabled`
+  }
+
+  for (const {purpose, securityLevel, totalBudget, expiresAt} of add) {
+    if (totalBudget == null && expiresAt == null) continue
+    if (purpose !== 'AUTHENTICATION' || securityLevel === 'MASTER') {
+      return 'A budget or an expiry is allowed only on an authentication key below MASTER'
+    }
+    if (totalBudget != null && (totalBudget <= 0n || totalBudget > MAX_KEY_BUDGET_CREDITS)) {
+      return `A key budget must be between 1 and ${MAX_KEY_BUDGET_CREDITS} credits`
+    }
+    if (expiresAt != null && expiresAt <= now) return 'A key expiry must be in the future'
   }
 
   const added = add.filter(key => key.securityLevel === 'MASTER').length

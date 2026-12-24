@@ -26,6 +26,12 @@ export const addressesPage: AddressesPage = {
   shieldedSharedBalance: 'All shielded addresses share one private balance.',
 }
 
+export const ADDRESSES_SEARCH_COPY = {
+  label: 'Search addresses',
+  placeholder: 'Search label or address',
+  noMatch: 'No matching addresses',
+} as const
+
 export const addressFormCopy = {
   platformPrompt: 'Enter your wallet password to show Platform addresses.',
   shieldedPrompt: 'Enter your wallet password to show your shielded addresses.',

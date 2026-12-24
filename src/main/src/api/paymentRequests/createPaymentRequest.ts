@@ -8,7 +8,7 @@ export class CreatePaymentRequestHandler {
     this.paymentRequestService = paymentRequestService
   }
 
-  handle = async (_event: IpcMainInvokeEvent, walletId: string, address: string, amountDuffs: bigint | null, label: string | null, message: string | null): Promise<void> => {
-    return this.paymentRequestService.createRequest(walletId, address, amountDuffs, label, message)
+  handle = async (_event: IpcMainInvokeEvent, walletId: string, address: string, amountDuffs: bigint | null, label: string | null, message: string | null, lockIncoming = false): Promise<void> => {
+    return this.paymentRequestService.createRequest(walletId, address, amountDuffs, label, message, lockIncoming)
   }
 }

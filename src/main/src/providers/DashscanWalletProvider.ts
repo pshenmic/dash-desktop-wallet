@@ -7,15 +7,22 @@ import {Transaction} from '../types/Transaction'
 import {AddressDAO} from '../database/AddressDAO'
 import {TransactionDAO} from '../database/TransactionDAO'
 import {WalletDAO} from '../database/WalletDAO'
-import {dashscanToWalletTransactions} from '../utils/dashscanTransactions'
+import {dashscanDuffs, dashscanToWalletTransactions} from '../utils/dashscanTransactions'
 import {dedupeTransactions} from '../utils/dedupeTransactions'
 import {networkMasternode} from '../utils/masternodes'
-import {MasternodeKeyFilter, NetworkMasternode} from '../types/Masternode'
+import {dashscanProposal, isStaleProposal} from '../utils/governance'
+import {Proposal, ProposalTally} from '../types/Governance'
+import {MasternodeHistory, MasternodeKeyFilter, MasternodeNetworkSnapshot, NetworkMasternode} from '../types/Masternode'
+import {GeoIPLookup} from '../types/GeoIP'
 import {
   DashscanAddressInfo,
+  DashscanBlockReward,
+  DashscanChainStats,
   DashscanCursorPage,
   DashscanMasternode,
+  DashscanMasternodeStats,
   DashscanPage,
+  DashscanProposal,
   DashscanTransaction,
   DashscanUTXO,
   DashscanXpubAddress,
@@ -55,6 +62,7 @@ export class DashscanWalletProvider implements WalletProvider {
     private readonly addressDAO: AddressDAO,
     private readonly walletDAO: WalletDAO,
     private readonly transactionDAO: TransactionDAO,
+    private readonly geoIP: GeoIPLookup = {countryCode: () => null},
   ) {
     this.request = {
       baseUrl: DASHSCAN_BASE_URLS[network],
@@ -92,6 +100,42 @@ export class DashscanWalletProvider implements WalletProvider {
   // Pending transactions ride along on the first page only, so the walk has to
   // start without a cursor to see them.
   async getWalletTransactions(): Promise<Transaction[]> {
+    const collected = await this.walletTransactionRows()
+    const [owned, firstSeen] = await Promise.all([
+      this.allWalletAddresses(),
+      this.transactionDAO.getFirstSeenTimes(this.walletId),
+    ])
+    return dedupeTransactions(dashscanToWalletTransactions(collected, this.walletId, owned, firstSeen))
+  }
+
+  async getRegisteredPlatformNodeIds(): Promise<Set<string>> {
+    const [collected, {resultSet}] = await Promise.all([
+      this.xpubTransactionRows(),
+      requestJson<DashscanPage<DashscanMasternode>>(this.request, '/masternodes?type=EVO'),
+    ])
+    const ids = new Set<string>()
+    for (const row of resultSet) if (row.platformNodeId != null) ids.add(row.platformNodeId.toLowerCase())
+    for (const tx of collected) {
+      const nodeId = tx.extraPayload?.platformNodeID
+      if (nodeId != null) ids.add(nodeId.toLowerCase())
+    }
+    return ids
+  }
+
+  private xpubRows: Promise<DashscanTransaction[]> | null = null
+  private walletRows: Promise<DashscanTransaction[]> | null = null
+
+  private xpubTransactionRows(): Promise<DashscanTransaction[]> {
+    return this.xpubRows ??= this.fetchXpubTransactionRows()
+  }
+
+  private walletTransactionRows(): Promise<DashscanTransaction[]> {
+    return this.walletRows ??= this.fetchWalletTransactionRows()
+  }
+
+  // A ProRegTx's payout and change touch the core xpub, so the platform check
+  // does not need a request per DashPay address.
+  private async fetchXpubTransactionRows(): Promise<DashscanTransaction[]> {
     const xpub = await this.requireXpub()
     const collected: DashscanTransaction[] = []
     let cursor: string | null = null
@@ -109,21 +153,27 @@ export class DashscanWalletProvider implements WalletProvider {
       if (pagination.nextCursor == null || pagination.nextCursor === cursor) break
       cursor = pagination.nextCursor
     }
+    return collected
+  }
+
+  private async pagedTransactions(path: string, maxPages = XPUB_MAX_PAGES): Promise<DashscanTransaction[]> {
+    const collected: DashscanTransaction[] = []
+    for (let page = 1; page <= maxPages; page++) {
+      const {resultSet} = await requestJson<DashscanPage<DashscanTransaction>>(
+        this.request, `${path}?page=${page}&limit=${XPUB_PAGE_LIMIT}&order=desc`)
+      collected.push(...resultSet)
+      if (resultSet.length < XPUB_PAGE_LIMIT) break
+    }
+    return collected
+  }
+
+  private async fetchWalletTransactionRows(): Promise<DashscanTransaction[]> {
+    const collected = [...await this.xpubTransactionRows()]
     const used = (await this.addressInfo(await this.dashPayAddresses())).filter(info => info.txCount > 0)
     for (const {address} of used) {
-      for (let page = 1; page <= XPUB_MAX_PAGES; page++) {
-        const {resultSet} = await requestJson<DashscanPage<DashscanTransaction>>(
-          this.request, `/address/${address}/transactions?page=${page}&limit=${XPUB_PAGE_LIMIT}&order=desc`)
-        collected.push(...resultSet)
-        if (resultSet.length < XPUB_PAGE_LIMIT) break
-      }
+      collected.push(...await this.pagedTransactions(`/address/${address}/transactions`))
     }
-
-    const [owned, firstSeen] = await Promise.all([
-      this.allWalletAddresses(),
-      this.transactionDAO.getFirstSeenTimes(this.walletId),
-    ])
-    return dedupeTransactions(dashscanToWalletTransactions(collected, this.walletId, owned, firstSeen))
+    return collected
   }
 
   // No wallet-wide endpoint carries per-address balance or tx count.
@@ -293,6 +343,7 @@ export class DashscanWalletProvider implements WalletProvider {
   async nextUnusedAddress(exclude: Set<string> = new Set()): Promise<string> {
     const { receiving } = await this.addressDAO.getAddressesByWalletId(this.walletId)
     if (receiving.length === 0) throw new Error('Wallet has no receiving addresses')
+
     const unused = receiving.find(a => !a.isUsed && !exclude.has(a.address))
     return (unused ?? receiving[receiving.length - 1]).address
   }
@@ -328,17 +379,93 @@ export class DashscanWalletProvider implements WalletProvider {
     return infos.filter(info => info.txCount > 0).map(info => info.address)
   }
 
+  countryCode(serviceAddress: string | null): string | null {
+    return this.geoIP.countryCode(serviceAddress)
+  }
+
   // Without a limit the endpoint answers every match in one page.
   async getMasternodes(filter: MasternodeKeyFilter, values: string[]): Promise<NetworkMasternode[]> {
     const pages = await Promise.all(this.chunkAddresses(values).map(chunk =>
       requestJson<DashscanPage<DashscanMasternode>>(this.request, `/masternodes?${DASHSCAN_MASTERNODE_FILTER[filter]}=${chunk.join(',')}`)
     ))
-    return pages.flatMap(({resultSet}) => resultSet.map(networkMasternode))
+    return pages.flatMap(({resultSet}) => resultSet.map(row => {
+      const node = networkMasternode(row)
+      return {...node, countryCode: node.countryCode ?? this.geoIP.countryCode(node.serviceAddress)}
+    }))
+  }
+
+  async getMasternodeSnapshot(): Promise<MasternodeNetworkSnapshot | null> {
+    const [stats, chain] = await Promise.all([
+      requestJson<DashscanMasternodeStats>(this.request, '/masternodes/stats'),
+      requestJson<DashscanChainStats>(this.request, '/chain/stats'),
+    ])
+    const reward = chain.latestHeight == null
+      ? null
+      : await requestJson<DashscanBlockReward>(this.request, `/blocks/${chain.latestHeight}/reward`)
+    return {
+      total: stats.regular + stats.evo,
+      regular: stats.regular,
+      evo: stats.evo,
+      regularEnabled: stats.regularEnabled,
+      evoEnabled: stats.evoEnabled,
+      blockTimeMs: chain.blockTime,
+      masternodeRewardDuffs: reward?.masternode == null ? null : BigInt(reward.masternode),
+      platformRewardDuffs: reward?.platform == null ? null : BigInt(reward.platform),
+    }
+  }
+
+  async getMasternodeHistory(proTxHash: string, payeeAddress?: string | null): Promise<MasternodeHistory> {
+    const hash = proTxHash.toLowerCase()
+    // Display history: three newest pages avoid walking hundreds of thousands of rows.
+    const rows = await this.pagedTransactions(`/masternode/${hash}/transactions`, 3)
+    const addresses = new Set(payeeAddress?.split(',').map(address => address.trim()).filter(Boolean) ?? [])
+    const payouts: MasternodeHistory['payouts'] = []
+    const providerTransactions: MasternodeHistory['providerTransactions'] = []
+    for (const tx of rows) {
+      const time = tx.timestamp == null ? 0 : Math.floor(Date.parse(tx.timestamp) / 1000)
+      const blockHeight = tx.blockHeight ?? 0
+      if (tx.type === 'COINBASE') {
+        const amountDuffs = (tx.vOut ?? [])
+          .filter(output => output.address != null && addresses.has(output.address))
+          .reduce((sum, output) => sum + dashscanDuffs(output.value), 0n)
+        if (amountDuffs > 0n) payouts.push({txid: tx.hash, blockHeight, time, amountDuffs})
+      } else if (tx.type?.startsWith('PROVIDER_')) {
+        const matches = tx.type === 'PROVIDER_REGISTRATION'
+          ? tx.hash.toLowerCase() === hash
+          : tx.extraPayload?.proTxHash?.toLowerCase() === hash
+        if (matches) providerTransactions.push({txid: tx.hash, type: tx.type, blockHeight, time})
+      }
+    }
+    return {proTxHash: hash, payouts, providerTransactions}
   }
 
   // Each list answer carries the live payout, so there is nothing to follow.
   async watchMasternodes(): Promise<string[]> {
     return []
+  }
+
+  // The endpoint serves triggers and long-ended proposals as well.
+  async getProposals(): Promise<Proposal[]> {
+    const now = Math.floor(Date.now() / 1000)
+    return (await this.proposalRows()).map(dashscanProposal).filter(proposal => !isStaleProposal(proposal, now, this.network))
+  }
+
+  async getProposalTally(proposalHash: string): Promise<ProposalTally> {
+    const row = (await this.proposalRows()).find(({hash}) => hash === proposalHash)
+    if (row == null) throw new Error(`Unknown proposal ${proposalHash}`)
+    return {yes: row.yesCount, no: row.noCount, abstain: row.abstainCount}
+  }
+
+  async getProposalVotes(): Promise<null> {
+    return null
+  }
+
+  // Every read asks Dashscan afresh.
+  async refreshGovernance(): Promise<void> {}
+
+  private async proposalRows(): Promise<DashscanProposal[]> {
+    const rows = await requestJson<DashscanProposal[]>(this.request, '/governance/proposals')
+    return rows.filter(({objectType}) => objectType === 'Proposal')
   }
 
   // A provider instance serves one operation, and getTransactions runs once per

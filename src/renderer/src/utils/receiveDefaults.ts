@@ -17,6 +17,7 @@ export function toReceiveRequest(request: PaymentRequestDto): ReceiveRequestDto 
     address: request.address,
     label: request.label,
     amountDuffs: request.amountDuffs,
+    lockIncoming: request.lockIncoming ?? false,
     createdAt: request.createdAt,
   }
 }

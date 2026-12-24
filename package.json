@@ -1,6 +1,6 @@
 {
   "name": "dash-desktop-wallet",
-  "version": "1.0.2",
+  "version": "1.1.0-rc.2",
   "description": "Desktop wallet (cross-platform) for Dash network",
   "main": "./out/main/index.js",
   "desktopName": "dash-desktop-wallet.desktop",
@@ -20,7 +20,8 @@
     "build:mac": "npm run build && electron-builder --mac --publish never",
     "build:linux": "npm run build && electron-builder --linux --publish never",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "postinstall": "install-electron"
   },
   "type": "module",
   "repository": {
@@ -49,6 +50,7 @@
     "dash-ui-kit": "1.0.94",
     "electron-log": "^5.4.4",
     "knex": "^3.3.0",
+    "mmdb-lib": "^3.0.2",
     "pshenmic-dpp": "2.1.1",
     "react-qr-code": "^2.0.18",
     "react-router-dom": "7.18.4",

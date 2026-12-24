@@ -111,6 +111,11 @@ const noopEvents = {
   evonodeDapiUrls: () => undefined,
   platformQuorums: () => undefined,
   masternodeList: () => undefined,
+  chainStats: () => undefined,
+  listedMasternodes: () => undefined,
+  proposals: () => undefined,
+  proposalVotes: () => undefined,
+  voteRelayed: () => undefined,
 }
 
 const start = (service: SyncService, peerOverrides: PeerOverrides): Promise<void> => service.start({

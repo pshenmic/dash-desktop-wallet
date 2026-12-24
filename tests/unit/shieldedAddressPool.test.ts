@@ -111,6 +111,7 @@ describe('ensureShieldedAddressPool', () => {
       amountDuffs: null,
       label: null,
       message: null,
+      lockIncoming: false,
       createdAt: 1_000,
     }))
 
@@ -143,6 +144,7 @@ describe('ensureShieldedAddressPool', () => {
         amountDuffs: null,
         label: 'Test',
         message: null,
+        lockIncoming: false,
         createdAt: 1_000,
       },
     ]

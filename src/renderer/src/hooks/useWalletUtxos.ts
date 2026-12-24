@@ -6,17 +6,19 @@ import { useConnectionModeContext } from '@renderer/contexts/ConnectionModeConte
 import type { WalletUtxosRequest, WalletUtxosResult, WalletUtxosSnapshot } from '@renderer/types/CoinControl'
 import { getErrorMessage } from '@renderer/utils/error'
 import { isWalletSyncInactive } from '@renderer/utils/walletSync'
+import { invalidateAsyncCachePrefix } from './useAsyncWithCache'
 
 export function useWalletUtxos(refreshKey = 0): WalletUtxosResult {
   const { status } = useAuth()
   const walletId = status?.selectedWalletId ?? null
+  const walletDataRevision = status?.walletDataRevision ?? 0
   const { syncIncomplete, desired: connectionType } = useConnectionModeContext()
   const localSnapshot = connectionType === 'p2p' && isWalletSyncInactive(status?.walletSync?.phase)
   const [snapshot, setSnapshot] = useState<WalletUtxosSnapshot | null>(null)
   const [reload, setReload] = useState(0)
   const request = useMemo<WalletUtxosRequest>(
-    () => ({walletId, syncIncomplete, localSnapshot, connectionType, refreshKey, reload}),
-    [walletId, syncIncomplete, localSnapshot, connectionType, refreshKey, reload],
+    () => ({walletId, syncIncomplete, localSnapshot, connectionType, walletDataRevision, refreshKey, reload}),
+    [walletId, syncIncomplete, localSnapshot, connectionType, walletDataRevision, refreshKey, reload],
   )
 
   useEffect(() => {
@@ -42,6 +44,7 @@ export function useWalletUtxos(refreshKey = 0): WalletUtxosResult {
     if (!walletId) return
     const nextLocked = !utxo.isLocked
     await API.setUtxoLocked(walletId, utxo.txid, utxo.vout, nextLocked)
+    invalidateAsyncCachePrefix('operation-fee', `${walletId}:`)
     setSnapshot(previous => {
       if (!previous || previous.request.walletId !== walletId) return previous
       return {

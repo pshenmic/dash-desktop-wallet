@@ -7,7 +7,7 @@ import { fetchTransactionOwnership } from '@renderer/hooks/useWalletTransactions
 
 function outgoingTransaction(): WalletTxDto {
   return {
-    walletId: 'wallet-1', txid: 'outgoing', address: 'Xrecipient', direction: -1,
+    walletId: 'wallet-1', txid: 'outgoing', address: 'Xrecipient', type: 'CLASSIC', direction: -1,
     inAmount: 200_000_000n, outAmount: 49_999_999n, transferAmount: 150_000_001n,
     usdAmount: '0.0', date: new Date('2026-08-19T09:00:00.000Z'), blockHeight: 0,
     size: 225, confirmations: 0, status: 'Locked', instantLocked: true, chainlocked: false, isLocal: true,
@@ -111,6 +111,7 @@ describe('mapWalletTransaction', () => {
       walletId: 'wallet-1',
       txid: '52061cb1e8bda9bc8083590be1daa3c6b30439724c0d2185e920f549d79fe247',
       address: 'XwalletOutput',
+      type: 'CLASSIC',
       direction: 1,
       inAmount: 0n,
       outAmount: 125000000n,
@@ -152,6 +153,7 @@ describe('mapWalletTransaction', () => {
       walletId: 'wallet-1',
       txid: 'outgoing',
       address: 'Xrecipient',
+      type: 'CLASSIC',
       direction: -1,
       inAmount: 200000000n,
       outAmount: 50000000n,
@@ -289,7 +291,7 @@ describe('asset lock history without a persisted link', () => {
     expect(platformInternalTransferFee(history.platform[0], ownership)).toBeNull()
     expect(mergeWalletTransactions([core], history.platform)).toEqual(expect.arrayContaining([
       expect.objectContaining({kind: 'core', title: 'Send', amount: 100_062_124n, direction: 'out'}),
-      expect.objectContaining({kind: 'platform', title: 'Address Funding From Asset Lock', amount: 100_000_000_000n, direction: 'in'}),
+      expect.objectContaining({kind: 'platform', title: 'Address Funding From Asset Lock', amount: 100_062_000_000n, direction: 'in'}),
     ]))
   })
 })

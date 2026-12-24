@@ -750,9 +750,6 @@ export default function IdentityRegistration(): React.JSX.Element {
         operation={operation}
         selection={appliedCoinControl}
         coreAddresses={coreAddresses}
-        coreAddressesLoading={coreAddressesLoading}
-        coreAddressesError={coreAddressesError}
-        onRetryCoreAddresses={() => invalidateAsyncCache('addresses', walletId)}
         utxos={utxos}
         utxosLoading={utxosLoading}
         utxosLocalSnapshot={utxosLocalSnapshot}

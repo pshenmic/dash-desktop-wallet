@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { IdentityKeyDto } from '../../src/renderer/src/api/types'
-import { DASHPAY_KEY_BOUNDS } from '../../src/renderer/src/constants/dashPay'
+import { DASHPAY_CONTRACT_ID, DASHPAY_KEY_BOUNDS } from '../../src/renderer/src/constants/dashPay'
 import { MASTER_KEY_REQUEST } from '../../src/renderer/src/constants/identityKeys'
 import { IdentityKeyAction, IdentityKeyDashPayImpact } from '../../src/renderer/src/enums/IdentityKeys'
 import { disableKeyDashPayImpact, identityKeyAction, identityKeyUpdate } from '../../src/renderer/src/utils/identityKeyActions'
 import { identityKeyLabel } from '../../src/renderer/src/utils/identityKeyRequests'
 
+const CUSTOM_CONTRACT_ID = 'GWRSAVFMjXx8HpQFaNJMqBV7MBgMK4br5UESsB4S31Ec'
+const NOW = 1_750_000_000_000
 const DISABLED_AT = 1_700_000_000_000
 
 function key(keyId: number, purpose: string, securityLevel: string, overrides: Partial<IdentityKeyDto> = {}): IdentityKeyDto {
@@ -45,16 +47,39 @@ describe('disableKeyDashPayImpact', () => {
   const spare = key(4, 'ENCRYPTION', 'MEDIUM', { contractBounds: DASHPAY_KEY_BOUNDS })
 
   it('says DashPay stops when the key is the last one of a kind it needs', () => {
-    expect(disableKeyDashPayImpact(DASHPAY_READY, DASHPAY_READY[2])).toBe(IdentityKeyDashPayImpact.StopsDashPay)
+    expect(disableKeyDashPayImpact(DASHPAY_READY, DASHPAY_READY[2], NOW)).toBe(IdentityKeyDashPayImpact.StopsDashPay)
   })
 
   it('still warns about contact requests encrypted to a key that has a spare', () => {
-    expect(disableKeyDashPayImpact([...DASHPAY_READY, spare], DASHPAY_READY[2])).toBe(IdentityKeyDashPayImpact.ContactRequests)
+    expect(disableKeyDashPayImpact([...DASHPAY_READY, spare], DASHPAY_READY[2], NOW)).toBe(IdentityKeyDashPayImpact.ContactRequests)
   })
 
   it('stays quiet for a key no contact request can be encrypted to', () => {
     const bls = key(5, 'DECRYPTION', 'MEDIUM', { keyType: 'BLS12_381' })
-    expect(disableKeyDashPayImpact([...DASHPAY_READY, bls], bls)).toBeNull()
+    expect(disableKeyDashPayImpact([...DASHPAY_READY, bls], bls, NOW)).toBeNull()
+  })
+
+  it('returns null for an expired or disabled target key', () => {
+    const expiredAtBoundary = key(5, 'ENCRYPTION', 'MEDIUM', { contractBounds: DASHPAY_KEY_BOUNDS, expiresAt: NOW })
+    const expiredPast = key(6, 'ENCRYPTION', 'MEDIUM', { contractBounds: DASHPAY_KEY_BOUNDS, expiresAt: NOW - 1 })
+    const disabled = key(7, 'ENCRYPTION', 'MEDIUM', { contractBounds: DASHPAY_KEY_BOUNDS, disabledAt: DISABLED_AT })
+    expect(disableKeyDashPayImpact([...DASHPAY_READY, expiredAtBoundary], expiredAtBoundary, NOW)).toBeNull()
+    expect(disableKeyDashPayImpact([...DASHPAY_READY, expiredPast], expiredPast, NOW)).toBeNull()
+    expect(disableKeyDashPayImpact([...DASHPAY_READY, disabled], disabled, NOW)).toBeNull()
+  })
+
+  it('returns null for keys bound to a foreign contract or non-contactRequest document type', () => {
+    const foreignBound = key(5, 'ENCRYPTION', 'MEDIUM', { contractBounds: { contractId: CUSTOM_CONTRACT_ID, documentType: null } })
+    const foreignDocBound = key(6, 'DECRYPTION', 'MEDIUM', { contractBounds: { contractId: CUSTOM_CONTRACT_ID, documentType: 'contactRequest' } })
+    const dashPayProfile = key(7, 'ENCRYPTION', 'MEDIUM', { contractBounds: { contractId: DASHPAY_CONTRACT_ID, documentType: 'profile' } })
+    expect(disableKeyDashPayImpact([...DASHPAY_READY, foreignBound], foreignBound, NOW)).toBeNull()
+    expect(disableKeyDashPayImpact([...DASHPAY_READY, foreignDocBound], foreignDocBound, NOW)).toBeNull()
+    expect(disableKeyDashPayImpact([...DASHPAY_READY, dashPayProfile], dashPayProfile, NOW)).toBeNull()
+  })
+
+  it('returns StopsDashPay when disabling the only unexpired DashPay key while a sibling is expired', () => {
+    const expiredSibling = key(5, 'ENCRYPTION', 'MEDIUM', { contractBounds: DASHPAY_KEY_BOUNDS, expiresAt: NOW - 1 })
+    expect(disableKeyDashPayImpact([...DASHPAY_READY, expiredSibling], DASHPAY_READY[2], NOW)).toBe(IdentityKeyDashPayImpact.StopsDashPay)
   })
 })
 

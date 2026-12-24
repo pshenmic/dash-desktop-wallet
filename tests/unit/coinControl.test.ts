@@ -15,6 +15,7 @@ import {
   isCoinControlSelectionValid,
   normalizeCoinControlSelection,
   platformSpendSourceKey,
+  pruneUnavailableCoreOutpoints,
   toCoreSpendSource,
   toPlatformSpendSource,
   toShieldedSpendSource,
@@ -365,5 +366,8 @@ describe('coin control', () => {
       kind: 'outpoints',
       outpoints: [{txid: 'tx-b', vout: 1}],
     })
+    expect(pruneUnavailableCoreOutpoints(['tx-a:0', 'missing:0', 'tx-b:1'], withLocked.utxos)).toEqual(['tx-b:1'])
+    const validOnly = ['tx-b:1']
+    expect(pruneUnavailableCoreOutpoints(validOnly, withLocked.utxos)).toBe(validOnly)
   })
 })

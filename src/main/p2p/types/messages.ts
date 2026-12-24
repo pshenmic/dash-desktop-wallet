@@ -1,6 +1,8 @@
 import {LogLevel} from '../../src/types/Log'
 import {Network} from '../../src/types/Network'
+import {GovernanceVote, Proposal} from '../../src/types/Governance'
 import {NetworkMasternode} from '../../src/types/Masternode'
+import type {MasternodeChainStats} from '../../src/types/Masternode'
 import {BroadcastPolicyOverrides, BroadcastResult} from './broadcast'
 import {PeerInfo, PeerOverrides, PeerProbeResult} from './pool'
 import {AppliedBlock, AppliedTx, GapExhausted, UnconfirmedInputOutpoint, WalletSyncStatus, WalletSyncUtxo, WatchAddress} from './walletSync'
@@ -65,6 +67,7 @@ export interface P2PWatchProvidersMessage {
   type: 'watchProviders'
   walletId: string
   proTxHashes: string[]
+  payoutAddresses?: string[]
   rewindToHeight?: number
 }
 
@@ -130,6 +133,34 @@ export interface P2PSetLogLevelMessage {
   level: LogLevel
 }
 
+// A fresh full list now rather than at the hourly refresh: main asks when a
+// node it lists is missing from a list asked for before it first saw the node.
+export interface P2PRefreshMasternodesMessage {
+  type: 'refreshMasternodes'
+}
+
+export interface P2PGetChainStatsMessage {
+  type: 'getChainStats'
+}
+
+// Answered at once from chain.db with `proposals`; peers are asked at most hourly.
+export interface P2PSyncProposalsMessage {
+  type: 'syncProposals'
+}
+
+// The same for one proposal's votes, answered with `proposalVotes`.
+export interface P2PSyncProposalVotesMessage {
+  type: 'syncProposalVotes'
+  proposalHash: string
+}
+
+// A signed govobjvote, announced on the lock pool; answered with `voteRelayed`.
+export interface P2PRelayVoteMessage {
+  type: 'relayVote'
+  requestId: string
+  vote: Uint8Array
+}
+
 export type P2PCommand =
   | P2PStartMessage
   | P2PListenMessage
@@ -143,6 +174,11 @@ export type P2PCommand =
   | P2PGetConnectedPeersMessage
   | P2PBanPeersMessage
   | P2PProbePeerMessage
+  | P2PRefreshMasternodesMessage
+  | P2PGetChainStatsMessage
+  | P2PSyncProposalsMessage
+  | P2PSyncProposalVotesMessage
+  | P2PRelayVoteMessage
 
 // ── Events (utility -> main) ────────────────────────────────────────────────
 
@@ -247,6 +283,41 @@ export interface P2PMasternodeListMessage {
   masternodes: NetworkMasternode[]
 }
 
+// Every node of a list its coinbase's merkleRootMNList covers, in both modes: which
+// nodes exist, not whose. askedAt is when it was asked for, 0 if it was not.
+export interface P2PListedMasternodesMessage {
+  type: 'listedMasternodes'
+  network: Network
+  proTxHashes: string[]
+  askedAt: number
+  v24Active: boolean
+}
+
+// Every stored proposal still in its payment window, as govsync delivered it.
+export interface P2PProposalsMessage {
+  type: 'proposals'
+  network: Network
+  proposals: Proposal[]
+}
+
+// Every vote held for one proposal, each with the address its signature recovers to.
+export interface P2PProposalVotesMessage {
+  type: 'proposalVotes'
+  network: Network
+  proposalHash: string
+  votes: GovernanceVote[]
+}
+
+// peers is how many asked for the vote after it was announced, accepted how
+// many of them served it back.
+export interface P2PVoteRelayedMessage {
+  type: 'voteRelayed'
+  requestId: string
+  peers: number
+  accepted: number
+  errorMessage: string | null
+}
+
 // A mempool tx paying one of our addresses, seen on the lock pool before any
 // block carries it. Recorded unconfirmed; its isdlock is what makes it final.
 export interface P2PIncomingTxMessage {
@@ -261,6 +332,11 @@ export interface P2PChainRewoundMessage {
   type: 'chainRewound'
   walletId: string
   height: number
+}
+
+export interface P2PChainStatsMessage {
+  type: 'chainStats'
+  stats: MasternodeChainStats
 }
 
 export type P2PEvent =
@@ -278,5 +354,10 @@ export type P2PEvent =
   | P2PEvonodeDapiUrlsMessage
   | P2PPlatformQuorumsMessage
   | P2PChainRewoundMessage
+  | P2PChainStatsMessage
   | P2PIncomingTxMessage
   | P2PMasternodeListMessage
+  | P2PListedMasternodesMessage
+  | P2PProposalsMessage
+  | P2PProposalVotesMessage
+  | P2PVoteRelayedMessage

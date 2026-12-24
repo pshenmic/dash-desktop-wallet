@@ -15,6 +15,7 @@ import {CHILD_OUTPUT_TAIL_LIMIT} from '../../constants/app'
 import {PENDING_TX_TTL_MS, REBROADCAST_INTERVAL_MS} from '../../constants/chain'
 import {PERSIST_ATTEMPTS, PERSIST_RETRY_MS} from '../../constants/database'
 import {AddressDAO} from '../../database/AddressDAO'
+import {PaymentRequestDAO} from '../../database/PaymentRequestDAO'
 import {TransactionDAO} from '../../database/TransactionDAO'
 import {P2PCommand, P2PEvent} from '../../../p2p/types/messages'
 import {BroadcastPolicyOverrides, BroadcastResult} from '../../../p2p/types/broadcast'
@@ -26,7 +27,9 @@ import {peerOverridesKey} from '../../../p2p/net/peerOverrides'
 import {ScanCursorGate} from '../../utils/scanCursorGate'
 import {Preferences} from '../../preferences'
 import {Network} from '../../types/Network'
-import {NetworkMasternode} from '../../types/Masternode'
+import {GovernanceVote, Proposal, VoteRelay} from '../../types/Governance'
+import {ListedMasternodes, MasternodeChainStats, NetworkMasternode} from '../../types/Masternode'
+import {EMPTY_CHAIN_STATS} from '../../../p2p/utils/chainStats'
 import {Transaction as SDKTransaction} from 'dash-core-sdk'
 import {Logger} from '../../utils/logger'
 
@@ -43,6 +46,7 @@ export class WalletSyncService {
   private walletDAO: WalletDAO
   private addressDAO: AddressDAO
   private transactionDAO: TransactionDAO
+  private paymentRequestDAO?: PaymentRequestDAO
   // Read at send time, not construction: the pools pick up an edited seed list
   // on the next start rather than needing a relaunch.
   private preferences: Preferences
@@ -85,16 +89,26 @@ export class WalletSyncService {
   // Answered per request like the peer list, but a failure has to reach the
   // caller: an unanswered probe is not evidence that a peer is unreachable.
   private pendingProbes = new Map<string, {resolve: (result: PeerProbeResult) => void; reject: (err: Error) => void}>()
+  private pendingVoteRelays = new Map<string, {resolve: (relay: VoteRelay) => void; reject: (err: Error) => void}>()
+  private pendingChainStats: {resolve: (stats: MasternodeChainStats) => void; timer: ReturnType<typeof setTimeout>} | null = null
   onWalletActivity: ((walletId: string) => void) | null = null
   private activityDebounce: ReturnType<typeof setTimeout> | null = null
   onGapExhausted: ((gap: GapExhausted) => void) | null = null
   onEvonodeDapiUrls: ((network: Network, dapiUrls: string[]) => void) | null = null
   onPlatformQuorums: ((network: Network, keys: Map<string, Uint8Array>) => void) | null = null
   onMasternodeList: ((network: Network) => void) | null = null
+  onListedMasternodes: ((network: Network) => void) | null = null
   // The masternodes a wallet already follows, read when its scan starts.
   watchedProvidersOf: (walletId: string) => Promise<string[]> = async () => []
   // The last proven list per network; absent until the p2p index first answers.
   private masternodeLists = new Map<Network, NetworkMasternode[]>()
+  private masternodeListWaiters = new Set<{network: Network; resolve: (list: NetworkMasternode[] | null) => void}>()
+  // The lock pool's last full list per network, in both modes.
+  private listedMasternodes = new Map<Network, ListedMasternodes>()
+  // What the p2p index last sent from chain.db: proposals per network, votes
+  // per `network:proposalHash`. Absent until it answers.
+  private proposals = new Map<Network, Proposal[]>()
+  private proposalVotes = new Map<string, GovernanceVote[]>()
   // Wallets whose scan is held waiting for addresses. The worker resumes at the
   // held height, so the addresses answering it must not also rewind the cursor.
   private gapHeld = new Set<string>()
@@ -118,6 +132,9 @@ export class WalletSyncService {
   // The peer settings the child is already running, per network, so an edit it
   // cannot read costs no rebuild.
   private sentPeerOverrides = new Map<Network, string>()
+  // The watchProviders command each wallet's child already holds, so a discovery
+  // tick that found nothing new costs no IPC.
+  private watchedProviderCommands = new Map<string, string>()
   // The worker emits cursorAdvanced at the end of every scan regardless of what
   // landed, so without this the resume marker steps over a block that failed to
   // reach SQL and its coins are gone until a full resetSync.
@@ -129,11 +146,18 @@ export class WalletSyncService {
   // in emit order.
   private persistQueue: Promise<void> = Promise.resolve()
 
-  constructor(walletDAO: WalletDAO, addressDAO: AddressDAO, transactionDAO: TransactionDAO, preferences: Preferences) {
+  constructor(
+    walletDAO: WalletDAO,
+    addressDAO: AddressDAO,
+    transactionDAO: TransactionDAO,
+    preferences: Preferences,
+    paymentRequestDAO?: PaymentRequestDAO,
+  ) {
     this.walletDAO = walletDAO
     this.addressDAO = addressDAO
     this.transactionDAO = transactionDAO
     this.preferences = preferences
+    this.paymentRequestDAO = paymentRequestDAO
   }
 
   private ensureChild(): UtilityProcess {
@@ -186,6 +210,14 @@ export class WalletSyncService {
         probe.reject(new Error(`p2p utility process exited (code=${code}) before peer probe ${requestId} answered${crashDetail}`))
       }
       this.pendingProbes.clear()
+      for (const [requestId, relay] of this.pendingVoteRelays) {
+        relay.reject(new Error(`p2p utility process exited (code=${code}) before vote ${requestId} was relayed${crashDetail}`))
+      }
+      this.pendingVoteRelays.clear()
+      this.pendingChainStats?.resolve(EMPTY_CHAIN_STATS)
+      this.pendingChainStats = null
+      for (const waiter of this.masternodeListWaiters) waiter.resolve(null)
+      this.masternodeListWaiters.clear()
       this.notifyPhase('stopped')
       this.status = {
         phase: 'stopped',
@@ -292,10 +324,11 @@ export class WalletSyncService {
         this.pendingProbes.delete(data.requestId)
         probe.resolve(data.result)
       }
+    } else if (data.type === 'chainStats') {
+      const pending = this.pendingChainStats
+      this.pendingChainStats = null
+      pending?.resolve(data.stats)
     } else if (data.type === 'txInstantLocked') {
-      this.transactionDAO.markInstantLocked(data.txid).catch(err =>
-        log.error('markInstantLocked failed:', err)
-      )
       this.recordInstantLock(data.txid, data.islockHex)
     } else if (data.type === 'chainLocked') {
       this.transactionDAO.markChainlockedUpTo(data.network, data.height).catch(err =>
@@ -308,7 +341,24 @@ export class WalletSyncService {
       this.onPlatformQuorums?.(data.network, data.keys)
     } else if (data.type === 'masternodeList') {
       this.masternodeLists.set(data.network, data.masternodes)
+      for (const waiter of [...this.masternodeListWaiters]) {
+        if (waiter.network !== data.network) continue
+        this.masternodeListWaiters.delete(waiter)
+        waiter.resolve(data.masternodes)
+      }
       this.onMasternodeList?.(data.network)
+    } else if (data.type === 'listedMasternodes') {
+      this.listedMasternodes.set(data.network, {proTxHashes: new Set(data.proTxHashes), askedAt: data.askedAt, v24Active: data.v24Active})
+      this.onListedMasternodes?.(data.network)
+    } else if (data.type === 'proposals') {
+      this.proposals.set(data.network, data.proposals)
+    } else if (data.type === 'proposalVotes') {
+      this.proposalVotes.set(`${data.network}:${data.proposalHash}`, data.votes)
+    } else if (data.type === 'voteRelayed') {
+      const relay = this.pendingVoteRelays.get(data.requestId)
+      this.pendingVoteRelays.delete(data.requestId)
+      if (data.errorMessage == null) relay?.resolve({peers: data.peers, accepted: data.accepted})
+      else relay?.reject(new Error(data.errorMessage))
     } else if (data.type === 'error') {
       log.error('utility process error:', data.message)
     }
@@ -374,6 +424,9 @@ export class WalletSyncService {
     this.gapHeld.delete(walletId)
     this.activeWalletId = walletId
     this.activeNetwork = network
+    // The start command carries only the followed nodes, so the full watch set
+    // has to be sent again.
+    this.watchedProviderCommands.delete(walletId)
     // The persisted cursor is already capped below any gap, so this scan
     // re-covers it — the previous session's failures stop applying here.
     this.cursorGate.clear(walletId)
@@ -420,6 +473,8 @@ export class WalletSyncService {
 
   stopSync = (): void => {
     this.activeNetwork = null
+    for (const waiter of this.masternodeListWaiters) waiter.resolve(null)
+    this.masternodeListWaiters.clear()
     if (!this.child) return
     log.info(`stop requested (wallet=${this.activeWalletId ?? 'none'})`)
     this.send({ type: 'stop' })
@@ -429,6 +484,7 @@ export class WalletSyncService {
   // Events and queued writes still in flight for the wallet would recreate its rows.
   forgetWallet = async (walletId: string): Promise<void> => {
     this.deletedWalletIds.add(walletId)
+    this.watchedProviderCommands.delete(walletId)
     if (this.activeWalletId === walletId) this.stopSync()
     if (this.lockListenWalletId === walletId && this.lockListenNetwork && this.child) {
       await this.sendLockListen(this.lockListenNetwork)
@@ -487,19 +543,72 @@ export class WalletSyncService {
 
   // A rewind catches up on the history of nodes the scan has never followed.
   // Through the persist queue for the same ordering reason as addWatchAddresses.
-  watchProviders = async (walletId: string, proTxHashes: string[], rewindToHeight?: number): Promise<void> => {
-    if (proTxHashes.length === 0) return
-    if (rewindToHeight != null) {
+  watchProviders = async (
+    walletId: string,
+    proTxHashes: string[],
+    rewindToHeight?: number,
+    payoutAddresses: string[] = [],
+    payoutRewindHeight?: number,
+  ): Promise<void> => {
+    if (proTxHashes.length === 0 && payoutAddresses.length === 0) return
+    const command = `${rewindToHeight ?? ''}:${[...new Set(proTxHashes)].sort().join(',')}:${[...new Set(payoutAddresses)].sort().join(',')}`
+    if (this.watchedProviderCommands.get(walletId) === command) return
+    this.watchedProviderCommands.set(walletId, command)
+    // Cover both a fresh node's registration and the payout history window.
+    const target = [rewindToHeight, payoutRewindHeight].filter((height): height is number => height != null)
+    const rewind = target.length === 0 ? undefined : Math.min(...target)
+    if (rewind != null) {
       await this.enqueuePersist(async () => {
         const cursor = await this.transactionDAO.getCursor(walletId)
-        if (cursor != null && cursor > rewindToHeight) await this.transactionDAO.resetCursor(walletId, rewindToHeight)
+        if (cursor != null && cursor > rewind) await this.transactionDAO.resetCursor(walletId, rewind)
       })
     }
     if (!this.child) return
-    this.send({type: 'watchProviders', walletId, proTxHashes, rewindToHeight})
+    this.send({type: 'watchProviders', walletId, proTxHashes, payoutAddresses, rewindToHeight: rewind})
   }
 
   getMasternodeList = (network: Network): NetworkMasternode[] | null => this.masternodeLists.get(network) ?? null
+
+  waitForMasternodeList = (network: Network): Promise<NetworkMasternode[] | null> => {
+    const list = this.getMasternodeList(network)
+    if (list != null) return Promise.resolve(list)
+    if (!this.child) return Promise.resolve(null)
+    return new Promise(resolve => {
+      this.masternodeListWaiters.add({network, resolve})
+    })
+  }
+
+  getListedMasternodes = (network: Network): ListedMasternodes | null => this.listedMasternodes.get(network) ?? null
+
+  refreshListedMasternodes(): void {
+    if (this.child) this.send({type: 'refreshMasternodes'})
+  }
+
+  // Null until the p2p index has opened chain.db and sent its proposals.
+  getProposals = (network: Network): Proposal[] | null => this.proposals.get(network) ?? null
+
+  // Null until the proposal's votes were asked for and the index answered.
+  getProposalVotes = (network: Network, proposalHash: string): GovernanceVote[] | null =>
+    this.proposalVotes.get(`${network}:${proposalHash}`) ?? null
+
+  // The proposal list, and one proposal's votes when named. The child asks peers
+  // at most hourly for each, so calling this often costs nothing.
+  refreshGovernance(proposalHash?: string): void {
+    if (!this.child) return
+    this.send({type: 'syncProposals'})
+    if (proposalHash != null) this.send({type: 'syncProposalVotes', proposalHash})
+  }
+
+  // Over the lock pool, in both modes.
+  relayVote = async (vote: Uint8Array): Promise<VoteRelay> => {
+    if (this.lockListenNetwork) await this.startLockListen(this.lockListenNetwork, this.lockListenWalletId)
+    if (!this.child) throw new Error('relayVote: p2p transport not started — no wallet selected')
+    const requestId = randomUUID()
+    return new Promise<VoteRelay>((resolve, reject) => {
+      this.pendingVoteRelays.set(requestId, {resolve, reject})
+      this.send({type: 'relayVote', requestId, vote})
+    })
+  }
 
   getStatus = (): WalletSyncStatus => {
     if (this.persistenceError == null) return this.status
@@ -533,6 +642,28 @@ export class WalletSyncService {
     })
   }
 
+  getChainStats = (): Promise<MasternodeChainStats> => {
+    if (!this.child) return Promise.resolve(EMPTY_CHAIN_STATS)
+    const previous = this.pendingChainStats
+    if (previous) {
+      clearTimeout(previous.timer)
+      previous.resolve(EMPTY_CHAIN_STATS)
+    }
+    return new Promise<MasternodeChainStats>(resolve => {
+      const timer = setTimeout(() => {
+        this.pendingChainStats = null
+        resolve(EMPTY_CHAIN_STATS)
+      }, PEER_PROBE_REPLY_TIMEOUT_MS * 2)
+      timer.unref?.()
+      const done = (stats: MasternodeChainStats): void => {
+        clearTimeout(timer)
+        resolve(stats)
+      }
+      this.pendingChainStats = {resolve: done, timer}
+      this.send({type: 'getChainStats'})
+    })
+  }
+
   // Dials one entry for a version handshake and reports what it found. Runs in
   // the utility process, which is where the sockets and the network magic are,
   // and needs no session — a probe belongs to no pool.
@@ -557,8 +688,12 @@ export class WalletSyncService {
     })
   }
 
+  // Both ways a lock arrives, a broadcast session and the watcher, end here. A
+  // row written before it is marked now; one written after reads the cache.
   private recordInstantLock(txid: string, islockHex: string): void {
     this.instantLocks.set(txid, islockHex)
+    this.transactionDAO.markInstantLocked(txid).catch(err =>
+      log.error('markInstantLocked failed:', err))
     this.disarmLockWatch(txid)
     const waiters = this.instantLockWaiters.get(txid)
     if (waiters) {
@@ -781,6 +916,7 @@ export class WalletSyncService {
       try {
         const advanceCursor = this.cursorGate.allowsBlockCursor(block.walletId, block.height)
         await this.transactionDAO.applyBlock(block, {advanceCursor})
+        await this.lockIncoming(block.walletId, block.txs)
         this.markWalletDataChanged(block.walletId)
         this.cursorGate.succeed(block.walletId, block.height)
         if (!this.cursorGate.hasFailures()) this.persistenceError = null
@@ -827,7 +963,9 @@ export class WalletSyncService {
   // connection modes: it goes over the lock pool, which is also the only pool
   // that can hear the resulting isdlock. Defaults come from
   // p2p/constants.BROADCAST_POLICY; `policy` overrides the lock knobs.
-  broadcastTransaction = async (txHex: string, policy?: BroadcastPolicyOverrides): Promise<BroadcastResult> => {
+  // `resend` is a tx already broadcast once: peers announce a tx a single time, so
+  // one they hold can show no witness, and that timeout is not a rejection.
+  broadcastTransaction = async (txHex: string, policy?: BroadcastPolicyOverrides, resend = false): Promise<BroadcastResult> => {
     // Re-forks the utility process if it died since the last send.
     if (this.lockListenNetwork) {
       await this.startLockListen(this.lockListenNetwork, this.lockListenWalletId)
@@ -843,7 +981,8 @@ export class WalletSyncService {
         if (ok) {
           resolve(result)
         } else {
-          log.error(`broadcast rejected ${txid ?? '(unparsed)'}: ${errorMessage}`)
+          if (resend) log.debug(`re-sent ${txid ?? '(unparsed)'} while it waits for a block: ${errorMessage}`)
+          else log.error(`broadcast rejected ${txid ?? '(unparsed)'}: ${errorMessage}`)
           const err = new Error(errorMessage ?? 'broadcastTransaction failed') as Error & {result: BroadcastResult}
           err.result = result
           reject(err)
@@ -891,7 +1030,7 @@ export class WalletSyncService {
     for (const p of pending) {
       if (p.instantLocked || !p.isLocal) continue
       const hex = Buffer.from(p.raw).toString('hex')
-      this.broadcastTransaction(hex).catch(() => { /* best-effort re-push */ })
+      this.broadcastTransaction(hex, undefined, true).catch(() => { /* best-effort re-push */ })
     }
     await this.refreshWatchedTxids()
   }
@@ -957,19 +1096,41 @@ export class WalletSyncService {
         }
       }),
     }
-    await this.transactionDAO.recordPendingTx(walletId, applied, true)
+    await this.recordPendingTx(walletId, applied, true)
     this.markWalletDataChanged(walletId)
+  }
+
+  // A broadcast session hands over its lock before the spend is recorded, and a
+  // peer announces an islock once, so a lock already cached is written with the row.
+  private async recordPendingTx(walletId: string, tx: AppliedTx, isLocal: boolean): Promise<void> {
+    await this.transactionDAO.recordPendingTx(walletId, tx, isLocal)
+    if (this.instantLocks.has(tx.txid)) await this.transactionDAO.markInstantLocked(tx.txid)
   }
 
   // A payment the lock pool saw in the mempool. Recorded unconfirmed so the
   // balance moves immediately, then armed so its isdlock marks it final.
   private async recordIncomingTx(walletId: string, tx: AppliedTx): Promise<void> {
-    await this.transactionDAO.recordPendingTx(walletId, tx, false)
+    await this.recordPendingTx(walletId, tx, false)
+    await this.lockIncoming(walletId, [tx])
     this.markWalletDataChanged(walletId)
     const received = tx.outputs.filter(o => o.isMine).reduce((sum, o) => sum + BigInt(o.satoshis), 0n)
     log.info(`incoming tx ${tx.txid} recorded unconfirmed (+${received} duffs)`)
     this.watchForInstantLock(tx.txid)
     this.notifyWalletActivity(walletId)
+  }
+
+  // A payment request can reserve its address for receiving only: every coin
+  // that arrives there is locked, and lifting it is per outpoint.
+  private async lockIncoming(walletId: string, txs: AppliedTx[]): Promise<void> {
+    if (this.paymentRequestDAO == null || txs.length === 0) return
+    const addresses = await this.paymentRequestDAO.getLockIncomingAddresses(walletId)
+    if (addresses.size === 0) return
+    for (const tx of txs) {
+      for (const output of tx.outputs) {
+        if (!output.isMine || output.address == null || !addresses.has(output.address)) continue
+        await this.transactionDAO.setUtxoLocked(walletId, tx.txid, output.vout, true)
+      }
+    }
   }
 
   resetSync = async (network: 'mainnet' | 'testnet'): Promise<void> => {
