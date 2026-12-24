@@ -34,6 +34,7 @@ export const WALLET_SCOPED_TABLES = [
   'dex_orders',
   'gift_card_accounts',
   'gift_card_orders',
+  'walletconnect_sessions',
 ] as const
 
 // Batched statements stay under both SQLite ceilings: knex builds a multi-row

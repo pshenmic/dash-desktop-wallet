@@ -29,6 +29,7 @@ import ExplorePage from "./pages/Explore"
 import CoinJoinPage from "./pages/CoinJoin"
 import MasternodesPage from "./pages/Masternodes"
 import ToolsPage from "./pages/Tools"
+import WalletConnectPage from "./pages/WalletConnect"
 import AddressesPage from "./pages/Addresses"
 import SettingsPage from "./pages/Settings"
 import LogsPage from "./pages/Logs"
@@ -46,6 +47,7 @@ import { DASHPAY_ROUTES } from "./constants/dashPay"
 import { IDENTITIES_ROUTES } from "./constants/identities"
 import { MASTERNODES_ROUTE } from "./constants/masternodes"
 import { TOOLS_ROUTE } from "./constants/tools"
+import { WALLETCONNECT_ROUTE } from "./constants/walletConnect"
 
 function AppContent(): React.JSX.Element {
   const { isAuthenticated, isLockingOut } = useAuth()
@@ -150,6 +152,7 @@ function AppContent(): React.JSX.Element {
                 <Route path={EXPLORE_ROUTE} element={<ExplorePage />} />
                 <Route path={COINJOIN_ROUTE} element={<CoinJoinPage />} />
                 <Route path={TOOLS_ROUTE} element={<ToolsPage />} />
+                <Route path={WALLETCONNECT_ROUTE} element={<WalletConnectPage />} />
                 <Route path={"/settings"} element={<SettingsPage />} />
                 <Route path={"/settings/logs"} element={<LogsPage />} />
                 <Route path={"/connection-settings"} element={<ConnectionSettingsPage />} />

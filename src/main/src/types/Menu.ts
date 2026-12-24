@@ -34,6 +34,7 @@ export type AppMenuCommand =
   | 'tools-peers'
   | 'tools-repair'
   | 'tools-address-book'
+  | 'tools-walletconnect'
   | 'connection-settings'
   | 'application-logs'
   | 'toggle-advanced-mode'

@@ -64,6 +64,7 @@ const rows = (walletId: string): Record<string, Record<string, unknown>> => ({
   gift_card_orders: {wallet_id: walletId, order_id: `ord-${walletId}`, provider: 'ctx', merchant_id: 'm1', merchant_name: 'Amazon', face_cents: 2500, currency: 'USD', dash_duffs: '100000', discount_bps: 300, txid: null, status: 'awaiting_payment', encrypted_redemption: null, created_at: 1, updated_at: 1},
   coinjoin_settings: {wallet_id: walletId, enabled: 0, target_rounds: 4, target_amount_duffs: '100000000000', multi_session: 0, parallel_sessions: 4, denomination_cap: 300, denomination_goal: 50, salt_hex: 'a'.repeat(64), updated_at: 1},
   coinjoin_utxo_rounds: {wallet_id: walletId, txid: `cj-${walletId}`, vout: 0, denomination_duffs: '100001000', rounds: 2, is_collateral: 0, updated_at: 1},
+  walletconnect_sessions: {wallet_id: walletId, topic: `topic-${walletId}`, peer_name: 'dApp', chains_json: '[]', methods_json: '[]', encrypted_session_blob: 'ss:blob', expiry: 9999999999, created_at: 1},
 })
 
 // Discovered rather than listed, so a table added later shows up here even

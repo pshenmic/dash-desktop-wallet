@@ -2170,3 +2170,30 @@ export const ToolsIcon: React.FC<IconProps> = ({
     />
   </svg>
 )
+
+export const WalletConnectIcon: React.FC<IconProps> = ({
+  color = 'currentColor',
+  size = 16,
+  className = '',
+  onClick,
+}) => (
+  <svg
+    className={className}
+    onClick={onClick}
+    color={color}
+    width={size}
+    height={size}
+    viewBox="0 0 16 16"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+  >
+    <path
+      d="M4.2 6.2C6.3 4.1 9.7 4.1 11.8 6.2L12.5 6.9L11.1 8.3L10.4 7.6C9.1 6.3 6.9 6.3 5.6 7.6L4.9 8.3L3.5 6.9L4.2 6.2Z"
+      fill="currentColor"
+    />
+    <path
+      d="M1.4 9.0L2.8 7.6L5.0 9.8C5.3 10.1 5.7 10.1 6.0 9.8L7.3 8.5C7.7 8.1 8.3 8.1 8.7 8.5L10.0 9.8C10.3 10.1 10.7 10.1 11.0 9.8L13.2 7.6L14.6 9.0L11.7 11.9C10.9 12.7 9.7 12.7 8.9 11.9L8.0 11.0L7.1 11.9C6.3 12.7 5.1 12.7 4.3 11.9L1.4 9.0Z"
+      fill="currentColor"
+    />
+  </svg>
+)

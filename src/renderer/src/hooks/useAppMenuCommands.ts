@@ -9,6 +9,7 @@ import { IDENTITIES_ROUTES } from '@renderer/constants/identities'
 import { TOOLS_PARAMS, TOOLS_ROUTE } from '@renderer/constants/tools'
 import { EXPLORE_PARAMS, EXPLORE_ROUTE } from '@renderer/constants/explore'
 import { ExploreTab } from '@renderer/enums/Explore'
+import { WALLETCONNECT_ROUTE } from '@renderer/constants/walletConnect'
 import { ToolsTab } from '@renderer/enums/Tools'
 import { useAuth } from '@renderer/contexts/AuthContext'
 import { useBalanceVisibility } from '@renderer/hooks/useBalanceVisibility'
@@ -148,6 +149,9 @@ export function useAppMenuCommands(
         return
       case 'tools-address-book':
         if (isAuthenticated) navigate(`${TOOLS_ROUTE}?${TOOLS_PARAMS.tab}=${ToolsTab.AddressBook}`)
+        return
+      case 'tools-walletconnect':
+        if (isAuthenticated) navigate(WALLETCONNECT_ROUTE)
         return
       case 'go-back':
         navigate(-1)

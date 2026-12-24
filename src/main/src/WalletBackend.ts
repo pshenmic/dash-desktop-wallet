@@ -116,6 +116,17 @@ import { InspectInvitationHandler } from './api/dashpay/inspectInvitation'
 import { ClaimInvitationHandler } from './api/dashpay/claimInvitation'
 import { AvatarService } from './services/platform/AvatarService'
 import { DashPaySocialService } from './services/platform/DashPaySocialService'
+import { WalletConnectDAO } from './database/WalletConnectDAO'
+import { WalletConnectService } from './services/platform/WalletConnectService'
+import { GetWalletConnectStatusHandler } from './api/walletConnect/getWalletConnectStatus'
+import { SetWalletConnectConfigHandler } from './api/walletConnect/setWalletConnectConfig'
+import { PairWalletConnectUriHandler } from './api/walletConnect/pairWalletConnectUri'
+import { ApproveWalletConnectProposalHandler } from './api/walletConnect/approveWalletConnectProposal'
+import { RejectWalletConnectProposalHandler } from './api/walletConnect/rejectWalletConnectProposal'
+import { DisconnectWalletConnectSessionHandler } from './api/walletConnect/disconnectWalletConnectSession'
+import { GetWalletConnectSessionsHandler } from './api/walletConnect/getWalletConnectSessions'
+import { GetPendingWalletConnectRequestsHandler } from './api/walletConnect/getPendingWalletConnectRequests'
+import { RespondWalletConnectRequestHandler } from './api/walletConnect/respondWalletConnectRequest'
 import {GetIdentityBalance} from "./api/wallet/getIdentityBalance";
 import {GetIdentityNonce} from "./api/wallet/getIdentityNonce";
 import {GetIdentityTokenBalancesHandler} from './api/tokens/getIdentityTokenBalances'
@@ -372,6 +383,7 @@ export class WalletBackend {
   private identityService?: IdentityService
   private dashPaySocialService?: DashPaySocialService
   private usernameMarketplaceService?: UsernameMarketplaceService
+  private walletConnectService?: WalletConnectService
   private logService?: LogService
   private updateService?: UpdateService
   private securityService?: SecurityService
@@ -390,6 +402,7 @@ export class WalletBackend {
 
   handleSystemPowerEvent(reason: SystemPowerLockReason): void {
     this.securityService?.handleSystemPowerEvent(reason)
+    void this.walletConnectService?.handleWalletLock().catch(() => {})
   }
 
   private walletDAO?: WalletDAO
@@ -397,14 +410,14 @@ export class WalletBackend {
   private identityDAO?: IdentityDAO
 
   private initHandlers(): void {
-    if (!this.walletService || !this.transactionNoteService || !this.platformAddressService || !this.platformHistoryService || !this.platformTokenService || !this.platformTransferService || !this.feeService || !this.applicationService || !this.walletSyncService || !this.ratesService || !this.dexService || !this.contactService || !this.shieldedService || !this.assetLockService || !this.addressDAO || !this.walletDAO || !this.identityDAO || !this.identityRegistrationService || !this.coreDiscoveryService || !this.coreLockService || !this.walletCredentialsService || !this.messageSigningService || !this.psbtService || !this.consoleService || !this.backupService || !this.walletRepairService || !this.identityService || !this.dashPaySocialService || !this.usernameMarketplaceService || !this.logService || !this.updateService || !this.securityService || !this.platformWorkerService || !this.masternodeService || !this.paymentRequestService || !this.governanceService || !this.contestedResourceService || !this.bip70Service || !this.qrScanService || !this.exploreDirectoryService || !this.giftCardService || !this.coinJoinService) {
+    if (!this.walletService || !this.transactionNoteService || !this.platformAddressService || !this.platformHistoryService || !this.platformTokenService || !this.platformTransferService || !this.feeService || !this.applicationService || !this.walletSyncService || !this.ratesService || !this.dexService || !this.contactService || !this.shieldedService || !this.assetLockService || !this.addressDAO || !this.walletDAO || !this.identityDAO || !this.identityRegistrationService || !this.coreDiscoveryService || !this.coreLockService || !this.walletCredentialsService || !this.messageSigningService || !this.psbtService || !this.consoleService || !this.backupService || !this.walletRepairService || !this.identityService || !this.dashPaySocialService || !this.usernameMarketplaceService || !this.walletConnectService || !this.logService || !this.updateService || !this.securityService || !this.platformWorkerService || !this.masternodeService || !this.paymentRequestService || !this.governanceService || !this.contestedResourceService || !this.bip70Service || !this.qrScanService || !this.exploreDirectoryService || !this.giftCardService || !this.coinJoinService) {
       throw new Error('Services not initialized. Call start() first.')
     }
 
     registerHandler('createWallet', new CreateWalletHandler(this.walletService, this.shieldedService, this.backupService).handle)
-    registerHandler('deleteWallet', new DeleteWalletHandler(this.walletService, this.masternodeService).handle)
+    registerHandler('deleteWallet', new DeleteWalletHandler(this.walletService, this.masternodeService, this.walletConnectService).handle)
     registerHandler('getAllWallets', new GetAllWalletsHandler(this.walletService).handle)
-    registerHandler('selectWallet', new SelectWallet(this.walletService, this.coreDiscoveryService, this.masternodeService).handle)
+    registerHandler('selectWallet', new SelectWallet(this.walletService, this.coreDiscoveryService, this.masternodeService, this.walletConnectService).handle)
     registerHandler('getWalletBalance', new GetWalletBalance(this.walletService).handle)
     registerHandler('getAddresses', new GetWalletAddressesHandler(this.walletService).handle)
     registerHandler('addWalletAddress', new AddWalletAddressHandler(this.walletService).handle)
@@ -624,7 +637,16 @@ export class WalletBackend {
     registerHandler('disableQuickUnlock', new DisableQuickUnlockHandler(this.securityService).handle)
     registerHandler('unlockWithQuickAuth', new UnlockWithQuickAuthHandler(this.securityService).handle)
     registerHandler('checkSessionSpendAuthorization', new CheckSessionSpendAuthorizationHandler(this.securityService).handle)
-    registerHandler('clearUnlockSession', new ClearUnlockSessionHandler(this.securityService).handle)
+    registerHandler('clearUnlockSession', new ClearUnlockSessionHandler(this.securityService, this.walletConnectService).handle)
+    registerHandler('getWalletConnectStatus', new GetWalletConnectStatusHandler(this.walletConnectService).handle)
+    registerHandler('setWalletConnectConfig', new SetWalletConnectConfigHandler(this.walletConnectService).handle)
+    registerHandler('pairWalletConnectUri', new PairWalletConnectUriHandler(this.walletConnectService).handle)
+    registerHandler('approveWalletConnectProposal', new ApproveWalletConnectProposalHandler(this.walletConnectService).handle)
+    registerHandler('rejectWalletConnectProposal', new RejectWalletConnectProposalHandler(this.walletConnectService).handle)
+    registerHandler('disconnectWalletConnectSession', new DisconnectWalletConnectSessionHandler(this.walletConnectService).handle)
+    registerHandler('getWalletConnectSessions', new GetWalletConnectSessionsHandler(this.walletConnectService).handle)
+    registerHandler('getPendingWalletConnectRequests', new GetPendingWalletConnectRequestsHandler(this.walletConnectService).handle)
+    registerHandler('respondWalletConnectRequest', new RespondWalletConnectRequestHandler(this.walletConnectService).handle)
     registerHandler('parsePaymentUri', new ParsePaymentUriHandler().handle)
     registerHandler('openBip70Request', new OpenBip70RequestHandler(this.bip70Service).handle)
     registerHandler('submitBip70Payment', new SubmitBip70PaymentHandler(this.bip70Service).handle)
@@ -753,6 +775,15 @@ export class WalletBackend {
       this.platformWorkerService,
       avatarService,
       (walletId, identifier, contactId) => socialWalletService.getDashPayPayments(walletId, identifier, contactId),
+    )
+    const walletConnectDAO = new WalletConnectDAO(knex)
+    this.walletConnectService = new WalletConnectService(
+      walletDAO,
+      identityDAO,
+      dashPayCache,
+      walletConnectDAO,
+      this.dashPaySocialService,
+      preferences,
     )
     this.transactionNoteService = new TransactionNoteService(walletDAO, transactionNoteDAO)
     this.dexService = new DexService(walletDAO, new DexOrderDAO(knex), this.walletService)

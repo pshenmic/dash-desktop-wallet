@@ -39,6 +39,7 @@ import * as migration0034 from '../../migrations/0034_masternode_enhancements'
 import * as migration0035 from '../../migrations/0035_coinjoin'
 import * as migration0036 from '../../migrations/0036_dex_swaps'
 import * as migration0037 from '../../migrations/0037_gift_cards'
+import * as migration0038 from '../../migrations/0038_walletconnect'
 
 const migrations = [
   { name: '0000_init.ts', migration: migration0000 },
@@ -79,6 +80,7 @@ const migrations = [
   { name: '0035_coinjoin.ts', migration: migration0035 },
   { name: '0036_dex_swaps.ts', migration: migration0036 },
   { name: '0037_gift_cards.ts', migration: migration0037 },
+  { name: '0038_walletconnect.ts', migration: migration0038 },
 ]
 
 const inlineMigrationSource = {

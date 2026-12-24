@@ -38,6 +38,7 @@ export const NAV_ITEM_COMMANDS: Partial<Record<string, AppMenuCommand>> = {
   explore: 'go-explore',
   coinjoin: 'go-coinjoin',
   tools: 'go-tools',
+  walletconnect: 'tools-walletconnect',
   settings: 'open-settings',
 }
 
