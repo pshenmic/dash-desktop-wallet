@@ -115,7 +115,7 @@ Each feature branch writes `feature-docs/<slug>.md` and stores its Dark + Light 
 - [x] **1.10** `platform-tokens` — Dash Platform Tokens Watchlist, Proved Balances, History & Transfer *(migration `0032`)*
 
 #### Batch 4 — Marketplace, Governance & Masternodes (3 parallel features)
-- [ ] **1.11** `username-marketplace` — DPNS Username Marketplace (Browse, List, Buy, Trade History) & Direct Transfer *(no migration)*
+- [x] **1.11** `username-marketplace` — DPNS Username Marketplace (Browse, List, Buy, Trade History) & Direct Transfer *(no migration)*
 - [ ] **1.12** `governance-proposal-creation` — Governance Proposal Creation Wizard, My Proposals & Superblock Budget Clock *(migration `0033`)*
 - [ ] **1.13** `masternode-enhancements` — EvoNode Rewards View & Batch Withdraw All, Watch-Only ProTxHash, Key Rotation Wizard & Shared Maintenance *(migration `0034`)*
 
