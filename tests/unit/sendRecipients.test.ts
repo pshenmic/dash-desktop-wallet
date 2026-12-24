@@ -187,4 +187,17 @@ describe('recipient validation', () => {
     expect(validateSendRecipients(validation([recipient('a', '0.000005')]))[0].amount).toBeNull()
     expect(validateSendRecipients(validation([recipient('a', '0.00000499')]))[0].amount).toMatch(/at least/)
   })
+
+  it('includes fiatHint equivalents in minimum recipient errors when provided', () => {
+    const fiatHint = (duffs: bigint) => `~ $${(Number(duffs) / 1e8 * 30).toFixed(2)}`
+    const coreAddress = createBase58check(sha256).encode(Uint8Array.from([140, ...Array(20).fill(1)]))
+    expect(validateSendRecipients(validation([recipient('a', '0.00000545', coreAddress)], {
+      operation: TransferOperation.CoreSend,
+      destination: DestinationKind.CoreAddress,
+      fiatHint,
+    }))[0].amount).toBe('Minimum per recipient is 0.00000546 Dash (~ $0.00).')
+    expect(validateSendRecipients(validation([recipient('a', '0.00000499')], {
+      fiatHint,
+    }))[0].amount).toBe('Recipient must receive at least 0.000005 Dash (~ $0.00) after fees.')
+  })
 })

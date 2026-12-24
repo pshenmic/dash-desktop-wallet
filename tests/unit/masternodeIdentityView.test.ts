@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { IdentityKeyDto, MasternodeIdentityInfoDto } from '@renderer/api/types'
 import { MASTERNODE_WITHDRAWAL_COPY } from '@renderer/constants/identities'
 import { IdentityKeyPurpose, IdentityKeySecurityLevel } from '@renderer/enums/IdentityKeys'
+import { formatFiatLimitHint } from '@renderer/utils/amountInput'
 import {
   canWithdrawMasternodeIdentity,
   groupMasternodeIdentities,
@@ -197,5 +198,63 @@ describe('masternodeIdentityView', () => {
       network: 'testnet',
     })
     expect(pendingFee.canContinue).toBe(false)
+  })
+
+  it('appends fiat hints to minimum and balance-exceeded errors when fiatHint is provided', () => {
+    const balanceCredits = 100_000_000_000n // 1 Dash
+    const feeCredits = 500_000n // 0.000005 Dash
+    const hint = (duffs: bigint): string => formatFiatLimitHint(duffs, 25, 'usd')
+
+    const belowMinWithNull = validateMasternodeWithdrawal({
+      toAddress: SAMPLE_TESTNET_ADDR,
+      amountText: '0.0000005',
+      balanceCredits,
+      feeCredits,
+      feeLoading: false,
+      feeErr: null,
+      network: 'testnet',
+      fiatHint: null,
+    })
+    expect(belowMinWithNull.amountError).toBe('Minimum withdrawal is 0.000001 Dash')
+
+    const belowMinWithHint = validateMasternodeWithdrawal({
+      toAddress: SAMPLE_TESTNET_ADDR,
+      amountText: '0.0000005',
+      balanceCredits,
+      feeCredits,
+      feeLoading: false,
+      feeErr: null,
+      network: 'testnet',
+      fiatHint: hint,
+    })
+    expect(belowMinWithHint.amountError).toBe('Minimum withdrawal is 0.000001 Dash (< $0.01)')
+
+    const exceedsWithFeeHint = validateMasternodeWithdrawal({
+      toAddress: SAMPLE_TESTNET_ADDR,
+      amountText: '1',
+      balanceCredits,
+      feeCredits,
+      feeLoading: false,
+      feeErr: null,
+      network: 'testnet',
+      fiatHint: hint,
+    })
+    expect(exceedsWithFeeHint.amountError).toBe(
+      `${MASTERNODE_WITHDRAWAL_COPY.exceedsBalanceError} — max 0.999995 Dash (~ $25.00)`,
+    )
+
+    const exceedsWithoutFeeHint = validateMasternodeWithdrawal({
+      toAddress: SAMPLE_TESTNET_ADDR,
+      amountText: '2',
+      balanceCredits,
+      feeCredits: null,
+      feeLoading: true,
+      feeErr: null,
+      network: 'testnet',
+      fiatHint: hint,
+    })
+    expect(exceedsWithoutFeeHint.amountError).toBe(
+      `${MASTERNODE_WITHDRAWAL_COPY.exceedsBalanceError} — max 1 Dash (~ $25.00)`,
+    )
   })
 })
