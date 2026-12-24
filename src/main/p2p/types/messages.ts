@@ -3,6 +3,7 @@ import {Network} from '../../src/types/Network'
 import {GovernanceVote, Proposal} from '../../src/types/Governance'
 import {NetworkMasternode} from '../../src/types/Masternode'
 import {BroadcastPolicyOverrides, BroadcastResult} from './broadcast'
+import {P2PCoinJoinPoolMessage, P2PCoinJoinRunnerStatus, P2PCoinJoinSignRequest, P2PCoinJoinStartConfig} from './coinjoin'
 import {PeerInfo, PeerOverrides, PeerProbeResult} from './pool'
 import {AppliedBlock, AppliedTx, GapExhausted, UnconfirmedInputOutpoint, WalletSyncStatus, WalletSyncUtxo, WatchAddress} from './walletSync'
 
@@ -155,6 +156,22 @@ export interface P2PRelayVoteMessage {
   vote: Uint8Array
 }
 
+export interface P2PCoinJoinStartMessage {
+  type: 'coinJoinStart'
+  config: P2PCoinJoinStartConfig
+}
+
+export interface P2PCoinJoinStopMessage {
+  type: 'coinJoinStop'
+  walletId?: string
+}
+
+export interface P2PCoinJoinSignedInputsMessage {
+  type: 'coinJoinSignedInputs'
+  requestId: string
+  signedInputs: Uint8Array[]
+}
+
 export type P2PCommand =
   | P2PStartMessage
   | P2PListenMessage
@@ -172,6 +189,9 @@ export type P2PCommand =
   | P2PSyncProposalsMessage
   | P2PSyncProposalVotesMessage
   | P2PRelayVoteMessage
+  | P2PCoinJoinStartMessage
+  | P2PCoinJoinStopMessage
+  | P2PCoinJoinSignedInputsMessage
 
 // ── Events (utility -> main) ────────────────────────────────────────────────
 
@@ -311,6 +331,23 @@ export interface P2PVoteRelayedMessage {
   errorMessage: string | null
 }
 
+export interface P2PCoinJoinStatusMessage {
+  type: 'coinJoinStatus'
+  status: P2PCoinJoinRunnerStatus
+}
+
+export interface P2PCoinJoinSignRequestMessage {
+  type: 'coinJoinSignRequest'
+  request: P2PCoinJoinSignRequest
+}
+
+export interface P2PCoinJoinCompleteMessage {
+  type: 'coinJoinComplete'
+  walletId: string
+  sessionId: number
+  message: P2PCoinJoinPoolMessage
+}
+
 // A mempool tx paying one of our addresses, seen on the lock pool before any
 // block carries it. Recorded unconfirmed; its isdlock is what makes it final.
 export interface P2PIncomingTxMessage {
@@ -348,3 +385,6 @@ export type P2PEvent =
   | P2PProposalsMessage
   | P2PProposalVotesMessage
   | P2PVoteRelayedMessage
+  | P2PCoinJoinStatusMessage
+  | P2PCoinJoinSignRequestMessage
+  | P2PCoinJoinCompleteMessage

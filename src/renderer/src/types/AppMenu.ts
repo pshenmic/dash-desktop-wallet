@@ -19,6 +19,7 @@ export type AppMenuCommand =
   | 'go-addresses'
   | 'go-identities'
   | 'go-dashpay'
+  | 'go-coinjoin'
   | 'go-tools'
   | 'go-back'
   | 'go-forward'

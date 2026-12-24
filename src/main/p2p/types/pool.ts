@@ -1,4 +1,5 @@
 import type {GovObjMessage, GovObjVoteMessage, Message, MnListDiff, Peer} from 'dash-core-p2p'
+import type {RawCoinJoinMessage} from '../coinjoin/messages'
 import type {PeerRegistry} from '../net/peerRegistry'
 
 // 'static' dials `peers` and nothing else; 'dynamic' augments DNS and gossip
@@ -82,5 +83,10 @@ export interface PoolServiceEventMap {
   peergetdata: (peer: Peer, message: Message & { inventory?: Array<{ type: number; hash: Uint8Array }> }) => void
   peergovobj: (peer: Peer, message: GovObjMessage) => void
   peergovobjvote: (peer: Peer, message: GovObjVoteMessage) => void
+  peerdsq: (peer: Peer, message: RawCoinJoinMessage) => void
+  peerdssu: (peer: Peer, message: RawCoinJoinMessage) => void
+  peerdsf: (peer: Peer, message: RawCoinJoinMessage) => void
+  peerdsc: (peer: Peer, message: RawCoinJoinMessage) => void
+  peerdstx: (peer: Peer, message: RawCoinJoinMessage) => void
   seederror: (err: Error) => void
 }

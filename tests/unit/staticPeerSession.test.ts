@@ -115,6 +115,9 @@ const noopEvents = {
   proposals: () => undefined,
   proposalVotes: () => undefined,
   voteRelayed: () => undefined,
+  coinJoinStatus: () => undefined,
+  coinJoinSignRequest: () => undefined,
+  coinJoinComplete: () => undefined,
 }
 
 const start = (service: SyncService, peerOverrides: PeerOverrides): Promise<void> => service.start({

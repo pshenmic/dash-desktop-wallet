@@ -25,6 +25,8 @@ const rows = (walletId: string): Record<string, Record<string, unknown>> => ({
   platform_transactions: {wallet_id: walletId, hash: `st-${walletId}`, source: 'addresses', type: 'BATCH', timestamp: 0, gas_credits: '1', net_credits: '-1'},
   platform_transaction_parts: {wallet_id: walletId, hash: `st-${walletId}`, parent_source: 'addresses', side: 'sender', entry_index: 0, part_source: `part-${walletId}`, amount_credits: '1'},
   platform_node_keys: {wallet_id: walletId, key_index: 0, public_key: Buffer.from([1]), encrypted_private_key: 'x'},
+  coinjoin_settings: {wallet_id: walletId, enabled: 0, target_rounds: 4, target_amount_duffs: '100000000000', multi_session: 0, parallel_sessions: 4, denomination_cap: 300, denomination_goal: 50, salt_hex: 'a'.repeat(64), updated_at: 1},
+  coinjoin_utxo_rounds: {wallet_id: walletId, txid: `cj-${walletId}`, vout: 0, denomination_duffs: '100001000', rounds: 2, is_collateral: 0, updated_at: 1},
 })
 
 // Discovered rather than listed, so a table added later shows up here even

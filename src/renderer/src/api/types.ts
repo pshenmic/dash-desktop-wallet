@@ -1345,3 +1345,103 @@ export interface CoreExportResultDto {
   keyCount: number
   warnings: string[]
 }
+
+export type CoinJoinPoolState = 'idle' | 'queue' | 'accepting_entries' | 'signing' | 'error'
+
+export type CoinJoinPoolMessage =
+  | 'already_have' | 'denom' | 'entries_full' | 'existing_tx' | 'fees'
+  | 'invalid_collateral' | 'invalid_input' | 'invalid_script' | 'invalid_tx'
+  | 'maximum' | 'mn_list' | 'mode' | 'non_standard_pubkey' | 'not_a_masternode'
+  | 'queue_full' | 'recent' | 'session' | 'missing_tx' | 'version'
+  | 'no_error' | 'success' | 'entries_added' | 'size_mismatch'
+
+export type CoinJoinState =
+  | 'disabled' | 'idle' | 'mixing' | 'waiting_confirmations'
+  | 'not_enough_funds' | 'no_masternodes' | 'rpc_mode' | 'locked' | 'error'
+
+export interface CoinJoinSettingsDto {
+  walletId: string
+  enabled: boolean
+  targetRounds: number
+  targetAmountDuffs: bigint
+  multiSession: boolean
+  parallelSessions: number
+  denominationCap: number
+  denominationGoal: number
+  saltHex: string
+  updatedAt: number
+}
+
+export interface CoinJoinSettingsPatchDto {
+  enabled?: boolean
+  targetRounds?: number
+  targetAmountDuffs?: bigint
+  multiSession?: boolean
+  parallelSessions?: number
+  denominationCap?: number
+  denominationGoal?: number
+}
+
+export interface CoinJoinProgressDto {
+  overallPercent: number
+  denominatedPercent: number
+  partiallyMixedPercent: number
+  mixedPercent: number
+  maxToAnonymizeDuffs: bigint
+}
+
+export interface CoinJoinSessionInfoDto {
+  sessionId: number
+  proTxHash: string
+  service: string | null
+  denominationDuffs: bigint | null
+  state: CoinJoinPoolState
+  entries: number
+  round: number
+  lastMessage: CoinJoinPoolMessage | null
+  updatedAt: number
+}
+
+export interface CoinJoinBalancesDto {
+  totalDuffs: bigint
+  anonymizableDuffs: bigint
+  mixedDuffs: bigint
+  partiallyMixedDuffs: bigint
+  denominatedDuffs: bigint
+  unmixedDuffs: bigint
+  collateralDuffs: bigint
+  normalizedAnonymizedDuffs: bigint
+}
+
+export interface CoinJoinStatusDto {
+  walletId: string
+  state: CoinJoinState
+  statusMessage: string
+  connectionMode: 'p2p' | 'rpc'
+  unlockedForMixing: boolean
+  minimumBalanceDuffs: bigint
+  minimumBalanceMet: boolean
+  progress: CoinJoinProgressDto
+  averageRounds: number
+  balances: CoinJoinBalancesDto
+  queueSize: number
+  submittedDenominations: bigint[]
+  sessions: CoinJoinSessionInfoDto[]
+  settings: CoinJoinSettingsDto
+  lastError: string | null
+}
+
+export interface MixedUtxoDto {
+  txid: string
+  vout: number
+  satoshis: bigint
+  address: string
+  height: number
+  timestamp: Date | null
+  confirmations: number
+  isLocked: boolean
+  denominationDuffs: bigint
+  rounds: number
+  isFullyMixed: boolean
+  isCollateral: boolean
+}

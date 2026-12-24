@@ -3,6 +3,7 @@ import type {GovernanceVote, Proposal} from '../../src/types/Governance'
 import type {NetworkMasternode} from '../../src/types/Masternode'
 import type {AppliedBlock, AppliedTx, GapExhausted, WalletSyncStatus} from './walletSync'
 import type {BroadcastResult} from './broadcast'
+import type {P2PCoinJoinPoolMessage, P2PCoinJoinRunnerStatus, P2PCoinJoinSignRequest} from './coinjoin'
 
 export interface SyncServiceEvents {
   status: (status: WalletSyncStatus) => void
@@ -28,4 +29,7 @@ export interface SyncServiceEvents {
   proposals: (network: Network, proposals: Proposal[]) => void
   proposalVotes: (network: Network, proposalHash: string, votes: GovernanceVote[]) => void
   voteRelayed: (requestId: string, peers: number, accepted: number, errorMessage: string | null) => void
+  coinJoinStatus: (status: P2PCoinJoinRunnerStatus) => void
+  coinJoinSignRequest: (request: P2PCoinJoinSignRequest) => void
+  coinJoinComplete: (walletId: string, sessionId: number, message: P2PCoinJoinPoolMessage) => void
 }

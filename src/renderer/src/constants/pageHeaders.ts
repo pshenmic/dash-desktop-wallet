@@ -84,6 +84,10 @@ export const PAGE_HEADERS = {
     title: 'DAO',
     subtitle: 'Vote on Dash treasury proposals and contested resources.',
   },
+  coinjoin: {
+    title: 'CoinJoin',
+    subtitle: 'Mix Dash coins across standard denominations.',
+  },
   tools: {
     title: 'Tools',
     subtitle: 'Sign and verify Dash messages and inspect wallet utilities.',

@@ -35,6 +35,7 @@ export const NAV_ITEM_COMMANDS: Partial<Record<string, AppMenuCommand>> = {
   addresses: 'go-addresses',
   identities: 'go-identities',
   dashpay: 'go-dashpay',
+  coinjoin: 'go-coinjoin',
   tools: 'go-tools',
   settings: 'open-settings',
 }

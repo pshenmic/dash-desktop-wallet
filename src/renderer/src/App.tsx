@@ -24,6 +24,7 @@ import DashPayPage from "./pages/DashPay"
 import DashPayRegisterUsernamePage from "./pages/DashPayRegisterUsername"
 import DashPayAddContactPage from "./pages/DashPayAddContact"
 import DaoPage from "./pages/Dao"
+import CoinJoinPage from "./pages/CoinJoin"
 import MasternodesPage from "./pages/Masternodes"
 import ToolsPage from "./pages/Tools"
 import AddressesPage from "./pages/Addresses"
@@ -37,6 +38,7 @@ import { useWarmupGate } from "./hooks/useWarmupGate"
 import P2pWarmupScreen from "./components/pages/warmup/P2pWarmupScreen"
 import { LOCK_FADE_MS } from "./constants"
 import { DAO_ROUTE } from "./constants/dao"
+import { COINJOIN_ROUTE } from "./constants/coinjoin"
 import { DASHPAY_ROUTES } from "./constants/dashPay"
 import { IDENTITIES_ROUTES } from "./constants/identities"
 import { MASTERNODES_ROUTE } from "./constants/masternodes"
@@ -136,6 +138,7 @@ function AppContent(): React.JSX.Element {
                 <Route path={DASHPAY_ROUTES.addContact} element={<DashPayAddContactPage />} />
                 <Route path={MASTERNODES_ROUTE} element={<MasternodesPage />} />
                 <Route path={DAO_ROUTE} element={<DaoPage />} />
+                <Route path={COINJOIN_ROUTE} element={<CoinJoinPage />} />
                 <Route path={TOOLS_ROUTE} element={<ToolsPage />} />
                 <Route path={"/settings"} element={<SettingsPage />} />
                 <Route path={"/settings/logs"} element={<LogsPage />} />

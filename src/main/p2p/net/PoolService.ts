@@ -1,5 +1,6 @@
 import {EventEmitter} from 'events'
 import {AddrInfo, Message, Messages, Networks, NODE_COMPACT_FILTERS, Peer, Pool} from 'dash-core-p2p'
+import {createRawCommandClass} from '../coinjoin/messages'
 import {Network} from '../../src/types/Network'
 import {bannedSet, dialTarget, parsePeerAddress, peerTarget} from './peerAddress'
 import {PeerRegistry} from './peerRegistry'
@@ -95,6 +96,18 @@ export class PoolService extends EventEmitter {
     super()
     this.network = network
     this.messages = new Messages({network} as never)
+    const msgBuilder = (this.messages as unknown as {
+      builderInstance?: {
+        add: (key: string, command: unknown) => void
+        commandsMap: Record<string, string>
+      }
+    }).builderInstance
+    if (msgBuilder && typeof msgBuilder.add === 'function') {
+      for (const command of ['dsq', 'dssu', 'dsf', 'dsc', 'dstx'] as const) {
+        msgBuilder.add(command, createRawCommandClass(command))
+        msgBuilder.commandsMap[command] = command
+      }
+    }
     this.label = options.label ?? 'pool'
     this.log = new Logger(this.label)
     this.readyTarget = options.readyPeers ?? POOL_READY_PEERS

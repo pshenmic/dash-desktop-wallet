@@ -100,6 +100,15 @@ type UnlockWithQuickAuthParams =
   | { walletId: string; mode: 'os' }
 type CoreExportFormat = 'dumpWallet' | 'importDescriptorsJson'
 type CoreImportOptions = { label?: string | null; filePassphrase?: string | null }
+type CoinJoinSettingsPatch = {
+  enabled?: boolean
+  targetRounds?: number
+  targetAmountDuffs?: bigint
+  multiSession?: boolean
+  parallelSessions?: number
+  denominationCap?: number
+  denominationGoal?: number
+}
 
 export const apiDefinitions = (ipcRenderer) => ({
   createWallet: (seedphrase: string, network: Network, password: string) => ipcRenderer.invoke('createWallet', seedphrase, network, password),
@@ -277,6 +286,12 @@ export const apiDefinitions = (ipcRenderer) => ({
   scanQrFromFile: () => ipcRenderer.invoke('scanQrFromFile'),
   scanQrFromImage: (data: Uint8Array) => ipcRenderer.invoke('scanQrFromImage', data),
   captureScreenForQr: () => ipcRenderer.invoke('captureScreenForQr'),
+  getCoinJoinStatus: (walletId: string) => ipcRenderer.invoke('getCoinJoinStatus', walletId),
+  getCoinJoinSettings: (walletId: string) => ipcRenderer.invoke('getCoinJoinSettings', walletId),
+  setCoinJoinSettings: (walletId: string, patch: CoinJoinSettingsPatch) => ipcRenderer.invoke('setCoinJoinSettings', walletId, patch),
+  startCoinJoinMixing: (walletId: string, password: string) => ipcRenderer.invoke('startCoinJoinMixing', walletId, password),
+  stopCoinJoinMixing: (walletId: string) => ipcRenderer.invoke('stopCoinJoinMixing', walletId),
+  getMixedUtxos: (walletId: string) => ipcRenderer.invoke('getMixedUtxos', walletId),
   onDeepLinkUri: (cb: (uri: string) => void) => {
     const listener = (_event: unknown, uri: string): void => cb(uri)
     ipcRenderer.on('deep-link-uri', listener)
