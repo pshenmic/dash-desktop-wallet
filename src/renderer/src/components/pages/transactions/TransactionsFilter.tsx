@@ -50,7 +50,7 @@ export default function TransactionsFilter(props: TransactionsFilterProps): Reac
       </button>
 
       {open && (
-        <div className={`absolute right-0 top-[calc(100%+.375rem)] z-30 w-64 max-h-[65vh] overflow-y-auto flex flex-col gap-2 ${POPOVER}`}>
+        <div className={`absolute right-0 top-[calc(100%+.375rem)] z-30 w-72 max-h-[65vh] overflow-y-auto flex flex-col gap-2 ${POPOVER}`}>
           <FilterSection
             label={TX_FILTER_LABELS.source}
             options={TX_SOURCE_OPTIONS}
@@ -65,7 +65,7 @@ export default function TransactionsFilter(props: TransactionsFilterProps): Reac
           />
           <FilterSection
             label={filters.type.label}
-            options={transactionTypeOptions(props.transactions, props.filter.source)}
+            options={transactionTypeOptions(props.core, props.platform, props.filter.source)}
             selected={props.filter.type}
             onSelect={(type) => props.onChange({ ...props.filter, type })}
           />

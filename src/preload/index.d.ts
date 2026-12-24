@@ -394,6 +394,7 @@ interface TransactionOutputDTO {
 
 interface TransactionDTO {
   address: string
+  type: string | null
   direction: number
   inAmount: bigint
   outAmount: bigint

@@ -24,6 +24,8 @@ function makeTx(overrides: Partial<WalletTxItem>): WalletTxItem {
     blockHeight: 0,
     size: 225,
     kind: 'core',
+    txType: 'CLASSIC',
+    typeLabel: 'Classic',
     title: 'Receive',
     subtitleLabel: 'from',
     labelValue: 'ySenderAddress',
@@ -74,5 +76,31 @@ describe('TransactionDetail', () => {
     expect(markup).toContain('LockTime:')
     expect(markup).toContain('Height')
     expect(stripTags(markup)).toContain('LockTime:12345Height')
+  })
+
+  it('renders transaction type in header badge and detail token', () => {
+    const assetLock = renderDetail(makeTx({ txType: 'ASSET_LOCK', typeLabel: 'Asset Lock' }))
+    expect(stripTags(assetLock)).toContain('Type:Asset Lock')
+    expect(assetLock.match(/Asset Lock/g)).toHaveLength(2)
+
+    const proReg = renderDetail(makeTx({ txType: 'PROVIDER_REGISTRATION', typeLabel: 'Provider Registration' }))
+    expect(stripTags(proReg)).toContain('Type:Provider Registration')
+    expect(proReg.match(/Provider Registration/g)).toHaveLength(2)
+  })
+
+  it('renders Unavailable when transaction type is null', () => {
+    const markup = renderDetail(makeTx({ txType: null, typeLabel: undefined }))
+    expect(stripTags(markup)).toContain('Type:Unavailable')
+    expect(markup).not.toContain('Classic')
+  })
+
+  it('renders Coinbase label for empty-address coinbase inputs and Unavailable otherwise', () => {
+    const emptyInput = { value: '1.5', n: 0, addr: '', prevTxId: '', prevVout: 0, sequence: 0 }
+
+    const coinbase = renderDetail(makeTx({ txType: 'COINBASE', typeLabel: 'Coinbase', vin: [emptyInput] }))
+    expect(stripTags(coinbase)).toContain('Inputs:1Coinbase1.5 Dash')
+
+    const nonCoinbase = renderDetail(makeTx({ txType: 'CLASSIC', typeLabel: 'Classic', vin: [emptyInput] }))
+    expect(stripTags(nonCoinbase)).toContain('Inputs:1Unavailable1.5 Dash')
   })
 })

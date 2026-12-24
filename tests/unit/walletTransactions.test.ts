@@ -7,7 +7,7 @@ import { fetchTransactionOwnership } from '@renderer/hooks/useWalletTransactions
 
 function outgoingTransaction(): WalletTxDto {
   return {
-    walletId: 'wallet-1', txid: 'outgoing', address: 'Xrecipient', direction: -1,
+    walletId: 'wallet-1', txid: 'outgoing', address: 'Xrecipient', type: 'CLASSIC', direction: -1,
     inAmount: 200_000_000n, outAmount: 49_999_999n, transferAmount: 150_000_001n,
     usdAmount: '0.0', date: new Date('2026-08-19T09:00:00.000Z'), blockHeight: 0,
     size: 225, confirmations: 0, status: 'Locked', instantLocked: true, chainlocked: false, isLocal: true,
@@ -111,6 +111,7 @@ describe('mapWalletTransaction', () => {
       walletId: 'wallet-1',
       txid: '52061cb1e8bda9bc8083590be1daa3c6b30439724c0d2185e920f549d79fe247',
       address: 'XwalletOutput',
+      type: 'CLASSIC',
       direction: 1,
       inAmount: 0n,
       outAmount: 125000000n,
@@ -133,6 +134,8 @@ describe('mapWalletTransaction', () => {
       status: 'success',
       confirmations: 12,
       kind: 'core',
+      txType: 'CLASSIC',
+      typeLabel: 'Classic',
       blockHeight: 2300000,
       size: 225,
       title: 'Receive',
@@ -152,6 +155,7 @@ describe('mapWalletTransaction', () => {
       walletId: 'wallet-1',
       txid: 'outgoing',
       address: 'Xrecipient',
+      type: 'CLASSIC',
       direction: -1,
       inAmount: 200000000n,
       outAmount: 50000000n,
@@ -178,6 +182,24 @@ describe('mapWalletTransaction', () => {
       amount: 150000000n,
       direction: 'out',
     })
+  })
+
+  it.each<[string | null, string | null, string | undefined]>([
+    ['COINBASE', 'COINBASE', 'Coinbase'],
+    ['ASSET_LOCK', 'ASSET_LOCK', 'Asset Lock'],
+    ['ASSET_UNLOCK', 'ASSET_UNLOCK', 'Asset Unlock'],
+    ['PROVIDER_REGISTRATION', 'PROVIDER_REGISTRATION', 'Provider Registration'],
+    ['PROVIDER_UPDATE_SERVICE', 'PROVIDER_UPDATE_SERVICE', 'Provider Update Service'],
+    ['PROVIDER_DISSOLVE', 'PROVIDER_DISSOLVE', 'Provider Dissolve'],
+    ['PROVIDER_UPDATE_SHARED_REGISTRAR', 'PROVIDER_UPDATE_SHARED_REGISTRAR', 'Provider Update Shared Registrar'],
+    ['  asset_lock  ', 'ASSET_LOCK', 'Asset Lock'],
+    [null, null, undefined],
+    ['   ', null, undefined],
+  ])('normalizes and formats Core type %s', (type, expectedTxType, expectedTypeLabel) => {
+    const mapped = mapWalletTransaction({ ...outgoingTransaction(), type })
+    expect(mapped.txType).toBe(expectedTxType)
+    expect(mapped.typeLabel).toBe(expectedTypeLabel)
+    expect('typeLabel' in mapped).toBe(expectedTypeLabel !== undefined)
   })
 
   it.each<[string, bigint]>([

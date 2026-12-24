@@ -42,6 +42,7 @@ export default function TransactionCard({
   id,
   status,
   kind,
+  typeLabel,
   title,
   amount,
   date,
@@ -64,7 +65,7 @@ export default function TransactionCard({
     <div className={transactionCardStyles({ status })} title={status === 'unknown' ? 'Status unavailable' : undefined}>
       <TransactionCardIcons status={status} />
       <div className={"flex-1 min-w-0 flex flex-col gap-[.25rem]"}>
-        <div className={"flex min-w-0 flex-wrap items-center gap-[.3125rem]"} title={title}>
+        <div className={"flex min-w-0 flex-wrap items-center gap-[.3125rem]"} title={typeLabel ? `${title} · ${typeLabel}` : title}>
           <Tooltip label={kindBadge?.label}>
             <span className="inline-flex shrink-0" title="">
               <CustomBadge
@@ -78,6 +79,14 @@ export default function TransactionCard({
           <Text reset size={12} weight={"medium"} color={"brand"} className={"min-w-0 truncate leading-[120%]"}>
             {title}
           </Text>
+          {typeLabel && (
+            <CustomBadge
+              text={typeLabel}
+              variant={"muted"}
+              size={"s"}
+              className={"shrink-0 whitespace-nowrap"}
+            />
+          )}
         </div>
 
         <div

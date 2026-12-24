@@ -7,6 +7,7 @@ import {
   CalendarIconHighlighted,
   CheckIcon,
   DocumentIcon,
+  TransactionsIcon,
 } from '@renderer/components/dash-ui-kit-extended/icons'
 import CustomBadge from '@renderer/components/ui/CustomBadge'
 import CopyButton from '@renderer/components/ui/CopyButton'
@@ -103,11 +104,16 @@ export default function TransactionDetail({ transaction, onBack }: TransactionDe
       .then((raw) => {
         if (!active) return
         const mapped = mapWalletTransaction(raw)
-        setResolvedTransaction(transaction.internalTransfer ? {
+        const next = {
           ...mapped,
+          txType: mapped.txType ?? transaction.txType,
+          typeLabel: mapped.typeLabel ?? transaction.typeLabel,
+        }
+        setResolvedTransaction(transaction.internalTransfer ? {
+          ...next,
           internalTransfer: true,
           internalTransferFee: transaction.internalTransferFee,
-        } : mapped)
+        } : next)
       })
       .catch((error) => {
         console.error('[transaction detail] fetch failed:', error)
@@ -135,6 +141,9 @@ export default function TransactionDetail({ transaction, onBack }: TransactionDe
         onBack={onBack}
         backLabel={detail.backButton}
         titleAddon={<>
+          {resolvedTransaction.typeLabel && (
+            <CustomBadge text={resolvedTransaction.typeLabel} variant={"muted"} className={"shrink-0 whitespace-nowrap"} />
+          )}
           {resolvedTransaction.internalTransfer && <CustomBadge text={detail.internalTransfer} className={"shrink-0 whitespace-nowrap"} />}
           {detailsLoading && (
             <span role={"status"} className={"flex shrink-0"}>
@@ -185,7 +194,7 @@ export default function TransactionDetail({ transaction, onBack }: TransactionDe
           </div>
 
           <div className={"flex flex-col gap-3"}>
-            <div className={"flex gap-3"}>
+            <div className={"grid grid-cols-1 lg:grid-cols-2 gap-3"}>
               <DetailToken
                 icon={<CalendarIconHighlighted size={14} color={"currentColor"} className={"dash-text-primary"} />}
                 label={`${detail.fields.date}:`}
@@ -217,7 +226,16 @@ export default function TransactionDetail({ transaction, onBack }: TransactionDe
                 ) : undefined}
               />
             </div>
-            <div className={"flex gap-3 min-h-17"}>
+            <div className={"grid grid-cols-1 lg:grid-cols-2 gap-3 min-h-17"}>
+              <DetailToken
+                icon={<TransactionsIcon size={14} color={"currentColor"} className={"dash-text-primary"} />}
+                label={`${detail.fields.type}:`}
+                value={
+                  <Text size={14} weight={"extrabold"} color={"brand"}>
+                    {resolvedTransaction.typeLabel ?? detail.fields.unavailable}
+                  </Text>
+                }
+              />
               <DetailToken
                 icon={<CheckIcon size={30} color={"currentColor"} className={"dash-text-primary [&_circle]:hidden"} />}
                 label={`${detail.fields.confirmations}:`}
@@ -227,7 +245,9 @@ export default function TransactionDetail({ transaction, onBack }: TransactionDe
                   </Text>
                 }
               />
-              {resolvedTransaction.blockHeight !== undefined && resolvedTransaction.blockHeight > 0 && (
+            </div>
+            {resolvedTransaction.blockHeight !== undefined && resolvedTransaction.blockHeight > 0 && (
+              <div className={"grid grid-cols-1 gap-3 min-h-17"}>
                 <DetailToken
                   icon={<BoxIcon size={14} color={"currentColor"} className={"dash-text-primary"} />}
                   label={`${detail.fields.lockTime}:`}
@@ -238,8 +258,8 @@ export default function TransactionDetail({ transaction, onBack }: TransactionDe
                   }
                   subValue={detail.fields.height}
                 />
-              )}
-            </div>
+              </div>
+            )}
           </div>
         </div>
 
@@ -254,12 +274,18 @@ export default function TransactionDetail({ transaction, onBack }: TransactionDe
             {resolvedTransaction.vin.map((input, i) => (
               <div key={`input-${i}`} className={"flex items-center gap-2 justify-between"}>
                 <div className={"flex items-center gap-[.3125rem] flex-1 min-w-0"}>
-                  <HighlightedIdentifier className={TRANSACTION_DETAIL_IDENTIFIER_CLASS}>
-                    {input.addr}
-                  </HighlightedIdentifier>
-                  {ownedAddresses.has(input.addr) && <CustomBadge text={'Your wallet'} className={'shrink-0 whitespace-nowrap'} />}
-                  {input.addr && (
-                    <AddressActions address={input.addr} network={network} onShowQr={setQrAddress} />
+                  {input.addr ? (
+                    <>
+                      <HighlightedIdentifier className={TRANSACTION_DETAIL_IDENTIFIER_CLASS}>
+                        {input.addr}
+                      </HighlightedIdentifier>
+                      {ownedAddresses.has(input.addr) && <CustomBadge text={'Your wallet'} className={'shrink-0 whitespace-nowrap'} />}
+                      <AddressActions address={input.addr} network={network} onShowQr={setQrAddress} />
+                    </>
+                  ) : (
+                    <Text size={14} weight={"medium"} color={"brand"} opacity={40} className={"shrink-0"}>
+                      {resolvedTransaction.txType === 'COINBASE' ? detail.fields.coinbaseInput : detail.fields.unavailable}
+                    </Text>
                   )}
                 </div>
                 <SensitiveValue hidden={!isBalanceVisible} size={"compact"}>

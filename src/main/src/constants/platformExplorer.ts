@@ -7,7 +7,8 @@ export const PLATFORM_EXPLORER_BASE_URLS: Record<'mainnet' | 'testnet', string> 
 
 export const PLATFORM_EXPLORER_PAGE_LIMIT = 100
 // A source that keeps returning full pages would otherwise spin the walk forever.
-export const PLATFORM_EXPLORER_MAX_PAGES = 200
+// 1,000 pages covers 100,000 transitions for an identity.
+export const PLATFORM_EXPLORER_MAX_PAGES = 1_000
 
 // A refresh costs one page per source once the first walk has run.
 export const PLATFORM_HISTORY_REFRESH_INTERVAL_MS = 60_000
