@@ -33,6 +33,7 @@ import * as migration0028 from '../../migrations/0028_masternode_platform_node_i
 import * as migration0029 from '../../migrations/0029_platform_node_keys'
 import * as migration0030 from '../../migrations/0030_tx_notes_tax'
 import * as migration0031 from '../../migrations/0031_dashpay_enhancements'
+import * as migration0032 from '../../migrations/0032_platform_tokens'
 
 const migrations = [
   { name: '0000_init.ts', migration: migration0000 },
@@ -67,6 +68,7 @@ const migrations = [
   { name: '0029_platform_node_keys.ts', migration: migration0029 },
   { name: '0030_tx_notes_tax.ts', migration: migration0030 },
   { name: '0031_dashpay_enhancements.ts', migration: migration0031 },
+  { name: '0032_platform_tokens.ts', migration: migration0032 },
 ]
 
 const inlineMigrationSource = {

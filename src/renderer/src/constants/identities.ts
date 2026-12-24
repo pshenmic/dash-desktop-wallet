@@ -27,8 +27,10 @@ export const IDENTITIES_TABS = {
   masternodeSource: 'masternode',
   yourIdentities: 'your-identities',
   masternodeIdentities: 'masternode-identities',
+  tokens: 'tokens',
   yourLabel: 'Your Identities',
   masternodeLabel: 'Masternode Identities',
+  tokensLabel: 'Tokens',
 } as const
 
 export const MASTERNODE_IDENTITIES_COPY = {

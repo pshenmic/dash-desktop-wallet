@@ -81,6 +81,15 @@ type PlatformSpendSource =
   | { kind: 'address'; address: string }
   | { kind: 'inputs'; inputs: PlatformPickedInput[]; feeStrategy: PlatformFeeStep[] }
 
+// Mirrors src/main/src/types/PlatformToken.
+type TransferPlatformTokenParams = {
+  fromIdentityId: string
+  tokenId: string
+  recipientIdentityId: string
+  amount: bigint
+  publicNote: string | null
+}
+
 // Mirrors src/main/src/types/Security.
 type AutoLockMinutes = 0 | 1 | 5 | 15 | 30 | 60
 type QuickUnlockMode = 'none' | 'os' | 'pin'
@@ -171,6 +180,11 @@ export const apiDefinitions = (ipcRenderer) => ({
   claimInvitation: (walletId: string, input: string, desiredUsername: string | null, password: string) => ipcRenderer.invoke('claimInvitation', walletId, input, desiredUsername, password),
   getIdentityBalance: (identifier: string): Promise<bigint> => ipcRenderer.invoke('getIdentityBalance', identifier),
   getIdentityNonce: (identifier: string): Promise<bigint> => ipcRenderer.invoke('getIdentityNonce', identifier),
+  getIdentityTokenBalances: (walletId: string, identityId: string | null) => ipcRenderer.invoke('getIdentityTokenBalances', walletId, identityId),
+  addWatchedToken: (walletId: string, tokenId: string) => ipcRenderer.invoke('addWatchedToken', walletId, tokenId),
+  removeWatchedToken: (walletId: string, tokenId: string) => ipcRenderer.invoke('removeWatchedToken', walletId, tokenId),
+  getTokenTransferHistory: (walletId: string, identityId: string, tokenId: string) => ipcRenderer.invoke('getTokenTransferHistory', walletId, identityId, tokenId),
+  transferPlatformToken: (walletId: string, params: TransferPlatformTokenParams, password: string) => ipcRenderer.invoke('transferPlatformToken', walletId, params, password),
   getPlatformAddresses: (walletId: string) => ipcRenderer.invoke('getPlatformAddresses', walletId),
   addPlatformAddress: (walletId: string) => ipcRenderer.invoke('addPlatformAddress', walletId),
   setAddressLabel: (walletId: string, address: string, label: string) => ipcRenderer.invoke('setAddressLabel', walletId, address, label),

@@ -23,7 +23,9 @@ import { TransactionNoteService } from './services/wallet/TransactionNoteService
 import { IdentityRegistrationService } from './services/platform/IdentityRegistrationService'
 import { PlatformAddressService } from './services/platform/PlatformAddressService'
 import { PlatformHistoryService } from './services/platform/PlatformHistoryService'
+import { PlatformTokenService } from './services/platform/PlatformTokenService'
 import { PlatformTransferService } from './services/platform/PlatformTransferService'
+import { WatchedTokenDAO } from './database/WatchedTokenDAO'
 import { ApplicationService } from './services/app/ApplicationService'
 import { SecurityService } from './services/app/SecurityService'
 import {Preferences} from "./preferences";
@@ -87,6 +89,11 @@ import { AvatarService } from './services/platform/AvatarService'
 import { DashPaySocialService } from './services/platform/DashPaySocialService'
 import {GetIdentityBalance} from "./api/wallet/getIdentityBalance";
 import {GetIdentityNonce} from "./api/wallet/getIdentityNonce";
+import {GetIdentityTokenBalancesHandler} from './api/tokens/getIdentityTokenBalances'
+import {AddWatchedTokenHandler} from './api/tokens/addWatchedToken'
+import {RemoveWatchedTokenHandler} from './api/tokens/removeWatchedToken'
+import {GetTokenTransferHistoryHandler} from './api/tokens/getTokenTransferHistory'
+import {TransferPlatformTokenHandler} from './api/tokens/transferPlatformToken'
 import {GetPlatformAddressesHandler} from "./api/wallet/getPlatformAddresses";
 import {AddPlatformAddressHandler} from "./api/wallet/addPlatformAddress";
 import {AddWalletAddressHandler} from "./api/wallet/addWalletAddress";
@@ -257,6 +264,7 @@ export class WalletBackend {
   private transactionNoteService?: TransactionNoteService
   private platformAddressService?: PlatformAddressService
   private platformHistoryService?: PlatformHistoryService
+  private platformTokenService?: PlatformTokenService
   private platformTransferService?: PlatformTransferService
   private feeService?: FeeService
   private applicationService?: ApplicationService
@@ -302,7 +310,7 @@ export class WalletBackend {
   private identityDAO?: IdentityDAO
 
   private initHandlers(): void {
-    if (!this.walletService || !this.transactionNoteService || !this.platformAddressService || !this.platformHistoryService || !this.platformTransferService || !this.feeService || !this.applicationService || !this.walletSyncService || !this.ratesService || !this.contactService || !this.shieldedService || !this.assetLockService || !this.addressDAO || !this.walletDAO || !this.identityDAO || !this.identityRegistrationService || !this.coreDiscoveryService || !this.coreLockService || !this.walletCredentialsService || !this.messageSigningService || !this.psbtService || !this.consoleService || !this.backupService || !this.identityService || !this.dashPaySocialService || !this.logService || !this.securityService || !this.platformWorkerService || !this.masternodeService || !this.paymentRequestService || !this.governanceService || !this.contestedResourceService || !this.bip70Service || !this.qrScanService) {
+    if (!this.walletService || !this.transactionNoteService || !this.platformAddressService || !this.platformHistoryService || !this.platformTokenService || !this.platformTransferService || !this.feeService || !this.applicationService || !this.walletSyncService || !this.ratesService || !this.contactService || !this.shieldedService || !this.assetLockService || !this.addressDAO || !this.walletDAO || !this.identityDAO || !this.identityRegistrationService || !this.coreDiscoveryService || !this.coreLockService || !this.walletCredentialsService || !this.messageSigningService || !this.psbtService || !this.consoleService || !this.backupService || !this.identityService || !this.dashPaySocialService || !this.logService || !this.securityService || !this.platformWorkerService || !this.masternodeService || !this.paymentRequestService || !this.governanceService || !this.contestedResourceService || !this.bip70Service || !this.qrScanService) {
       throw new Error('Services not initialized. Call start() first.')
     }
 
@@ -370,6 +378,11 @@ export class WalletBackend {
     registerHandler('claimInvitation', new ClaimInvitationHandler(this.dashPaySocialService).handle)
     registerHandler('getIdentityBalance', new GetIdentityBalance(this.identityService).handle)
     registerHandler('getIdentityNonce', new GetIdentityNonce(this.identityService).handle)
+    registerHandler('getIdentityTokenBalances', new GetIdentityTokenBalancesHandler(this.platformTokenService).handle)
+    registerHandler('addWatchedToken', new AddWatchedTokenHandler(this.platformTokenService).handle)
+    registerHandler('removeWatchedToken', new RemoveWatchedTokenHandler(this.platformTokenService).handle)
+    registerHandler('getTokenTransferHistory', new GetTokenTransferHistoryHandler(this.platformTokenService).handle)
+    registerHandler('transferPlatformToken', new TransferPlatformTokenHandler(this.platformTokenService).handle)
     registerHandler('getPlatformAddresses', new GetPlatformAddressesHandler(this.platformAddressService).handle)
     registerHandler('addPlatformAddress', new AddPlatformAddressHandler(this.platformAddressService).handle)
     registerHandler('setAddressLabel', new SetAddressLabel(this.walletService).handle)
@@ -550,6 +563,8 @@ export class WalletBackend {
     }
     this.psbtService = new PsbtService(walletDAO, addressDAO, masternodeKeyDAO, transactionDAO, providers, coreTransactionService, this.walletSyncService, preferences)
     this.identityService = new IdentityService(walletDAO, identityDAO, masternodeIdentityDAO, dashPayCache, this.platformWorkerService)
+    const watchedTokenDAO = new WatchedTokenDAO(knex)
+    this.platformTokenService = new PlatformTokenService(walletDAO, identityDAO, watchedTokenDAO, this.platformWorkerService)
     const shieldedNoteDAO = new ShieldedNoteDAO(knex)
     const platformTransactionDAO = new PlatformTransactionDAO(knex)
     const shieldedPoolDAO = new ShieldedPoolDAO(knex)

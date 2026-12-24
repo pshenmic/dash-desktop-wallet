@@ -40,6 +40,10 @@ import {checkNullifiers} from './operations/shielded/reads/checkNullifiers'
 import {encryptedNotes} from './operations/shielded/reads/encryptedNotes'
 import {notesCount} from './operations/shielded/reads/notesCount'
 import {poolInfo} from './operations/shielded/reads/poolInfo'
+import {tokenInfo} from './operations/tokens/info'
+import {tokenBalances} from './operations/tokens/balances'
+import {tokenTransferHistory} from './operations/tokens/history'
+import {tokenTransfer} from './operations/tokens/transfer'
 import {shield} from './operations/shielded/shield'
 import {shieldFromAssetLock} from './operations/assetLock/shield'
 import {addressFundingFromAssetLock} from './operations/assetLock/addressFunding'
@@ -263,6 +267,10 @@ export class PlatformService {
       case 'notesCount': return notesCount(ctx)
       case 'encryptedNotes': return encryptedNotes(request.payload, ctx)
       case 'checkNullifiers': return checkNullifiers(request.payload, ctx)
+      case 'tokenInfo': return tokenInfo(request.payload, ctx)
+      case 'tokenBalances': return tokenBalances(request.payload, ctx)
+      case 'tokenTransferHistory': return tokenTransferHistory(request.payload, ctx)
+      case 'tokenTransfer': return tokenTransfer(request.payload, ctx)
     }
   }
 
