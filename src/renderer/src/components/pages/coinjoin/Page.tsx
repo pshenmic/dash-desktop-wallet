@@ -289,12 +289,16 @@ export default function CoinJoinPageView({ walletId }: { walletId: string }): Re
                   <Text size={12} color="brand" opacity={50}>{status.statusMessage}</Text>
                 </div>
                 <div className="flex items-baseline gap-2.5">
-                  <SensitiveValue hidden={!isBalanceVisible} size="hero" className="text-3xl font-semibold tracking-[-0.03em] tabular-nums dash-text-default">
-                    {`${davToDash(status.balances.mixedDuffs)} DASH`}
+                  <SensitiveValue hidden={!isBalanceVisible} size="hero">
+                    <span className="text-3xl font-semibold tracking-[-0.03em] tabular-nums dash-text-default">
+                      {`${davToDash(status.balances.mixedDuffs)} DASH`}
+                    </span>
                   </SensitiveValue>
                   {rateReady && (
-                    <SensitiveValue hidden={!isBalanceVisible} size="subtext" className="text-sm font-medium text-dash-primary-dark-blue/48 dark:text-white/48 tabular-nums">
-                      {formatFiat(status.balances.mixedDuffs)}
+                    <SensitiveValue hidden={!isBalanceVisible} size="subtext">
+                      <span className="text-sm font-medium text-dash-primary-dark-blue/48 dark:text-white/48 tabular-nums">
+                        {formatFiat(status.balances.mixedDuffs)}
+                      </span>
                     </SensitiveValue>
                   )}
                 </div>
@@ -330,14 +334,18 @@ export default function CoinJoinPageView({ walletId }: { walletId: string }): Re
             <div className="grid grid-cols-1 gap-x-8 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
               <div className="flex flex-col gap-0.5">
                 <Text size={12} color="brand" opacity={50}>{COINJOIN_COPY.totalLabel}</Text>
-                <SensitiveValue hidden={!isBalanceVisible} size="subtext" className="text-sm font-semibold tabular-nums dash-text-default">
-                  {`${davToDash(status.balances.totalDuffs)} DASH`}
+                <SensitiveValue hidden={!isBalanceVisible} size="subtext">
+                  <span className="text-sm font-semibold tabular-nums dash-text-default">
+                    {`${davToDash(status.balances.totalDuffs)} DASH`}
+                  </span>
                 </SensitiveValue>
               </div>
               <div className="flex flex-col gap-0.5">
                 <Text size={12} color="brand" opacity={50}>{COINJOIN_COPY.unmixedLabel}</Text>
-                <SensitiveValue hidden={!isBalanceVisible} size="subtext" className="text-sm font-semibold tabular-nums dash-text-default">
-                  {`${davToDash(status.balances.unmixedDuffs)} DASH`}
+                <SensitiveValue hidden={!isBalanceVisible} size="subtext">
+                  <span className="text-sm font-semibold tabular-nums dash-text-default">
+                    {`${davToDash(status.balances.unmixedDuffs)} DASH`}
+                  </span>
                 </SensitiveValue>
               </div>
               <div className="flex flex-col gap-0.5">
