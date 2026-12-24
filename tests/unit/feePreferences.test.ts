@@ -78,6 +78,11 @@ describe('the per-operation fee multipliers', () => {
       identityCreate: true,
       identityTopUp: true,
       usernameRegister: true,
+      usernameDelete: true,
+      usernameTombstone: true,
+      usernameSetPrice: true,
+      usernameDelist: true,
+      usernameBuy: true,
       dashPayContactRequest: true,
       identityUpdateKeys: true,
     }

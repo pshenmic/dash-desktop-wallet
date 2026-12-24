@@ -184,11 +184,24 @@ describe('estimateFee', () => {
   })
 
   it('cannot price an identity transition before the identity is known', async () => {
-    for (const operation of ['identityToAddress', 'identityToIdentity', 'identityWithdrawal'] as FeeOperation[]) {
+    for (const operation of [
+      'identityToAddress', 'identityToIdentity', 'identityWithdrawal',
+      'usernameRegister', 'usernameDelete', 'usernameTombstone', 'usernameSetPrice', 'usernameDelist', 'usernameBuy',
+    ] as FeeOperation[]) {
       const {service: svc, request} = service()
-      expect(await svc.estimateFee(WALLET, operation, params({identityId: null}))).toEqual(
+      expect(await svc.estimateFee(WALLET, operation, params({recipient: 'owl', identityId: null}))).toEqual(
         {feeCredits: null, feeDuffs: null, maxDuffs: null, maxPerTx: null, noteLimit: null})
       expect(request).not.toHaveBeenCalled()
+    }
+  })
+
+  it('prices every username document transition from the identity balance', async () => {
+    for (const operation of ['usernameDelete', 'usernameTombstone', 'usernameSetPrice', 'usernameDelist', 'usernameBuy'] as FeeOperation[]) {
+      const {service: svc, request} = service()
+      const quote = await svc.estimateFee(WALLET, operation, params({recipient: 'owl'}))
+      expect(quote).toEqual({feeCredits: BASE_FEE, feeDuffs: null, maxDuffs: null, maxPerTx: null, noteLimit: null})
+      expect(feeCalls(request)[0].operation).toBe(operation)
+      expect(feeCalls(request)[0].params.recipient).toBe('owl')
     }
   })
 

@@ -120,11 +120,16 @@ export type IdentityFeeOperation =
   | 'identityToIdentity'
   | 'identityWithdrawal'
 
-// For usernameRegister the recipient is the label being registered, for
-// dashPayContactRequest the identity asked; identityId is the identity paying.
+// For username operations the recipient is the label being registered or
+// changed, and identityId is the identity paying.
 export type TransitionFeeOperation =
   | 'shield'
   | 'usernameRegister'
+  | 'usernameDelete'
+  | 'usernameTombstone'
+  | 'usernameSetPrice'
+  | 'usernameDelist'
+  | 'usernameBuy'
   | 'dashPayContactRequest'
   | 'identityUpdateKeys'
   | IdentityFeeOperation
@@ -136,7 +141,18 @@ export type TransitionFeeOperation =
 // estimated, only built.
 export type BuiltTransitionOperation = Exclude<
   TransitionFeeOperation,
-  'addressFundsTransfer' | 'addressWithdrawal' | 'shield' | 'assetLockShield' | 'usernameRegister' | 'dashPayContactRequest' | 'identityUpdateKeys'
+  | 'addressFundsTransfer'
+  | 'addressWithdrawal'
+  | 'shield'
+  | 'assetLockShield'
+  | 'usernameRegister'
+  | 'usernameDelete'
+  | 'usernameTombstone'
+  | 'usernameSetPrice'
+  | 'usernameDelist'
+  | 'usernameBuy'
+  | 'dashPayContactRequest'
+  | 'identityUpdateKeys'
 >
 
 // Funded by platform addresses, so the fee scales with the inputs the selection
@@ -423,6 +439,18 @@ export interface PlatformOperations {
   usernameTombstone: {
     payload: {seed: Uint8Array; identifier: string; identityIndex: number; label: string}
     result: void
+  }
+  usernameSetPrice: {
+    payload: {seed: Uint8Array; identifier: string; identityIndex: number; label: string; price: bigint}
+    result: void
+  }
+  usernameDelist: {
+    payload: {seed: Uint8Array; identifier: string; identityIndex: number; label: string}
+    result: void
+  }
+  usernameBuy: {
+    payload: {seed: Uint8Array; identifier: string; identityIndex: number; label: string}
+    result: UsernameCheck
   }
   dashPayContactRequestSend: {
     payload: {seed: Uint8Array; identifier: string; identityIndex: number; recipient: string}

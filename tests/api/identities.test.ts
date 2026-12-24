@@ -51,7 +51,10 @@ async function answer(kind: string, _network: string, payload: {identifier: stri
     }
     case 'usernameRegister': return network.status(payload.label)
     case 'usernameDelete':
-    case 'usernameTombstone': return undefined
+    case 'usernameTombstone':
+    case 'usernameSetPrice':
+    case 'usernameDelist': return undefined
+    case 'usernameBuy': return network.status(payload.label)
     case 'dashPayContactRequestSend': return {stHash: 'hash'}
     case 'dashPayContactKey': return {xpub: network.contactKey}
     default: throw new Error(`unexpected request ${kind}`)
@@ -204,6 +207,37 @@ describe('listing identities', () => {
 
     expect(await identities.getUsernamesForSale(walletId)).toEqual(listings)
     expect(request).toHaveBeenCalledWith('usernameListings', 'testnet', {})
+  })
+
+  it('sets a price and delists a name, unlocking with the password', async () => {
+    await identities.setUsernamePrice(walletId, IDENTIFIER, 'owl', 123_000_000_000n, PASSWORD)
+
+    expect(request).toHaveBeenCalledWith('usernameSetPrice', 'testnet', {
+      seed: expect.any(Uint8Array), identifier: IDENTIFIER, identityIndex: 0, label: 'owl', price: 123_000_000_000n,
+    })
+
+    await identities.delistUsername(walletId, IDENTIFIER, 'owl', PASSWORD)
+
+    expect(request).toHaveBeenCalledWith('usernameDelist', 'testnet', {
+      seed: expect.any(Uint8Array), identifier: IDENTIFIER, identityIndex: 0, label: 'owl',
+    })
+    await expect(identities.setUsernamePrice(walletId, IDENTIFIER, 'owl', 1n, 'wrong')).rejects.toThrow('Invalid wallet password')
+    await expect(identities.delistUsername(walletId, 'someone-else', 'owl', PASSWORD)).rejects.toThrow('Identity not found')
+  })
+
+  it('buys a name, returns it and puts it in the wallet name cache', async () => {
+    network.names.set(IDENTIFIER, ['frog.dash'])
+    network.status = () => ({...UNCHECKED, status: 'registered', documentId: 'doc'})
+    await identities.getUsernames(walletId)
+    request.mockClear()
+
+    const bought = await identities.buyUsername(walletId, IDENTIFIER, 'owl', PASSWORD)
+
+    expect(request).toHaveBeenCalledWith('usernameBuy', 'testnet', {
+      seed: expect.any(Uint8Array), identifier: IDENTIFIER, identityIndex: 0, label: 'owl',
+    })
+    expect(bought).toMatchObject({identifier: IDENTIFIER, label: 'owl', normalizedLabel: '0w1', status: 'registered'})
+    expect((await identities.getUsernames(walletId)).map(username => username.label)).toEqual(['frog', 'owl'])
   })
 
   it('deletes a name, unlocking with the password, and drops only that name from the cache', async () => {

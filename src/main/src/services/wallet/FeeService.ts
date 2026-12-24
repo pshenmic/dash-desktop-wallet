@@ -169,6 +169,11 @@ export class FeeService {
       case 'identityToIdentity':
       case 'identityWithdrawal':
       case 'usernameRegister':
+      case 'usernameDelete':
+      case 'usernameTombstone':
+      case 'usernameSetPrice':
+      case 'usernameDelist':
+      case 'usernameBuy':
       case 'dashPayContactRequest':
       case 'identityUpdateKeys':
         requireAutomaticSelection(params.coreSource)
@@ -365,6 +370,11 @@ export class FeeService {
 
       // Each is built and signed in one worker call, from keys only the seed derives.
       case 'usernameRegister':
+      case 'usernameDelete':
+      case 'usernameTombstone':
+      case 'usernameSetPrice':
+      case 'usernameDelist':
+      case 'usernameBuy':
       case 'dashPayContactRequest':
       case 'identityUpdateKeys':
         throw new Error(`${operation} has no transaction to preview before the wallet is unlocked`)

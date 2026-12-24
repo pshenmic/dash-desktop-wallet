@@ -18,6 +18,11 @@ export const TRANSITION_FEE_OPERATIONS = [
   'identityCreate',
   'identityTopUp',
   'usernameRegister',
+  'usernameDelete',
+  'usernameTombstone',
+  'usernameSetPrice',
+  'usernameDelist',
+  'usernameBuy',
   'dashPayContactRequest',
   'identityUpdateKeys',
 ] as const satisfies readonly TransitionFeeOperation[]

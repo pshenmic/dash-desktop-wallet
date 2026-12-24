@@ -530,6 +530,9 @@ declare global {
       registerUsername: (walletId: string, identifier: string, label: string, password: string) => Promise<unknown>
       deleteUsername: (walletId: string, identifier: string, label: string, password: string) => Promise<void>
       tombstoneUsername: (walletId: string, identifier: string, label: string, password: string) => Promise<void>
+      setUsernamePrice: (walletId: string, identifier: string, label: string, price: bigint, password: string) => Promise<void>
+      delistUsername: (walletId: string, identifier: string, label: string, password: string) => Promise<void>
+      buyUsername: (walletId: string, identifier: string, label: string, password: string) => Promise<unknown>
       updateIdentityKeys: (walletId: string, identifier: string, update: IdentityKeysUpdate, password: string) => Promise<string>
       getIdentityPrivateKeys: (walletId: string, identifier: string, password: string) => Promise<unknown>
       searchUsernames: (walletId: string, prefix: string) => Promise<unknown>

@@ -9,9 +9,10 @@ import {transitionFee} from '../../src/main/platform/operations/fee'
 import {buildAssetLockOutputs} from '../../src/main/src/utils/assetLockTx'
 import {DASHPAY_CONTRACT_ID, DASHPAY_KEY_BOUNDS, IDENTITY_KEY_DEFINITIONS} from '../../src/main/src/constants/credits'
 import {IdentityKeyRequest} from '../../src/main/src/types/IdentityKeys'
-import {FEE_QUOTE_PUBLIC_KEY} from '../../src/main/platform/constants'
+import {DOCUMENT_HISTORY_CONTRACT_ID, FEE_QUOTE_PUBLIC_KEY} from '../../src/main/platform/constants'
 import {STORED_BYTE_CREDITS} from '../../src/main/src/constants/fee/platform'
 import {DASHPAY_CONTRACT_BASE64} from '../fixtures/dashpayContract'
+import {DOCUMENT_HISTORY_CONTRACT_BASE64} from '../fixtures/documentHistoryContract'
 import {DPNS_CONTRACT_BASE64} from '../fixtures/dpnsContract'
 import {DPNS_V3_CONTRACT_BASE64} from '../fixtures/dpnsContractV3'
 import {DEDUCT_FROM_FIRST} from '../../src/main/platform/operations/address/signInputs'
@@ -53,6 +54,11 @@ const RECIPIENT: Record<TransitionFeeOperation, string> = {
   identityRegister: '',
   identityTopUpL1: IDENTITY,
   usernameRegister: 'owl352-testnet',
+  usernameDelete: 'owl352-testnet',
+  usernameTombstone: 'owl352-testnet',
+  usernameSetPrice: 'owl352-testnet',
+  usernameDelist: 'owl352-testnet',
+  usernameBuy: 'owl352-testnet',
   dashPayContactRequest: IDENTITY,
   identityUpdateKeys: '',
 }
@@ -102,9 +108,11 @@ Object.assign(sdk.identities, {
 const dpnsV2 = DataContractWASM.fromBase64(DPNS_CONTRACT_BASE64, true, 9)
 const dpnsV3 = DataContractWASM.fromBase64(DPNS_V3_CONTRACT_BASE64, true, 15)
 const dashpay = DataContractWASM.fromBase64(DASHPAY_CONTRACT_BASE64, true, 9)
+const documentHistory = DataContractWASM.fromBase64(DOCUMENT_HISTORY_CONTRACT_BASE64, true, 15)
 Object.assign(sdk.dataContracts, {
   getDataContractByIdentifier: async (id: string) => {
     if (id === DASHPAY_CONTRACT_ID) return dashpay
+    if (id === DOCUMENT_HISTORY_CONTRACT_ID) return documentHistory
     return protocol.version >= 15 ? dpnsV3 : dpnsV2
   },
 })
@@ -149,15 +157,25 @@ describe('transitionFee', () => {
   })
 
   it('prices every operation main can send it', async () => {
-    for (const operation of ALL) {
-      expect(await feeOf(operation, {recipient: RECIPIENT[operation], keys: [KEY], keyIds: [1]}), operation).toBeGreaterThan(0n)
+    protocol.version = 15
+    try {
+      for (const operation of ALL) {
+        expect(await feeOf(operation, {recipient: RECIPIENT[operation], keys: [KEY], keyIds: [1]}), operation).toBeGreaterThan(0n)
+      }
+    } finally {
+      protocol.version = 13
     }
   })
 
   it('marks everything but a shield as metered, since only the pool fee is exact', async () => {
-    for (const operation of ALL) {
-      const {metered} = await transitionFee({operation, params: params({recipient: RECIPIENT[operation]})}, ctx)
-      expect(metered, operation).toBe(operation !== 'shield' && operation !== 'assetLockShield')
+    protocol.version = 15
+    try {
+      for (const operation of ALL) {
+        const {metered} = await transitionFee({operation, params: params({recipient: RECIPIENT[operation]})}, ctx)
+        expect(metered, operation).toBe(operation !== 'shield' && operation !== 'assetLockShield')
+      }
+    } finally {
+      protocol.version = 13
     }
   })
 
@@ -369,5 +387,25 @@ describe('transitionFee', () => {
     const contested = await transitionFee({operation: 'usernameRegister', params: params({recipient: 'owl-check-kfjp'})}, ctx)
     expect(plain.fixedCredits).toBe(0n)
     expect(contested.fixedCredits).toBe(10_000_000_000n)
+  })
+
+  // Every document transition carries its own document write and, where the
+  // protocol records history, the event it writes to that system contract.
+  it('prices username document operations by their stored documents, above the flat floor', async () => {
+    protocol.version = 15
+    try {
+      for (const operation of ['usernameDelete', 'usernameTombstone', 'usernameSetPrice', 'usernameDelist', 'usernameBuy'] as TransitionFeeOperation[]) {
+        const quote = await transitionFee({operation, params: params({recipient: RECIPIENT[operation]})}, ctx)
+        expect(quote.feeCredits, operation).toBeGreaterThan(1_000_000n)
+        expect(quote.metered, operation).toBe(true)
+      }
+      const deleteFee = await feeOf('usernameDelete')
+      expect(await feeOf('usernameTombstone')).toBeGreaterThan(deleteFee)
+      const setPrice = await feeOf('usernameSetPrice')
+      expect(await feeOf('usernameDelist')).toBeGreaterThan(setPrice)
+      expect(await feeOf('usernameBuy')).toBeGreaterThan(setPrice)
+    } finally {
+      protocol.version = 13
+    }
   })
 })

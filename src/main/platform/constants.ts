@@ -121,6 +121,9 @@ export function laneFor(request: PlatformRequestMessage): string | null {
     case 'usernameRegister':
     case 'usernameDelete':
     case 'usernameTombstone':
+    case 'usernameSetPrice':
+    case 'usernameDelist':
+    case 'usernameBuy':
       return `${request.network}:identity:${request.payload.identifier}`
 
     // A voter identity has one nonce, so votes for one node must not interleave.

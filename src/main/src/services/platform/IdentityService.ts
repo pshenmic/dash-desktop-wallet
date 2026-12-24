@@ -285,8 +285,6 @@ export class IdentityService {
     return username
   }
 
-  // shortcut: neither action is fee-quoted before broadcast; an underfunded
-  // identity fails there. Add fee operations when the UI needs a cost preview.
   async deleteUsername(walletId: string, identifier: string, label: string, password: string): Promise<void> {
     const identity = await this.requireIdentity(walletId, identifier)
 
@@ -305,6 +303,49 @@ export class IdentityService {
       this.platform.request('usernameTombstone', wallet.network, {seed, identifier, identityIndex: identity.identityIndex, label}))
 
     this.forgetUsername(walletId, identifier, label)
+  }
+
+  async setUsernamePrice(walletId: string, identifier: string, label: string, price: bigint, password: string): Promise<void> {
+    const identity = await this.requireIdentity(walletId, identifier)
+
+    log.info(`${label}: listing for ${identifier} at ${price} credits`)
+    await withUnlockedWallet(this.walletDAO, walletId, password, ({wallet, seed}) =>
+      this.platform.request('usernameSetPrice', wallet.network, {
+        seed, identifier, identityIndex: identity.identityIndex, label, price,
+      }))
+  }
+
+  async delistUsername(walletId: string, identifier: string, label: string, password: string): Promise<void> {
+    const identity = await this.requireIdentity(walletId, identifier)
+
+    log.info(`${label}: removing from sale for ${identifier}`)
+    await withUnlockedWallet(this.walletDAO, walletId, password, ({wallet, seed}) =>
+      this.platform.request('usernameDelist', wallet.network, {
+        seed, identifier, identityIndex: identity.identityIndex, label,
+      }))
+  }
+
+  async buyUsername(walletId: string, identifier: string, label: string, password: string): Promise<Username> {
+    const identity = await this.requireIdentity(walletId, identifier)
+
+    log.info(`${label}: buying for ${identifier}`)
+    const check = await withUnlockedWallet(this.walletDAO, walletId, password, ({wallet, seed}) =>
+      this.platform.request('usernameBuy', wallet.network, {
+        seed, identifier, identityIndex: identity.identityIndex, label,
+      }))
+
+    const username: Username = {...check, identifier, label, normalizedLabel: convertToHomographSafeChars(label)}
+
+    // Paid for by now, so a failed refresh must not report the purchase as not made.
+    const cache = this.dashPayCache.wallet(walletId)
+    if (cache.usernames == null) await this.refreshDashPay(walletId).catch(err => log.warn(`${label}: names not refreshed:`, err))
+    cache.usernames = [
+      ...(cache.usernames ?? []).filter(known => known.normalizedLabel !== username.normalizedLabel),
+      username,
+    ]
+
+    log.info(`${label}: bought, ${username.status}`)
+    return username
   }
 
   private forgetUsername(walletId: string, identifier: string, label: string): void {
