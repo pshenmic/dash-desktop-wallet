@@ -11,6 +11,24 @@ type MarketplaceBrowseQuery = {
   startAfter?: string | null
 }
 
+type GiftCardProviderId = 'ctx' | 'piggy' | 'cardsrelay' | 'bitrefill'
+type GiftCardEmailProviderId = 'ctx' | 'piggy' | 'cardsrelay'
+type CreateGiftCardQuoteParams = {
+  provider: GiftCardProviderId
+  merchantId: string
+  merchantName: string
+  faceCents: number
+  currency: string
+  productId?: number
+  discountBps?: number
+  guestEmail?: string
+}
+type PurchaseGiftCardParams = {
+  provider: GiftCardProviderId
+  orderId: string
+  password: string
+}
+
 type TaxCategory = 'income' | 'expense' | 'masternode_reward' | 'transfer' | 'gift' | 'mining' | 'trading'
 
 // Mirrors MasternodeKeyChain and ImportedMasternodeKey in src/main/src/types/Masternode.
@@ -419,6 +437,17 @@ export const apiDefinitions = (ipcRenderer) => ({
   openExploreAction: (network: Network, kind: ExploreRowKind, id: number, action: ExploreAction) => ipcRenderer.invoke('openExploreAction', network, kind, id, action),
   openBuyDashProvider: (provider: BuyProvider, network: Network) => ipcRenderer.invoke('openBuyDashProvider', provider, network),
   queryExplorePlaces: (network: Network, text: string) => ipcRenderer.invoke('queryExplorePlaces', network, text),
+  getGiftCardProviders: (walletId: string) => ipcRenderer.invoke('getGiftCardProviders', walletId),
+  setGiftCardProviderEnabled: (walletId: string, provider: GiftCardProviderId, enabled: boolean) => ipcRenderer.invoke('setGiftCardProviderEnabled', walletId, provider, enabled),
+  giftCardRequestAuthCode: (walletId: string, provider: GiftCardEmailProviderId, email: string) => ipcRenderer.invoke('giftCardRequestAuthCode', walletId, provider, email),
+  giftCardVerifyAuthCode: (walletId: string, provider: GiftCardEmailProviderId, email: string, code: string) => ipcRenderer.invoke('giftCardVerifyAuthCode', walletId, provider, email, code),
+  giftCardStartBitrefillOAuth: (walletId: string) => ipcRenderer.invoke('giftCardStartBitrefillOAuth', walletId),
+  giftCardSignOut: (walletId: string, provider: GiftCardProviderId) => ipcRenderer.invoke('giftCardSignOut', walletId, provider),
+  getGiftCardCatalog: (walletId: string, query?: string) => ipcRenderer.invoke('getGiftCardCatalog', walletId, query),
+  createGiftCardQuote: (walletId: string, params: CreateGiftCardQuoteParams) => ipcRenderer.invoke('createGiftCardQuote', walletId, params),
+  purchaseGiftCard: (walletId: string, params: PurchaseGiftCardParams) => ipcRenderer.invoke('purchaseGiftCard', walletId, params),
+  getGiftCardOrders: (walletId: string) => ipcRenderer.invoke('getGiftCardOrders', walletId),
+  refreshGiftCardOrder: (walletId: string, provider: GiftCardProviderId, orderId: string) => ipcRenderer.invoke('refreshGiftCardOrder', walletId, provider, orderId),
   onDeepLinkUri: (cb: (uri: string) => void) => {
     const listener = (_event: unknown, uri: string): void => cb(uri)
     ipcRenderer.on('deep-link-uri', listener)

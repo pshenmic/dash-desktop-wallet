@@ -60,6 +60,8 @@ const rows = (walletId: string): Record<string, Record<string, unknown>> => ({
     created_at: 1,
     updated_at: 1,
   },
+  gift_card_accounts: {wallet_id: walletId, provider: 'ctx', email: 'a@example.com', encrypted_tokens: 'enc', updated_at: 1},
+  gift_card_orders: {wallet_id: walletId, order_id: `ord-${walletId}`, provider: 'ctx', merchant_id: 'm1', merchant_name: 'Amazon', face_cents: 2500, currency: 'USD', dash_duffs: '100000', discount_bps: 300, txid: null, status: 'awaiting_payment', encrypted_redemption: null, created_at: 1, updated_at: 1},
 })
 
 // Discovered rather than listed, so a table added later shows up here even

@@ -14,6 +14,7 @@ import type { ExplorePageProps } from '@renderer/types/Explore'
 import { enumParam, withParams } from '@renderer/utils/searchParams'
 import AtmsTab from './AtmsTab'
 import BuyDashTab from './BuyDashTab'
+import GiftCardsTab from './GiftCardsTab'
 import MerchantsTab from './MerchantsTab'
 import SwapTab from './SwapTab'
 
@@ -150,6 +151,7 @@ export default function ExplorePage({ walletId }: ExplorePageProps): React.JSX.E
               onRemoveData={() => void handleRemoveData()}
             />
           )}
+          {tab === ExploreTab.GiftCards && <GiftCardsTab walletId={walletId} />}
           {tab === ExploreTab.BuyDash && (
             <BuyDashTab
               walletId={walletId}

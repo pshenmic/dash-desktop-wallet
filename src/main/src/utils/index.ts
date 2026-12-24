@@ -37,6 +37,7 @@ import * as migration0032 from '../../migrations/0032_platform_tokens'
 import * as migration0033 from '../../migrations/0033_governance_proposals'
 import * as migration0034 from '../../migrations/0034_masternode_enhancements'
 import * as migration0036 from '../../migrations/0036_dex_swaps'
+import * as migration0037 from '../../migrations/0037_gift_cards'
 
 const migrations = [
   { name: '0000_init.ts', migration: migration0000 },
@@ -75,6 +76,7 @@ const migrations = [
   { name: '0033_governance_proposals.ts', migration: migration0033 },
   { name: '0034_masternode_enhancements.ts', migration: migration0034 },
   { name: '0036_dex_swaps.ts', migration: migration0036 },
+  { name: '0037_gift_cards.ts', migration: migration0037 },
 ]
 
 const inlineMigrationSource = {

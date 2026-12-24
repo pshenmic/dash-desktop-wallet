@@ -30,6 +30,7 @@ export const EXPLORE_ACTIVE_TABS: readonly ExploreTab[] = [
   ExploreTab.Swap,
   ExploreTab.Merchants,
   ExploreTab.Atms,
+  ExploreTab.GiftCards,
   ExploreTab.BuyDash,
 ]
 
