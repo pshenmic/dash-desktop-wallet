@@ -1,5 +1,5 @@
 import type {PlatformTransaction, TaxCategory, Transaction, TransactionInput, TransactionNoteDto, TransactionOutput} from '@renderer/api/types'
-import type { TaxCategoryFilter } from '@renderer/constants/transactionNotes'
+import type { TaxCategoryFilter } from './TransactionNote'
 import type { TxBalanceChangeFilter } from '@renderer/enums/TxBalanceChangeFilter'
 
 export type WalletTxDto = Transaction

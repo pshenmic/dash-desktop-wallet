@@ -1,9 +1,6 @@
 import type { TaxCategory } from '@renderer/api/types'
+import type { ExportDateRange, ExportFormat, TaxCategoryFilter } from '@renderer/types/TransactionNote'
 import type { FilterOption } from '@renderer/types/WalletTransaction'
-
-export type ExportFormat = 'standard' | 'tax'
-export type ExportDateRange = 'all' | 'currentYear' | 'lastYear' | 'custom'
-export type TaxCategoryFilter = 'all' | 'none' | TaxCategory
 
 export const MAX_TRANSACTION_NOTE_CHARS = 10_000
 
@@ -62,3 +59,33 @@ export const SHIELDED_PLATFORM_TX_TYPES = new Set<string>([
   'SHIELDED_TRANSFER',
   'IDENTITY_CREATE_FROM_SHIELDED_POOL',
 ])
+
+export const STANDARD_CSV_HEADER = [
+  'Date (ISO-8601)',
+  'Chain',
+  'Type',
+  'Direction',
+  'Amount (DASH)',
+  'Fee (DASH)',
+  'Address',
+  'Transaction ID',
+  'Status',
+  'Confirmations',
+  'Block Height',
+  'Tax Category',
+  'Note',
+]
+
+export const TAX_CSV_HEADER = [
+  'Date (ISO-8601)',
+  'Chain',
+  'Type',
+  'Received Amount (DASH)',
+  'Sent Amount (DASH)',
+  'Fee (DASH)',
+  'Fiat Value',
+  'Fiat Currency',
+  'Tax Category',
+  'Transaction ID',
+  'Note',
+]

@@ -9,14 +9,9 @@ import {
   TAX_CATEGORY_SELECT_OPTIONS,
 } from '@renderer/constants/transactionNotes'
 import { TRANSACTION_DETAIL_CARD_CLASS } from '@renderer/constants/transactionsPage'
-import type { TaxCategory, TransactionNoteDto } from '@renderer/api/types'
+import type { TaxCategory } from '@renderer/api/types'
+import type { TransactionNoteSectionProps } from '@renderer/types/TransactionNote'
 import { getErrorMessage } from '@renderer/utils/error'
-
-interface TransactionNoteSectionProps {
-  txid: string
-  noteEntry?: TransactionNoteDto | null
-  onSave?: (txid: string, note: string | null, taxCategory: TaxCategory | null) => Promise<TransactionNoteDto | null>
-}
 
 export default function TransactionNoteSection({
   txid,

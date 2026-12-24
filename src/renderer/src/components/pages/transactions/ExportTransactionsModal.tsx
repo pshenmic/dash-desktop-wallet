@@ -8,20 +8,22 @@ import ModalActions from '@renderer/components/ui/ModalActions'
 import SegmentedControl from '@renderer/components/ui/SegmentedControl'
 import { toast } from '@renderer/components/ui/Toast'
 import { API } from '@renderer/api'
-import type { Network, PlatformTransaction, TransactionNoteDto } from '@renderer/api/types'
 import { SURFACE_SECTION } from '@renderer/constants/surfaces'
 import {
   EXPORT_DATE_RANGE_OPTIONS,
   EXPORT_FORMAT_OPTIONS,
-  type ExportDateRange,
-  type ExportFormat,
 } from '@renderer/constants/transactionNotes'
+import { useAuth } from '@renderer/contexts/AuthContext'
 import { AlertTone } from '@renderer/enums/AlertTone'
 import { ModalSize } from '@renderer/enums/ModalSize'
 import { SegmentedControlAppearance } from '@renderer/enums/SegmentedControlAppearance'
 import { useFiat } from '@renderer/hooks/useFiat'
 import { useRates } from '@renderer/hooks/useRates'
-import type { WalletHistoryItem } from '@renderer/types/WalletTransaction'
+import type {
+  ExportDateRange,
+  ExportFormat,
+  ExportTransactionsModalProps,
+} from '@renderer/types/TransactionNote'
 import { getErrorMessage } from '@renderer/utils/error'
 import {
   buildExportFileName,
@@ -31,23 +33,15 @@ import {
   taxTransactionsToCsv,
 } from '@renderer/utils/taxCsv'
 
-interface ExportTransactionsModalProps {
-  open: boolean
-  onClose: () => void
-  network: Network | null
-  transactions: readonly WalletHistoryItem[]
-  platform: readonly PlatformTransaction[]
-  notes: ReadonlyMap<string, TransactionNoteDto>
-}
-
 export default function ExportTransactionsModal({
   open,
   onClose,
-  network,
   transactions,
   platform,
   notes,
 }: ExportTransactionsModalProps): React.JSX.Element {
+  const { status } = useAuth()
+  const network = status?.network ?? null
   const { currency } = useFiat()
   const ratesResult = useRates()
   const fiatRate = ratesResult.rates[currency] ?? null

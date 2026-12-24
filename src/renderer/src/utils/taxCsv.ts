@@ -1,66 +1,21 @@
 import type { Network, PlatformTransaction, TaxCategory, TransactionNoteDto } from '@renderer/api/types'
 import {
   SHIELDED_PLATFORM_TX_TYPES,
+  STANDARD_CSV_HEADER,
   TAX_CATEGORY_LABELS,
-  type ExportDateRange,
-  type ExportFormat,
+  TAX_CSV_HEADER,
 } from '@renderer/constants/transactionNotes'
+import type {
+  ExportCsvOptions,
+  ExportDateRange,
+  ExportFilterOptions,
+  ExportFormat,
+  ExportSummaryCounts,
+} from '@renderer/types/TransactionNote'
 import type { WalletHistoryItem, WalletTxItem } from '@renderer/types/WalletTransaction'
 import { creditsToDash, creditsToDuffs, dashToDuffs, davToDash } from './balance'
 import { escapeCsvField, formatCsvRow } from './csv'
 import { fiatFractionDigits } from './fiat'
-
-export interface ExportFilterOptions {
-  dateRange: ExportDateRange
-  customStart?: string
-  customEnd?: string
-  includePlatform: boolean
-  includeShielded: boolean
-  now?: Date
-}
-
-export interface ExportCsvOptions {
-  fiatRate?: number | null
-  fiatCurrency?: string | null
-  platformByHash?: ReadonlyMap<string, PlatformTransaction>
-}
-
-export interface ExportSummaryCounts {
-  total: number
-  core: number
-  platform: number
-  shielded: number
-}
-
-const STANDARD_CSV_HEADER = [
-  'Date (ISO-8601)',
-  'Chain',
-  'Type',
-  'Direction',
-  'Amount (DASH)',
-  'Fee (DASH)',
-  'Address',
-  'Transaction ID',
-  'Status',
-  'Confirmations',
-  'Block Height',
-  'Tax Category',
-  'Note',
-]
-
-const TAX_CSV_HEADER = [
-  'Date (ISO-8601)',
-  'Chain',
-  'Type',
-  'Received Amount (DASH)',
-  'Sent Amount (DASH)',
-  'Fee (DASH)',
-  'Fiat Value',
-  'Fiat Currency',
-  'Tax Category',
-  'Transaction ID',
-  'Note',
-]
 
 export function isShieldedPlatformType(type: string): boolean {
   return SHIELDED_PLATFORM_TX_TYPES.has(type.trim().toUpperCase())

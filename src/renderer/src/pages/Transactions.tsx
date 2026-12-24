@@ -126,7 +126,6 @@ function TransactionsContent(): React.JSX.Element {
       <ExportTransactionsModal
         open={exportOpen}
         onClose={closeExport}
-        network={status?.network ?? null}
         transactions={mergedTransactions}
         platform={history.platform}
         notes={notes}
