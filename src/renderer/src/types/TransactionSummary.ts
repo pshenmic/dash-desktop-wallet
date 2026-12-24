@@ -23,4 +23,6 @@ export interface TransactionSummaryProps {
   onCoinControl: () => void
   onRetryFee: () => void
   onReview: () => void
+  onCreatePsbt?: () => void
+  creatingPsbt?: boolean
 }

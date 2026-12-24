@@ -8,6 +8,7 @@ export const TOOLS_PARAMS = {
 
 export const TOOLS_TAB_LABELS: Record<ToolsTab, string> = {
   [ToolsTab.SignVerify]: 'Sign & Verify',
+  [ToolsTab.Psbt]: 'PSBT',
 }
 
 export const TOOLS_HEADER_COPY = {

@@ -1,6 +1,6 @@
 import { WalletTxDto } from '@renderer/types/WalletTransaction'
 import { TransferOperation } from '../enums/TransferOperation'
-import { AddressKeyInfoDto, UsernameDto, UsernameSearchResultDto, IdentityKeysUpdateDto, IdentityPrivateKeyDto, DashPayContactDto, DashPayPaymentDto, AssetLockFundingKind, AssetLockFundingState, ConnectionType, Contact, DapiUrlStatus, ExchangeRatesResult, IdentityCreateResult, LogFileContent, LogFileInfo, LogLevel, Network, PaymentRequestDto, PeerInfo, PeerMode, PlatformAddressDto, PlatformSendResult, PreferencesJSON, SendResult, ShieldResult, ShieldedNotesInfo, ShieldedPoolInfo, ShieldedSpendState, ShieldedStatus, ShieldedSyncState, FeeParams, OperationFee, PreviewParams, TransactionPreview, TxLockStatus, WalletHistory, CoreRecipient, CoreSpendSource, PlatformSpendSource, PlatformRecipient, ShieldedRecipient, ShieldedSpendSource, ListedUtxo, MasternodeDto, MasternodeCollateralDto, NetworkMasternodeDto, MasternodeIdentityInfoDto, ImportedMasternodeKeyDto, MasternodeKeyRole, MasternodeRegistrationDto, MasternodeRegistrationPreviewDto, MasternodeRegistrationResult, MasternodeRegistrarUpdateDto, MasternodeServiceUpdateDto, MasternodeUpdateResult, RevocationReason, SharedRegistrationConsentResultDto, SharedRegistrationFundingPreviewDto, ProposalDto, ProposalTally, ContestedResourceDto, ContestedResourceVoteRequest, ContestedResourceVoteChoice, VoteOutcome, VoteResult, SignTransactionInputDto, VerifyMessageResultDto, TaxCategory, TransactionNoteDto, SecuritySettings, SecuritySettingsUpdate, EnrollQuickUnlockParams, UnlockWithQuickAuthParams, QuickAuthResult, SessionSpendPurpose, SessionSpendAuthorization, PaymentUriParseResult, Bip70OpenResult, Bip70PaymentResult, QrScanResult, ScreenCaptureResult } from './types'
+import { AddressKeyInfoDto, UsernameDto, UsernameSearchResultDto, IdentityKeysUpdateDto, IdentityPrivateKeyDto, DashPayContactDto, DashPayPaymentDto, AssetLockFundingKind, AssetLockFundingState, ConnectionType, Contact, DapiUrlStatus, ExchangeRatesResult, IdentityCreateResult, LogFileContent, LogFileInfo, LogLevel, Network, PaymentRequestDto, PeerInfo, PeerMode, PlatformAddressDto, PlatformSendResult, PreferencesJSON, SendResult, ShieldResult, ShieldedNotesInfo, ShieldedPoolInfo, ShieldedSpendState, ShieldedStatus, ShieldedSyncState, FeeParams, OperationFee, PreviewParams, TransactionPreview, TxLockStatus, WalletHistory, CoreRecipient, CoreSpendSource, PlatformSpendSource, PlatformRecipient, ShieldedRecipient, ShieldedSpendSource, ListedUtxo, MasternodeDto, MasternodeCollateralDto, NetworkMasternodeDto, MasternodeIdentityInfoDto, ImportedMasternodeKeyDto, MasternodeKeyRole, MasternodeRegistrationDto, MasternodeRegistrationPreviewDto, MasternodeRegistrationResult, MasternodeRegistrarUpdateDto, MasternodeServiceUpdateDto, MasternodeUpdateResult, RevocationReason, SharedRegistrationConsentResultDto, SharedRegistrationFundingPreviewDto, ProposalDto, ProposalTally, ContestedResourceDto, ContestedResourceVoteRequest, ContestedResourceVoteChoice, VoteOutcome, VoteResult, SignTransactionInputDto, VerifyMessageResultDto, TaxCategory, TransactionNoteDto, SecuritySettings, SecuritySettingsUpdate, EnrollQuickUnlockParams, UnlockWithQuickAuthParams, QuickAuthResult, SessionSpendPurpose, SessionSpendAuthorization, PaymentUriParseResult, Bip70OpenResult, Bip70PaymentResult, QrScanResult, ScreenCaptureResult, CreatePsbtResult, DecodePsbtResult, SignPsbtResult, FinalizePsbtResult, BroadcastPsbtResult, PsbtFileResult } from './types'
 
 export class API {
   private static get api() {
@@ -447,6 +447,38 @@ export class API {
 
   static async verifyMessage(address: string, message: string, signature: string, network: Network): Promise<VerifyMessageResultDto> {
     return this.api.verifyMessage(address, message, signature, network)
+  }
+
+  static async createPsbt(walletId: string, recipients: CoreRecipient[], source?: CoreSpendSource, changeTo?: string): Promise<CreatePsbtResult> {
+    return this.api.createPsbt(walletId, recipients, source, changeTo) as Promise<CreatePsbtResult>
+  }
+
+  static async decodePsbt(walletId: string | null, input: string | Uint8Array): Promise<DecodePsbtResult> {
+    return this.api.decodePsbt(walletId, input) as Promise<DecodePsbtResult>
+  }
+
+  static async signPsbt(walletId: string, input: string | Uint8Array, password: string): Promise<SignPsbtResult> {
+    return this.api.signPsbt(walletId, input, password) as Promise<SignPsbtResult>
+  }
+
+  static async combinePsbts(walletId: string | null, inputs: Array<string | Uint8Array>): Promise<DecodePsbtResult> {
+    return this.api.combinePsbts(walletId, inputs) as Promise<DecodePsbtResult>
+  }
+
+  static async finalizePsbt(walletId: string | null, input: string | Uint8Array): Promise<FinalizePsbtResult> {
+    return this.api.finalizePsbt(walletId, input) as Promise<FinalizePsbtResult>
+  }
+
+  static async broadcastPsbt(walletId: string, input: string | Uint8Array): Promise<BroadcastPsbtResult> {
+    return this.api.broadcastPsbt(walletId, input) as Promise<BroadcastPsbtResult>
+  }
+
+  static async openPsbtFile(): Promise<PsbtFileResult | null> {
+    return this.api.openPsbtFile() as Promise<PsbtFileResult | null>
+  }
+
+  static async savePsbtFile(bytes: Uint8Array, suggestedName: string): Promise<boolean> {
+    return this.api.savePsbtFile(bytes, suggestedName)
   }
 
   static async getTxLockStatus(walletId: string, txid: string): Promise<TxLockStatus> {

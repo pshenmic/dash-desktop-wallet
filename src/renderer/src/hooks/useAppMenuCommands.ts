@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react'
+import { API } from '@renderer/api'
 import { useNavigate } from 'react-router-dom'
 import { navGroups } from '@renderer/constants'
 import { NAV_ITEM_COMMANDS } from '@renderer/constants/appMenu'
@@ -12,6 +13,7 @@ import { setDebugMode, useDebugMode } from '@renderer/hooks/useDebugMode'
 import { setThemePreference, useThemePreference } from '@renderer/hooks/useThemeController'
 import { setZoomPreference, useZoomPreference } from '@renderer/hooks/useZoomController'
 import type { AppMenuCommand } from '@renderer/types/AppMenu'
+import { setPsbtPrefill } from '@renderer/utils/psbtPrefill'
 import { deriveHiddenMenuCommands } from '@renderer/utils/appMenu'
 import { stepZoomPreference } from '@renderer/utils/zoom'
 
@@ -47,6 +49,15 @@ export function useAppMenuCommands(onOpenAbout: () => void, onOpenUri: () => voi
         return
       case 'open-uri':
         if (isAuthenticated) onOpenUri()
+        return
+      case 'load-psbt':
+        if (isAuthenticated) {
+          void API.openPsbtFile().then((file) => {
+            if (file == null) return
+            setPsbtPrefill({ input: file.bytes, label: file.name })
+            navigate(`${TOOLS_ROUTE}?${TOOLS_PARAMS.tab}=${ToolsTab.Psbt}`)
+          }).catch(() => {})
+        }
         return
       case 'export-transactions':
         if (isAuthenticated) navigate('/transactions?export=1')
@@ -102,6 +113,9 @@ export function useAppMenuCommands(onOpenAbout: () => void, onOpenUri: () => voi
         return
       case 'tools-sign-verify':
         if (isAuthenticated) navigate(`${TOOLS_ROUTE}?${TOOLS_PARAMS.tab}=${ToolsTab.SignVerify}`)
+        return
+      case 'tools-psbt':
+        if (isAuthenticated) navigate(`${TOOLS_ROUTE}?${TOOLS_PARAMS.tab}=${ToolsTab.Psbt}`)
         return
       case 'go-back':
         navigate(-1)

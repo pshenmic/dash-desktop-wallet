@@ -33,6 +33,7 @@ export function buildMenuTemplate({
     cmd('Open URI…', 'open-uri', { accelerator: 'CmdOrCtrl+O', locked: true }),
     { type: 'separator' },
     cmd('Lock Wallet', 'lock-wallet', { accelerator: 'CmdOrCtrl+L', locked: true }),
+    cmd('Load PSBT…', 'load-psbt', { locked: true }),
     cmd('Export Transactions (CSV)…', 'export-transactions', { locked: true }),
   ]
 
@@ -158,6 +159,7 @@ export function buildMenuTemplate({
       label: labelFor('Tools', '&Tools'),
       submenu: [
         cmd('Sign & Verify Message', 'tools-sign-verify', { locked: true }),
+        cmd('PSBT', 'tools-psbt', { locked: true }),
         { type: 'separator' },
         cmd('Connection Settings', 'connection-settings'),
         cmd('Application Logs', 'application-logs'),
