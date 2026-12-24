@@ -86,7 +86,7 @@ export const PAGE_HEADERS = {
   },
   explore: {
     title: 'Explore',
-    subtitle: 'Swap Dash across chains.',
+    subtitle: 'Swap, spend, find ATMs, or buy Dash.',
   },
   tools: {
     title: 'Tools',

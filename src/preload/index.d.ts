@@ -1395,6 +1395,156 @@ interface ExecuteDexSellSwapResultDTO {
   feeDuffs: bigint
   peersAcked: number
 }
+type ExploreNetDTO = 'mainnet' | 'testnet'
+type ExploreSyncErrorDTO =
+  | 'offline'
+  | 'refused'
+  | 'badMetadata'
+  | 'tooLarge'
+  | 'truncated'
+  | 'corrupt'
+  | 'checksum'
+  | 'schema'
+  | 'storage'
+
+interface ExploreInstalledDTO {
+  timestamp: number
+  syncedAt: number
+  merchants: number
+  atms: number
+  bytes: number
+}
+
+interface ExploreStatusDTO {
+  consented: boolean
+  installed: ExploreInstalledDTO | null
+  directory: ExploreNetDTO
+  sourceHost: string
+  checkedAt: number | null
+  lastError: ExploreSyncErrorDTO | null
+}
+
+interface ExploreCoordDTO {
+  lat: number
+  lon: number
+}
+
+interface ExploreBoundsDTO {
+  south: number
+  north: number
+  west: number
+  east: number
+}
+
+type ExploreMerchantScopeDTO = 'online' | 'nearby' | 'all'
+type ExplorePaymentFilterDTO = 'any' | 'dash' | 'giftCard'
+type ExploreSortDTO = 'distance' | 'name' | 'discount'
+type ExploreMerchantKindDTO = 'online' | 'physical' | 'both'
+type ExplorePaymentMethodDTO = 'dash' | 'giftCard'
+
+interface ExploreMerchantQueryDTO {
+  text: string
+  scope: ExploreMerchantScopeDTO
+  payment: ExplorePaymentFilterDTO
+  at: ExploreCoordDTO | null
+  radiusKm: number | null
+  bounds: ExploreBoundsDTO | null
+  territory: string | null
+  sort: ExploreSortDTO
+  offset: number
+  limit: number
+}
+
+interface ExploreLocationDTO {
+  id: number
+  address: string[]
+  city: string | null
+  territory: string | null
+  coord: ExploreCoordDTO
+  distanceKm: number | null
+  phone: string | null
+}
+
+interface ExploreMerchantSummaryDTO {
+  merchantId: string
+  rowId: number
+  name: string
+  kind: ExploreMerchantKindDTO
+  payment: ExplorePaymentMethodDTO
+  discountBps: number
+  locations: number
+  nearest: ExploreLocationDTO | null
+  hasLogo: boolean
+}
+
+interface ExploreMerchantPageDTO {
+  items: ExploreMerchantSummaryDTO[]
+  total: number
+  offset: number
+}
+
+interface ExploreProviderOfferDTO {
+  provider: string
+  discountBps: number
+  denominations: string
+}
+
+interface ExploreMerchantDetailDTO {
+  summary: ExploreMerchantSummaryDTO
+  website: string | null
+  phone: string | null
+  providers: ExploreProviderOfferDTO[]
+  locations: ExploreLocationDTO[]
+}
+
+type ExploreAtmFilterDTO = 'any' | 'buy' | 'sell'
+type ExploreAtmKindDTO = 'buy' | 'sell' | 'buyAndSell'
+
+interface ExploreAtmQueryDTO {
+  text: string
+  filter: ExploreAtmFilterDTO
+  at: ExploreCoordDTO | null
+  radiusKm: number | null
+  bounds: ExploreBoundsDTO | null
+  sort: ExploreSortDTO
+  offset: number
+  limit: number
+}
+
+interface ExploreAtmSummaryDTO {
+  id: number
+  name: string
+  manufacturer: string | null
+  kind: ExploreAtmKindDTO
+  address: string[]
+  city: string | null
+  territory: string | null
+  postcode: string | null
+  coord: ExploreCoordDTO
+  distanceKm: number | null
+  phone: string | null
+  hasWebsite: boolean
+}
+
+interface ExploreAtmPageDTO {
+  items: ExploreAtmSummaryDTO[]
+  total: number
+  offset: number
+}
+
+interface ExplorePlaceDTO {
+  label: string
+  coord: ExploreCoordDTO
+}
+
+type ExploreRowKindDTO = 'merchant' | 'atm'
+type ExploreActionDTO = 'website' | 'call' | 'directions'
+type BuyProviderDTO = 'topper' | 'uphold' | 'coinbase' | 'kraken' | 'faucet'
+
+interface MapTileResultDTO {
+  dataUrl: string
+  cached: boolean
+}
 
 interface AppMenuBridge {
   getModel(): Promise<AppMenuModel>
@@ -1616,6 +1766,17 @@ declare global {
       setUsernamePrice: (walletId: string, identityId: string, documentId: string, priceCredits: bigint | null, password: string) => Promise<MarketplaceTradeResultDTO>
       purchaseUsername: (walletId: string, buyerIdentityId: string, documentId: string, priceCredits: bigint, password: string) => Promise<MarketplaceTradeResultDTO>
       transferUsername: (walletId: string, ownerIdentityId: string, documentId: string, recipientIdentityId: string, password: string) => Promise<MarketplaceTradeResultDTO>
+      getExploreStatus: (network: Network) => Promise<ExploreStatusDTO>
+      setExploreConsent: (agreed: boolean, network: Network) => Promise<ExploreStatusDTO>
+      syncExploreDirectory: (network: Network, force?: boolean) => Promise<ExploreStatusDTO>
+      queryExploreMerchants: (network: Network, query: ExploreMerchantQueryDTO) => Promise<ExploreMerchantPageDTO>
+      queryExploreAtms: (network: Network, query: ExploreAtmQueryDTO) => Promise<ExploreAtmPageDTO>
+      getExploreMerchantDetail: (network: Network, merchantId: string, at?: ExploreCoordDTO | null) => Promise<ExploreMerchantDetailDTO | null>
+      fetchExploreLogo: (network: Network, merchantId: string) => Promise<string | null>
+      fetchMapTile: (z: number, x: number, y: number) => Promise<MapTileResultDTO | null>
+      openExploreAction: (network: Network, kind: ExploreRowKindDTO, id: number, action: ExploreActionDTO) => Promise<void>
+      openBuyDashProvider: (provider: BuyProviderDTO, network: Network) => Promise<void>
+      queryExplorePlaces: (network: Network, text: string) => Promise<ExplorePlaceDTO[]>
       onDeepLinkUri: (cb: (uri: string) => void) => () => void
       getDashPayProfile: (walletId: string, identifier: string) => Promise<unknown>
       updateDashPayProfile: (walletId: string, identifier: string, update: { displayName: string | null; publicMessage: string | null; avatarUrl: string | null; avatarHash: string | null; avatarFingerprint: string | null }, password: string) => Promise<unknown>

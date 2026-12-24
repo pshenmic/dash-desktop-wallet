@@ -28,6 +28,7 @@ import { PlatformTokenService } from './services/platform/PlatformTokenService'
 import { PlatformTransferService } from './services/platform/PlatformTransferService'
 import { WatchedTokenDAO } from './database/WatchedTokenDAO'
 import { ApplicationService } from './services/app/ApplicationService'
+import { ExploreDirectoryService } from './services/app/ExploreDirectoryService'
 import { SecurityService } from './services/app/SecurityService'
 import {Preferences} from "./preferences";
 import { CreateWalletHandler } from './api/wallet/createWallet'
@@ -279,6 +280,17 @@ import {SubmitBip70PaymentHandler} from './api/bip70/submitBip70Payment'
 import {ScanQrFromFileHandler} from './api/qr/scanQrFromFile'
 import {ScanQrFromImageHandler} from './api/qr/scanQrFromImage'
 import {CaptureScreenForQrHandler} from './api/qr/captureScreenForQr'
+import {GetExploreStatusHandler} from './api/explore/getExploreStatus'
+import {SetExploreConsentHandler} from './api/explore/setExploreConsent'
+import {SyncExploreDirectoryHandler} from './api/explore/syncExploreDirectory'
+import {QueryExploreMerchantsHandler} from './api/explore/queryExploreMerchants'
+import {QueryExploreAtmsHandler} from './api/explore/queryExploreAtms'
+import {GetExploreMerchantDetailHandler} from './api/explore/getExploreMerchantDetail'
+import {FetchExploreLogoHandler} from './api/explore/fetchExploreLogo'
+import {FetchMapTileHandler} from './api/explore/fetchMapTile'
+import {OpenExploreActionHandler} from './api/explore/openExploreAction'
+import {OpenBuyDashProviderHandler} from './api/explore/openBuyDashProvider'
+import {QueryExplorePlacesHandler} from './api/explore/queryExplorePlaces'
 import {ListLogFiles} from './api/logs/listLogFiles'
 import {GetLogFileHandler} from './api/logs/getLogFile'
 import {ShowLogFileInFolderHandler} from './api/logs/showLogFileInFolder'
@@ -337,6 +349,7 @@ export class WalletBackend {
   private pendingSystemLockListener?: (reason: SystemPowerLockReason) => void
   private bip70Service?: Bip70Service
   private qrScanService?: QrScanService
+  private exploreDirectoryService?: ExploreDirectoryService
 
   setSystemLockListener(listener: (reason: SystemPowerLockReason) => void): void {
     this.pendingSystemLockListener = listener
@@ -354,7 +367,7 @@ export class WalletBackend {
   private identityDAO?: IdentityDAO
 
   private initHandlers(): void {
-    if (!this.walletService || !this.transactionNoteService || !this.platformAddressService || !this.platformHistoryService || !this.platformTokenService || !this.platformTransferService || !this.feeService || !this.applicationService || !this.walletSyncService || !this.ratesService || !this.dexService || !this.contactService || !this.shieldedService || !this.assetLockService || !this.addressDAO || !this.walletDAO || !this.identityDAO || !this.identityRegistrationService || !this.coreDiscoveryService || !this.coreLockService || !this.walletCredentialsService || !this.messageSigningService || !this.psbtService || !this.consoleService || !this.backupService || !this.walletRepairService || !this.identityService || !this.dashPaySocialService || !this.usernameMarketplaceService || !this.logService || !this.securityService || !this.platformWorkerService || !this.masternodeService || !this.paymentRequestService || !this.governanceService || !this.contestedResourceService || !this.bip70Service || !this.qrScanService) {
+    if (!this.walletService || !this.transactionNoteService || !this.platformAddressService || !this.platformHistoryService || !this.platformTokenService || !this.platformTransferService || !this.feeService || !this.applicationService || !this.walletSyncService || !this.ratesService || !this.dexService || !this.contactService || !this.shieldedService || !this.assetLockService || !this.addressDAO || !this.walletDAO || !this.identityDAO || !this.identityRegistrationService || !this.coreDiscoveryService || !this.coreLockService || !this.walletCredentialsService || !this.messageSigningService || !this.psbtService || !this.consoleService || !this.backupService || !this.walletRepairService || !this.identityService || !this.dashPaySocialService || !this.usernameMarketplaceService || !this.logService || !this.securityService || !this.platformWorkerService || !this.masternodeService || !this.paymentRequestService || !this.governanceService || !this.contestedResourceService || !this.bip70Service || !this.qrScanService || !this.exploreDirectoryService) {
       throw new Error('Services not initialized. Call start() first.')
     }
 
@@ -577,6 +590,17 @@ export class WalletBackend {
     registerHandler('scanQrFromFile', new ScanQrFromFileHandler(this.qrScanService).handle)
     registerHandler('scanQrFromImage', new ScanQrFromImageHandler(this.qrScanService).handle)
     registerHandler('captureScreenForQr', new CaptureScreenForQrHandler(this.qrScanService).handle)
+    registerHandler('getExploreStatus', new GetExploreStatusHandler(this.exploreDirectoryService).handle)
+    registerHandler('setExploreConsent', new SetExploreConsentHandler(this.exploreDirectoryService).handle)
+    registerHandler('syncExploreDirectory', new SyncExploreDirectoryHandler(this.exploreDirectoryService).handle)
+    registerHandler('queryExploreMerchants', new QueryExploreMerchantsHandler(this.exploreDirectoryService).handle)
+    registerHandler('queryExploreAtms', new QueryExploreAtmsHandler(this.exploreDirectoryService).handle)
+    registerHandler('getExploreMerchantDetail', new GetExploreMerchantDetailHandler(this.exploreDirectoryService).handle)
+    registerHandler('fetchExploreLogo', new FetchExploreLogoHandler(this.exploreDirectoryService).handle)
+    registerHandler('fetchMapTile', new FetchMapTileHandler(this.exploreDirectoryService).handle)
+    registerHandler('openExploreAction', new OpenExploreActionHandler(this.exploreDirectoryService).handle)
+    registerHandler('openBuyDashProvider', new OpenBuyDashProviderHandler(this.exploreDirectoryService).handle)
+    registerHandler('queryExplorePlaces', new QueryExplorePlacesHandler(this.exploreDirectoryService).handle)
   }
 
   async start(): Promise<void> {
@@ -683,6 +707,7 @@ export class WalletBackend {
     this.paymentRequestService = new PaymentRequestService(paymentRequestDAO, this.walletService.lockAddressUtxos)
     this.bip70Service = new Bip70Service(walletDAO, this.walletService)
     this.qrScanService = new QrScanService()
+    this.exploreDirectoryService = new ExploreDirectoryService()
     this.assetLockService = new AssetLockService(walletDAO, new AssetLockDAO(knex), this.coreLockService, this.platformWorkerService)
     this.shieldedService = new ShieldedService(walletDAO, identityDAO, shieldedNoteDAO, shieldedPoolDAO, shieldedAddressDAO, this.platformWorkerService, this.assetLockService, this.platformHistoryService, preferences)
     this.platformAddressService = new PlatformAddressService(walletDAO, platformAddressDAO, this.platformWorkerService)
@@ -817,6 +842,7 @@ export class WalletBackend {
 
   async shutdown(): Promise<void> {
     this.securityService?.shutdown()
+    await this.exploreDirectoryService?.shutdown()
     await this.walletSyncService?.shutdown()
     await this.platformWorkerService?.shutdown()
   }

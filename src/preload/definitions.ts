@@ -150,6 +150,33 @@ type ExecuteDexSellSwapParams = {
   destinationAddress: string
   amountInDuffs?: bigint | null
 }
+type ExploreCoord = { lat: number; lon: number }
+type ExploreBounds = { south: number; north: number; west: number; east: number }
+type ExploreMerchantQuery = {
+  text: string
+  scope: 'online' | 'nearby' | 'all'
+  payment: 'any' | 'dash' | 'giftCard'
+  at: ExploreCoord | null
+  radiusKm: number | null
+  bounds: ExploreBounds | null
+  territory: string | null
+  sort: 'distance' | 'name' | 'discount'
+  offset: number
+  limit: number
+}
+type ExploreAtmQuery = {
+  text: string
+  filter: 'any' | 'buy' | 'sell'
+  at: ExploreCoord | null
+  radiusKm: number | null
+  bounds: ExploreBounds | null
+  sort: 'distance' | 'name' | 'discount'
+  offset: number
+  limit: number
+}
+type ExploreRowKind = 'merchant' | 'atm'
+type ExploreAction = 'website' | 'call' | 'directions'
+type BuyProvider = 'topper' | 'uphold' | 'coinbase' | 'kraken' | 'faucet'
 
 export const apiDefinitions = (ipcRenderer) => ({
   createWallet: (seedphrase: string, network: Network, password: string) => ipcRenderer.invoke('createWallet', seedphrase, network, password),
@@ -381,6 +408,17 @@ export const apiDefinitions = (ipcRenderer) => ({
   setUsernamePrice: (walletId: string, identityId: string, documentId: string, priceCredits: bigint | null, password: string) => ipcRenderer.invoke('setUsernamePrice', walletId, identityId, documentId, priceCredits, password),
   purchaseUsername: (walletId: string, buyerIdentityId: string, documentId: string, priceCredits: bigint, password: string) => ipcRenderer.invoke('purchaseUsername', walletId, buyerIdentityId, documentId, priceCredits, password),
   transferUsername: (walletId: string, ownerIdentityId: string, documentId: string, recipientIdentityId: string, password: string) => ipcRenderer.invoke('transferUsername', walletId, ownerIdentityId, documentId, recipientIdentityId, password),
+  getExploreStatus: (network: Network) => ipcRenderer.invoke('getExploreStatus', network),
+  setExploreConsent: (agreed: boolean, network: Network) => ipcRenderer.invoke('setExploreConsent', agreed, network),
+  syncExploreDirectory: (network: Network, force?: boolean) => ipcRenderer.invoke('syncExploreDirectory', network, force),
+  queryExploreMerchants: (network: Network, query: ExploreMerchantQuery) => ipcRenderer.invoke('queryExploreMerchants', network, query),
+  queryExploreAtms: (network: Network, query: ExploreAtmQuery) => ipcRenderer.invoke('queryExploreAtms', network, query),
+  getExploreMerchantDetail: (network: Network, merchantId: string, at?: ExploreCoord | null) => ipcRenderer.invoke('getExploreMerchantDetail', network, merchantId, at),
+  fetchExploreLogo: (network: Network, merchantId: string) => ipcRenderer.invoke('fetchExploreLogo', network, merchantId),
+  fetchMapTile: (z: number, x: number, y: number) => ipcRenderer.invoke('fetchMapTile', z, x, y),
+  openExploreAction: (network: Network, kind: ExploreRowKind, id: number, action: ExploreAction) => ipcRenderer.invoke('openExploreAction', network, kind, id, action),
+  openBuyDashProvider: (provider: BuyProvider, network: Network) => ipcRenderer.invoke('openBuyDashProvider', provider, network),
+  queryExplorePlaces: (network: Network, text: string) => ipcRenderer.invoke('queryExplorePlaces', network, text),
   onDeepLinkUri: (cb: (uri: string) => void) => {
     const listener = (_event: unknown, uri: string): void => cb(uri)
     ipcRenderer.on('deep-link-uri', listener)
