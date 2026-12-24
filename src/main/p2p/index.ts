@@ -73,6 +73,8 @@ const sync = new SyncService({
     process.parentPort.postMessage({type: 'voteRelayed', requestId, peers, accepted, errorMessage}),
   rescanProgress: (walletId, active, fromHeight, currentHeight, targetHeight, startedAt) =>
     process.parentPort.postMessage({type: 'rescanProgress', walletId, active, fromHeight, currentHeight, targetHeight, startedAt}),
+  govObjRelayed: (requestId, peers, accepted, errorMessage) =>
+    process.parentPort.postMessage({type: 'govObjRelayed', requestId, peers, accepted, errorMessage}),
 })
 
 process.parentPort.on('message', ({data}) => {
@@ -142,6 +144,9 @@ process.parentPort.on('message', ({data}) => {
       return
     case 'relayVote':
       sync.relayVote(data)
+      return
+    case 'relayGovObj':
+      sync.relayGovObj(data)
       return
     case 'probePeer':
       sync.probePeer(data.peer, data.network).then(result =>

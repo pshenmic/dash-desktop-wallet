@@ -44,6 +44,7 @@ export interface ProposalsTabProps extends MasternodesPageProps {
   visibleCount: number
   onShowMore: () => void
   onOpenProposal: (hash: string) => void
+  onCreateProposal: () => void
 }
 
 export interface ProposalDetailProps extends MasternodesPageProps {

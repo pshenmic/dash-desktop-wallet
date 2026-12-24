@@ -1,4 +1,4 @@
-import type { Network, VoteOutcome } from '@renderer/api/types'
+import type { MyProposalStatus, Network, VoteOutcome } from '@renderer/api/types'
 import { ProposalSegment, ProposalSort, ProposalStatus } from '@renderer/enums/Masternodes'
 import { StatusPillTone } from '@renderer/enums/StatusPillTone'
 import type { VoteOutcomeOption, VoteOutcomeOptionStyle } from '@renderer/types/GovernanceProposals'
@@ -9,8 +9,12 @@ import { DAY_MS, HOUR_MS } from './timeLeft'
 export const PROPOSALS_PAGE_SIZE = 50
 export const GOVERNANCE_PROPOSALS_NAMESPACE = 'governance-proposals'
 export const GOVERNANCE_TALLY_NAMESPACE = 'governance-tally'
+export const GOVERNANCE_CLOCK_NAMESPACE = 'governance-clock'
+export const MY_PROPOSALS_NAMESPACE = 'my-proposals'
 export const GOVERNANCE_LOAD_ERROR = 'Failed to load governance proposals'
 export const GOVERNANCE_TALLY_ERROR = 'Failed to load proposal vote tally'
+export const GOVERNANCE_CLOCK_ERROR = 'Failed to load governance clock'
+export const MY_PROPOSALS_ERROR = 'Failed to load your proposals'
 export const GOVERNANCE_REFRESH_MS = 30_000
 
 export const PROPOSAL_ENDING_SOON_MS: Record<Network, number> = {
@@ -32,6 +36,7 @@ export const PROPOSAL_SEGMENT_LABELS: Record<ProposalSegment, string> = {
   [ProposalSegment.EndingSoon]: 'Ending soon',
   [ProposalSegment.Upcoming]: 'Upcoming',
   [ProposalSegment.Ended]: 'Ended',
+  [ProposalSegment.Mine]: 'My Proposals',
 }
 
 export const PROPOSAL_SORT_OPTIONS: SegmentOption<ProposalSort>[] = [
@@ -68,6 +73,7 @@ export const PROPOSAL_SEGMENT_EMPTY: Record<ProposalSegment, string> = {
   [ProposalSegment.EndingSoon]: 'No proposals ending soon',
   [ProposalSegment.Upcoming]: 'No upcoming governance proposals',
   [ProposalSegment.Ended]: 'No ended governance proposals',
+  [ProposalSegment.Mine]: 'No created proposals yet',
 }
 
 export const PROPOSAL_DETAIL_COPY = {
@@ -160,3 +166,118 @@ export const VOTE_PROPOSAL_COPY = {
   nodesVotedLabel: 'Masternodes voted',
   peersKeptSuffix: 'peers kept vote',
 } as const
+
+export const MY_PROPOSAL_STATUS_PILLS: Record<MyProposalStatus, { tone: StatusPillTone; label: string }> = {
+  waiting_confirmations: { tone: StatusPillTone.Warning, label: 'Confirming' },
+  ready_to_submit: { tone: StatusPillTone.Accent, label: 'Ready' },
+  submitted: { tone: StatusPillTone.Accent, label: 'Submitted' },
+  active: { tone: StatusPillTone.Success, label: 'Active' },
+  failed: { tone: StatusPillTone.Danger, label: 'Failed' },
+}
+
+export const GOVERNANCE_CLOCK_COPY = {
+  nextSuperblock: 'Next Superblock',
+  blockPrefix: 'Block',
+  votingOpen: 'Voting Open',
+  votingClosed: 'Cutoff Passed',
+  cutoffLabel: 'Voting cutoff',
+  blocksLeft: 'blocks left',
+  budgetLabel: 'Superblock Budget',
+  committedLabel: 'Committed',
+  availableLabel: 'Available',
+  passingSuffix: 'passing',
+  createButton: 'Create Proposal',
+} as const
+
+export const MY_PROPOSALS_COPY = {
+  emptyTitle: 'No proposals yet',
+  emptyHint: 'Create a proposal to track its 1 DASH collateral and network submission.',
+  confirmationsSuffix: 'confirmations',
+  proposalHash: 'Proposal Hash',
+  collateralTxid: 'Collateral Tx',
+  payoutAddress: 'Payout Address',
+  submitButton: 'Submit Object',
+  submittingButton: 'Submitting…',
+  openButton: 'Open',
+  dismissButton: 'Dismiss',
+  dismissingButton: 'Removing…',
+  paymentsSuffix: 'payments',
+  onePayment: '1 payment',
+  superblockPrefix: 'First SB #',
+} as const
+
+export const CREATE_PROPOSAL_COPY = {
+  title: 'Create Proposal',
+  subtitle: 'Submit a Dash treasury proposal.',
+  backLabel: 'Back to DAO',
+  steps: ['Details', 'Payments', 'Review'] as const,
+  step1Heading: 'Proposal Details',
+  step1Subtitle: 'Name and public link.',
+  nameLabel: 'Name',
+  namePlaceholder: 'my-proposal-2026',
+  nameInvalid: '1–40 chars: letters, numbers, - or _',
+  urlLabel: 'Proposal URL',
+  urlPlaceholder: 'https://...',
+  urlInvalid: 'Enter a valid http(s) URL (4–255 chars)',
+  step2Heading: 'Payment Schedule',
+  step2Subtitle: 'Superblock timing and payout.',
+  firstSuperblockLabel: 'First Superblock',
+  paymentCountLabel: 'Payments',
+  amountLabel: 'Amount per Payment',
+  totalLabel: 'Total Requested',
+  payoutSourceLabel: 'Payout Address',
+  payoutModeNew: 'New wallet address',
+  payoutModeExisting: 'Wallet address',
+  payoutModeCustom: 'Custom address',
+  payoutPlaceholder: 'Dash P2PKH or P2SH address',
+  payoutInvalid: 'Enter a valid address for this network',
+  amountInvalid: 'Enter an amount above 0',
+  cutoffNotice: 'First superblock cutoff is soon. Next cycle selected by default.',
+  step3Heading: 'Review & Pay',
+  step3Subtitle: 'Confirm collateral burn and submit.',
+  reviewName: 'Name',
+  reviewUrl: 'URL',
+  reviewSchedule: 'Schedule',
+  reviewPayout: 'Payout Address',
+  reviewHash: 'Proposal Hash',
+  reviewCollateral: 'Collateral Burn',
+  reviewNetworkFee: 'Network Fee',
+  reviewTotal: 'Total Due',
+  burnWarningTitle: '1 DASH non-refundable burn',
+  burnWarningBody: 'Collateral cannot be recovered if the proposal is rejected or expires.',
+  passwordLabel: 'Wallet Password',
+  submitLabel: 'Pay 1 DASH & Create',
+  submittingLabel: 'Broadcasting…',
+  previewLoading: 'Estimating fee…',
+  doneTitle: 'Proposal Created',
+  doneSubtitle: 'Collateral broadcast. Object submits once confirmed.',
+  viewMineButton: 'View My Proposals',
+  createAnotherButton: 'Back to DAO',
+  noWalletAddress: 'No wallet address available',
+} as const
+
+export const CREATE_PROPOSAL_PAYMENTS_MAX = 12
+export const CREATE_PROPOSAL_NAME_MAX_LEN = 40
+export const CREATE_PROPOSAL_URL_MAX_LEN = 255
+export const PROPOSAL_COLLATERAL_FEE_DUFFS = 100_000_000n
+
+export const CREATE_PROPOSAL_INPUT_CLASS =
+  'w-full rounded-[.875rem] border border-dash-primary-dark-blue/12 dark:border-white/12 bg-white/80 dark:bg-white/[0.04] px-3.5 py-2.5 text-sm font-medium dash-text-default placeholder:text-dash-primary-dark-blue/35 dark:placeholder:text-white/35 outline-none focus:border-dash-brand dark:focus:border-dash-mint transition-colors'
+export const CREATE_PROPOSAL_INPUT_ERROR_CLASS =
+  'border-red-500/60 focus:border-red-500 dark:border-red-400/60 dark:focus:border-red-400'
+export const CREATE_PROPOSAL_LABEL_CLASS =
+  'text-xs font-semibold text-dash-primary-dark-blue/70 dark:text-white/70'
+export const CREATE_PROPOSAL_FIELD_ERROR_CLASS =
+  'text-[0.6875rem] font-medium text-red-600 dark:text-red-400'
+export const PROPOSAL_CARD_CLASS =
+  'flex flex-col gap-3 rounded-[1rem] border border-dash-primary-dark-blue/10 dark:border-white/10 dash-block p-4'
+export const PROPOSAL_SPEC_ROW_CLASS =
+  'flex items-start justify-between gap-4'
+export const PROPOSAL_DIVIDER_CLASS =
+  'h-px w-full bg-dash-primary-dark-blue/10 dark:bg-white/10'
+export const PROPOSAL_PROGRESS_TRACK_CLASS =
+  'h-2 w-full overflow-hidden rounded-full bg-dash-primary-dark-blue/10 dark:bg-white/10'
+export const PROPOSAL_PROGRESS_FILL_BRAND_CLASS =
+  'h-full rounded-full bg-dash-brand dark:bg-dash-mint transition-all duration-300'
+export const PROPOSAL_PROGRESS_FILL_GREEN_CLASS =
+  'h-full rounded-full bg-dash-green transition-all duration-300'

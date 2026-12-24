@@ -36,4 +36,5 @@ export interface SyncServiceEvents {
     targetHeight: number | null,
     startedAt: number | null,
   ) => void
+  govObjRelayed: (requestId: string, peers: number, accepted: number, errorMessage: string | null) => void
 }

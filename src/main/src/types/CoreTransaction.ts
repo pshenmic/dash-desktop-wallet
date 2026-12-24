@@ -98,3 +98,17 @@ export interface BuildDissolveTxParams {
   outputs: CoreRecipient[]
   network: Network
 }
+
+export interface BuildProposalCollateralParams {
+  inputs: TransferInput[]
+  proposalHash: string
+  amountDuffs: bigint
+  changeAddress: string
+  inputTotal: bigint
+  feeDuffs: bigint
+}
+
+export interface BuildSignedProposalCollateralParams extends BuildProposalCollateralParams {
+  seed: Uint8Array
+  network: Network
+}

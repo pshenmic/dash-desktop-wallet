@@ -681,6 +681,83 @@ interface ProposalTallyDTO {
   abstain: number
 }
 
+type MyProposalStatusDTO = 'waiting_confirmations' | 'ready_to_submit' | 'submitted' | 'active' | 'failed'
+
+interface SuperblockDateDTO {
+  height: number
+  estimatedTime: number
+  votingCutoffHeight: number
+  votingCutoffEstimate: number
+  cutoffSoon: boolean
+  budgetDuffs: bigint
+}
+
+interface GovernanceClockInfoDTO {
+  network: 'mainnet' | 'testnet'
+  tipHeight: number
+  tipTime: number
+  superblockCycle: number
+  maturityWindow: number
+  cycleProgress: number
+  lastSuperblock: number
+  nextSuperblock: number
+  blocksToSuperblock: number
+  superblockEta: number
+  votingCutoffHeight: number
+  votingCutoffEstimate: number
+  votingOpen: boolean
+  budgetDuffs: bigint
+  committedDuffs: bigint
+  availableDuffs: bigint
+  passingCount: number
+  upcomingSuperblocks: SuperblockDateDTO[]
+}
+
+interface ProposalDraftDTO {
+  name: string
+  url: string
+  paymentAddress: string
+  paymentAmountDuffs: bigint
+  paymentCount: number
+  firstSuperblockHeight: number
+  coins?: Array<{txid: string; vout: number}>
+}
+
+interface ProposalPreviewDTO {
+  proposalHash: string
+  dataJson: string
+  dataHex: string
+  govObjHex: string
+  startEpoch: number
+  endEpoch: number
+  collateralFeeDuffs: bigint
+  networkFeeDuffs: bigint
+  totalDuffs: bigint
+  createdAt: number
+}
+
+interface MyProposalDTO {
+  walletId: string
+  id: string
+  proposalHash: string
+  name: string
+  url: string
+  paymentAddress: string
+  paymentAmountDuffs: bigint
+  paymentCount: number
+  firstSuperblockHeight: number
+  startEpoch: number
+  endEpoch: number
+  collateralTxid: string | null
+  govobjHex: string | null
+  status: MyProposalStatusDTO
+  error: string | null
+  confirmations: number
+  requiredConfirmations: number
+  createdAt: number
+  updatedAt: number
+}
+
 // Mirrors ContestedResource in src/main/src/types/Governance. Index values stay
 // base64 of their serialized form, which is what a vote transition carries.
 interface ContestedResourceDTO {
@@ -1257,6 +1334,12 @@ declare global {
       previewMasternodeKeyRotation: (walletId: string, proTxHash: string, update: MasternodeRegistrarUpdateDTO) => Promise<MasternodeKeyRotationPreviewDTO>
       getGovernanceProposals: (walletId: string) => Promise<ProposalDTO[] | null>
       refreshGovernance: (walletId: string, proposalHash?: string) => Promise<void>
+      getGovernanceClockInfo: (walletId: string) => Promise<GovernanceClockInfoDTO>
+      getMyProposals: (walletId: string) => Promise<MyProposalDTO[]>
+      previewProposal: (walletId: string, draft: ProposalDraftDTO) => Promise<ProposalPreviewDTO>
+      createProposal: (walletId: string, draft: ProposalDraftDTO, password: string) => Promise<MyProposalDTO>
+      submitProposalObject: (walletId: string, id: string) => Promise<MyProposalDTO>
+      dismissMyProposal: (walletId: string, id: string) => Promise<boolean>
       getProposalTally: (walletId: string, proposalHash: string) => Promise<ProposalTallyDTO | null>
       getContestedResources: (walletId: string) => Promise<ContestedResourceDTO[]>
       voteContestedResource: (walletId: string, proTxHash: string, resource: ContestedResourceVoteRequestDTO, choice: ContestedResourceVoteChoiceDTO, password: string) => Promise<{stHash: string}>

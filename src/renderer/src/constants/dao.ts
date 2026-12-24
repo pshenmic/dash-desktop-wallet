@@ -7,6 +7,7 @@ export const DAO_PARAMS = {
   segment: 'segment',
   proposal: 'proposal',
   contest: 'contest',
+  create: 'create',
 } as const
 
 export const DAO_TAB_LABELS: Record<DaoTab, string> = {

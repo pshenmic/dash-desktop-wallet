@@ -51,6 +51,7 @@ export enum ProposalSegment {
   EndingSoon = 'ending-soon',
   Upcoming = 'upcoming',
   Ended = 'ended',
+  Mine = 'mine',
 }
 
 export enum ProposalSort {

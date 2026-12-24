@@ -28,6 +28,7 @@ export const WALLET_SCOPED_TABLES = [
   'dashpay_notifications',
   'app_connect_grants',
   'watched_tokens',
+  'my_proposals',
 ] as const
 
 // Batched statements stay under both SQLite ceilings: knex builds a multi-row

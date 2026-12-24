@@ -661,6 +661,83 @@ export interface ProposalTally {
   abstain: number
 }
 
+export type MyProposalStatus = 'waiting_confirmations' | 'ready_to_submit' | 'submitted' | 'active' | 'failed'
+
+export interface SuperblockDateDto {
+  height: number
+  estimatedTime: number
+  votingCutoffHeight: number
+  votingCutoffEstimate: number
+  cutoffSoon: boolean
+  budgetDuffs: bigint
+}
+
+export interface GovernanceClockInfoDto {
+  network: Network
+  tipHeight: number
+  tipTime: number
+  superblockCycle: number
+  maturityWindow: number
+  cycleProgress: number
+  lastSuperblock: number
+  nextSuperblock: number
+  blocksToSuperblock: number
+  superblockEta: number
+  votingCutoffHeight: number
+  votingCutoffEstimate: number
+  votingOpen: boolean
+  budgetDuffs: bigint
+  committedDuffs: bigint
+  availableDuffs: bigint
+  passingCount: number
+  upcomingSuperblocks: SuperblockDateDto[]
+}
+
+export interface ProposalDraftDto {
+  name: string
+  url: string
+  paymentAddress: string
+  paymentAmountDuffs: bigint
+  paymentCount: number
+  firstSuperblockHeight: number
+  coins?: Array<{txid: string; vout: number}>
+}
+
+export interface ProposalPreviewDto {
+  proposalHash: string
+  dataJson: string
+  dataHex: string
+  govObjHex: string
+  startEpoch: number
+  endEpoch: number
+  collateralFeeDuffs: bigint
+  networkFeeDuffs: bigint
+  totalDuffs: bigint
+  createdAt: number
+}
+
+export interface MyProposalDto {
+  walletId: string
+  id: string
+  proposalHash: string
+  name: string
+  url: string
+  paymentAddress: string
+  paymentAmountDuffs: bigint
+  paymentCount: number
+  firstSuperblockHeight: number
+  startEpoch: number
+  endEpoch: number
+  collateralTxid: string | null
+  govobjHex: string | null
+  status: MyProposalStatus
+  error: string | null
+  confirmations: number
+  requiredConfirmations: number
+  createdAt: number
+  updatedAt: number
+}
+
 // One open Platform vote poll, with the tally a vote would face. Index values
 // stay base64 of their serialized form, which is what a vote transition carries.
 export interface ContestedResourceDto {

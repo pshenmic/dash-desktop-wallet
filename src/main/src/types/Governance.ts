@@ -99,3 +99,144 @@ export interface VoteRelay {
 export interface VoteResult extends VoteRelay {
   proTxHash: string
 }
+
+export type MyProposalStatus =
+  | 'waiting_confirmations'
+  | 'ready_to_submit'
+  | 'submitted'
+  | 'active'
+  | 'failed'
+
+export type ProposalField =
+  | 'name'
+  | 'url'
+  | 'paymentAddress'
+  | 'paymentAmount'
+  | 'paymentCount'
+  | 'firstSuperblockHeight'
+  | 'payload'
+
+export interface GovernanceParams {
+  superblockStartHeight: number
+  superblockCycle: number
+  maturityWindow: number
+  minQuorum: number
+  proposalFeeDuffs: bigint
+  targetSpacingSecs: number
+}
+
+export interface SubsidyParams {
+  halvingInterval: number
+  budgetPaymentsStart: number
+  v20Height: number
+  minDifficultyBits: number | null
+}
+
+export interface SuperblockDate {
+  height: number
+  estimatedTime: number
+  votingCutoffHeight: number
+  votingCutoffEstimate: number
+  cutoffSoon: boolean
+  budgetDuffs: bigint
+}
+
+export interface GovernanceClockInfo {
+  network: 'mainnet' | 'testnet'
+  tipHeight: number
+  tipTime: number
+  superblockCycle: number
+  maturityWindow: number
+  cycleProgress: number
+  lastSuperblock: number
+  nextSuperblock: number
+  blocksToSuperblock: number
+  superblockEta: number
+  votingCutoffHeight: number
+  votingCutoffEstimate: number
+  votingOpen: boolean
+  budgetDuffs: bigint
+  committedDuffs: bigint
+  availableDuffs: bigint
+  passingCount: number
+  upcomingSuperblocks: SuperblockDate[]
+}
+
+export interface ProposalDraft {
+  name: string
+  url: string
+  paymentAddress: string
+  paymentAmountDuffs: bigint
+  paymentCount: number
+  firstSuperblockHeight: number
+  coins?: Array<{txid: string; vout: number}>
+}
+
+export interface ProposalPreview {
+  proposalHash: string
+  dataJson: string
+  dataHex: string
+  govObjHex: string
+  startEpoch: number
+  endEpoch: number
+  collateralFeeDuffs: bigint
+  networkFeeDuffs: bigint
+  totalDuffs: bigint
+  createdAt: number
+}
+
+export interface MyProposalRow {
+  wallet_id: string
+  id: string
+  proposal_hash: string
+  name: string
+  url: string
+  payment_address: string
+  payment_amount_duffs: string
+  payment_count: number
+  first_superblock_height: number
+  start_epoch: number
+  end_epoch: number
+  collateral_txid: string | null
+  govobj_hex: string | null
+  status: MyProposalStatus
+  error: string | null
+  created_at: number
+  updated_at: number
+}
+
+export interface MyProposal {
+  walletId: string
+  id: string
+  proposalHash: string
+  name: string
+  url: string
+  paymentAddress: string
+  paymentAmountDuffs: bigint
+  paymentCount: number
+  firstSuperblockHeight: number
+  startEpoch: number
+  endEpoch: number
+  collateralTxid: string | null
+  govobjHex: string | null
+  status: MyProposalStatus
+  error: string | null
+  confirmations: number
+  requiredConfirmations: number
+  createdAt: number
+  updatedAt: number
+}
+
+export interface MyProposalUpdatePatch {
+  status?: MyProposalStatus
+  collateralTxid?: string | null
+  govobjHex?: string | null
+  error?: string | null
+  updatedAt?: number
+}
+
+export interface GovObjRelayResult {
+  peers: number
+  accepted: number
+}
+

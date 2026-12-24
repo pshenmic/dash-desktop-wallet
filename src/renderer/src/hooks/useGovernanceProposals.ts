@@ -1,11 +1,15 @@
 import { API } from '@renderer/api'
-import type { ProposalDto, ProposalTally } from '@renderer/api/types'
+import type { GovernanceClockInfoDto, MyProposalDto, ProposalDto, ProposalTally } from '@renderer/api/types'
 import {
+  GOVERNANCE_CLOCK_ERROR,
+  GOVERNANCE_CLOCK_NAMESPACE,
   GOVERNANCE_LOAD_ERROR,
   GOVERNANCE_PROPOSALS_NAMESPACE,
   GOVERNANCE_REFRESH_MS,
   GOVERNANCE_TALLY_ERROR,
   GOVERNANCE_TALLY_NAMESPACE,
+  MY_PROPOSALS_ERROR,
+  MY_PROPOSALS_NAMESPACE,
 } from '@renderer/constants/governanceProposals'
 import { invalidateAsyncCache, prefetchAsyncCache, useAsyncWithCache } from './useAsyncWithCache'
 
@@ -27,6 +31,38 @@ export function useGovernanceProposals(walletId: string) {
     loading,
     err,
     retry: () => { void refreshGovernanceProposals(walletId) },
+  }
+}
+
+export function useGovernanceClock(walletId: string) {
+  const { data, loading, err } = useAsyncWithCache<GovernanceClockInfoDto | null>(
+    GOVERNANCE_CLOCK_NAMESPACE,
+    walletId,
+    () => API.getGovernanceClockInfo(walletId),
+    null,
+    { errorMessage: GOVERNANCE_CLOCK_ERROR, refreshIntervalMs: GOVERNANCE_REFRESH_MS },
+  )
+  return {
+    clock: data,
+    loading,
+    err,
+    retry: () => { void refreshGovernanceClock(walletId) },
+  }
+}
+
+export function useMyProposals(walletId: string) {
+  const { data, loading, err } = useAsyncWithCache<MyProposalDto[]>(
+    MY_PROPOSALS_NAMESPACE,
+    walletId,
+    () => API.getMyProposals(walletId),
+    [],
+    { errorMessage: MY_PROPOSALS_ERROR, refreshIntervalMs: GOVERNANCE_REFRESH_MS },
+  )
+  return {
+    myProposals: data,
+    loading,
+    err,
+    retry: () => { void refreshMyProposals(walletId) },
   }
 }
 
@@ -54,6 +90,16 @@ export async function refreshGovernanceProposals(walletId: string): Promise<void
     invalidateAsyncCache(GOVERNANCE_PROPOSALS_NAMESPACE, walletId)
     await prefetchAsyncCache(GOVERNANCE_PROPOSALS_NAMESPACE, walletId, () => API.getGovernanceProposals(walletId))
   }
+}
+
+export async function refreshGovernanceClock(walletId: string): Promise<void> {
+  invalidateAsyncCache(GOVERNANCE_CLOCK_NAMESPACE, walletId)
+  await prefetchAsyncCache(GOVERNANCE_CLOCK_NAMESPACE, walletId, () => API.getGovernanceClockInfo(walletId))
+}
+
+export async function refreshMyProposals(walletId: string): Promise<void> {
+  invalidateAsyncCache(MY_PROPOSALS_NAMESPACE, walletId)
+  await prefetchAsyncCache(MY_PROPOSALS_NAMESPACE, walletId, () => API.getMyProposals(walletId))
 }
 
 export async function refreshProposalTally(walletId: string, proposalHash: string): Promise<void> {

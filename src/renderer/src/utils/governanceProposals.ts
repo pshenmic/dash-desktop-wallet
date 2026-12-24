@@ -49,6 +49,7 @@ export function filterProposals(proposals: ProposalDto[], { query, segment, now,
       case ProposalSegment.Upcoming: return status === ProposalStatus.Upcoming
       case ProposalSegment.EndingSoon: return isProposalEndingSoon(proposal, now, network)
       case ProposalSegment.Active: return status === ProposalStatus.Active
+      case ProposalSegment.Mine: return false
     }
   })
 }
