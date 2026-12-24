@@ -2,9 +2,14 @@ import { HighlightedIdentifier } from '@renderer/components/dash-ui-kit-extended
 import { CopyIcon2, ExternalLinkIcon } from '@renderer/components/dash-ui-kit-extended/icons'
 import ContextMenu from '@renderer/components/ui/ContextMenu'
 import CopyButton from '@renderer/components/ui/CopyButton'
+import SensitiveValue from '@renderer/components/ui/SensitiveValue'
+import { DASH_UNIT } from '@renderer/constants/balance'
+import { REWARDS_CHIP_COPY, WATCH_MASTERNODE_COPY } from '@renderer/constants/masternodeEnhancements'
 import { MASTERNODE_LIST_COPY, MASTERNODE_ROW_REGULAR_ICON_SURFACE, NODE_ROW_COPY } from '@renderer/constants/masternodeNodes'
 import { ENABLED_MASTERNODE_STATUS, EVO_MASTERNODE_TYPE } from '@renderer/constants/masternodes'
+import { useBalanceVisibility } from '@renderer/hooks/useBalanceVisibility'
 import type { NodeTableRowProps } from '@renderer/types/MasternodeNodes'
+import { creditsToDash } from '@renderer/utils/balance'
 import {
   masternodeStatus,
   masternodeStatusPillClass,
@@ -16,7 +21,8 @@ import {
 } from '@renderer/utils/masternodeNodes'
 import MasternodeTypeIcon from './MasternodeTypeIcon'
 
-export default function NodeTableRow({ node, labelsByAddress, walletAddresses, onOpen }: NodeTableRowProps): React.JSX.Element {
+export default function NodeTableRow({ node, labelsByAddress, walletAddresses, rewardCredits, onOpen }: NodeTableRowProps): React.JSX.Element {
+  const { isBalanceVisible } = useBalanceVisibility()
   const status = masternodeStatus(node.status)
   const typeBadge = masternodeType(node.type)
   const isEvo = node.type === EVO_MASTERNODE_TYPE
@@ -81,6 +87,20 @@ export default function NodeTableRow({ node, labelsByAddress, walletAddresses, o
               <span className={`inline-flex shrink-0 items-center justify-center rounded-xl px-2 py-1 text-[0.625rem] font-medium leading-[1.2] whitespace-nowrap ${masternodeTypePillClass(node.type)}`}>
                 {typeBadge.text}
               </span>
+
+              {node.isWatchOnly === true && (
+                <span className={'inline-flex shrink-0 items-center rounded-xl bg-dash-orange/12 px-2 py-1 text-[0.625rem] font-medium leading-[1.2] whitespace-nowrap text-amber-700 dark:text-dash-orange'}>
+                  {WATCH_MASTERNODE_COPY.badge}
+                </span>
+              )}
+
+              {rewardCredits != null && rewardCredits > 0n && (
+                <span className={'inline-flex shrink-0 items-center rounded-xl bg-dash-brand/10 px-2 py-1 text-[0.625rem] font-extrabold leading-[1.2] whitespace-nowrap tabular-nums text-dash-brand dark:bg-dash-mint/12 dark:text-dash-mint'}>
+                  <SensitiveValue hidden={!isBalanceVisible} size={'compact'} label={'Reward hidden'}>
+                    {`${REWARDS_CHIP_COPY.prefix}: ${creditsToDash(rewardCredits)} ${DASH_UNIT}`}
+                  </SensitiveValue>
+                </span>
+              )}
 
               {customLabel != null && (
                 <span className={'max-w-[12rem] truncate text-[0.625rem] font-medium leading-[1.2] text-dash-primary-dark-blue/64 dark:text-white/48'}>

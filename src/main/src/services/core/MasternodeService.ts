@@ -7,6 +7,7 @@ import {WalletDAO} from '../../database/WalletDAO'
 import {MasternodeDAO} from '../../database/MasternodeDAO'
 import {MasternodeKeyDAO} from '../../database/MasternodeKeyDAO'
 import {MasternodeIdentityDAO} from '../../database/MasternodeIdentityDAO'
+import {WatchedMasternodeDAO} from '../../database/WatchedMasternodeDAO'
 import {TransactionDAO} from '../../database/TransactionDAO'
 import {WalletProvider} from '../../providers/WalletProvider'
 import {WalletProviderFactory} from '../../providers/WalletProviderFactory'
@@ -18,7 +19,13 @@ import {
   PROTX_VERSION,
   REVOCATION_REASON_CODE,
   SHARED_REGISTRATION_NO_PENALTY_WARNING,
+  UNKNOWN_MASTERNODE_STATUS,
+  UNKNOWN_MASTERNODE_TYPE,
 } from '../../constants/chain'
+import {
+  STANDBY_BUNDLE_KIND,
+  STANDBY_BUNDLE_VERSION,
+} from '../../constants/masternodeEnhancements'
 import {MIN_RELAY_FEE_DUFFS} from '../../constants/fee/core'
 import {Preferences} from '../../preferences'
 import {
@@ -49,6 +56,23 @@ import {
   SharedRegistrationBase,
   SharedRegistrationSignature,
 } from '../../types/Masternode'
+import {
+  MasternodeKeyRotationPreview,
+  SharedStandbyBroadcastResult,
+  SharedStandbyBundle,
+  SharedStandbyCreateResult,
+  SharedStandbyFileInspection,
+  StandbyDissolveVariant,
+  WatchedMasternode,
+} from '../../types/MasternodeEnhancements'
+import {
+  chooseStandbyVariant,
+  computeKeyRotationDiff,
+  normalizeProTxHash,
+  parseStandbyBundle,
+  serializeStandbyBundle,
+  standbyBundleFileName,
+} from '../../utils/masternodeWithdrawAll'
 import {ProviderTxSigner, TransferInput, TransferInputSelection} from '../../types/CoreTransaction'
 import {UTXO} from '../../types/UTXO'
 import {memoryWindowStore, runAddressWindow} from '../../utils/addressWindow'
@@ -114,6 +138,7 @@ export class MasternodeService {
   private masternodeKeyDAO: MasternodeKeyDAO
   private masternodeDAO: MasternodeDAO
   private masternodeIdentityDAO: MasternodeIdentityDAO
+  private watchedMasternodeDAO?: WatchedMasternodeDAO
   private transactionDAO: TransactionDAO
   private providers: WalletProviderFactory
   private addressDAO: AddressDAO
@@ -150,11 +175,13 @@ export class MasternodeService {
     coreTransactionService: CoreTransactionService,
     walletSyncService: WalletSyncService,
     preferences: Preferences,
+    watchedMasternodeDAO?: WatchedMasternodeDAO,
   ) {
     this.walletDAO = walletDAO
     this.masternodeKeyDAO = masternodeKeyDAO
     this.masternodeDAO = masternodeDAO
     this.masternodeIdentityDAO = masternodeIdentityDAO
+    this.watchedMasternodeDAO = watchedMasternodeDAO
     this.transactionDAO = transactionDAO
     this.providers = providers
     this.addressDAO = addressDAO
@@ -164,18 +191,102 @@ export class MasternodeService {
   }
 
   // null until the first discovery run since startup has answered.
+  // Excludes watch-only entries so signing/voting only ever sees owned nodes.
   async getMasternodes(walletId: string): Promise<Masternode[] | null> {
-    return this.listed.get(walletId) ?? null
+    const listed = this.listed.get(walletId)
+    return listed == null ? null : listed.filter(node => node.isWatchOnly !== true)
   }
 
   // What the screen reads: this run's list once it has one, otherwise the rows a
   // previous run stored, with the network fields still unknown. A vote or an
   // update reads the discovery answer instead, so a stored row never signs.
   async getMasternodesForDisplay(walletId: string): Promise<Masternode[] | null> {
+    const watched = this.watchedMasternodeDAO ? await this.watchedMasternodeDAO.listByWallet(walletId) : []
+    const watchedByHash = new Map(watched.map(row => [row.proTxHash.toLowerCase(), row]))
     const listed = this.listed.get(walletId)
-    if (listed != null) return listed
-    const stored = await this.masternodeDAO.getCollaterals(walletId)
-    return stored.length > 0 ? storedMasternodes(stored) : null
+    const base = listed != null
+      ? listed
+      : (() => {
+          return null
+        })()
+    const resolvedBase = base ?? await (async () => {
+      const stored = await this.masternodeDAO.getCollaterals(walletId)
+      return stored.length > 0 ? storedMasternodes(stored) : null
+    })()
+
+    if (resolvedBase == null && watched.length === 0) return null
+    const merged = (resolvedBase ?? []).map(node => {
+      const watch = watchedByHash.get(node.proTxHash.toLowerCase())
+      if (watch == null) return node
+      return {...node, watchLabel: node.watchLabel ?? watch.label}
+    })
+    const present = new Set(merged.map(node => node.proTxHash.toLowerCase()))
+    for (const row of watched) {
+      if (present.has(row.proTxHash.toLowerCase())) continue
+      merged.push(this.placeholderWatchedMasternode(row))
+    }
+    return merged
+  }
+
+  private placeholderWatchedMasternode(row: WatchedMasternode): Masternode {
+    return {
+      proTxHash: row.proTxHash,
+      type: UNKNOWN_MASTERNODE_TYPE,
+      status: UNKNOWN_MASTERNODE_STATUS,
+      posePenaltyScore: null,
+      collateralTxid: null,
+      collateralVout: null,
+      collateralAddress: null,
+      serviceAddress: null,
+      payeeAddress: null,
+      ownerAddress: null,
+      votingAddress: '',
+      operatorPublicKey: '',
+      platformNodeId: null,
+      platformP2PPort: null,
+      platformHttpPort: null,
+      lastPaidBlock: null,
+      lastPaidTime: null,
+      registeredHeight: null,
+      isShared: false,
+      shares: null,
+      ownerKeyIndex: null,
+      votingKeyIndex: null,
+      operatorKeyIndex: null,
+      importedRoles: [],
+      importedSigningRoles: [],
+      isWatchOnly: true,
+      watchLabel: row.label,
+    }
+  }
+
+  async addWatchedMasternode(walletId: string, proTxHash: string, label?: string | null): Promise<WatchedMasternode> {
+    if (!this.watchedMasternodeDAO) throw new Error('Watched masternode storage is not initialized')
+    await requireWallet(this.walletDAO, walletId)
+    const normalized = normalizeProTxHash(proTxHash)
+    const saved = await this.watchedMasternodeDAO.upsert(walletId, normalized, label)
+    log.info(`wallet ${walletId}: watching masternode ${normalized}`)
+    void this.rediscover(walletId).catch(err => log.warn(`wallet ${walletId}: rediscover after watch failed:`, err))
+    return saved
+  }
+
+  async removeWatchedMasternode(walletId: string, proTxHash: string): Promise<void> {
+    if (!this.watchedMasternodeDAO) throw new Error('Watched masternode storage is not initialized')
+    await requireWallet(this.walletDAO, walletId)
+    const normalized = normalizeProTxHash(proTxHash)
+    await this.watchedMasternodeDAO.remove(walletId, normalized)
+    const current = this.listed.get(walletId)
+    if (current != null) {
+      this.listed.set(walletId, current.filter(node => !(node.isWatchOnly === true && node.proTxHash.toLowerCase() === normalized))
+        .map(node => node.proTxHash.toLowerCase() === normalized ? {...node, watchLabel: null} : node))
+    }
+    log.info(`wallet ${walletId}: stopped watching masternode ${normalized}`)
+    void this.rediscover(walletId).catch(err => log.warn(`wallet ${walletId}: rediscover after unwatch failed:`, err))
+  }
+
+  async getWatchedMasternodes(walletId: string): Promise<WatchedMasternode[]> {
+    if (!this.watchedMasternodeDAO) return []
+    return this.watchedMasternodeDAO.listByWallet(walletId)
   }
 
   // From the stored rows, so a list outage still answers what sends must not spend.
@@ -273,7 +384,7 @@ export class MasternodeService {
     if (!this.listed.has(walletId) && !this.discoveryInflight.has(walletId)) await this.discover(walletId)
     const listed = this.listed.get(walletId)
     if (listed == null) return null
-    return unmatchedImportedKeys(await this.masternodeKeyDAO.getImportedKeys(walletId), listed)
+    return unmatchedImportedKeys(await this.masternodeKeyDAO.getImportedKeys(walletId), listed.filter(node => node.isWatchOnly !== true))
   }
 
   // What this wallet can contribute to a shared registration prepared elsewhere:
@@ -768,6 +879,48 @@ export class MasternodeService {
     )
   }
 
+  async previewKeyRotation(walletId: string, proTxHash: string, update: MasternodeRegistrarUpdate): Promise<MasternodeKeyRotationPreview> {
+    requireProTxHash(proTxHash)
+    const context = await this.providerTxContext(walletId)
+    const {network, keys, owned, utxos, grouped} = context
+    if (update.operator.kind === 'external') requireBasicOperatorKey(update.operator.publicKey)
+    if (update.voting.kind === 'external') this.coreTransactionService.requireP2pkhAddress(update.voting.address, network, 'voting')
+    if (update.payoutAddress != null) this.coreTransactionService.classifyAddress(update.payoutAddress, network)
+    const paths = addressPaths(grouped)
+    const node = ownerNode(owned, proTxHash, paths)
+    const owner = node.ownerKeyIndex != null
+      ? masternodeKeyDeriver(keys, network, 'owner').derive(node.ownerKeyIndex)
+      : {address: node.ownerAddress!, derivationPath: paths.get(node.ownerAddress!)!}
+    const nextVotingAddress = update.voting.kind === 'keep' ? node.votingAddress
+      : update.voting.kind === 'wallet' ? masternodeKeyDeriver(keys, network, 'voting').derive(unusedKeyIndex(owned, 'voting')).address
+      : update.voting.address
+    this.coreTransactionService.requireP2pkhAddress(nextVotingAddress, network, 'voting')
+    if (nextVotingAddress === node.collateralAddress) throw new Error('The voting key may not be the collateral address')
+    const nextPayoutAddress = requirePayout(update.payoutAddress ?? node.payeeAddress, owner.address, nextVotingAddress)
+    const nextOperatorPublicKey = await this.operatorKey(node, update.operator, context)
+    const payload = this.coreTransactionService.proUpRegPayload(proTxHash, nextOperatorPublicKey, nextVotingAddress, nextPayoutAddress, network)
+    const selection = this.selectProviderInputs({
+      payload,
+      signer: {kind: 'address', derivationPath: owner.derivationPath, address: owner.address},
+      spendable: utxos,
+    }, context)
+    const diff = computeKeyRotationDiff(node, update, {nextPayoutAddress, nextOperatorPublicKey, nextVotingAddress})
+    return {
+      proTxHash,
+      feeDuffs: selection.feeDuffs,
+      ownerAddress: owner.address,
+      currentPayoutAddress: node.payeeAddress,
+      nextPayoutAddress,
+      currentOperatorPublicKey: node.operatorPublicKey,
+      nextOperatorPublicKey,
+      operatorUsesWalletKey: update.operator.kind === 'wallet',
+      currentVotingAddress: node.votingAddress,
+      nextVotingAddress,
+      votingUsesWalletKey: update.voting.kind === 'wallet',
+      ...diff,
+    }
+  }
+
   // A ProUpRegTx restates all three fields, so a kept one is the node's current value.
   async updateRegistrar(walletId: string, proTxHash: string, update: MasternodeRegistrarUpdate, password: string): Promise<MasternodeUpdateResult> {
     requireProTxHash(proTxHash)
@@ -918,6 +1071,228 @@ export class MasternodeService {
     return this.broadcastProviderTx(signed, collateralDuffs)
   }
 
+  private async signDissolveForShare(
+    walletId: string,
+    base: SharedRegistrationBase,
+    actorIndex: number,
+    transaction: Transaction,
+    password: string,
+  ): Promise<Transaction> {
+    return withUnlockedWallet(this.walletDAO, walletId, password, async ({seed}) => {
+      const root = HDKey.fromMasterSeed(seed, HD_VERSIONS[base.network])
+      const share = base.shares[actorIndex]
+      let key: PrivateKey
+      if (base.importedOwners.has(share.ownerAddress)) {
+        const secret = await this.masternodeKeyDAO.getImportedKeySecret(walletId, 'owner', share.ownerAddress)
+        if (secret == null) throw new Error('This wallet does not hold the share owner key for this share')
+        key = PrivateKey.fromWIF(decryptImportedKey(secret, seed))
+      } else {
+        const ownerAccount = base.keys == null ? null : root.derive(masternodeAccountPath(base.network, 'owner'))
+        const index = base.ownerIndexes.get(share.ownerAddress)
+        const path = base.ownedPaths.get(share.ownerAddress)
+        const proposal = index != null && ownerAccount != null
+          ? ownerAccount.deriveChild(index).privateKey
+          : path == null ? null : derivePath256(root, path).privateKey
+        if (proposal == null) throw new Error('This wallet does not hold the share owner key for this share')
+        key = PrivateKey.fromBytes(proposal, base.network, true)
+      }
+      const signature = signSharedDissolve(transaction, key)
+      if (sharedDissolveSigner(transaction, signature, base.network) !== share.ownerAddress) {
+        throw new Error("The share owner key does not match the registration's share owner")
+      }
+      ;(transaction.extraPayload as ProDisTx).sigs = [signature]
+      return transaction
+    })
+  }
+
+  async createSharedStandbyDissolve(walletId: string, proTxHash: string, password: string): Promise<SharedStandbyCreateResult> {
+    requireProTxHash(proTxHash)
+    const hash = proTxHash.toLowerCase()
+    const context = await this.providerTxContext(walletId)
+    if (!context.owned.some(entry => entry.proTxHash.toLowerCase() === hash)) {
+      throw new Error('Not a masternode of this wallet')
+    }
+    const dapi = coreSDK(context.network)
+    const [dapiTx, best] = await Promise.all([
+      dapi.getTransaction(hash),
+      dapi.getBestBlockHeight(),
+    ])
+    if (dapiTx.height == null || dapiTx.height <= 0) {
+      throw new Error('The shared masternode registration is not confirmed yet')
+    }
+    const registrationTx = Transaction.fromBytes(dapiTx.transaction)
+    if (registrationTx.hash().toLowerCase() !== hash) throw new Error('The registration transaction does not match the masternode')
+    const base = await this.sharedRegistrationBase(walletId, registrationTx.hex())
+    const payload = registrationTx.extraPayload as ProRegTX
+    const actorIndex = base.signableShares[0]
+    if (actorIndex == null) throw new Error('This wallet does not hold the share owner key for this share')
+
+    const earlyPeriodBlocks = payload.earlyPeriodBlocks ?? 0
+    const earlyPenaltyDuffs = payload.earlyPenalty ?? 0n
+    const fullValidFrom = dapiTx.height + earlyPeriodBlocks
+    const proDis = new ProDisTx(PRO_DIS_TX_VERSION, hash, actorIndex, [EMPTY_COMPACT_SIGNATURE_HEX])
+    const quotedFee = coreFeeDuffsFor(this.preferences.general.coreFeeMultiplier, 1, base.shares.length, false, proDis.bytes().byteLength)
+    const feeDuffs = quotedFee < MIN_RELAY_FEE_DUFFS ? MIN_RELAY_FEE_DUFFS : quotedFee
+
+    const fullOutputs = unilateralDissolveOutputs(
+      base.shares, actorIndex, earlyPeriodBlocks, 0n, dapiTx.height, fullValidFrom, feeDuffs,
+    )
+    const fullTx = this.coreTransactionService.buildDissolveTx({
+      proTxHash: hash,
+      collateralVout: payload.collateralOutpoint.vOut,
+      actorIndex,
+      sigs: [EMPTY_COMPACT_SIGNATURE_HEX],
+      outputs: fullOutputs,
+      network: base.network,
+    })
+    const signedFull = await this.signDissolveForShare(walletId, base, actorIndex, fullTx, password)
+
+    let signedImmediateHex: string | null = null
+    if (earlyPenaltyDuffs > 0n && best.height + 1 < fullValidFrom) {
+      const immediateOutputs = unilateralDissolveOutputs(
+        base.shares, actorIndex, earlyPeriodBlocks, earlyPenaltyDuffs, dapiTx.height, best.height, feeDuffs,
+      )
+      const immediateTx = this.coreTransactionService.buildDissolveTx({
+        proTxHash: hash,
+        collateralVout: payload.collateralOutpoint.vOut,
+        actorIndex,
+        sigs: [EMPTY_COMPACT_SIGNATURE_HEX],
+        outputs: immediateOutputs,
+        network: base.network,
+      })
+      const signedImmediate = await this.signDissolveForShare(walletId, base, actorIndex, immediateTx, password)
+      signedImmediateHex = signedImmediate.hex()
+    }
+
+    const bundle: SharedStandbyBundle = {
+      kind: STANDBY_BUNDLE_KIND,
+      version: STANDBY_BUNDLE_VERSION,
+      network: base.network,
+      proTxHash: hash,
+      shareIndex: actorIndex,
+      shareCount: base.shares.length,
+      earlyPeriodBlocks,
+      earlyPenaltyDuffs,
+      feeDuffs,
+      fullValidFrom,
+      createdAt: Math.floor(Date.now() / 1000),
+      fullTxHex: signedFull.hex(),
+      immediateTxHex: signedImmediateHex,
+    }
+    return {
+      bundle,
+      json: serializeStandbyBundle(bundle),
+      fileName: standbyBundleFileName(hash, actorIndex),
+    }
+  }
+
+  async inspectSharedStandbyFile(walletId: string, json: string): Promise<SharedStandbyFileInspection> {
+    const wallet = await requireWallet(this.walletDAO, walletId)
+    let bundle: SharedStandbyBundle
+    try {
+      bundle = parseStandbyBundle(json, wallet.network)
+    } catch (err) {
+      return {
+        valid: false,
+        network: null,
+        proTxHash: null,
+        shareIndex: null,
+        shareCount: null,
+        earlyPenaltyDuffs: null,
+        feeDuffs: null,
+        fullValidFrom: null,
+        createdAt: null,
+        hasFull: false,
+        hasImmediate: false,
+        fullTxid: null,
+        immediateTxid: null,
+        recommendedVariant: null,
+        fullValidNow: false,
+        currentHeight: null,
+        error: err instanceof Error ? err.message : String(err),
+      }
+    }
+
+    try {
+      const fullTx = Transaction.fromHex(bundle.fullTxHex)
+      if (fullTx.type !== TransactionType.TRANSACTION_PROVIDER_DISSOLVE) {
+        throw new Error('Full standby transaction is not a ProDisTx dissolve transaction')
+      }
+      const immediateTx = bundle.immediateTxHex != null ? Transaction.fromHex(bundle.immediateTxHex) : null
+      if (immediateTx != null && immediateTx.type !== TransactionType.TRANSACTION_PROVIDER_DISSOLVE) {
+        throw new Error('Immediate standby transaction is not a ProDisTx dissolve transaction')
+      }
+      const statusHeight = this.walletSyncService.getStatus().tipHeight
+      const currentHeight = statusHeight > 0 ? statusHeight : null
+      const fullValidNow = currentHeight != null && currentHeight + 1 >= bundle.fullValidFrom
+      return {
+        valid: true,
+        network: bundle.network,
+        proTxHash: bundle.proTxHash,
+        shareIndex: bundle.shareIndex,
+        shareCount: bundle.shareCount,
+        earlyPenaltyDuffs: bundle.earlyPenaltyDuffs,
+        feeDuffs: bundle.feeDuffs,
+        fullValidFrom: bundle.fullValidFrom,
+        createdAt: bundle.createdAt,
+        hasFull: true,
+        hasImmediate: immediateTx != null,
+        fullTxid: fullTx.hash(),
+        immediateTxid: immediateTx?.hash() ?? null,
+        recommendedVariant: chooseStandbyVariant(bundle, currentHeight),
+        fullValidNow,
+        currentHeight,
+        error: null,
+      }
+    } catch (err) {
+      return {
+        valid: false,
+        network: bundle.network,
+        proTxHash: bundle.proTxHash,
+        shareIndex: bundle.shareIndex,
+        shareCount: bundle.shareCount,
+        earlyPenaltyDuffs: bundle.earlyPenaltyDuffs,
+        feeDuffs: bundle.feeDuffs,
+        fullValidFrom: bundle.fullValidFrom,
+        createdAt: bundle.createdAt,
+        hasFull: false,
+        hasImmediate: false,
+        fullTxid: null,
+        immediateTxid: null,
+        recommendedVariant: null,
+        fullValidNow: false,
+        currentHeight: null,
+        error: err instanceof Error ? err.message : String(err),
+      }
+    }
+  }
+
+  async broadcastSharedStandbyDissolve(
+    walletId: string,
+    json: string,
+    variant?: StandbyDissolveVariant,
+  ): Promise<SharedStandbyBroadcastResult> {
+    const wallet = await requireWallet(this.walletDAO, walletId)
+    const bundle = parseStandbyBundle(json, wallet.network)
+    const statusHeight = this.walletSyncService.getStatus().tipHeight
+    const currentHeight = statusHeight > 0 ? statusHeight : null
+    const chosen = chooseStandbyVariant(bundle, currentHeight, variant)
+    const txHex = chosen === 'immediate' && bundle.immediateTxHex != null ? bundle.immediateTxHex : bundle.fullTxHex
+    const tx = Transaction.fromHex(txHex)
+    if (tx.type !== TransactionType.TRANSACTION_PROVIDER_DISSOLVE) {
+      throw new Error('Standby bundle does not contain a valid ProDisTx dissolve transaction')
+    }
+    const broadcast = await this.walletSyncService.broadcastTransaction(tx.hex())
+    log.info(`broadcast shared standby dissolve ${bundle.proTxHash} (${chosen}): ${broadcast.txid}`)
+    return {
+      proTxHash: bundle.proTxHash,
+      variant: chosen,
+      txid: broadcast.txid,
+      fee: bundle.feeDuffs,
+      peersAcked: broadcast.peersDelivered.length,
+    }
+  }
+
   private async operatorSigner(walletId: string, node: Masternode, imported: ImportedMasternodeKey[], seed: Uint8Array): Promise<ProviderTxSigner> {
     if (node.operatorKeyIndex != null) return {kind: 'operator', index: node.operatorKeyIndex}
     const key = imported.find(entry => entry.role === 'operator' && entry.hasPrivateKey && carriesKey(node, entry))
@@ -1054,8 +1429,9 @@ export class MasternodeService {
   private async providerTxContext(walletId: string): Promise<ProviderTxContext> {
     const wallet = await requireWallet(this.walletDAO, walletId)
     if (!this.listed.has(walletId)) await this.discover(walletId)
-    const owned = this.listed.get(walletId)
-    if (owned == null) throw new Error('The masternode list has not arrived yet')
+    const listed = this.listed.get(walletId)
+    if (listed == null) throw new Error('The masternode list has not arrived yet')
+    const owned = listed.filter(node => node.isWatchOnly !== true)
     const keys = await this.walletDAO.getMasternodeKeys(walletId)
     if (keys == null) throw new Error('Masternode keys are derived at the next password check')
 
@@ -1193,11 +1569,50 @@ export class MasternodeService {
     if (unsettled) this.walletSyncService.refreshListedMasternodes()
     if (this.deletedWallets.has(walletId)) return
     const owned = await Promise.all(existing.map(node => this.withEvonodeStatus(node, wallet.network)))
+    const watched = this.watchedMasternodeDAO ? await this.watchedMasternodeDAO.listByWallet(walletId) : []
+    const watchedByHash = new Map(watched.map(row => [row.proTxHash.toLowerCase(), row]))
+    const ownedHashes = new Set(owned.map(node => node.proTxHash.toLowerCase()))
+    const missingWatchHashes = watched
+      .map(row => row.proTxHash.toLowerCase())
+      .filter(hash => !ownedHashes.has(hash))
+    const resolvedWatched = missingWatchHashes.length > 0 && provider.getMasternodesByProTxHashes != null
+      ? (await provider.getMasternodesByProTxHashes(missingWatchHashes)) ?? []
+      : []
+    const resolvedWatchedByHash = new Map(resolvedWatched.map(node => [node.proTxHash.toLowerCase(), node]))
+    const watchedEntries: Masternode[] = []
+    for (const row of watched) {
+      const key = row.proTxHash.toLowerCase()
+      if (ownedHashes.has(key)) continue
+      const match = resolvedWatchedByHash.get(key)
+      if (match != null) {
+        const enriched = await this.withEvonodeStatus({
+          ...match,
+          ownerKeyIndex: null,
+          votingKeyIndex: null,
+          operatorKeyIndex: null,
+          importedRoles: [],
+          importedSigningRoles: [],
+          shares: match.shares?.map(share => ({...share, keyIndex: null, imported: false, canSign: false})) ?? null,
+          isWatchOnly: true,
+          watchLabel: row.label,
+        }, wallet.network)
+        watchedEntries.push(enriched)
+      } else {
+        watchedEntries.push(this.placeholderWatchedMasternode(row))
+      }
+    }
+    const mergedForDisplay: Masternode[] = [
+      ...owned.map(node => {
+        const watch = watchedByHash.get(node.proTxHash.toLowerCase())
+        return watch == null ? node : {...node, watchLabel: watch.label}
+      }),
+      ...watchedEntries,
+    ]
     const stored = await this.masternodeDAO.getCollaterals(walletId)
     const followed = new Set(stored.filter(row => row.followed).map(({proTxHash}) => proTxHash))
     const followedNow = await provider.watchMasternodes(owned, owned.filter(({proTxHash}) => !followed.has(proTxHash)))
     await this.masternodeDAO.replaceCollaterals(walletId, collateralsToStore(owned, stored, followedNow))
-    this.listed.set(walletId, owned)
+    this.listed.set(walletId, mergedForDisplay)
     const pending = this.pendingIdentities.get(walletId)
     try {
       const keep = [...owned.map(({proTxHash}) => proTxHash), ...(pending ?? [])]

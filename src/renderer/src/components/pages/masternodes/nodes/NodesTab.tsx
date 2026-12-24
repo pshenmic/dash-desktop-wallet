@@ -14,6 +14,7 @@ import { MasternodesTab, MasternodeViewMode, NodeSegment } from '@renderer/enums
 import { NoResultsTone } from '@renderer/enums/NoResultsTone'
 import { useWalletAddressSet } from '@renderer/hooks/useAdresses'
 import { refreshMasternodes, useMasternodes } from '@renderer/hooks/useMasternodes'
+import { useMasternodeRewards } from '@renderer/hooks/useMasternodeRewards'
 import { useMasternodeViewMode } from '@renderer/hooks/useMasternodeViewMode'
 import { useNow } from '@renderer/hooks/useNow'
 import { useReceiveRequests } from '@renderer/hooks/useReceiveRequests'
@@ -40,6 +41,11 @@ export default function NodesTab({
 }: NodesTabProps): React.JSX.Element {
   const { desired } = useConnectionModeContext()
   const { nodes, discovered, loading, err } = useMasternodes(walletId)
+  const { summary: rewardsSummary } = useMasternodeRewards(walletId)
+  const rewardByProTx = useMemo(
+    () => new Map(rewardsSummary.items.map(item => [item.proTxHash.toLowerCase(), item.balanceCredits])),
+    [rewardsSummary.items],
+  )
   const [viewMode, setViewMode] = useMasternodeViewMode()
   const [segment, setSegment] = useState<NodeSegment>(NodeSegment.All)
   const [typeFilter, setTypeFilter] = useState<MasternodeTypeFilter>('all')
@@ -109,7 +115,15 @@ export default function NodesTab({
     body = (
       <div className={MASTERNODE_CARDS_GRID}>
         {view.items.map(node => (
-          <NodeCard key={node.proTxHash} node={node} labelsByAddress={labelsByAddress} walletAddresses={walletAddresses} now={now} onOpen={onOpenNode} />
+          <NodeCard
+            key={node.proTxHash}
+            node={node}
+            labelsByAddress={labelsByAddress}
+            walletAddresses={walletAddresses}
+            rewardCredits={rewardByProTx.get(node.proTxHash.toLowerCase())}
+            now={now}
+            onOpen={onOpenNode}
+          />
         ))}
       </div>
     )
@@ -117,7 +131,15 @@ export default function NodesTab({
     body = (
       <div className={'flex flex-col gap-2'}>
         {view.items.map(node => (
-          <NodeTableRow key={node.proTxHash} node={node} labelsByAddress={labelsByAddress} walletAddresses={walletAddresses} now={now} onOpen={onOpenNode} />
+          <NodeTableRow
+            key={node.proTxHash}
+            node={node}
+            labelsByAddress={labelsByAddress}
+            walletAddresses={walletAddresses}
+            rewardCredits={rewardByProTx.get(node.proTxHash.toLowerCase())}
+            now={now}
+            onOpen={onOpenNode}
+          />
         ))}
       </div>
     )

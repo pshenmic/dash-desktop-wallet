@@ -255,6 +255,7 @@ function soloCollateralDuffs(type: string): bigint {
 }
 
 export function isOwnedSoloNode(node: MasternodeDto, walletAddresses?: ReadonlySet<string>): boolean {
+  if (node.isWatchOnly === true) return false
   if (hasRoleInWallet(node, 'owner', walletAddresses)) return true
   if (node.collateralAddress != null && (walletAddresses?.has(node.collateralAddress) ?? false)) return true
   return node.importedRoles.length === 0
@@ -463,7 +464,7 @@ export function importedKeyStatusMessage(matched: MasternodeDto[] | null, connec
 }
 
 export function canUpdateNodeRegistrar(node: MasternodeDto, walletAddresses?: ReadonlySet<string>): boolean {
-  if (isSharedNode(node) || node.status === REGISTERING_MASTERNODE_STATUS) return false
+  if (node.isWatchOnly === true || isSharedNode(node) || node.status === REGISTERING_MASTERNODE_STATUS) return false
   return node.ownerKeyIndex != null
     || node.importedSigningRoles.includes('owner')
     || (node.ownerAddress != null && (walletAddresses?.has(node.ownerAddress) ?? false))
@@ -477,7 +478,7 @@ export function updateRegistrarDisabledReason(node: MasternodeDto, walletAddress
 }
 
 export function canUpdateNodeService(node: MasternodeDto): boolean {
-  if (node.status === DISSOLVING_MASTERNODE_STATUS) return false
+  if (node.isWatchOnly === true || node.status === DISSOLVING_MASTERNODE_STATUS) return false
   return node.operatorKeyIndex != null || node.importedSigningRoles.includes('operator')
 }
 
@@ -487,7 +488,7 @@ export function updateServiceDisabledReason(node: MasternodeDto): string | undef
 }
 
 export function canRevokeNode(node: MasternodeDto): boolean {
-  return !isSharedNode(node) && (node.operatorKeyIndex != null || node.importedSigningRoles.includes('operator'))
+  return node.isWatchOnly !== true && !isSharedNode(node) && (node.operatorKeyIndex != null || node.importedSigningRoles.includes('operator'))
 }
 
 export function revokeNodeDisabledReason(node: MasternodeDto): string | undefined {
@@ -525,6 +526,8 @@ export function nodeCustomLabel(
   labelsByAddress?: ReadonlyMap<string, string>,
   walletAddresses?: ReadonlySet<string>,
 ): string | null {
+  const watchLabel = node.watchLabel?.trim() ?? ''
+  if (watchLabel !== '') return watchLabel
   if (labelsByAddress == null || labelsByAddress.size === 0) return null
   const candidates = [
     node.collateralAddress,

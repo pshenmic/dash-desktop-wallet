@@ -154,6 +154,13 @@ export class P2PWalletProvider implements WalletProvider {
       .filter(node => nodeKeyValues(filter, node).some(key => wanted.has(key)))
   }
 
+  async getMasternodesByProTxHashes(proTxHashes: string[]): Promise<NetworkMasternode[] | null> {
+    const list = this.walletSyncService.getMasternodeList(this.network)
+    if (list == null) return null
+    const wanted = new Set(proTxHashes.map(h => h.toLowerCase()))
+    return list.filter(node => wanted.has(node.proTxHash.toLowerCase()))
+  }
+
   // The SML only carries nodes that still exist, so the wallet's own special-
   // transaction history is what remembers a revoked or dissolved one. Both are
   // chain data; neither is the local key table.

@@ -2,6 +2,9 @@ import { HighlightedIdentifier } from '@renderer/components/dash-ui-kit-extended
 import { CopyIcon2, ExternalLinkIcon } from '@renderer/components/dash-ui-kit-extended/icons'
 import ContextMenu from '@renderer/components/ui/ContextMenu'
 import CopyButton from '@renderer/components/ui/CopyButton'
+import SensitiveValue from '@renderer/components/ui/SensitiveValue'
+import { DASH_UNIT } from '@renderer/constants/balance'
+import { REWARDS_CHIP_COPY, WATCH_MASTERNODE_COPY } from '@renderer/constants/masternodeEnhancements'
 import {
   MASTERNODE_LIST_COPY,
   MASTERNODE_META_SEPARATOR,
@@ -9,7 +12,9 @@ import {
   NODE_ROW_COPY,
 } from '@renderer/constants/masternodeNodes'
 import { ENABLED_MASTERNODE_STATUS } from '@renderer/constants/masternodes'
+import { useBalanceVisibility } from '@renderer/hooks/useBalanceVisibility'
 import type { NodeCardProps } from '@renderer/types/MasternodeNodes'
+import { creditsToDash } from '@renderer/utils/balance'
 import {
   isSharedNode,
   masternodeStatus,
@@ -21,7 +26,8 @@ import {
 } from '@renderer/utils/masternodeNodes'
 import MasternodeTypeIcon from './MasternodeTypeIcon'
 
-export default function NodeCard({ node, labelsByAddress, walletAddresses, onOpen }: NodeCardProps): React.JSX.Element {
+export default function NodeCard({ node, labelsByAddress, walletAddresses, rewardCredits, onOpen }: NodeCardProps): React.JSX.Element {
+  const { isBalanceVisible } = useBalanceVisibility()
   const status = masternodeStatus(node.status)
   const typeBadge = masternodeType(node.type)
   const isEnabled = node.status === ENABLED_MASTERNODE_STATUS
@@ -78,10 +84,17 @@ export default function NodeCard({ node, labelsByAddress, walletAddresses, onOpe
             </div>
           </div>
 
-          <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-2 py-1 text-[0.625rem] font-medium leading-[1.2] whitespace-nowrap ${masternodeStatusPillClass(node.status)}`}>
-            {isEnabled && <span aria-hidden={'true'} className={'size-1 shrink-0 rounded-full bg-current'} />}
-            <span>{status.label}</span>
-          </span>
+          <div className={'flex shrink-0 flex-col items-end gap-1'}>
+            <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-2 py-1 text-[0.625rem] font-medium leading-[1.2] whitespace-nowrap ${masternodeStatusPillClass(node.status)}`}>
+              {isEnabled && <span aria-hidden={'true'} className={'size-1 shrink-0 rounded-full bg-current'} />}
+              <span>{status.label}</span>
+            </span>
+            {node.isWatchOnly === true && (
+              <span className={'inline-flex shrink-0 items-center rounded-xl bg-dash-orange/12 px-2 py-0.5 text-[0.625rem] font-medium leading-[1.2] whitespace-nowrap text-amber-700 dark:text-dash-orange'}>
+                {WATCH_MASTERNODE_COPY.badge}
+              </span>
+            )}
+          </div>
         </div>
 
         <div className={'pointer-events-none flex flex-col gap-2'}>
@@ -102,6 +115,18 @@ export default function NodeCard({ node, labelsByAddress, walletAddresses, onOpe
               style={{ width: `${fillPercent}%` }}
             />
           </div>
+          {rewardCredits != null && rewardCredits > 0n && (
+            <div className={'flex items-center justify-between gap-2 pt-0.5 text-[0.625rem] leading-[1.2] tabular-nums'}>
+              <span className={'font-medium text-dash-primary-dark-blue/48 dark:text-white/48'}>
+                {REWARDS_CHIP_COPY.prefix}
+              </span>
+              <span className={'rounded-lg bg-dash-brand/10 px-1.5 py-0.5 font-extrabold text-dash-brand dark:bg-dash-mint/12 dark:text-dash-mint'}>
+                <SensitiveValue hidden={!isBalanceVisible} size={'compact'} label={'Reward hidden'}>
+                  {`${creditsToDash(rewardCredits)} ${DASH_UNIT}`}
+                </SensitiveValue>
+              </span>
+            </div>
+          )}
         </div>
 
         <div className={'pointer-events-none flex min-w-0 flex-col gap-1'}>

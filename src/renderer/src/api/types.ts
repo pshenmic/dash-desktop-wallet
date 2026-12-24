@@ -403,6 +403,160 @@ export interface MasternodeDto {
   registeredHeight: number | null
   isShared: boolean | null
   shares: OwnedMasternodeShareDto[] | null
+  isWatchOnly?: boolean
+  watchLabel?: string | null
+}
+
+export interface WatchedMasternodeDto {
+  walletId: string
+  proTxHash: string
+  label: string | null
+  addedAt: number
+}
+
+export type MasternodeWithdrawalStatus = 'pending' | 'sent' | 'failed'
+
+export interface MasternodeWithdrawalDto {
+  walletId: string
+  id: string
+  proTxHash: string
+  identityId: string
+  amountCredits: bigint
+  destinationAddress: string
+  status: MasternodeWithdrawalStatus
+  transitionHash: string | null
+  error: string | null
+  createdAt: number
+  updatedAt: number
+}
+
+export type MasternodeRewardSkipReason =
+  | 'not_evonode'
+  | 'shared'
+  | 'no_identity'
+  | 'no_transfer_key'
+  | 'no_payout_address'
+  | 'below_minimum'
+  | 'insufficient_for_fee'
+
+export interface MasternodeRewardItemDto {
+  proTxHash: string
+  identityId: string | null
+  serviceAddress: string | null
+  balanceCredits: bigint
+  feeCredits: bigint | null
+  claimableCredits: bigint
+  payoutAddress: string | null
+  transferKeyActive: boolean
+  canWithdraw: boolean
+  skipReason: MasternodeRewardSkipReason | null
+}
+
+export interface MasternodeRewardsSummaryDto {
+  items: MasternodeRewardItemDto[]
+  totalCredits: bigint
+  totalClaimableCredits: bigint
+  withdrawableCount: number
+}
+
+export type WithdrawAllDestination =
+  | { kind: 'payout' }
+  | { kind: 'address'; address: string }
+
+export interface WithdrawAllItemRequestDto {
+  proTxHash: string
+  identityId: string
+  amountCredits: bigint
+  payoutAddress?: string | null
+}
+
+export interface WithdrawAllItemResultDto {
+  proTxHash: string
+  identityId: string
+  status: 'sent' | 'failed' | 'skipped'
+  amountCredits: bigint
+  destinationAddress: string
+  transitionHash: string | null
+  error: string | null
+  withdrawalId: string | null
+}
+
+export interface WithdrawAllResultDto {
+  results: WithdrawAllItemResultDto[]
+  sentCount: number
+  failedCount: number
+  skippedCount: number
+  totalWithdrawnCredits: bigint
+}
+
+export type StandbyDissolveVariant = 'full' | 'immediate'
+
+export interface SharedStandbyBundleDto {
+  kind: string
+  version: number
+  network: Network
+  proTxHash: string
+  shareIndex: number
+  shareCount: number
+  earlyPeriodBlocks: number
+  earlyPenaltyDuffs: bigint
+  feeDuffs: bigint
+  fullValidFrom: number
+  createdAt: number
+  fullTxHex: string
+  immediateTxHex: string | null
+}
+
+export interface SharedStandbyCreateResultDto {
+  bundle: SharedStandbyBundleDto
+  json: string
+  fileName: string
+}
+
+export interface SharedStandbyFileInspectionDto {
+  valid: boolean
+  network: Network | null
+  proTxHash: string | null
+  shareIndex: number | null
+  shareCount: number | null
+  earlyPenaltyDuffs: bigint | null
+  feeDuffs: bigint | null
+  fullValidFrom: number | null
+  createdAt: number | null
+  hasFull: boolean
+  hasImmediate: boolean
+  fullTxid: string | null
+  immediateTxid: string | null
+  recommendedVariant: StandbyDissolveVariant | null
+  fullValidNow: boolean
+  currentHeight: number | null
+  error: string | null
+}
+
+export interface SharedStandbyBroadcastResultDto {
+  proTxHash: string
+  variant: StandbyDissolveVariant
+  txid: string
+  fee: bigint
+  peersAcked: number
+}
+
+export interface MasternodeKeyRotationPreviewDto {
+  proTxHash: string
+  feeDuffs: bigint
+  ownerAddress: string
+  currentPayoutAddress: string | null
+  nextPayoutAddress: string
+  currentOperatorPublicKey: string
+  nextOperatorPublicKey: string
+  operatorUsesWalletKey: boolean
+  currentVotingAddress: string
+  nextVotingAddress: string
+  votingUsesWalletKey: boolean
+  operatorChanges: boolean
+  votingChanges: boolean
+  payoutChanges: boolean
+  causesPoseBan: boolean
 }
 
 export type MasternodeIdentityRole = 'owner' | 'voter'

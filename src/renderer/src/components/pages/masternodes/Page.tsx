@@ -3,6 +3,9 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Button, KeyIcon, PlusIcon } from '@renderer/components/dash-ui-kit-extended'
 import Alert from '@renderer/components/ui/Alert'
 import PageHeader from '@renderer/components/ui/PageHeader'
+import SensitiveValue from '@renderer/components/ui/SensitiveValue'
+import { DASH_UNIT } from '@renderer/constants/balance'
+import { MASTERNODE_ENHANCEMENTS_HEADER_COPY } from '@renderer/constants/masternodeEnhancements'
 import { UNMATCHED_IMPORTED_KEYS_COPY } from '@renderer/constants/masternodeNodes'
 import {
   MASTERNODE_PARAMS,
@@ -17,8 +20,11 @@ import { AlertTone } from '@renderer/enums/AlertTone'
 import { MasternodesTab } from '@renderer/enums/Masternodes'
 import { prefetchAddresses, useWalletAddressSet } from '@renderer/hooks/useAdresses'
 import { useDetailScrollRestore } from '@renderer/hooks/useDetailScrollRestore'
+import { useBalanceVisibility } from '@renderer/hooks/useBalanceVisibility'
 import { useMasternodes, useUnmatchedImportedMasternodeKeys } from '@renderer/hooks/useMasternodes'
+import { useMasternodeRewards } from '@renderer/hooks/useMasternodeRewards'
 import { prefetchReceiveRequests } from '@renderer/hooks/useReceiveRequests'
+import { creditsToDash } from '@renderer/utils/balance'
 import type { MasternodesNavigationState } from '@renderer/types/MasternodeNodes'
 import type { MasternodesPageProps } from '@renderer/types/MasternodeScreens'
 import {
@@ -35,6 +41,8 @@ import NodeDetail from './nodes/NodeDetail'
 import NodesTab from './nodes/NodesTab'
 import RegisterMasternodeWizard from './nodes/RegisterMasternodeWizard'
 import UnmatchedImportedKeysModal from './nodes/UnmatchedImportedKeysModal'
+import WatchMasternodeModal from './nodes/WatchMasternodeModal'
+import WithdrawAllRewardsModal from './nodes/WithdrawAllRewardsModal'
 import ParticipateSharedWizard from './shared/ParticipateSharedWizard'
 import SharedTab from './shared/SharedTab'
 
@@ -50,7 +58,11 @@ export default function MasternodesPage({ walletId }: MasternodesPageProps): Rea
   const [sharedVisibleCount, setSharedVisibleCount] = useState(MASTERNODES_PAGE_SIZE)
   const [keysOpen, setKeysOpen] = useState(false)
   const [unmatchedOpen, setUnmatchedOpen] = useState(false)
+  const [watchOpen, setWatchOpen] = useState(false)
+  const [withdrawAllOpen, setWithdrawAllOpen] = useState(false)
   const { nodes } = useMasternodes(walletId)
+  const { summary: rewardsSummary } = useMasternodeRewards(walletId)
+  const { isBalanceVisible } = useBalanceVisibility()
   const walletAddresses = useWalletAddressSet(walletId)
   const { unmatchedKeys } = useUnmatchedImportedMasternodeKeys(walletId)
   const tab = enumParam(MasternodesTab, searchParams.get(MASTERNODE_PARAMS.tab), MasternodesTab.Nodes)
@@ -80,6 +92,8 @@ export default function MasternodesPage({ walletId }: MasternodesPageProps): Rea
     setSharedVisibleCount(MASTERNODES_PAGE_SIZE)
     setKeysOpen(false)
     setUnmatchedOpen(false)
+    setWatchOpen(false)
+    setWithdrawAllOpen(false)
     prefetchAddresses(walletId).catch(() => {})
     prefetchReceiveRequests(walletId).catch(() => {})
   }, [walletId])
@@ -198,7 +212,23 @@ export default function MasternodesPage({ walletId }: MasternodesPageProps): Rea
               title={PAGE_HEADERS.masternodes.title}
               subtitle={MASTERNODES_HEADER_COPY.subtitle}
               actions={(
-                <div className={'flex items-center gap-2'}>
+                <div className={'flex flex-wrap items-center gap-2'}>
+                  {rewardsSummary.items.length > 0 && (
+                    <button
+                      type={'button'}
+                      onClick={() => setWithdrawAllOpen(true)}
+                      className={'inline-flex h-8 cursor-pointer items-center gap-2 rounded-xl bg-dash-brand/12 px-3 text-sm font-medium text-dash-brand transition-colors hover:bg-dash-brand/18 dark:bg-dash-mint/12 dark:text-dash-mint dark:hover:bg-dash-mint/18'}
+                    >
+                      {MASTERNODE_ENHANCEMENTS_HEADER_COPY.withdrawAllButton}
+                    </button>
+                  )}
+                  <button
+                    type={'button'}
+                    onClick={() => setWatchOpen(true)}
+                    className={'inline-flex h-8 cursor-pointer items-center gap-2 rounded-xl bg-dash-primary-dark-blue/6 px-3 text-sm font-medium dash-text-default transition-colors hover:bg-dash-primary-dark-blue/10 dark:bg-white/8 dark:hover:bg-white/12'}
+                  >
+                    {MASTERNODE_ENHANCEMENTS_HEADER_COPY.watchButton}
+                  </button>
                   <button
                     type={'button'}
                     onClick={() => setKeysOpen(true)}
@@ -270,13 +300,27 @@ export default function MasternodesPage({ walletId }: MasternodesPageProps): Rea
                     )
                   })}
                 </div>
-                <div className={'mb-2.5 inline-flex items-center gap-1.5 rounded-lg bg-dash-primary-dark-blue/4 px-3 py-1 text-xs whitespace-nowrap dark:bg-white/6'}>
-                  <span className={'font-medium text-dash-primary-dark-blue/48 dark:text-white/48'}>
-                    {MASTERNODES_HEADER_COPY.totalStakeLabel}
-                  </span>
-                  <span className={'font-extrabold tabular-nums dash-text-default'}>
-                    {formatStakeDashLabel(totalStakeDuffs)}
-                  </span>
+                <div className={'mb-2.5 flex flex-wrap items-center gap-2'}>
+                  {rewardsSummary.totalCredits > 0n && (
+                    <div className={'inline-flex items-center gap-1.5 rounded-lg bg-dash-brand/8 px-3 py-1 text-xs whitespace-nowrap dark:bg-dash-mint/12'}>
+                      <span className={'font-medium text-dash-brand/80 dark:text-dash-mint/80'}>
+                        {MASTERNODE_ENHANCEMENTS_HEADER_COPY.rewardsPillLabel}
+                      </span>
+                      <span className={'font-extrabold tabular-nums text-dash-brand dark:text-dash-mint'}>
+                        <SensitiveValue hidden={!isBalanceVisible} size={'compact'} label={'Rewards hidden'}>
+                          {`${creditsToDash(rewardsSummary.totalCredits)} ${DASH_UNIT}`}
+                        </SensitiveValue>
+                      </span>
+                    </div>
+                  )}
+                  <div className={'inline-flex items-center gap-1.5 rounded-lg bg-dash-primary-dark-blue/4 px-3 py-1 text-xs whitespace-nowrap dark:bg-white/6'}>
+                    <span className={'font-medium text-dash-primary-dark-blue/48 dark:text-white/48'}>
+                      {MASTERNODES_HEADER_COPY.totalStakeLabel}
+                    </span>
+                    <span className={'font-extrabold tabular-nums dash-text-default'}>
+                      {formatStakeDashLabel(totalStakeDuffs)}
+                    </span>
+                  </div>
                 </div>
               </div>
 
@@ -308,6 +352,15 @@ export default function MasternodesPage({ walletId }: MasternodesPageProps): Rea
         )}
       </div>
       {keysOpen && <ManageMasternodeKeysModal walletId={walletId} open={keysOpen} onClose={() => setKeysOpen(false)} />}
+      {watchOpen && <WatchMasternodeModal walletId={walletId} open={watchOpen} onClose={() => setWatchOpen(false)} />}
+      {withdrawAllOpen && (
+        <WithdrawAllRewardsModal
+          walletId={walletId}
+          open={withdrawAllOpen}
+          onClose={() => setWithdrawAllOpen(false)}
+          summary={rewardsSummary}
+        />
+      )}
       {unmatchedOpen && unmatchedKeys.length > 0 && (
         <UnmatchedImportedKeysModal
           walletId={walletId}

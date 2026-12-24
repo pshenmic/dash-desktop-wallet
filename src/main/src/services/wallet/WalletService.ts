@@ -11,6 +11,7 @@ import {PlatformTransactionDAO} from '../../database/PlatformTransactionDAO'
 import {ShieldedAddressDAO} from '../../database/ShieldedAddressDAO'
 import {MasternodeKeyDAO} from '../../database/MasternodeKeyDAO'
 import {MasternodeDAO} from '../../database/MasternodeDAO'
+import {MasternodeWithdrawalDAO} from '../../database/MasternodeWithdrawalDAO'
 import {WalletProviderFactory} from '../../providers/WalletProviderFactory'
 import {WalletProvider} from '../../providers/WalletProvider'
 import {Network} from '../../types/Network'
@@ -23,6 +24,9 @@ import {WalletHistory} from "../../types/WalletHistory";
 import {SendResult} from "../../types/SendResult";
 import {IdentityService} from '../platform/IdentityService'
 import {PlatformHistoryService} from '../platform/PlatformHistoryService'
+import {PlatformTransferService} from '../platform/PlatformTransferService'
+import {FeeService} from './FeeService'
+import {MasternodeService} from '../core/MasternodeService'
 import {CoreTransactionService} from '../core/CoreTransactionService'
 import {CoreDiscoveryService} from '../core/CoreDiscoveryService'
 import {WalletSyncService} from '../core/WalletSyncService'
@@ -58,6 +62,23 @@ import {CoreRecipient} from '../../types/CoreTransaction'
 import {SigningKey, SignTransactionInput} from '../../types/SigningKey'
 import {requireCoreRecipients, selectableTransferUtxos, selectTransferInputs} from '../../utils/transferInputs'
 import {Preferences} from '../../preferences'
+import {
+  WITHDRAW_ALL_DEFAULT_CONCURRENCY,
+} from '../../constants/masternodeEnhancements'
+import {
+  MasternodeRewardsSummary,
+  MasternodeWithdrawal,
+  WithdrawAllDestination,
+  WithdrawAllItemRequest,
+  WithdrawAllItemResult,
+  WithdrawAllResult,
+} from '../../types/MasternodeEnhancements'
+import {
+  buildMasternodeRewardsSummary,
+  resolveWithdrawalDestination,
+  runWithConcurrency,
+  summarizeWithdrawAllResults,
+} from '../../utils/masternodeWithdrawAll'
 import {ConnectionStatus} from '../../types/ConnectionStatus'
 import {Logger} from '../../utils/logger'
 
@@ -74,6 +95,10 @@ export class WalletService {
   private shieldedAddressDAO: ShieldedAddressDAO
   private masternodeKeyDAO: MasternodeKeyDAO
   private masternodeDAO: MasternodeDAO
+  private masternodeWithdrawalDAO?: MasternodeWithdrawalDAO
+  private masternodeService?: MasternodeService
+  private platformTransferService?: PlatformTransferService
+  private feeService?: FeeService
   private identities: IdentityService
   private platformHistory: PlatformHistoryService
   private walletSyncService: WalletSyncService
@@ -125,6 +150,148 @@ export class WalletService {
     this.coreTransactionService = coreTransactionService
     this.preferences = preferences
     this.pbkdf2Iterations = pbkdf2Iterations
+  }
+
+  setMasternodeRewardsDeps(
+    masternodeService: MasternodeService,
+    masternodeWithdrawalDAO: MasternodeWithdrawalDAO,
+    platformTransferService: PlatformTransferService,
+    feeService: FeeService,
+  ): void {
+    this.masternodeService = masternodeService
+    this.masternodeWithdrawalDAO = masternodeWithdrawalDAO
+    this.platformTransferService = platformTransferService
+    this.feeService = feeService
+  }
+
+  async getMasternodeRewardsSummary(walletId: string): Promise<MasternodeRewardsSummary> {
+    await requireWallet(this.walletDAO, walletId)
+    if (!this.masternodeService) throw new Error('Masternode service is not initialized')
+    const [nodes, identities] = await Promise.all([
+      this.masternodeService.getMasternodesForDisplay(walletId),
+      this.identities.getMasternodeIdentities(walletId),
+    ])
+    let feeCredits: bigint | null = null
+    if (this.feeService) {
+      const sample = identities.find(entry => entry.role === 'owner')
+      const sampleNode = (nodes ?? []).find(node => node.type === 'Evo' && node.payeeAddress != null)
+      if (sample != null && sampleNode?.payeeAddress != null) {
+        const quote = await this.feeService.estimateFee(walletId, 'identityWithdrawal', {
+          amountCredits: sample.balance.amount,
+          recipient: sampleNode.payeeAddress,
+          identityId: sample.identifier,
+        }).catch(() => null)
+        feeCredits = quote?.feeCredits ?? null
+      }
+    }
+    return buildMasternodeRewardsSummary(nodes ?? [], identities, feeCredits)
+  }
+
+  async getMasternodeWithdrawals(walletId: string, proTxHash?: string | null): Promise<MasternodeWithdrawal[]> {
+    await requireWallet(this.walletDAO, walletId)
+    if (!this.masternodeWithdrawalDAO) return []
+    return this.masternodeWithdrawalDAO.listByWallet(walletId, proTxHash)
+  }
+
+  async withdrawAllMasternodeRewards(
+    walletId: string,
+    items: WithdrawAllItemRequest[],
+    destination: WithdrawAllDestination,
+    password: string,
+  ): Promise<WithdrawAllResult> {
+    await requireWallet(this.walletDAO, walletId)
+    if (!this.platformTransferService || !this.masternodeWithdrawalDAO) {
+      throw new Error('Masternode withdrawal service is not initialized')
+    }
+    const transferService = this.platformTransferService
+    const withdrawalDAO = this.masternodeWithdrawalDAO
+    const results = await runWithConcurrency(items, WITHDRAW_ALL_DEFAULT_CONCURRENCY, async (item): Promise<WithdrawAllItemResult> => {
+      if (item.amountCredits <= 0n) {
+        return {
+          proTxHash: item.proTxHash,
+          identityId: item.identityId,
+          status: 'skipped',
+          amountCredits: 0n,
+          destinationAddress: item.payoutAddress ?? '',
+          transitionHash: null,
+          error: 'Amount must be greater than zero',
+          withdrawalId: null,
+        }
+      }
+      let targetAddress: string
+      try {
+        targetAddress = resolveWithdrawalDestination(item, destination)
+      } catch (err) {
+        return {
+          proTxHash: item.proTxHash,
+          identityId: item.identityId,
+          status: 'skipped',
+          amountCredits: item.amountCredits,
+          destinationAddress: '',
+          transitionHash: null,
+          error: err instanceof Error ? err.message : String(err),
+          withdrawalId: null,
+        }
+      }
+
+      const now = Math.floor(Date.now() / 1000)
+      const withdrawalId = randomBytes(16).toString('hex')
+      await withdrawalDAO.insert({
+        walletId,
+        id: withdrawalId,
+        proTxHash: item.proTxHash.toLowerCase(),
+        identityId: item.identityId,
+        amountCredits: item.amountCredits,
+        destinationAddress: targetAddress,
+        status: 'pending',
+        transitionHash: null,
+        error: null,
+        createdAt: now,
+        updatedAt: now,
+      })
+
+      try {
+        const res = await transferService.withdrawIdentityToCore(
+          walletId,
+          item.identityId,
+          targetAddress,
+          item.amountCredits,
+          password,
+        )
+        await withdrawalDAO.updateStatus(walletId, withdrawalId, {
+          status: 'sent',
+          transitionHash: res.stHash,
+          error: null,
+        })
+        return {
+          proTxHash: item.proTxHash,
+          identityId: item.identityId,
+          status: 'sent',
+          amountCredits: item.amountCredits,
+          destinationAddress: targetAddress,
+          transitionHash: res.stHash,
+          error: null,
+          withdrawalId,
+        }
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err)
+        await withdrawalDAO.updateStatus(walletId, withdrawalId, {
+          status: 'failed',
+          error: message,
+        })
+        return {
+          proTxHash: item.proTxHash,
+          identityId: item.identityId,
+          status: 'failed',
+          amountCredits: item.amountCredits,
+          destinationAddress: targetAddress,
+          transitionHash: null,
+          error: message,
+          withdrawalId,
+        }
+      }
+    })
+    return summarizeWithdrawAllResults(results)
   }
 
   async createWallet(seedphrase: string, network: Network, password: string): Promise<string> {

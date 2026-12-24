@@ -22,9 +22,11 @@ export enum SharedRegistrationStage {
 export enum MasternodeDetailModal {
   UpdateRegistrar = 'update-registrar',
   UpdateService = 'update-service',
+  RotateKeys = 'rotate-keys',
   Revoke = 'revoke',
   DissolveShared = 'dissolve-shared',
   RemoveImportedKeys = 'remove-imported-keys',
+  WithdrawRewards = 'withdraw-rewards',
 }
 
 export enum RegistrarKeyChoiceKind {
