@@ -14,5 +14,7 @@ export async function findDomain(sdk: DashPlatformSDK, label: string): Promise<D
     undefined,
     1,
   )
+  // Proved query results decode without a document type name, which transitions require.
+  if (domain != null) domain.documentTypeName = 'domain'
   return domain
 }

@@ -59,7 +59,10 @@ function makeDomain(owner: string, price?: bigint | number): DocumentWASM {
     subdomainRules: {allowSubdomains: false},
   }
   if (price !== undefined) properties['$price'] = price
-  return new DocumentWASM(properties, 'domain', 2n, DPNS_DATA_CONTRACT_ID, owner, DOCUMENT_ID)
+  const domain = new DocumentWASM(properties, 'domain', 2n, DPNS_DATA_CONTRACT_ID, owner, DOCUMENT_ID)
+  // Proved query results decode without the type name, as they do on the network.
+  domain.documentTypeName = ''
+  return domain
 }
 
 const progress = vi.fn()
@@ -146,10 +149,9 @@ describe('username marketplace transitions', () => {
       .rejects.toThrow('at least 1 credit')
     await expect(usernameSetPrice({seed: SEED, identifier: IDENTIFIER, identityIndex: 2, label: 'alice', price: -1n}, ctx))
       .rejects.toThrow('at least 1 credit')
-    await expect(usernameSetPrice({seed: SEED, identifier: SELLER, identityIndex: 2, label: 'alice', price: 100n}, ctx))
+    await expect(usernameSetPrice({seed: SEED, identifier: IDENTIFIER, identityIndex: 2, label: 'alice', price: 100n}, makeContext(makeSdk(makeDomain(SELLER, 100n)))))
       .rejects.toThrow('does not own')
-    sdk.documents.query = vi.fn().mockResolvedValue([])
-    await expect(usernameSetPrice({seed: SEED, identifier: IDENTIFIER, identityIndex: 2, label: 'ghost', price: 100n}, ctx))
+    await expect(usernameSetPrice({seed: SEED, identifier: IDENTIFIER, identityIndex: 2, label: 'ghost', price: 100n}, makeContext(makeSdk(undefined))))
       .rejects.toThrow('not registered')
 
     expect(sdk.stateTransitions.broadcast).not.toHaveBeenCalled()

@@ -33,7 +33,7 @@ function context(query: ReturnType<typeof vi.fn>): OperationContext {
 describe('usernameListings', () => {
   it('walks price history, hydrates current domain documents, and sorts active listings by price', async () => {
     const pageOne = Array.from({length: PROVED_QUERY_LIMIT}, (_, index) => priceUpdate(bytesOf(index + 1)))
-    const pageTwo = [priceUpdate(bytesOf(1)), priceUpdate(bytesOf(101)), priceUpdate(bytesOf(102), 'preorder')]
+    const pageTwo = [priceUpdate(bytesOf(1)), priceUpdate(bytesOf(101)), priceUpdate(bytesOf(102), 'preorder'), priceUpdate(bytesOf(103))]
     const domains = new Map([
       [base58Of(bytesOf(1)), domain(bytesOf(1), bytesOf(200), {
         label: 'beta', normalizedLabel: 'beta', parentDomainName: 'dash', '$price': 100_000_000_000,
@@ -49,6 +49,9 @@ describe('usernameListings', () => {
       })],
       [base58Of(bytesOf(101)), domain(bytesOf(101), bytesOf(204), {
         label: 'owl', normalizedLabel: '0w1', parentDomainName: 'dash', '$price': 20_000_000_000,
+      })],
+      [base58Of(bytesOf(103)), domain(bytesOf(103), bytesOf(205), {
+        label: 'free', normalizedLabel: 'free', parentDomainName: 'dash', '$price': 0,
       })],
     ])
     const historyPages = [pageOne, pageTwo]
@@ -92,7 +95,7 @@ describe('usernameListings', () => {
     const domainCalls = query.mock.calls.filter(([contract]) => contract === DPNS_DATA_CONTRACT_ID)
     expect(domainCalls).toHaveLength(2)
     expect((domainCalls[0]![2] as Array<[string, string, Uint8Array[]]>)[0]![2]).toHaveLength(PROVED_QUERY_LIMIT)
-    expect((domainCalls[1]![2] as Array<[string, string, Uint8Array[]]>)[0]![2]).toHaveLength(1)
+    expect((domainCalls[1]![2] as Array<[string, string, Uint8Array[]]>)[0]![2]).toHaveLength(2)
   })
 
   it('asks for no documents when no name has ever been priced', async () => {

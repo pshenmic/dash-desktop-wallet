@@ -34,7 +34,7 @@ export async function usernameBuy(payload: Payload, ctx: OperationContext): Prom
   }
   const price = BigInt(listedPrice)
   if (price <= 0n) {
-    throw new OperationError(`${label}.${DPNS_PARENT_DOMAIN} cannot be purchased for 0 credits`, 'internal')
+    throw new OperationError(`${label}.${DPNS_PARENT_DOMAIN} is listed at 0 credits and cannot be purchased`, 'internal')
   }
 
   const [cost, balance] = await Promise.all([

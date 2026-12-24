@@ -52,6 +52,9 @@ export async function usernameListings(_payload: Payload, ctx: OperationContext)
     for (const domain of domains) {
       const price = domain.properties['$price']
       if (price == null) continue
+      const credits = BigInt(price)
+      // Platform's dry-run rejects removing 0 from the MAX_CREDITS sentinel, so 0-price names cannot be bought.
+      if (credits <= 0n) continue
       const label = domain.properties.label as string
       const parentDomainName = domain.properties.parentDomainName as string
       listings.push({
@@ -60,7 +63,7 @@ export async function usernameListings(_payload: Payload, ctx: OperationContext)
         name: `${label}.${parentDomainName}`,
         label,
         normalizedLabel: domain.properties.normalizedLabel as string,
-        price: BigInt(price),
+        price: credits,
       })
     }
   }
