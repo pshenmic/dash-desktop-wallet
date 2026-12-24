@@ -100,7 +100,7 @@ Each feature branch writes `feature-docs/<slug>.md` and stores its Dark + Light 
 
 #### Batch 1 — Foundation & Hubs (4 parallel features)
 - [x] **1.1** `tools-sign-verify` — Tools Hub shell & Sign / Verify Message *(no migration)*
-- [ ] **1.2** `tx-export-notes-tax` — Transaction Notes, Tax Categories & Enhanced CSV / Tax CSV Export *(migration `0030`)*
+- [x] **1.2** `tx-export-notes-tax` — Transaction Notes, Tax Categories & Enhanced CSV / Tax CSV Export *(migration `0030`)*
 - [ ] **1.3** `send-uri-qr-bip70` — BIP-21 URI Handling, QR Scanner, BIP-70 Payment Requests & Multi-Recipient Send Polish *(no migration)*
 - [ ] **1.4** `security-unlocking` — Auto-Lock, Unlock-Once Spending Limit, Quick Unlock (Windows Hello / Touch ID / PIN) & Full Discreet Mode *(no migration)*
 
