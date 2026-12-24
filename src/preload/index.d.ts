@@ -447,7 +447,7 @@ interface PlatformTransactionPartDTO {
 
 // Mirrors src/main/src/types/Menu, which the bundles do not share.
 type AppMenuCommand =
-  | 'lock-wallet' | 'export-transactions' | 'open-settings' | 'toggle-balances'
+  | 'lock-wallet' | 'open-uri' | 'export-transactions' | 'open-settings' | 'toggle-balances'
   | 'theme-system' | 'theme-light' | 'theme-dark'
   | 'zoom-in' | 'zoom-out' | 'zoom-reset'
   | 'go-dashboard' | 'go-transactions' | 'go-send' | 'go-receive' | 'go-addresses'
@@ -467,7 +467,7 @@ type AppMenuModel = {
   items: Array<{ id: 'file' | 'edit' | 'view' | 'go' | 'tools' | 'help'; label: string }>
 }
 
-type AppInfo = {
+interface AppInfo {
   name: string
   version: string
   electron: string
@@ -476,6 +476,94 @@ type AppInfo = {
   os: string
   arch: string
   packaged: boolean
+}
+
+// Mirrors src/main/src/types/PaymentUri, which the bundles do not share.
+type PaymentUriAddressClassDTO = 'core' | 'platform' | 'shielded' | 'invalid'
+
+interface ParsedPaymentUriDTO {
+  address: string
+  addressClass: Exclude<PaymentUriAddressClassDTO, 'invalid'>
+  amountDuffs: bigint | null
+  label: string | null
+  message: string | null
+  memo: string | null
+  user: string | null
+}
+
+type PaymentUriRejectionReasonDTO =
+  | 'doubleSlash'
+  | 'notDashUri'
+  | 'unparsable'
+  | 'invalidAddress'
+  | 'invalidAmount'
+
+type PaymentUriParseResultDTO =
+  | { kind: 'accepted'; uri: ParsedPaymentUriDTO }
+  | { kind: 'paymentRequest'; uri: string; host: string | null; fallback: ParsedPaymentUriDTO | null }
+  | { kind: 'rejected'; reason: PaymentUriRejectionReasonDTO; detail?: string }
+
+type Bip70MerchantDTO =
+  | { kind: 'verified'; name: string }
+  | { kind: 'unverified' }
+
+interface Bip70OutputDTO {
+  address: string
+  amountDuffs: bigint
+}
+
+interface Bip70RequestDTO {
+  id: string
+  merchant: Bip70MerchantDTO
+  requestHost: string
+  memo: string | null
+  outputs: Bip70OutputDTO[]
+  totalDuffs: bigint
+  expiresAt: number | null
+  hasPaymentUrl: boolean
+  paidTxid: string | null
+}
+
+type Bip70FailureReasonDTO =
+  | 'invalidLink'
+  | 'insecureUrl'
+  | 'fetchFailed'
+  | 'tooLarge'
+  | 'malformed'
+  | 'unsupportedSignature'
+  | 'badSignature'
+  | 'untrustedCertificate'
+  | 'expired'
+  | 'wrongNetwork'
+  | 'unsupportedOutput'
+  | 'invalidAmount'
+
+type Bip70OpenResultDTO =
+  | { kind: 'ready'; request: Bip70RequestDTO }
+  | { kind: 'failed'; reason: Bip70FailureReasonDTO; detail?: string; expired?: boolean; fallback: ParsedPaymentUriDTO | null }
+
+type Bip70AckResultDTO =
+  | { kind: 'acknowledged'; memo: string | null }
+  | { kind: 'notAcknowledged' }
+  | { kind: 'noPaymentUrl' }
+
+interface Bip70PaymentResultDTO {
+  txid: string
+  amount: bigint
+  fee: bigint
+  changeAddress: string | null
+  peersAcked: number
+  ack: Bip70AckResultDTO
+}
+
+interface QrScanResultDTO {
+  texts: string[]
+}
+
+interface ScreenCaptureResultDTO {
+  dataUrl: string
+  width: number
+  height: number
 }
 
 interface AppMenuBridge {
@@ -622,6 +710,13 @@ declare global {
       getShieldedAddress: (walletId: string, password?: string) => Promise<string | null>
       getShieldedAddresses: (walletId: string, password?: string) => Promise<string[] | null>
       addShieldedAddress: (walletId: string, password: string) => Promise<string[]>
+      parsePaymentUri: (uri: string, network: Network) => Promise<PaymentUriParseResultDTO>
+      openBip70Request: (walletId: string, uri: string) => Promise<Bip70OpenResultDTO>
+      submitBip70Payment: (walletId: string, requestId: string, password: string) => Promise<Bip70PaymentResultDTO>
+      scanQrFromFile: () => Promise<QrScanResultDTO | null>
+      scanQrFromImage: (data: Uint8Array) => Promise<QrScanResultDTO>
+      captureScreenForQr: () => Promise<ScreenCaptureResultDTO | null>
+      onDeepLinkUri: (cb: (uri: string) => void) => () => void
     }
     darkMode: {
       get: () => Promise<boolean>

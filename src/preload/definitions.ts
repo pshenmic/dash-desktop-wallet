@@ -217,4 +217,18 @@ export const apiDefinitions = (ipcRenderer) => ({
   getShieldedAddress: (walletId: string, password?: string) => ipcRenderer.invoke('getShieldedAddress', walletId, password),
   getShieldedAddresses: (walletId: string, password?: string) => ipcRenderer.invoke('getShieldedAddresses', walletId, password),
   addShieldedAddress: (walletId: string, password: string) => ipcRenderer.invoke('addShieldedAddress', walletId, password),
+
+  parsePaymentUri: (uri: string, network: Network) => ipcRenderer.invoke('parsePaymentUri', uri, network),
+  openBip70Request: (walletId: string, uri: string) => ipcRenderer.invoke('openBip70Request', walletId, uri),
+  submitBip70Payment: (walletId: string, requestId: string, password: string) => ipcRenderer.invoke('submitBip70Payment', walletId, requestId, password),
+  scanQrFromFile: () => ipcRenderer.invoke('scanQrFromFile'),
+  scanQrFromImage: (data: Uint8Array) => ipcRenderer.invoke('scanQrFromImage', data),
+  captureScreenForQr: () => ipcRenderer.invoke('captureScreenForQr'),
+  onDeepLinkUri: (cb: (uri: string) => void) => {
+    const listener = (_event: unknown, uri: string): void => cb(uri)
+    ipcRenderer.on('deep-link-uri', listener)
+    return () => {
+      ipcRenderer.removeListener('deep-link-uri', listener)
+    }
+  },
 })

@@ -1,5 +1,6 @@
 export type AppMenuCommand =
   | 'lock-wallet'
+  | 'open-uri'
   | 'export-transactions'
   | 'open-settings'
   | 'toggle-balances'

@@ -957,3 +957,92 @@ export interface ShieldedSpendState {
   identityId: string | null
   error: string | null
 }
+
+// BIP-21 URI, QR Scan & BIP-70 Payment Requests
+
+export type PaymentUriAddressClass = 'core' | 'platform' | 'shielded' | 'invalid'
+
+export interface ParsedPaymentUri {
+  address: string
+  addressClass: Exclude<PaymentUriAddressClass, 'invalid'>
+  amountDuffs: bigint | null
+  label: string | null
+  message: string | null
+  memo: string | null
+  user: string | null
+}
+
+export type PaymentUriRejectionReason =
+  | 'doubleSlash'
+  | 'notDashUri'
+  | 'unparsable'
+  | 'invalidAddress'
+  | 'invalidAmount'
+
+export type PaymentUriParseResult =
+  | { kind: 'accepted'; uri: ParsedPaymentUri }
+  | { kind: 'paymentRequest'; uri: string; host: string | null; fallback: ParsedPaymentUri | null }
+  | { kind: 'rejected'; reason: PaymentUriRejectionReason; detail?: string }
+
+export type Bip70Merchant =
+  | { kind: 'verified'; name: string }
+  | { kind: 'unverified' }
+
+export interface Bip70Output {
+  address: string
+  amountDuffs: bigint
+}
+
+export interface Bip70Request {
+  id: string
+  merchant: Bip70Merchant
+  requestHost: string
+  memo: string | null
+  outputs: Bip70Output[]
+  totalDuffs: bigint
+  expiresAt: number | null
+  hasPaymentUrl: boolean
+  paidTxid: string | null
+}
+
+export type Bip70FailureReason =
+  | 'invalidLink'
+  | 'insecureUrl'
+  | 'fetchFailed'
+  | 'tooLarge'
+  | 'malformed'
+  | 'unsupportedSignature'
+  | 'badSignature'
+  | 'untrustedCertificate'
+  | 'expired'
+  | 'wrongNetwork'
+  | 'unsupportedOutput'
+  | 'invalidAmount'
+
+export type Bip70OpenResult =
+  | { kind: 'ready'; request: Bip70Request }
+  | { kind: 'failed'; reason: Bip70FailureReason; detail?: string; expired?: boolean; fallback: ParsedPaymentUri | null }
+
+export type Bip70AckResult =
+  | { kind: 'acknowledged'; memo: string | null }
+  | { kind: 'notAcknowledged' }
+  | { kind: 'noPaymentUrl' }
+
+export interface Bip70PaymentResult {
+  txid: string
+  amount: bigint
+  fee: bigint
+  changeAddress: string | null
+  peersAcked: number
+  ack: Bip70AckResult
+}
+
+export interface QrScanResult {
+  texts: string[]
+}
+
+export interface ScreenCaptureResult {
+  dataUrl: string
+  width: number
+  height: number
+}

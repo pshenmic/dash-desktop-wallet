@@ -1,8 +1,11 @@
-import { useState } from "react"
-import { Navigate, Route, Routes, useLocation } from "react-router-dom"
+import { useEffect, useState } from "react"
+import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom"
 import TitleBar from "./components/titleBar/TitleBar"
 import AboutModal from "./components/titleBar/AboutModal"
+import OpenUriModal from "./components/modal/OpenUriModal"
 import { useAppMenuCommands } from "./hooks/useAppMenuCommands"
+import { API } from "./api"
+import { DEEP_LINK_URI_STATE_KEY } from "./constants/uri"
 import DashboardPage from "./pages/Dashboard"
 import TransactionsPage from "./pages/Transactions"
 import SendPage from "./pages/Send"
@@ -41,11 +44,37 @@ function AppContent(): React.JSX.Element {
   const { isAuthenticated, isLockingOut } = useAuth()
   const connectionMode = useConnectionModeContext()
   const location = useLocation()
+  const navigate = useNavigate()
   const debugMode = useDebugMode()
   const warmup = useWarmupGate(location.pathname)
   const [aboutOpen, setAboutOpen] = useState(false)
+  const [openUriOpen, setOpenUriOpen] = useState(false)
+  const [pendingDeepLink, setPendingDeepLink] = useState<string | null>(null)
 
-  useAppMenuCommands(() => setAboutOpen(true))
+  useAppMenuCommands(() => setAboutOpen(true), () => setOpenUriOpen(true))
+
+  const routePaymentUri = (uri: string): void => {
+    navigate('/send', { state: { [DEEP_LINK_URI_STATE_KEY]: uri } })
+  }
+
+  useEffect(() => {
+    const unsubscribe = API.onDeepLinkUri((uri) => {
+      if (isAuthenticated) {
+        routePaymentUri(uri)
+      } else {
+        setPendingDeepLink(uri)
+      }
+    })
+    return () => { unsubscribe() }
+  }, [isAuthenticated])
+
+  useEffect(() => {
+    if (isAuthenticated && pendingDeepLink) {
+      const uri = pendingDeepLink
+      setPendingDeepLink(null)
+      routePaymentUri(uri)
+    }
+  }, [isAuthenticated, pendingDeepLink])
 
   let content: React.JSX.Element
   if (location.pathname === '/create-wallet') {
@@ -124,6 +153,11 @@ function AppContent(): React.JSX.Element {
         {content}
       </div>
       <AboutModal open={aboutOpen} onClose={() => setAboutOpen(false)} />
+      <OpenUriModal
+        open={openUriOpen && isAuthenticated}
+        onClose={() => setOpenUriOpen(false)}
+        onOpenUri={routePaymentUri}
+      />
     </div>
   )
 }

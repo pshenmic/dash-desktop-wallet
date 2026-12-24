@@ -173,6 +173,14 @@ import {WalletProviderFactory} from './providers/WalletProviderFactory'
 import {HasSyncProgressHandler} from './api/walletSync/hasSyncProgress'
 import {BroadcastTransactionHandler} from './api/walletSync/broadcastTransaction'
 import {LogService} from './services/app/LogService'
+import {Bip70Service} from './services/core/Bip70Service'
+import {QrScanService} from './services/app/QrScanService'
+import {ParsePaymentUriHandler} from './api/uri/parsePaymentUri'
+import {OpenBip70RequestHandler} from './api/bip70/openBip70Request'
+import {SubmitBip70PaymentHandler} from './api/bip70/submitBip70Payment'
+import {ScanQrFromFileHandler} from './api/qr/scanQrFromFile'
+import {ScanQrFromImageHandler} from './api/qr/scanQrFromImage'
+import {CaptureScreenForQrHandler} from './api/qr/captureScreenForQr'
 import {ListLogFiles} from './api/logs/listLogFiles'
 import {GetLogFileHandler} from './api/logs/getLogFile'
 import {ShowLogFileInFolderHandler} from './api/logs/showLogFileInFolder'
@@ -209,13 +217,15 @@ export class WalletBackend {
   private walletCredentialsService?: WalletCredentialsService
   private identityService?: IdentityService
   private logService?: LogService
+  private bip70Service?: Bip70Service
+  private qrScanService?: QrScanService
 
   private walletDAO?: WalletDAO
   private addressDAO?: AddressDAO
   private identityDAO?: IdentityDAO
 
   private initHandlers(): void {
-    if (!this.walletService || !this.platformAddressService || !this.platformHistoryService || !this.platformTransferService || !this.feeService || !this.applicationService || !this.walletSyncService || !this.ratesService || !this.contactService || !this.shieldedService || !this.assetLockService || !this.addressDAO || !this.walletDAO || !this.identityDAO || !this.identityRegistrationService || !this.coreDiscoveryService || !this.coreLockService || !this.walletCredentialsService || !this.identityService || !this.logService || !this.platformWorkerService || !this.masternodeService || !this.paymentRequestService || !this.governanceService || !this.contestedResourceService) {
+    if (!this.walletService || !this.platformAddressService || !this.platformHistoryService || !this.platformTransferService || !this.feeService || !this.applicationService || !this.walletSyncService || !this.ratesService || !this.contactService || !this.shieldedService || !this.assetLockService || !this.addressDAO || !this.walletDAO || !this.identityDAO || !this.identityRegistrationService || !this.coreDiscoveryService || !this.coreLockService || !this.walletCredentialsService || !this.identityService || !this.logService || !this.platformWorkerService || !this.masternodeService || !this.paymentRequestService || !this.governanceService || !this.contestedResourceService || !this.bip70Service || !this.qrScanService) {
       throw new Error('Services not initialized. Call start() first.')
     }
 
@@ -348,6 +358,12 @@ export class WalletBackend {
     registerHandler('listLogFiles', new ListLogFiles(this.logService).handle)
     registerHandler('getLogFile', new GetLogFileHandler(this.logService).handle)
     registerHandler('showLogFileInFolder', new ShowLogFileInFolderHandler(this.logService).handle)
+    registerHandler('parsePaymentUri', new ParsePaymentUriHandler().handle)
+    registerHandler('openBip70Request', new OpenBip70RequestHandler(this.bip70Service).handle)
+    registerHandler('submitBip70Payment', new SubmitBip70PaymentHandler(this.bip70Service).handle)
+    registerHandler('scanQrFromFile', new ScanQrFromFileHandler(this.qrScanService).handle)
+    registerHandler('scanQrFromImage', new ScanQrFromImageHandler(this.qrScanService).handle)
+    registerHandler('captureScreenForQr', new CaptureScreenForQrHandler(this.qrScanService).handle)
   }
 
   async start(): Promise<void> {
@@ -411,6 +427,8 @@ export class WalletBackend {
     this.platformHistoryService = new PlatformHistoryService(walletDAO, identityDAO, platformAddressDAO, platformTransactionDAO, shieldedNoteDAO, shieldedPoolDAO)
     this.walletService = new WalletService(walletDAO, addressDAO, transactionDAO, paymentRequestDAO, identityDAO, platformTransactionDAO, shieldedAddressDAO, masternodeKeyDAO, masternodeDAO, this.identityService, this.platformHistoryService, this.walletSyncService, this.platformWorkerService, providers, this.coreDiscoveryService, coreTransactionService, preferences, calibratedIterations)
     this.paymentRequestService = new PaymentRequestService(paymentRequestDAO, this.walletService.lockAddressUtxos)
+    this.bip70Service = new Bip70Service(walletDAO, this.walletService)
+    this.qrScanService = new QrScanService()
     this.assetLockService = new AssetLockService(walletDAO, new AssetLockDAO(knex), this.coreLockService, this.platformWorkerService)
     this.shieldedService = new ShieldedService(walletDAO, identityDAO, shieldedNoteDAO, shieldedPoolDAO, shieldedAddressDAO, this.platformWorkerService, this.assetLockService, this.platformHistoryService, preferences)
     this.platformAddressService = new PlatformAddressService(walletDAO, platformAddressDAO, this.platformWorkerService)

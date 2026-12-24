@@ -30,6 +30,8 @@ export function buildMenuTemplate({
   const labelFor = (plain: string, mnemonic: string): string => (isDarwin ? plain : mnemonic)
 
   const fileSubmenu: MenuItemConstructorOptions[] = [
+    cmd('Open URI…', 'open-uri', { accelerator: 'CmdOrCtrl+O', locked: true }),
+    { type: 'separator' },
     cmd('Lock Wallet', 'lock-wallet', { accelerator: 'CmdOrCtrl+L', locked: true }),
     cmd('Export Transactions (CSV)…', 'export-transactions', { locked: true }),
   ]

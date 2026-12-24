@@ -14,7 +14,7 @@ import type { AppMenuCommand } from '@renderer/types/AppMenu'
 import { deriveHiddenMenuCommands } from '@renderer/utils/appMenu'
 import { stepZoomPreference } from '@renderer/utils/zoom'
 
-export function useAppMenuCommands(onOpenAbout: () => void): void {
+export function useAppMenuCommands(onOpenAbout: () => void, onOpenUri: () => void): void {
   const navigate = useNavigate()
   const { status, isAuthenticated, lock } = useAuth()
   const walletId = status?.selectedWalletId ?? null
@@ -46,6 +46,9 @@ export function useAppMenuCommands(onOpenAbout: () => void): void {
     switch (command) {
       case 'lock-wallet':
         if (isAuthenticated) lock()
+        return
+      case 'open-uri':
+        if (isAuthenticated) onOpenUri()
         return
       case 'export-transactions':
         if (isAuthenticated) void exportTransactions()

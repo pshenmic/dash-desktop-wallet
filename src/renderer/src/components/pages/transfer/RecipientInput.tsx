@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { AddressBookIcon, HighlightedIdentifier, Text } from '@renderer/components/dash-ui-kit-extended'
-import { RefreshIcon } from '@renderer/components/dash-ui-kit-extended/icons'
+import { QrCodeIcon, RefreshIcon } from '@renderer/components/dash-ui-kit-extended/icons'
 import AddressBookModal from '@renderer/components/modal/AddressBookModal'
 import CustomBadge from '@renderer/components/ui/CustomBadge'
 import DropdownField from '@renderer/components/ui/DropdownField'
@@ -19,6 +19,7 @@ import type { RecipientInputProps } from '@renderer/types/SendRecipients'
 import { isValidDestinationAddress } from '@renderer/utils/destinationAddress'
 import { autocompleteContacts } from '@renderer/utils/matchingContacts'
 import { matchingOwnOptions, recipientAddressBadge } from '@renderer/utils/ownRecipients'
+import { isPaymentUriCandidate } from '@renderer/utils/uriRouting'
 
 export default function RecipientInput({
   value,
@@ -39,6 +40,8 @@ export default function RecipientInput({
   ownOptionsError = null,
   onRetryOwnOptions,
   hideAddressBook = false,
+  onUriPaste,
+  onScanQr,
 }: RecipientInputProps): React.JSX.Element {
   const [bookOpen, setBookOpen] = useState(false)
   const [menuKey, setMenuKey] = useState(0)
@@ -65,9 +68,20 @@ export default function RecipientInput({
   }
 
   let ownOptionsStatus: React.JSX.Element | undefined
-  if (ownOptionsLoading || (ownOptionsError && onRetryOwnOptions)) {
+  if (onScanQr || ownOptionsLoading || (ownOptionsError && onRetryOwnOptions)) {
     ownOptionsStatus = (
       <span className="flex items-center gap-2">
+        {onScanQr && (
+          <button
+            type="button"
+            onClick={onScanQr}
+            aria-label="Scan QR code"
+            title="Scan QR code"
+            className="dash-text-default opacity-60 cursor-pointer hover:opacity-100 transition-opacity"
+          >
+            <QrCodeIcon size={14} color="currentColor" />
+          </button>
+        )}
         {ownOptionsLoading && (
           <span role="status" aria-label="Loading recipient options">
             <Spinner size={12} className="dash-text-primary" />
@@ -88,8 +102,18 @@ export default function RecipientInput({
     )
   }
 
+  const handlePasteCapture = (event: React.ClipboardEvent<HTMLDivElement>): void => {
+    if (!onUriPaste) return
+    const text = event.clipboardData.getData('text/plain').trim()
+    if (isPaymentUriCandidate(text)) {
+      event.preventDefault()
+      event.stopPropagation()
+      onUriPaste(text)
+    }
+  }
+
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-2" onPasteCapture={handlePasteCapture}>
       {!compact && (
         <Text size={12} weight="medium" color="brand" opacity={50} className="leading-[120%]">
           {data.label}
