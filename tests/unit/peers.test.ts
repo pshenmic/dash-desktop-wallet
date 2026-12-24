@@ -71,8 +71,8 @@ describe('peer table rows', () => {
     const rows = buildPeerTableRows({
       network: 'mainnet',
       connectedPeers: [
-        {pool: 'lock-pool', host: '127.0.0.1', port: 9999, userAgent: '/Dash Core:23.0.2/', pingMs: 12.6},
-        {pool: 'bulk-pool', host: '2001:db8::2', port: 9999, userAgent: '/Dash Core:22.1.0/', pingMs: 48.4},
+        {pool: 'lock-pool', host: '127.0.0.1', port: 9999, userAgent: '/Dash Core:23.0.2/', pingMs: 12.6, countryCode: null},
+        {pool: 'bulk-pool', host: '2001:db8::2', port: 9999, userAgent: '/Dash Core:22.1.0/', pingMs: 48.4, countryCode: null},
       ],
       dynamicPeers: ['127.0.0.1', '127.0.0.3'],
       staticPeers: ['[2001:db8::2]:9999', '[2001:db8::4]:9999'],

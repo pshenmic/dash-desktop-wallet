@@ -1,10 +1,9 @@
 import {BroadcastService} from '../net/BroadcastService'
 import {ChainStore} from '../store/ChainStore'
-import {reverseHex, wireToDisplayHex} from '../utils/byteOrder'
+import {displayHexToWire, reverseHex, wireToDisplayHex} from '../utils/byteOrder'
 import {describeChainDbError, isFatalChainDbError} from '../store/chainDbError'
 import {
-  CHAINDB_OPEN_ATTEMPTS,
-  CHAINDB_OPEN_BACKOFF_MS,
+  BLOCK_REQUEST_TIMEOUT_MS, CHAINDB_OPEN_ATTEMPTS, CHAINDB_OPEN_BACKOFF_MS,
   DEFAULT_PEER_PORT,
   GENESIS,
   LOCK_POOL_MAX_CONNECTIONS,
@@ -26,6 +25,9 @@ import {HeaderSyncWorker} from './workers/HeaderSyncWorker'
 import {CFilterSyncWorker} from './workers/CFilterSyncWorker'
 import {MasternodeList} from './masternodeList'
 import {Governance} from './governance'
+import {blockTimeMsFromHeaders, chainStatsFromBlock, EMPTY_CHAIN_STATS} from '../utils/chainStats'
+import {txsMatchMerkleRoot} from '../utils/merkle'
+import {hashHeaderRaw} from '../utils/pow'
 import type {ChainLock, HeaderSyncWorkerStatus} from '../types/headerSync'
 import type {CFilterSyncWorkerStatus} from '../types/cfilterSync'
 import {P2PAddWatchAddressesMessage, P2PBroadcastMessage, P2PListenMessage, P2PRelayVoteMessage, P2PReseedUtxosMessage, P2PStartMessage, P2PWatchProvidersMessage, P2PWatchTxsMessage} from '../types/messages'
@@ -34,7 +36,7 @@ import {Network} from '../../src/types/Network'
 import {BroadcastResult} from '../types/broadcast'
 import {AppliedBlock, AppliedTx, GapExhausted, WalletSyncStatus, WatchAddress} from '../types/walletSync'
 import {Inventory, Message, Peer} from 'dash-core-p2p'
-import {Transaction as SDKTransaction} from 'dash-core-sdk'
+import {Block, Transaction as SDKTransaction} from 'dash-core-sdk'
 import {ChainTipState, PersistedHeader} from '../types/chainStore'
 import {SyncServiceEvents} from '../types/sync'
 import {PeerInfo, PeerOverrides, PeerProbeResult, PoolServiceOptions} from '../types/pool'
@@ -75,7 +77,7 @@ export class SyncService {
   private activeSeedUtxos: P2PStartMessage['seedUtxos'] = []
   private activeUnconfirmedInputOutpoints: P2PStartMessage['unconfirmedInputOutpoints'] = []
   private activeCFilterCursor: number | null = null
-  // Display-order proTxHashes whose ProUpRegTx the scan matches, for payouts.
+  // Display-order proTxHashes whose ProUpRegTx the scan matches, and provider payout addresses.
   private activeWatchedProviders: string[] = []
   private cfilterStarted = false
   // Display order, not wire order. While non-empty the watcher fetches isdlock
@@ -96,6 +98,11 @@ export class SyncService {
   private mempoolReportTimer: ReturnType<typeof setInterval> | null = null
   private readonly masternodeList: MasternodeList
   private readonly governance: Governance
+  private chainStats: {
+    hash: string
+    blockTimeMs: number | null
+    timer: ReturnType<typeof setTimeout>
+  } | null = null
 
   private status: WalletSyncStatus = {
     phase: 'idle',
@@ -134,6 +141,54 @@ export class SyncService {
 
   refreshMasternodes = (): void => {
     this.masternodeList.refresh()
+  }
+
+  getChainStats = (): void => {
+    this.requestChainStats().catch(err => {
+      log.warn('chain stats failed:', err)
+      this.events.chainStats(EMPTY_CHAIN_STATS)
+    })
+  }
+
+  private async requestChainStats(): Promise<void> {
+    this.finishChainStats(null)
+    const store = this.chainStore
+    const pool = this.lockPool
+    const height = this.status.tipHeight
+    if (store == null || pool == null || height < 2) {
+      this.events.chainStats(EMPTY_CHAIN_STATS)
+      return
+    }
+    const headers = await store.iterateHeadersInRange(Math.max(2, height - 19), height)
+    const blockTimeMs = blockTimeMsFromHeaders(headers.map(({raw}) => raw))
+    const tip = headers.at(-1)
+    const peers = [...pool.readyPeers]
+    if (tip == null || peers.length === 0) {
+      this.events.chainStats({...EMPTY_CHAIN_STATS, blockTimeMs})
+      return
+    }
+    const hash = hashHeaderRaw(tip.raw)
+    const timer = setTimeout(() => this.finishChainStats(null), BLOCK_REQUEST_TIMEOUT_MS * 2)
+    this.chainStats = {hash, blockTimeMs, timer}
+    const message = pool.messages.GetData([{type: Inventory.TYPE.BLOCK, hash: displayHexToWire(hash)}])
+    for (const candidate of peers.slice(0, 3)) candidate.sendMessage(message)
+  }
+
+  private finishChainStats(block: Block | null): void {
+    const pending = this.chainStats
+    if (pending == null) return
+    clearTimeout(pending.timer)
+    this.chainStats = null
+    this.events.chainStats(block == null
+      ? {...EMPTY_CHAIN_STATS, blockTimeMs: pending.blockTimeMs}
+      : chainStatsFromBlock(block, pending.blockTimeMs))
+  }
+
+  private onChainStatsBlock = (_peer: Peer, message: Message & {block?: unknown}): void => {
+    const pending = this.chainStats
+    const block = message.block as Block | undefined
+    if (pending == null || block?.hash() !== pending.hash || !txsMatchMerkleRoot(block)) return
+    this.finishChainStats(block)
   }
 
   // Proposals come from chain.db, so only p2p mode answers; votes go out in both.
@@ -292,6 +347,7 @@ export class SyncService {
     this.lockPool.on('peergetheaders', this.masternodeList.onPeerTip)
     this.lockPool.on('peermnlistdiff', this.masternodeList.onDiff)
     this.lockPool.on('peerblock', this.masternodeList.registry.onBlock)
+    this.lockPool.on('peerblock', this.onChainStatsBlock)
     this.lockPool.on('peeraddr', this.feedBulkPool)
     this.lockPool.on('peerinv', this.governance.onInv)
     this.lockPool.on('peergovobj', this.governance.onObject)
@@ -552,12 +608,12 @@ export class SyncService {
 
   watchProviders = (cmd: P2PWatchProvidersMessage): void => {
     if (!this.activeWalletId || cmd.walletId !== this.activeWalletId) return
-    this.activeWatchedProviders = [...new Set([...this.activeWatchedProviders, ...cmd.proTxHashes])]
+    this.activeWatchedProviders = [...new Set([...this.activeWatchedProviders, ...cmd.proTxHashes, ...(cmd.payoutAddresses ?? [])])]
     // A worker not started yet resumes from the start command's cursor instead.
     if (this.cfilterSyncWorker == null && cmd.rewindToHeight != null && this.activeCFilterCursor != null) {
       this.activeCFilterCursor = Math.min(this.activeCFilterCursor, cmd.rewindToHeight - 1)
     }
-    this.cfilterSyncWorker?.watchProviders(cmd.proTxHashes, cmd.rewindToHeight)
+    this.cfilterSyncWorker?.watchProviders(cmd.proTxHashes, cmd.rewindToHeight, cmd.payoutAddresses)
   }
 
   reseedUtxos = (cmd: P2PReseedUtxosMessage): void => {
@@ -766,6 +822,7 @@ export class SyncService {
   }
 
   private teardownLock(): void {
+    this.finishChainStats(null)
     this.lockNetwork = null
     this.lockOverridesKey = null
     if (this.syncPool === this.lockPool) this.syncPool = null

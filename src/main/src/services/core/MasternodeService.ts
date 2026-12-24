@@ -31,9 +31,11 @@ import {
   MasternodeRegistrarUpdate,
   MasternodeRegistration,
   MasternodeRegistrationPlan,
+  MasternodeHistory,
   MasternodeRegistrationPreview,
   MasternodeRegistrationResult,
   MasternodeServiceUpdate,
+  MasternodeStats,
   MasternodeUpdateResult,
   NetworkMasternode,
   OperatorKeyChoice,
@@ -55,8 +57,9 @@ import {memoryWindowStore, runAddressWindow} from '../../utils/addressWindow'
 import {coreFeeDuffsFor} from '../../utils/coreFeeRate'
 import {derivePath256} from '../../utils/dashPayKeys'
 import {platformNodeId} from '../../utils/platformNodeKeys'
-import {masternodeKeyDeriver, masternodePublicKey, masternodeAccountPath, ownerScanLimit, requireBasicOperatorKey} from '../../utils/masternodeKeys'
+import {masternodeKeyDeriver, masternodeAccountPath, ownerScanLimit, parseMasternodeKey, requireBasicOperatorKey} from '../../utils/masternodeKeys'
 import {masternodeIdentityRows} from '../../utils/masternodeIdentities'
+import {computeMasternodeStats} from '../../utils/masternodeStats'
 import {
   carriesKey,
   collateralsToStore,
@@ -168,6 +171,26 @@ export class MasternodeService {
     return this.listed.get(walletId) ?? null
   }
 
+  async getStats(walletId: string): Promise<MasternodeStats | null> {
+    const wallet = await requireWallet(this.walletDAO, walletId)
+    const provider = this.providers.forWallet(walletId, wallet.network)
+    const [snapshot, transactions] = await Promise.all([
+      provider.getMasternodeSnapshot(),
+      provider.getWalletTransactions(),
+    ])
+    return snapshot == null ? null : computeMasternodeStats(snapshot, transactions)
+  }
+
+  async getHistory(walletId: string, proTxHash: string): Promise<MasternodeHistory | null> {
+    const wallet = await requireWallet(this.walletDAO, walletId)
+    requireProTxHash(proTxHash)
+    if (!this.listed.has(walletId)) await this.discover(walletId)
+    const node = this.listed.get(walletId)?.find(({proTxHash: hash}) =>
+      hash.toLowerCase() === proTxHash.toLowerCase())
+    const provider = this.providers.forWallet(walletId, wallet.network)
+    return provider.getMasternodeHistory(proTxHash, node?.payeeAddress ?? null)
+  }
+
   // What the screen reads: this run's list once it has one, otherwise the rows a
   // previous run stored, with the network fields still unknown. A vote or an
   // update reads the discovery answer instead, so a stored row never signs.
@@ -235,16 +258,12 @@ export class MasternodeService {
     return null
   }
 
-  // Kept even when no node carries it yet, so a later registration is found.
-  // Answers the listed nodes that carry it, or null while no list has arrived to
-  // search — p2p before its first proven list — which is not "none". The secret
-  // is encrypted under the seed, so the key can sign later.
-  async importKey(walletId: string, role: MasternodeKeyChain, privateKey: string, password?: string): Promise<Masternode[] | null> {
+  // Saves the key before any node carries it; public keys and addresses stay watch-only.
+  async importKey(walletId: string, role: MasternodeKeyChain, keyInput: string, password?: string): Promise<Masternode[] | null> {
     const wallet = await requireWallet(this.walletDAO, walletId)
-    const secret = privateKey.trim()
-    const key = this.keyFromSecret(role, secret, wallet.network)
-    const encryptedPrivateKey = await this.encryptImportedSecret(walletId, secret, password)
-
+    const {publicKey, secret} = parseMasternodeKey(role, keyInput, wallet.network)
+    const key = {role, publicKey}
+    const encryptedPrivateKey = secret == null ? null : await this.encryptImportedSecret(walletId, secret, password)
     await this.masternodeKeyDAO.saveImportedKey(walletId, key, encryptedPrivateKey)
 
     log.info(`wallet ${walletId}: imported a ${role} key`)
@@ -255,9 +274,9 @@ export class MasternodeService {
 
   // Reads the list without storing the key, so an import can show what it is
   // first. Null while no list has arrived to search, which is not "no node".
-  async checkKey(walletId: string, role: MasternodeKeyChain, privateKey: string): Promise<NetworkMasternode[] | null> {
+  async checkKey(walletId: string, role: MasternodeKeyChain, keyInput: string): Promise<NetworkMasternode[] | null> {
     const wallet = await requireWallet(this.walletDAO, walletId)
-    const {publicKey} = this.keyFromSecret(role, privateKey.trim(), wallet.network)
+    const {publicKey} = parseMasternodeKey(role, keyInput, wallet.network)
     const provider = this.providers.forWallet(walletId, wallet.network)
     return provider.getMasternodes(role, masternodeFilterValues(role, publicKey))
   }
@@ -458,11 +477,6 @@ export class MasternodeService {
     const indexes = new Map<string, number>()
     for (let index = 0; index <= ownerScanLimit(used); index++) indexes.set(deriver.derive(index).address, index)
     return indexes
-  }
-
-  private keyFromSecret(role: MasternodeKeyChain, secret: string, network: Network): Pick<ImportedMasternodeKey, 'role' | 'publicKey'> {
-    if (!MASTERNODE_KEY_CHAINS.includes(role)) throw new Error(`Unknown masternode key role: ${role}`)
-    return {role, publicKey: masternodePublicKey(role, secret, network)}
   }
 
   private async encryptImportedSecret(walletId: string, privateKey: string, password?: string): Promise<string> {
@@ -1163,7 +1177,11 @@ export class MasternodeService {
       this.transactionDAO.getRawSpecialTransactions(walletId),
     ])
     if (found == null) return
-    const local = localSharedRegistrations(rawSpecialTxs, wallet.network)
+    const local = localSharedRegistrations(
+      rawSpecialTxs,
+      wallet.network,
+      serviceAddress => provider.countryCode?.(serviceAddress) ?? null,
+    )
 
     const matches = {} as Record<MasternodeKeyFilter, Map<string, number>>
     const ownerIndexes = new Map<string, number>()

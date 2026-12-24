@@ -146,6 +146,7 @@ export interface NetworkMasternode {
   collateralVout: number | null
   collateralAddress: string | null
   serviceAddress: string | null
+  countryCode: string | null
   payeeAddress: string | null
   ownerAddress: string | null
   votingAddress: string
@@ -186,6 +187,42 @@ export interface Masternode extends NetworkMasternode {
   importedRoles: MasternodeKeyChain[]
   importedSigningRoles: MasternodeKeyChain[]
   shares: OwnedMasternodeShare[] | null
+}
+
+export interface MasternodeChainStats {
+  blockTimeMs: number | null
+  masternodeRewardDuffs: bigint | null
+  platformRewardDuffs: bigint | null
+}
+
+export interface MasternodeNetworkSnapshot extends MasternodeChainStats {
+  total: number
+  regular: number
+  evo: number
+  regularEnabled: number
+  evoEnabled: number
+}
+
+export interface MasternodeStats {
+  total: number
+  regular: number
+  evo: number
+  enabled: number
+  banned: number
+  regularApyPercent: number | null
+  evoApyPercent: number | null
+  payoutIntervalBlocks: number | null
+  payoutIntervalSeconds: number | null
+  walletRewardsDuffs: bigint
+  walletRewardCount: number
+  walletLastRewardTime: number | null
+  walletLastRewardBlock: number | null
+}
+
+export interface MasternodeHistory {
+  proTxHash: string
+  payouts: {txid: string; blockHeight: number; time: number; amountDuffs: bigint}[]
+  providerTransactions: {txid: string; type: string; blockHeight: number; time: number}[]
 }
 
 // publicKey is what the list carries for the role: the address for owner and

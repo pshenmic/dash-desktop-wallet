@@ -38,7 +38,7 @@ function node(proTxHash: string, fields: Partial<NetworkMasternode> = {}): Netwo
   return {
     proTxHash, type: 'Regular', status: 'ENABLED', posePenaltyScore: 0,
     collateralTxid: 'c'.repeat(64), collateralVout: 0, collateralAddress: 'Xcollateral',
-    serviceAddress: '1.2.3.4:9999', payeeAddress: 'Xpayee', ownerAddress: 'Xowner', votingAddress: 'Xvoting',
+    serviceAddress: '1.2.3.4:9999', countryCode: null, payeeAddress: 'Xpayee', ownerAddress: 'Xowner', votingAddress: 'Xvoting',
     operatorPublicKey: 'ff'.repeat(48), platformNodeId: null, platformP2PPort: null, platformHttpPort: null,
     lastPaidBlock: 0, lastPaidTime: 0, registeredHeight: null, isShared: false, shares: [], ...fields,
   }
@@ -58,9 +58,21 @@ describe('networkMasternode', () => {
     }
     expect(networkMasternode(row)).toMatchObject({
       collateralTxid: 'ab'.repeat(32), collateralVout: 1, lastPaidTime: 0, operatorPublicKey: 'a73d',
-      serviceAddress: '1.2.3.4:19999', payeeAddress: 'ypayee', platformHttpPort: 22822,
+      serviceAddress: '1.2.3.4:19999', countryCode: null, payeeAddress: 'ypayee', platformHttpPort: 22822,
       isShared: false, shares: null,
     })
+  })
+
+  it('reads the country supplied by the indexer GeoIP lookup', () => {
+    const row: DashscanMasternode = {
+      proTxHash: 'p', address: '1.2.3.4:19999', payee: 'ypayee', status: 'ENABLED', type: 'Regular', posPenaltyScore: 0,
+      lastPaidTime: '1970-01-01T00:00:00.000Z', lastPaidBlock: 0, ownerAddress: 'yowner', votingAddress: 'yvoting',
+      collateralAddress: 'ycollateral', pubKeyOperator: 'A73D', outpoint: `${'ab'.repeat(32)}-1`,
+      platformNodeId: null, platformP2PPort: null, platformHTTPPort: null,
+      geoIpInfo: {countryCode: 'DE'},
+    }
+    expect(networkMasternode(row).countryCode).toBe('DE')
+    expect(networkMasternode({...row, geoIpInfo: null}).countryCode).toBeNull()
   })
 
   // A node the indexer has not read the share table of yet, i.e. the API
@@ -74,7 +86,7 @@ describe('networkMasternode', () => {
     }
     const node = networkMasternode(row)
     expect(node).toMatchObject({
-      isShared: true, ownerAddress: null, payeeAddress: null, collateralAddress: null,
+      isShared: true, ownerAddress: null, payeeAddress: 'ypayee1, ypayee2', collateralAddress: null,
       shares: [{ownerAddress: 'yowner1', amountDuffs: 0n}, {ownerAddress: 'yowner2', amountDuffs: 0n}],
     })
     expect([...matchMasternodeKeys('owner', [{index: 4, address: 'yowner2', derivationPath: 'm/9/5/0/0/4'}], [node])])
@@ -95,7 +107,7 @@ describe('networkMasternode', () => {
 
     const node = networkMasternode(row)
 
-    expect(node).toMatchObject({isShared: true, ownerAddress: null, payeeAddress: null})
+    expect(node).toMatchObject({isShared: true, ownerAddress: null, payeeAddress: 'ypayee1, ypayee2'})
     expect(node.shares).toEqual([
       {ownerAddress: 'yowner1', amountDuffs: 20000000000n},
       {ownerAddress: 'yowner2', amountDuffs: 30000000000n},
@@ -129,7 +141,7 @@ describe('localSharedRegistrations', () => {
       new CollateralShare(60_000_000_000n, p2pkh('f5e39ebf4b0ede3685a8de904d71bea7c71a5f9d'), new Script(), owner.getPublicKey().getPublicKeyHash()),
       new CollateralShare(40_000_000_000n, p2pkh('92cc55887af36a89aa15f3b4b9b10511d2fe557d'), new Script(), '4a3d03d232aa03e67ec79a8325c61645602d2c16'),
     ]
-    const payload = new ProRegTX(3, 0, 0, new OutPoint('00'.repeat(32), 0), undefined, undefined,
+    const payload = new ProRegTX(3, 0, 0, new OutPoint('00'.repeat(32), 0), '1.2.3.4', 19999,
       '00'.repeat(20), 'b1861e7cebdb77ae860788edf2d8b80fda62bcd4647a4cee6841b753b7c438b4c084554b2d71703891092b6d9e509f05',
       '40660b7a7c0ef6cd15a5cb8912cc86326661e19b', 500, new Script(), '00'.repeat(32),
       undefined, undefined, undefined, '',
@@ -142,12 +154,12 @@ describe('localSharedRegistrations', () => {
   it('reads shares from a locally seen shared ProRegTx and skips other txs', () => {
     const owner = PrivateKey.fromBytes(new Uint8Array(32).fill(7), 'mainnet')
     const tx = sharedTx(owner)
-    const [found] = localSharedRegistrations([tx.bytes(), new Uint8Array([1, 2, 3])], 'mainnet')
+    const [found] = localSharedRegistrations([tx.bytes(), new Uint8Array([1, 2, 3])], 'mainnet', () => 'DE')
 
     expect(found).toMatchObject({
       proTxHash: tx.hash(), type: 'Regular', status: 'REGISTERING', isShared: true,
       collateralTxid: tx.hash(), collateralVout: 0, collateralAddress: null, ownerAddress: null,
-      payeeAddress: null, registeredHeight: null,
+      countryCode: 'DE', payeeAddress: null, registeredHeight: null,
     })
     expect(found.shares).toEqual([
       {ownerAddress: owner.getAddress(), amountDuffs: 60_000_000_000n},
@@ -334,7 +346,7 @@ describe('storedMasternodes', () => {
     expect(storedMasternodes([{proTxHash: 'p'.repeat(64), txid: 'c'.repeat(64), vout: 1, followed: false, type: 'Evo', isShared: true, shares, platformNodeId: 'platform-id'}])).toEqual([{
       proTxHash: 'p'.repeat(64), type: 'Evo', status: 'Unknown', posePenaltyScore: null,
       collateralTxid: 'c'.repeat(64), collateralVout: 1, collateralAddress: null,
-      serviceAddress: null, payeeAddress: null, ownerAddress: null, votingAddress: '', operatorPublicKey: '',
+      serviceAddress: null, countryCode: null, payeeAddress: null, ownerAddress: null, votingAddress: '', operatorPublicKey: '',
       platformNodeId: 'platform-id', platformP2PPort: null, platformHttpPort: null,
       lastPaidBlock: null, lastPaidTime: null, registeredHeight: null, isShared: true, shares,
       ownerKeyIndex: null, votingKeyIndex: null, operatorKeyIndex: null, importedRoles: [], importedSigningRoles: [],
