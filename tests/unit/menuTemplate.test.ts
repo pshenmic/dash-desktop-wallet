@@ -58,12 +58,15 @@ describe('buildMenuTemplate', () => {
 
     const lockedGo = submenuOf(findTopMenu(locked, 'go'))
     const unlockedGo = submenuOf(findTopMenu(unlocked, 'go'))
-    for (const label of ['Dashboard', 'Transactions', 'Send', 'Receive', 'Addresses', 'Identities', 'DashPay', 'Back', 'Forward']) {
+    for (const label of ['Dashboard', 'Transactions', 'Send', 'Receive', 'Addresses', 'Identities', 'DashPay', 'Tools', 'Back', 'Forward']) {
       expect(findByLabel(lockedGo, label)?.enabled).toBe(false)
       expect(findByLabel(unlockedGo, label)?.enabled).toBe(true)
     }
 
     const lockedTools = submenuOf(findTopMenu(locked, 'tools'))
+    const unlockedTools = submenuOf(findTopMenu(unlocked, 'tools'))
+    expect(findByLabel(lockedTools, 'Sign & Verify Message')?.enabled).toBe(false)
+    expect(findByLabel(unlockedTools, 'Sign & Verify Message')?.enabled).toBe(true)
 
     // Unlocked-agnostic items remain enabled when locked
     expect(findByLabel(lockedTools, 'Connection Settings')?.enabled).not.toBe(false)

@@ -1,5 +1,6 @@
 import { DAO_ROUTE } from './dao'
 import { MASTERNODES_ROUTE } from './masternodes'
+import { TOOLS_ROUTE } from './tools'
 
 export interface NavItem {
   id: string
@@ -67,6 +68,11 @@ export const navGroups: NavGroup[] = [
         id: 'dao',
         label: 'DAO',
         to: DAO_ROUTE
+      },
+      {
+        id: 'tools',
+        label: 'Tools',
+        to: TOOLS_ROUTE
       },
       {
         id: 'shielded',

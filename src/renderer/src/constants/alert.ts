@@ -17,4 +17,9 @@ export const ALERT_TONE_STYLES: Record<AlertTone, AlertToneStyles> = {
     accent: 'text-dash-green',
     title: 'text-dash-green!',
   },
+  [AlertTone.Error]: {
+    surface: 'border-[#cd2e00]/40 bg-[#cd2e00]/8 dark:border-[#ff6c47]/40 dark:bg-[#ff6c47]/10',
+    accent: 'text-[#cd2e00] dark:text-[#ff6c47]',
+    title: 'text-[#cd2e00]! dark:text-[#ff6c47]!',
+  },
 }

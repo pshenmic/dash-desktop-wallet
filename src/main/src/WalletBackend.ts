@@ -73,6 +73,8 @@ import {SetAddressLabel} from "./api/wallet/setAddressLabel";
 import {SetWalletLabel} from "./api/wallet/setWalletLabel";
 import {SendTransactionHandler} from "./api/wallet/sendTransaction";
 import {SignTransactionHandler} from "./api/wallet/signTransaction";
+import {SignMessageHandler} from "./api/tools/signMessage";
+import {VerifyMessageHandler} from "./api/tools/verifyMessage";
 import {GetTxLockStatusHandler} from "./api/wallet/getTxLockStatus";
 import {EstimateFeeHandler} from "./api/wallet/estimateFee";
 import {PreviewTransactionHandler} from "./api/wallet/previewTransaction";
@@ -169,6 +171,7 @@ import {WalletCredentialsService} from './services/wallet/WalletCredentialsServi
 import {IdentityService} from './services/platform/IdentityService'
 import {CoreLockService} from './services/core/CoreLockService'
 import {CoreTransactionService} from './services/core/CoreTransactionService'
+import {MessageSigningService} from './services/core/MessageSigningService'
 import {WalletProviderFactory} from './providers/WalletProviderFactory'
 import {HasSyncProgressHandler} from './api/walletSync/hasSyncProgress'
 import {BroadcastTransactionHandler} from './api/walletSync/broadcastTransaction'
@@ -207,6 +210,7 @@ export class WalletBackend {
   private governanceService?: GovernanceService
   private contestedResourceService?: ContestedResourceService
   private walletCredentialsService?: WalletCredentialsService
+  private messageSigningService?: MessageSigningService
   private identityService?: IdentityService
   private logService?: LogService
 
@@ -215,7 +219,7 @@ export class WalletBackend {
   private identityDAO?: IdentityDAO
 
   private initHandlers(): void {
-    if (!this.walletService || !this.platformAddressService || !this.platformHistoryService || !this.platformTransferService || !this.feeService || !this.applicationService || !this.walletSyncService || !this.ratesService || !this.contactService || !this.shieldedService || !this.assetLockService || !this.addressDAO || !this.walletDAO || !this.identityDAO || !this.identityRegistrationService || !this.coreDiscoveryService || !this.coreLockService || !this.walletCredentialsService || !this.identityService || !this.logService || !this.platformWorkerService || !this.masternodeService || !this.paymentRequestService || !this.governanceService || !this.contestedResourceService) {
+    if (!this.walletService || !this.platformAddressService || !this.platformHistoryService || !this.platformTransferService || !this.feeService || !this.applicationService || !this.walletSyncService || !this.ratesService || !this.contactService || !this.shieldedService || !this.assetLockService || !this.addressDAO || !this.walletDAO || !this.identityDAO || !this.identityRegistrationService || !this.coreDiscoveryService || !this.coreLockService || !this.walletCredentialsService || !this.messageSigningService || !this.identityService || !this.logService || !this.platformWorkerService || !this.masternodeService || !this.paymentRequestService || !this.governanceService || !this.contestedResourceService) {
       throw new Error('Services not initialized. Call start() first.')
     }
 
@@ -272,6 +276,8 @@ export class WalletBackend {
     registerHandler('setWalletLabel', new SetWalletLabel(this.walletService).handle)
     registerHandler('sendTransaction', new SendTransactionHandler(this.walletService).handle)
     registerHandler('signTransaction', new SignTransactionHandler(this.walletService).handle)
+    registerHandler('signMessage', new SignMessageHandler(this.messageSigningService).handle)
+    registerHandler('verifyMessage', new VerifyMessageHandler(this.messageSigningService).handle)
     registerHandler('getTxLockStatus', new GetTxLockStatusHandler(this.coreLockService).handle)
     registerHandler('estimateFee', new EstimateFeeHandler(this.feeService).handle)
     registerHandler('previewTransaction', new PreviewTransactionHandler(this.feeService).handle)
@@ -404,6 +410,7 @@ export class WalletBackend {
     this.walletSyncService.watchedProvidersOf = masternodeDAO.getFollowedProTxHashes
     const platformAddressDAO = new PlatformAddressDAO(knex)
     this.walletCredentialsService = new WalletCredentialsService(walletDAO, addressDAO, platformAddressDAO, masternodeKeyDAO, calibratedIterations)
+    this.messageSigningService = new MessageSigningService(walletDAO, addressDAO, masternodeKeyDAO)
     this.identityService = new IdentityService(walletDAO, identityDAO, masternodeIdentityDAO, dashPayCache, this.platformWorkerService)
     const shieldedNoteDAO = new ShieldedNoteDAO(knex)
     const platformTransactionDAO = new PlatformTransactionDAO(knex)

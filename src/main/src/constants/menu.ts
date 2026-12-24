@@ -48,4 +48,5 @@ export const GO_NAV_ITEMS: ReadonlyArray<{ command: AppMenuCommand; label: strin
   { command: 'go-addresses', label: 'Addresses' },
   { command: 'go-identities', label: 'Identities' },
   { command: 'go-dashpay', label: 'DashPay' },
+  { command: 'go-tools', label: 'Tools' },
 ]

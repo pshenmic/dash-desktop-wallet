@@ -2144,3 +2144,29 @@ export const CurrencySwapIcon: React.FC<IconProps> = ({
     />
   </svg>
 )
+
+export const ToolsIcon: React.FC<IconProps> = ({
+  color = 'currentColor',
+  size = 16,
+  className = '',
+  onClick,
+}) => (
+  <svg
+    className={className}
+    onClick={onClick}
+    color={color}
+    width={size}
+    height={size}
+    viewBox="0 0 16 16"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+  >
+    <path
+      d="M9.6 3.1C8.8 3.9 8.6 5.1 9 6.1L3.3 11.8C2.8 12.3 2.8 13.1 3.3 13.6C3.8 14.1 4.6 14.1 5.1 13.6L10.8 7.9C11.8 8.3 13 8.1 13.8 7.3C14.6 6.5 14.8 5.2 14.3 4.2L12.5 6L10.9 4.4L12.7 2.6C11.7 2.1 10.4 2.3 9.6 3.1Z"
+      stroke="currentColor"
+      strokeWidth="1.3"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+)
