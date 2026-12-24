@@ -22,6 +22,8 @@ export const WALLET_SCOPED_TABLES = [
   'masternodes',
   'masternode_identities',
   'masternode_imported_keys',
+  'watched_masternodes',
+  'masternode_withdrawals',
   'platform_node_keys',
   'dashpay_notifications',
   'app_connect_grants',

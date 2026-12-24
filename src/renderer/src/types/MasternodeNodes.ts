@@ -63,6 +63,7 @@ export interface NodeCardProps {
   node: MasternodeDto
   labelsByAddress?: ReadonlyMap<string, string>
   walletAddresses?: ReadonlySet<string>
+  rewardCredits?: bigint
   now: number
   onOpen: (proTxHash: string) => void
 }
@@ -89,6 +90,7 @@ export interface NodeTableRowProps {
   node: MasternodeDto
   labelsByAddress?: ReadonlyMap<string, string>
   walletAddresses?: ReadonlySet<string>
+  rewardCredits?: bigint
   now: number
   onOpen: (proTxHash: string) => void
 }

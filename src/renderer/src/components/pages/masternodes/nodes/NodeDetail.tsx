@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { API } from '@renderer/api'
 import { Button, DeleteIcon, ExternalLinkIcon, HighlightedIdentifier, Text } from '@renderer/components/dash-ui-kit-extended'
 import {
   BoxIcon,
@@ -31,6 +32,10 @@ import {
   REGISTERING_MASTERNODE_STATUS,
 } from '@renderer/constants/masternodes'
 import {
+  KEY_ROTATION_COPY,
+  WATCH_MASTERNODE_COPY,
+} from '@renderer/constants/masternodeEnhancements'
+import {
   MASTERNODE_META_SEPARATOR,
   NODE_DETAIL_COPY,
   NODE_DETAIL_ICON_CLASS,
@@ -46,6 +51,7 @@ import { MasternodeDetailModal } from '@renderer/enums/Masternodes'
 import { NoResultsTone } from '@renderer/enums/NoResultsTone'
 import { useWalletAddressSet } from '@renderer/hooks/useAdresses'
 import { refreshMasternodes, useImportedMasternodeKeys, useMasternodes } from '@renderer/hooks/useMasternodes'
+import { useMasternodeRewards } from '@renderer/hooks/useMasternodeRewards'
 import { useNow } from '@renderer/hooks/useNow'
 import { useReceiveRequests } from '@renderer/hooks/useReceiveRequests'
 import type { NodeDetailProps, NodeIdentifierRow } from '@renderer/types/MasternodeScreens'
@@ -77,22 +83,32 @@ import {
   findPendingDissolve,
 } from '@renderer/utils/sharedDissolve'
 import DissolveSharedMasternodeModal from '../shared/DissolveSharedMasternodeModal'
+import SharedMaintenanceCard from '../shared/SharedMaintenanceCard'
+import KeyRotationModal from './KeyRotationModal'
 import MasternodeTypeIcon from './MasternodeTypeIcon'
 import NodeSharesCard from './NodeSharesCard'
 import RemoveImportedKeysModal from './RemoveImportedKeysModal'
 import RevokeMasternodeModal from './RevokeMasternodeModal'
+import RewardsHistoryCard from './RewardsHistoryCard'
 import UpdateRegistrarModal from './UpdateRegistrarModal'
 import UpdateServiceModal from './UpdateServiceModal'
+import WithdrawAllRewardsModal from './WithdrawAllRewardsModal'
 
 export default function NodeDetail({ walletId, proTxHash, onBack }: NodeDetailProps): React.JSX.Element {
   const network = useAuth().status?.network
   const { nodes, discovered, loading, err } = useMasternodes(walletId)
+  const { summary: rewardsSummary } = useMasternodeRewards(walletId)
   const { importedKeys } = useImportedMasternodeKeys(walletId)
   const walletAddresses = useWalletAddressSet(walletId)
   const { labelsByAddress } = useReceiveRequests(walletId)
   const now = useNow()
   const [activeModal, setActiveModal] = useState<MasternodeDetailModal | null>(null)
+  const [removingWatch, setRemovingWatch] = useState(false)
   const node = nodes.find(candidate => candidate.proTxHash === proTxHash) ?? null
+  const rewardItem = useMemo(
+    () => rewardsSummary.items.find(item => item.proTxHash.toLowerCase() === proTxHash.toLowerCase()) ?? null,
+    [rewardsSummary.items, proTxHash],
+  )
   const matchedImportedKeys = useMemo(
     () => (node == null ? [] : nodeImportedKeys(node, importedKeys)),
     [node, importedKeys],
@@ -138,6 +154,17 @@ export default function NodeDetail({ walletId, proTxHash, onBack }: NodeDetailPr
   const revokeDisabledReason = revokeNodeDisabledReason(node)
   const canDissolve = canDissolveSharedNode(node, walletAddresses)
   const dissolveDisabledReason = dissolveSharedNodeDisabledReason(node, walletAddresses)
+  const isWatchOnly = node.isWatchOnly === true
+  const handleRemoveWatch = async (): Promise<void> => {
+    setRemovingWatch(true)
+    try {
+      await API.removeWatchedMasternode(walletId, node.proTxHash)
+      void refreshMasternodes(walletId)
+      onBack()
+    } finally {
+      setRemovingWatch(false)
+    }
+  }
   const collateralDisplay = nodeDetailCollateralDisplay(node)
   const collateralAddress = collateralDisplay.kind === 'address' ? collateralDisplay.primary : null
   const collateralOutpoint = collateralDisplay.kind === 'outpoint' ? collateralDisplay.primary : collateralDisplay.outpoint
@@ -228,6 +255,14 @@ export default function NodeDetail({ walletId, proTxHash, onBack }: NodeDetailPr
         backLabel={PAGE_HEADERS.masternodeDetail.back}
         titleAddon={(
           <>
+            {isWatchOnly && (
+              <CustomBadge
+                variant={'muted'}
+                size={'xs'}
+                text={WATCH_MASTERNODE_COPY.badge}
+                className={'shrink-0'}
+              />
+            )}
             {shared && (
               <CustomBadge
                 variant={'accent'}
@@ -241,6 +276,33 @@ export default function NodeDetail({ walletId, proTxHash, onBack }: NodeDetailPr
         )}
         actions={(
           <div className={'flex flex-wrap items-center gap-2'}>
+            {isWatchOnly && (
+              <Button
+                type={'button'}
+                size={'compact'}
+                colorScheme={'danger-light'}
+                disabled={removingWatch}
+                onClick={() => { void handleRemoveWatch() }}
+                className={'inline-flex items-center gap-1.5 rounded-[.75rem]'}
+              >
+                <DeleteIcon size={12} color={'currentColor'} />
+                {removingWatch ? WATCH_MASTERNODE_COPY.removingButton : WATCH_MASTERNODE_COPY.removeButton}
+              </Button>
+            )}
+            {!isWatchOnly && !shared && (
+              <Button
+                type={'button'}
+                size={'compact'}
+                colorScheme={'primary-light'}
+                disabled={!canUpdateRegistrar}
+                title={registrarDisabledReason}
+                onClick={() => setActiveModal(MasternodeDetailModal.RotateKeys)}
+                className={'inline-flex items-center gap-1.5 rounded-[.75rem]'}
+              >
+                <KeyIcon size={12} color={'currentColor'} />
+                {KEY_ROTATION_COPY.trigger}
+              </Button>
+            )}
             <Button
               type={'button'}
               size={'compact'}
@@ -416,8 +478,35 @@ export default function NodeDetail({ walletId, proTxHash, onBack }: NodeDetailPr
             />
           </div>
         </div>
+        {isEvo && (
+          <RewardsHistoryCard
+            walletId={walletId}
+            node={node}
+            rewardItem={rewardItem}
+            onWithdraw={() => setActiveModal(MasternodeDetailModal.WithdrawRewards)}
+          />
+        )}
         {shared && <NodeSharesCard node={node} walletAddresses={walletAddresses} />}
+        {shared && <SharedMaintenanceCard walletId={walletId} node={node} />}
       </div>
+
+      {activeModal === MasternodeDetailModal.RotateKeys && (
+        <KeyRotationModal
+          walletId={walletId}
+          node={node}
+          open
+          onClose={() => setActiveModal(null)}
+        />
+      )}
+      {activeModal === MasternodeDetailModal.WithdrawRewards && (
+        <WithdrawAllRewardsModal
+          walletId={walletId}
+          open
+          onClose={() => setActiveModal(null)}
+          summary={rewardsSummary}
+          preselectedProTxHash={node.proTxHash}
+        />
+      )}
 
       {activeModal === MasternodeDetailModal.UpdateRegistrar && (
         <UpdateRegistrarModal

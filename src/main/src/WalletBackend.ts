@@ -54,6 +54,15 @@ import { UpdateMasternodeRegistrarHandler } from './api/masternodes/updateMaster
 import { UpdateMasternodeServiceHandler } from './api/masternodes/updateMasternodeService'
 import { RevokeMasternodeHandler } from './api/masternodes/revokeMasternode'
 import { DissolveSharedMasternodeHandler } from './api/masternodes/dissolveSharedMasternode'
+import { AddWatchedMasternodeHandler } from './api/masternodes/addWatchedMasternode'
+import { RemoveWatchedMasternodeHandler } from './api/masternodes/removeWatchedMasternode'
+import { GetMasternodeRewardsSummaryHandler } from './api/masternodes/getMasternodeRewardsSummary'
+import { WithdrawAllMasternodeRewardsHandler } from './api/masternodes/withdrawAllMasternodeRewards'
+import { GetMasternodeWithdrawalsHandler } from './api/masternodes/getMasternodeWithdrawals'
+import { CreateSharedStandbyDissolveHandler } from './api/masternodes/createSharedStandbyDissolve'
+import { InspectSharedStandbyFileHandler } from './api/masternodes/inspectSharedStandbyFile'
+import { BroadcastSharedStandbyDissolveHandler } from './api/masternodes/broadcastSharedStandbyDissolve'
+import { PreviewMasternodeKeyRotationHandler } from './api/masternodes/previewMasternodeKeyRotation'
 import { GetGovernanceProposalsHandler } from './api/governance/getGovernanceProposals'
 import { GetContestedResourcesHandler } from './api/governance/getContestedResources'
 import { VoteContestedResourceHandler } from './api/governance/voteContestedResource'
@@ -231,6 +240,8 @@ import {GovernanceService} from './services/core/GovernanceService'
 import {ContestedResourceService} from './services/platform/ContestedResourceService'
 import {MasternodeDAO} from './database/MasternodeDAO'
 import {MasternodeIdentityDAO} from './database/MasternodeIdentityDAO'
+import {WatchedMasternodeDAO} from './database/WatchedMasternodeDAO'
+import {MasternodeWithdrawalDAO} from './database/MasternodeWithdrawalDAO'
 import {CorePrevOutService} from './services/core/CorePrevOutService'
 import {WalletCredentialsService} from './services/wallet/WalletCredentialsService'
 import {IdentityService} from './services/platform/IdentityService'
@@ -362,6 +373,15 @@ export class WalletBackend {
     registerHandler('updateMasternodeService', new UpdateMasternodeServiceHandler(this.masternodeService).handle)
     registerHandler('revokeMasternode', new RevokeMasternodeHandler(this.masternodeService).handle)
     registerHandler('dissolveSharedMasternode', new DissolveSharedMasternodeHandler(this.masternodeService).handle)
+    registerHandler('addWatchedMasternode', new AddWatchedMasternodeHandler(this.masternodeService).handle)
+    registerHandler('removeWatchedMasternode', new RemoveWatchedMasternodeHandler(this.masternodeService).handle)
+    registerHandler('getMasternodeRewardsSummary', new GetMasternodeRewardsSummaryHandler(this.walletService).handle)
+    registerHandler('withdrawAllMasternodeRewards', new WithdrawAllMasternodeRewardsHandler(this.walletService).handle)
+    registerHandler('getMasternodeWithdrawals', new GetMasternodeWithdrawalsHandler(this.walletService).handle)
+    registerHandler('createSharedStandbyDissolve', new CreateSharedStandbyDissolveHandler(this.masternodeService).handle)
+    registerHandler('inspectSharedStandbyFile', new InspectSharedStandbyFileHandler(this.masternodeService).handle)
+    registerHandler('broadcastSharedStandbyDissolve', new BroadcastSharedStandbyDissolveHandler(this.masternodeService).handle)
+    registerHandler('previewMasternodeKeyRotation', new PreviewMasternodeKeyRotationHandler(this.masternodeService).handle)
     registerHandler('getGovernanceProposals', new GetGovernanceProposalsHandler(this.governanceService).handle)
     registerHandler('getProposalTally', new GetProposalTallyHandler(this.governanceService).handle)
     registerHandler('voteProposal', new VoteProposalHandler(this.governanceService).handle)
@@ -575,15 +595,23 @@ export class WalletBackend {
     const prevOuts = new CorePrevOutService(walletDAO, transactionDAO)
     const masternodeDAO = new MasternodeDAO(knex)
     const masternodeIdentityDAO = new MasternodeIdentityDAO(knex)
+    const watchedMasternodeDAO = new WatchedMasternodeDAO(knex)
+    const masternodeWithdrawalDAO = new MasternodeWithdrawalDAO(knex)
     const providers = new WalletProviderFactory(walletDAO, addressDAO, transactionDAO, this.applicationService, this.walletSyncService, prevOuts, masternodeDAO)
     const coreTransactionService = new CoreTransactionService()
     this.coreDiscoveryService = new CoreDiscoveryService(walletDAO, addressDAO, identityDAO, dashPayCache, transactionDAO, this.walletSyncService, providers)
     this.coreLockService = new CoreLockService(walletDAO, addressDAO, this.walletSyncService, coreTransactionService, providers, preferences)
     const masternodeKeyDAO = new MasternodeKeyDAO(knex)
-    this.masternodeService = new MasternodeService(walletDAO, masternodeKeyDAO, masternodeDAO, masternodeIdentityDAO, transactionDAO, providers, addressDAO, coreTransactionService, this.walletSyncService, preferences)
+    this.masternodeService = new MasternodeService(walletDAO, masternodeKeyDAO, masternodeDAO, masternodeIdentityDAO, transactionDAO, providers, addressDAO, coreTransactionService, this.walletSyncService, preferences, watchedMasternodeDAO)
     this.governanceService = new GovernanceService(walletDAO, providers, this.masternodeService, this.walletSyncService)
     this.contestedResourceService = new ContestedResourceService(walletDAO, this.masternodeService, this.platformWorkerService)
-    this.walletSyncService.watchedProvidersOf = masternodeDAO.getFollowedProTxHashes
+    this.walletSyncService.watchedProvidersOf = async walletId => {
+      const [followed, watched] = await Promise.all([
+        masternodeDAO.getFollowedProTxHashes(walletId),
+        watchedMasternodeDAO.getProTxHashes(walletId),
+      ])
+      return [...new Set([...followed, ...watched])]
+    }
     const platformAddressDAO = new PlatformAddressDAO(knex)
     this.walletCredentialsService = new WalletCredentialsService(walletDAO, addressDAO, platformAddressDAO, masternodeKeyDAO, calibratedIterations)
     this.messageSigningService = new MessageSigningService(walletDAO, addressDAO, masternodeKeyDAO)
@@ -631,6 +659,7 @@ export class WalletBackend {
     this.feeService = new FeeService(walletDAO, addressDAO, this.platformAddressService, this.platformWorkerService, this.shieldedService, coreTransactionService, providers, preferences)
     this.identityRegistrationService = new IdentityRegistrationService(walletDAO, identityDAO, this.assetLockService, this.platformWorkerService, this.coreLockService, this.feeService)
     this.platformTransferService = new PlatformTransferService(walletDAO, identityDAO, this.masternodeService, masternodeIdentityDAO, this.assetLockService, this.platformWorkerService, this.shieldedService, this.platformAddressService, this.feeService, preferences)
+    this.walletService.setMasternodeRewardsDeps(this.masternodeService, masternodeWithdrawalDAO, this.platformTransferService, this.feeService)
     this.walletDAO = walletDAO
     this.addressDAO = addressDAO
     this.identityDAO = identityDAO

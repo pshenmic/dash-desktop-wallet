@@ -376,6 +376,19 @@ export class DashscanWalletProvider implements WalletProvider {
     return pages.flatMap(({resultSet}) => resultSet.map(networkMasternode))
   }
 
+  async getMasternodesByProTxHashes(proTxHashes: string[]): Promise<NetworkMasternode[] | null> {
+    if (proTxHashes.length === 0) return []
+    try {
+      const pages = await Promise.all(this.chunkAddresses(proTxHashes).map(chunk =>
+        requestJson<DashscanPage<DashscanMasternode>>(this.request, `/masternodes?pro_tx_hash=${chunk.join(',')}`)
+      ))
+      return pages.flatMap(({resultSet}) => resultSet.map(networkMasternode))
+    } catch (err) {
+      log.debug(`${this.network}: proTxHash lookup failed:`, err)
+      return null
+    }
+  }
+
   // Each list answer carries the live payout, so there is nothing to follow.
   async watchMasternodes(): Promise<string[]> {
     return []

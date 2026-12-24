@@ -186,6 +186,8 @@ export interface Masternode extends NetworkMasternode {
   importedRoles: MasternodeKeyChain[]
   importedSigningRoles: MasternodeKeyChain[]
   shares: OwnedMasternodeShare[] | null
+  isWatchOnly?: boolean
+  watchLabel?: string | null
 }
 
 // publicKey is what the list carries for the role: the address for owner and

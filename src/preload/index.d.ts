@@ -375,6 +375,160 @@ interface MasternodeDTO {
   registeredHeight: number | null
   isShared: boolean | null
   shares: OwnedMasternodeShareDTO[] | null
+  isWatchOnly?: boolean
+  watchLabel?: string | null
+}
+
+interface WatchedMasternodeDTO {
+  walletId: string
+  proTxHash: string
+  label: string | null
+  addedAt: number
+}
+
+type MasternodeWithdrawalStatusDTO = 'pending' | 'sent' | 'failed'
+
+interface MasternodeWithdrawalDTO {
+  walletId: string
+  id: string
+  proTxHash: string
+  identityId: string
+  amountCredits: bigint
+  destinationAddress: string
+  status: MasternodeWithdrawalStatusDTO
+  transitionHash: string | null
+  error: string | null
+  createdAt: number
+  updatedAt: number
+}
+
+type MasternodeRewardSkipReasonDTO =
+  | 'not_evonode'
+  | 'shared'
+  | 'no_identity'
+  | 'no_transfer_key'
+  | 'no_payout_address'
+  | 'below_minimum'
+  | 'insufficient_for_fee'
+
+interface MasternodeRewardItemDTO {
+  proTxHash: string
+  identityId: string | null
+  serviceAddress: string | null
+  balanceCredits: bigint
+  feeCredits: bigint | null
+  claimableCredits: bigint
+  payoutAddress: string | null
+  transferKeyActive: boolean
+  canWithdraw: boolean
+  skipReason: MasternodeRewardSkipReasonDTO | null
+}
+
+interface MasternodeRewardsSummaryDTO {
+  items: MasternodeRewardItemDTO[]
+  totalCredits: bigint
+  totalClaimableCredits: bigint
+  withdrawableCount: number
+}
+
+type WithdrawAllDestinationDTO =
+  | { kind: 'payout' }
+  | { kind: 'address'; address: string }
+
+interface WithdrawAllItemRequestDTO {
+  proTxHash: string
+  identityId: string
+  amountCredits: bigint
+  payoutAddress?: string | null
+}
+
+interface WithdrawAllItemResultDTO {
+  proTxHash: string
+  identityId: string
+  status: 'sent' | 'failed' | 'skipped'
+  amountCredits: bigint
+  destinationAddress: string
+  transitionHash: string | null
+  error: string | null
+  withdrawalId: string | null
+}
+
+interface WithdrawAllResultDTO {
+  results: WithdrawAllItemResultDTO[]
+  sentCount: number
+  failedCount: number
+  skippedCount: number
+  totalWithdrawnCredits: bigint
+}
+
+type StandbyDissolveVariantDTO = 'full' | 'immediate'
+
+interface SharedStandbyBundleDTO {
+  kind: string
+  version: number
+  network: Network
+  proTxHash: string
+  shareIndex: number
+  shareCount: number
+  earlyPeriodBlocks: number
+  earlyPenaltyDuffs: bigint
+  feeDuffs: bigint
+  fullValidFrom: number
+  createdAt: number
+  fullTxHex: string
+  immediateTxHex: string | null
+}
+
+interface SharedStandbyCreateResultDTO {
+  bundle: SharedStandbyBundleDTO
+  json: string
+  fileName: string
+}
+
+interface SharedStandbyFileInspectionDTO {
+  valid: boolean
+  network: Network | null
+  proTxHash: string | null
+  shareIndex: number | null
+  shareCount: number | null
+  earlyPenaltyDuffs: bigint | null
+  feeDuffs: bigint | null
+  fullValidFrom: number | null
+  createdAt: number | null
+  hasFull: boolean
+  hasImmediate: boolean
+  fullTxid: string | null
+  immediateTxid: string | null
+  recommendedVariant: StandbyDissolveVariantDTO | null
+  fullValidNow: boolean
+  currentHeight: number | null
+  error: string | null
+}
+
+interface SharedStandbyBroadcastResultDTO {
+  proTxHash: string
+  variant: StandbyDissolveVariantDTO
+  txid: string
+  fee: bigint
+  peersAcked: number
+}
+
+interface MasternodeKeyRotationPreviewDTO {
+  proTxHash: string
+  feeDuffs: bigint
+  ownerAddress: string
+  currentPayoutAddress: string | null
+  nextPayoutAddress: string
+  currentOperatorPublicKey: string
+  nextOperatorPublicKey: string
+  operatorUsesWalletKey: boolean
+  currentVotingAddress: string
+  nextVotingAddress: string
+  votingUsesWalletKey: boolean
+  operatorChanges: boolean
+  votingChanges: boolean
+  payoutChanges: boolean
+  causesPoseBan: boolean
 }
 
 type MarketplaceViewDTO = 'forSale' | 'all'
@@ -1092,6 +1246,15 @@ declare global {
       updateMasternodeService: (walletId: string, proTxHash: string, update: MasternodeServiceUpdateDTO, password: string) => Promise<MasternodeUpdateResultDTO>
       revokeMasternode: (walletId: string, proTxHash: string, reason: RevocationReasonDTO, password: string) => Promise<MasternodeUpdateResultDTO>
       dissolveSharedMasternode: (walletId: string, proTxHash: string, password: string) => Promise<MasternodeUpdateResultDTO>
+      addWatchedMasternode: (walletId: string, proTxHash: string, label?: string | null) => Promise<WatchedMasternodeDTO>
+      removeWatchedMasternode: (walletId: string, proTxHash: string) => Promise<void>
+      getMasternodeRewardsSummary: (walletId: string) => Promise<MasternodeRewardsSummaryDTO>
+      withdrawAllMasternodeRewards: (walletId: string, items: WithdrawAllItemRequestDTO[], destination: WithdrawAllDestinationDTO, password: string) => Promise<WithdrawAllResultDTO>
+      getMasternodeWithdrawals: (walletId: string, proTxHash?: string | null) => Promise<MasternodeWithdrawalDTO[]>
+      createSharedStandbyDissolve: (walletId: string, proTxHash: string, password: string) => Promise<SharedStandbyCreateResultDTO>
+      inspectSharedStandbyFile: (walletId: string, json: string) => Promise<SharedStandbyFileInspectionDTO>
+      broadcastSharedStandbyDissolve: (walletId: string, json: string, variant?: StandbyDissolveVariantDTO) => Promise<SharedStandbyBroadcastResultDTO>
+      previewMasternodeKeyRotation: (walletId: string, proTxHash: string, update: MasternodeRegistrarUpdateDTO) => Promise<MasternodeKeyRotationPreviewDTO>
       getGovernanceProposals: (walletId: string) => Promise<ProposalDTO[] | null>
       refreshGovernance: (walletId: string, proposalHash?: string) => Promise<void>
       getProposalTally: (walletId: string, proposalHash: string) => Promise<ProposalTallyDTO | null>
