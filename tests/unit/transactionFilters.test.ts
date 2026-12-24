@@ -224,7 +224,7 @@ describe('shared transaction filters', () => {
   })
 
   it('combines source, balance change, namespaced type, status and trimmed case-insensitive search', () => {
-    const filter: TxFilter = { source: 'platform', balanceChange: TxBalanceChangeFilter.Decrease, type: 'platform:ADDRESS_FUNDS_TRANSFER', status: 'failed', search: ' PLATFORM-OUT ' }
+    const filter: TxFilter = { source: 'platform', balanceChange: TxBalanceChangeFilter.Decrease, type: 'platform:ADDRESS_FUNDS_TRANSFER', status: 'failed', taxCategory: 'all', search: ' PLATFORM-OUT ' }
     expect(filterTransactions(history, filter).map((tx) => tx.id)).toEqual(['platform-out'])
     expect(filterTransactions(history, { ...filter, status: 'success' })).toEqual([])
     expect(filterTransactions(history, { ...filter, type: 'core:CLASSIC' })).toEqual([])
@@ -354,15 +354,35 @@ describe('transaction filter controls', () => {
   it('shows advanced filters as chips and leaves search in its own field', () => {
     expect(activeTxFilterChips({
       source: 'platform', balanceChange: TxBalanceChangeFilter.Decrease,
-      type: 'platform:FUTURE_OPERATION', status: 'failed', search: ' hash ',
+      type: 'platform:FUTURE_OPERATION', status: 'failed', taxCategory: 'masternode_reward', search: ' hash ',
     })).toEqual([
       { field: 'source', label: 'Chain: Evo' },
       { field: 'balanceChange', label: 'Balance change: Decrease' },
       { field: 'type', label: 'Type: Evo: Future Operation' },
       { field: 'status', label: 'Status: Failed' },
+      { field: 'taxCategory', label: 'Tax category: Masternode Reward' },
     ])
     expect(activeTxFilterChips({ ...DEFAULT_TX_FILTER, type: 'core:ASSET_LOCK' }))
       .toEqual([{ field: 'type', label: 'Type: Core: Asset Lock' }])
     expect(activeTxFilterChips({ ...DEFAULT_TX_FILTER, search: 'hash' })).toEqual([])
+  })
+
+  it('filters by saved tax category and searches private notes', () => {
+    const notes = new Map([
+      ['core-in', { walletId: 'w', txid: 'core-in', note: 'Invoice #42 client payment', taxCategory: 'income' as const, updatedAt: 1 }],
+      ['platform-hash', { walletId: 'w', txid: 'platform-hash', note: 'Bridge fee', taxCategory: 'expense' as const, updatedAt: 2 }],
+    ])
+    const items = mergeWalletTransactions([
+      coreTransaction({ id: 'core-in' }),
+      coreTransaction({ id: 'core-none' }),
+    ], [
+      platformTransaction({ hash: 'platform-hash' }),
+    ], [], notes)
+
+    expect(filterTransactions(items, { ...DEFAULT_TX_FILTER, taxCategory: 'income' }).map((tx) => tx.id)).toEqual(['core-in'])
+    expect(filterTransactions(items, { ...DEFAULT_TX_FILTER, taxCategory: 'expense' }).map((tx) => tx.id)).toEqual(['platform-hash'])
+    expect(filterTransactions(items, { ...DEFAULT_TX_FILTER, taxCategory: 'none' }).map((tx) => tx.id)).toEqual(['core-none'])
+    expect(filterTransactions(items, { ...DEFAULT_TX_FILTER, search: 'invoice #42' }).map((tx) => tx.id)).toEqual(['core-in'])
+    expect(filterTransactions(items, { ...DEFAULT_TX_FILTER, search: 'bridge fee' }).map((tx) => tx.id)).toEqual(['platform-hash'])
   })
 })

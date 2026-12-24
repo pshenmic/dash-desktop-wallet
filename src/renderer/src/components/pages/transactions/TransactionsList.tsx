@@ -1,7 +1,7 @@
 import { useDeferredValue, useMemo, useRef } from 'react'
 import { DateBlock } from 'dash-ui-kit/react'
 import { Text } from '@renderer/components/dash-ui-kit-extended'
-import { CloseIcon } from '@renderer/components/dash-ui-kit-extended/icons'
+import { CloseIcon, DocumentIcon } from '@renderer/components/dash-ui-kit-extended/icons'
 import { transactionsPage } from '@renderer/constants'
 import { SEARCH_CLEAR_LABEL, TOOLBAR_SEARCH_CLASS } from '@renderer/constants/listToolbar'
 import { DEFAULT_TX_FILTER } from '@renderer/constants/transactionFilters'
@@ -35,6 +35,8 @@ export default function TransactionsList({
   platformFailed,
   loading,
   err,
+  notes,
+  onExportClick,
 }: TransactionsListProps): React.JSX.Element {
   const { filters, showMore } = transactionsPage.transactions
   const { isBalanceVisible } = useBalanceVisibility()
@@ -44,8 +46,8 @@ export default function TransactionsList({
   const isFiltering = appliedFilter !== filter
   const coreTransactions = useMemo(() => groups.flatMap((group) => group.transactions), [groups])
   const transactions = useMemo(
-    () => mergeWalletTransactions(coreTransactions, platform, identities),
-    [coreTransactions, platform, identities],
+    () => mergeWalletTransactions(coreTransactions, platform, identities, notes),
+    [coreTransactions, platform, identities, notes],
   )
   const filtered = useMemo(() => filterTransactions(transactions, appliedFilter), [transactions, appliedFilter])
   const view = useMemo(() => windowWalletHistory(filtered, visibleCount), [filtered, visibleCount])
@@ -60,7 +62,20 @@ export default function TransactionsList({
 
   return (
     <div className={'px-12 pb-8'}>
-      <PageHeader title={PAGE_HEADERS.transactions.title} subtitle={PAGE_HEADERS.transactions.subtitle} />
+      <PageHeader
+        title={PAGE_HEADERS.transactions.title}
+        subtitle={PAGE_HEADERS.transactions.subtitle}
+        actions={onExportClick && (
+          <button
+            type={'button'}
+            onClick={onExportClick}
+            className={'inline-flex h-8 cursor-pointer items-center gap-2 rounded-xl bg-dash-brand/12 px-3 text-sm font-medium text-dash-brand transition-colors hover:bg-dash-brand/18 dark:bg-dash-mint/12 dark:text-dash-mint dark:hover:bg-dash-mint/18'}
+          >
+            <DocumentIcon size={12} color={'currentColor'} />
+            Export…
+          </button>
+        )}
+      />
       <div className={'flex flex-col gap-6 p-[.9375rem] rounded-3xl dash-card-base shadow-[0_0_32px_0_rgba(12,28,51,0.08)]'}>
         {(hasData || activeFilters.length > 0 || filter.search !== '') && (
           <div className={'flex flex-wrap items-center justify-between gap-4'}>

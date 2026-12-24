@@ -12,6 +12,7 @@ const rows = (walletId: string): Record<string, Record<string, unknown>> => ({
   identities: {wallet_id: walletId, identity_index: 0, derivation_path: "m/9'/1'/5'/0'/0", identifier: `id-${walletId}`},
   addresses: {wallet_id: walletId, address: `addr-${walletId}`, derivation_path: "m/44'/1'/0'/0/0", account_id: 0, index: 0},
   transactions: {wallet_id: walletId, txid: `tx-${walletId}`, block_height: 1, block_hash: 'h', block_time: 0, raw: Buffer.from([1])},
+  transaction_notes: {wallet_id: walletId, txid: `tx-${walletId}`, note: 'note', tax_category: 'income', updated_at: 1},
   transaction_outputs: {wallet_id: walletId, txid: `tx-${walletId}`, vout: 0, satoshis: '1000'},
   transaction_inputs: {wallet_id: walletId, txid: `tx-${walletId}`, vin: 0, prev_txid: 'p', prev_vout: 0, sequence: 0},
   locked_utxos: {wallet_id: walletId, txid: `tx-${walletId}`, vout: 0},

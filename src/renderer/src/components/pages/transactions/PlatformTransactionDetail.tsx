@@ -27,8 +27,9 @@ import { useIdentities } from '@renderer/hooks/useIdentities'
 import { useSavedShieldedAddresses } from '@renderer/hooks/useSavedShieldedAddresses'
 import { platformOwnedParticipants } from '@renderer/utils/ownedAddresses'
 import DetailToken from './TransactionDetailToken'
+import TransactionNoteSection from './TransactionNoteSection'
 
-export default function PlatformTransactionDetail({ transaction, onBack }: PlatformTransactionDetailProps): React.JSX.Element {
+export default function PlatformTransactionDetail({ transaction, onBack, noteEntry, onSaveNote }: PlatformTransactionDetailProps): React.JSX.Element {
   const { status } = useAuth()
   const { isBalanceVisible } = useBalanceVisibility()
   const network = status?.network
@@ -130,6 +131,11 @@ export default function PlatformTransactionDetail({ transaction, onBack }: Platf
             />
           </div>
         </div>
+        <TransactionNoteSection
+          txid={transaction.hash}
+          noteEntry={noteEntry}
+          onSave={onSaveNote}
+        />
         {(['sender', 'recipient'] as const).map(side => transaction[side].length > 0 && (
           <section key={side} className={TRANSACTION_DETAIL_CARD_CLASS} aria-label={side === 'sender' ? 'From' : 'To'}>
             <div className={'flex items-center gap-2'}>

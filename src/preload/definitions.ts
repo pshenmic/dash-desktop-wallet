@@ -2,6 +2,8 @@
 // and the union on others let an unchecked value reach the IPC boundary.
 type Network = 'mainnet' | 'testnet'
 
+type TaxCategory = 'income' | 'expense' | 'masternode_reward' | 'transfer' | 'gift' | 'mining' | 'trading'
+
 // Mirrors MasternodeKeyChain and ImportedMasternodeKey in src/main/src/types/Masternode.
 type MasternodeKeyRole = 'owner' | 'voting' | 'operator'
 type ImportedMasternodeKey = { role: MasternodeKeyRole; publicKey: string; hasPrivateKey: boolean }
@@ -94,6 +96,8 @@ export const apiDefinitions = (ipcRenderer) => ({
   selectWallet: (walletId: string) => ipcRenderer.invoke('selectWallet', walletId),
   getAllWallets: () => ipcRenderer.invoke('getAllWallets'),
   getTransactions: (walletId: string) => ipcRenderer.invoke('getTransactions', walletId),
+  getTransactionNotes: (walletId: string) => ipcRenderer.invoke('getTransactionNotes', walletId),
+  setTransactionNote: (walletId: string, txid: string, note: string | null, taxCategory: TaxCategory | null) => ipcRenderer.invoke('setTransactionNote', walletId, txid, note, taxCategory),
   getTransactionByHash: (hash: string, network: Network) => ipcRenderer.invoke('getTransactionByHash', hash, network),
   getBalance: (address: string | string[], network: Network) => ipcRenderer.invoke('getBalance', address, network),
   getWalletBalance: (walletId: string) => ipcRenderer.invoke('getWalletBalance', walletId),

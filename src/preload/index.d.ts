@@ -4,6 +4,17 @@ import { ElectronAPI } from '@electron-toolkit/preload'
 // share types, so each spells the two networks out for itself.
 type Network = 'mainnet' | 'testnet'
 
+// Mirrors src/main/src/types/TransactionNote.
+type TaxCategoryDTO = 'income' | 'expense' | 'masternode_reward' | 'transfer' | 'gift' | 'mining' | 'trading'
+
+interface TransactionNoteDTO {
+  walletId: string
+  txid: string
+  note: string | null
+  taxCategory: TaxCategoryDTO | null
+  updatedAt: number
+}
+
 // Mirrors src/main/src/types/CoinSelection, which the bundles do not share: an
 // address narrows the automatic selection, a picked outpoint list is spent whole.
 type CoreSpendSource =
@@ -521,6 +532,8 @@ declare global {
       getStatus: () => Promise<unknown>
       getAllWallets: () => Promise<unknown>
       getTransactions: (walletId: string) => Promise<WalletHistoryDTO>
+      getTransactionNotes: (walletId: string) => Promise<TransactionNoteDTO[]>
+      setTransactionNote: (walletId: string, txid: string, note: string | null, taxCategory: TaxCategoryDTO | null) => Promise<TransactionNoteDTO | null>
       getTransactionByHash: (hash: string, network: Network) => Promise<TransactionDTO>
       getBalance: (address: string | string[], network: Network) => Promise<unknown>
       getIdentities: (walletId: string) => Promise<unknown>

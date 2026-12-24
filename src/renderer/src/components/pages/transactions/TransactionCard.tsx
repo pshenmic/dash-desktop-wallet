@@ -13,6 +13,7 @@ import { formatTransactionCardAmount, transactionCardDisplay } from "@renderer/u
 import { useFiat } from "@renderer/hooks/useFiat"
 import { useBalanceVisibility } from "@renderer/hooks/useBalanceVisibility"
 import { transactionsPage } from "@renderer/constants"
+import { TAX_CATEGORY_LABELS } from '@renderer/constants/transactionNotes'
 import { TRANSACTION_CARD_SIGNS, TRANSACTION_CARD_STATUS_VARIANTS } from '@renderer/constants/transactionsPage'
 import { TRANSACTION_KIND_BADGES } from '@renderer/constants/transactionKindBadges'
 
@@ -49,7 +50,9 @@ export default function TransactionCard({
   direction,
   internalTransfer = false,
   internalTransferFee,
-  fullIdentifiers = false
+  fullIdentifiers = false,
+  note,
+  taxCategory,
 } : TransactionCardProps): React.JSX.Element {
   let variantAmountSummary = TRANSACTION_CARD_STATUS_VARIANTS[status]
   if (kind === undefined && status !== 'failed') variantAmountSummary = 'muted'
@@ -87,7 +90,30 @@ export default function TransactionCard({
               className={"shrink-0 whitespace-nowrap"}
             />
           )}
+          {taxCategory && (
+            <CustomBadge
+              text={TAX_CATEGORY_LABELS[taxCategory]}
+              variant={"default"}
+              size={"s"}
+              className={"shrink-0 whitespace-nowrap"}
+            />
+          )}
         </div>
+
+        {note && note.trim() !== '' && (
+          <div className={"min-w-0"} title={note}>
+            <Text
+              reset
+              size={10}
+              weight={"medium"}
+              color={"brand"}
+              opacity={60}
+              className={"block min-w-0 truncate"}
+            >
+              {note}
+            </Text>
+          </div>
+        )}
 
         <div
           className={"flex min-w-0 items-start gap-[.25rem]"}

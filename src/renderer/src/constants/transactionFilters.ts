@@ -1,11 +1,15 @@
 import { TxBalanceChangeFilter } from '../enums/TxBalanceChangeFilter'
+import { TX_TAX_CATEGORY_FILTER_OPTIONS } from './transactionNotes'
 import type { FilterOption, TransactionCardItem, TxFilter } from '../types/WalletTransaction'
+
+export { TX_TAX_CATEGORY_FILTER_OPTIONS }
 
 export const DEFAULT_TX_FILTER: TxFilter = {
   source: 'all',
   balanceChange: TxBalanceChangeFilter.All,
   type: 'all',
   status: 'all',
+  taxCategory: 'all',
   search: '',
 }
 
@@ -33,10 +37,11 @@ export const TX_FILTER_LABELS: Record<Exclude<keyof TxFilter, 'search'>, string>
   balanceChange: 'Balance change',
   type: 'Type',
   status: 'Status',
+  taxCategory: 'Tax category',
 }
 
 export const TX_FILTER_CHIP_FIELDS: Array<Exclude<keyof TxFilter, 'search'>> = [
-  'source', 'balanceChange', 'type', 'status',
+  'source', 'balanceChange', 'type', 'status', 'taxCategory',
 ]
 
 export const TX_STATUS_OPTIONS: FilterOption<TxFilter['status']>[] = [

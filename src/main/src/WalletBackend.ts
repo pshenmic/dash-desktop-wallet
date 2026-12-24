@@ -12,9 +12,11 @@ import { IdentityDAO } from './database/IdentityDAO'
 import { MasternodeKeyDAO } from './database/MasternodeKeyDAO'
 import { DashPayCache } from './database/DashPayCache'
 import { TransactionDAO } from './database/TransactionDAO'
+import { TransactionNoteDAO } from './database/TransactionNoteDAO'
 import { ContactDAO } from './database/ContactDAO'
 import { PaymentRequestDAO } from './database/PaymentRequestDAO'
 import { WalletService } from './services/wallet/WalletService'
+import { TransactionNoteService } from './services/wallet/TransactionNoteService'
 import { IdentityRegistrationService } from './services/platform/IdentityRegistrationService'
 import { PlatformAddressService } from './services/platform/PlatformAddressService'
 import { PlatformHistoryService } from './services/platform/PlatformHistoryService'
@@ -27,6 +29,8 @@ import { GetReceiveAddressHandler } from './api/wallet/getReceiveAddress'
 import { GetStatusHandler } from './api/getStatus'
 import { GetAllWalletsHandler } from './api/wallet/getAllWallets'
 import { GetTransactionsHandler } from './api/wallet/getTransactions'
+import { GetTransactionNotesHandler } from './api/wallet/getTransactionNotes'
+import { SetTransactionNoteHandler } from './api/wallet/setTransactionNote'
 import { GetIdentitiesHandler } from './api/wallet/getIdentities'
 import { GetMasternodesHandler } from './api/masternodes/getMasternodes'
 import { GetMasternodeCollateralsHandler } from './api/masternodes/getMasternodeCollaterals'
@@ -191,6 +195,7 @@ const platformLog = new Logger('platform')
 
 export class WalletBackend {
   private walletService?: WalletService
+  private transactionNoteService?: TransactionNoteService
   private platformAddressService?: PlatformAddressService
   private platformHistoryService?: PlatformHistoryService
   private platformTransferService?: PlatformTransferService
@@ -219,7 +224,7 @@ export class WalletBackend {
   private identityDAO?: IdentityDAO
 
   private initHandlers(): void {
-    if (!this.walletService || !this.platformAddressService || !this.platformHistoryService || !this.platformTransferService || !this.feeService || !this.applicationService || !this.walletSyncService || !this.ratesService || !this.contactService || !this.shieldedService || !this.assetLockService || !this.addressDAO || !this.walletDAO || !this.identityDAO || !this.identityRegistrationService || !this.coreDiscoveryService || !this.coreLockService || !this.walletCredentialsService || !this.messageSigningService || !this.identityService || !this.logService || !this.platformWorkerService || !this.masternodeService || !this.paymentRequestService || !this.governanceService || !this.contestedResourceService) {
+    if (!this.walletService || !this.transactionNoteService || !this.platformAddressService || !this.platformHistoryService || !this.platformTransferService || !this.feeService || !this.applicationService || !this.walletSyncService || !this.ratesService || !this.contactService || !this.shieldedService || !this.assetLockService || !this.addressDAO || !this.walletDAO || !this.identityDAO || !this.identityRegistrationService || !this.coreDiscoveryService || !this.coreLockService || !this.walletCredentialsService || !this.messageSigningService || !this.identityService || !this.logService || !this.platformWorkerService || !this.masternodeService || !this.paymentRequestService || !this.governanceService || !this.contestedResourceService) {
       throw new Error('Services not initialized. Call start() first.')
     }
 
@@ -233,6 +238,8 @@ export class WalletBackend {
     registerHandler('getReceiveAddress', new GetReceiveAddressHandler(this.walletService).handle)
     registerHandler('getStatus', new GetStatusHandler(this.walletService, this.applicationService, this.walletSyncService).handle)
     registerHandler('getTransactions', new GetTransactionsHandler(this.walletService).handle)
+    registerHandler('getTransactionNotes', new GetTransactionNotesHandler(this.transactionNoteService).handle)
+    registerHandler('setTransactionNote', new SetTransactionNoteHandler(this.transactionNoteService).handle)
     registerHandler('getBalance', new GetBalance(this.walletService).handle)
     registerHandler("getTransactionByHash", new GetTransactionByHashHandler(this.walletService).handle)
     registerHandler('getIdentities', new GetIdentitiesHandler(this.identityService).handle)
@@ -377,6 +384,7 @@ export class WalletBackend {
     const addressDAO = new AddressDAO(knex, dashPayCache)
     const identityDAO = new IdentityDAO(knex)
     const transactionDAO = new TransactionDAO(knex)
+    const transactionNoteDAO = new TransactionNoteDAO(knex)
     const contactDAO = new ContactDAO(knex)
     const paymentRequestDAO = new PaymentRequestDAO(knex)
 
@@ -417,6 +425,7 @@ export class WalletBackend {
     const shieldedPoolDAO = new ShieldedPoolDAO(knex)
     this.platformHistoryService = new PlatformHistoryService(walletDAO, identityDAO, platformAddressDAO, platformTransactionDAO, shieldedNoteDAO, shieldedPoolDAO)
     this.walletService = new WalletService(walletDAO, addressDAO, transactionDAO, paymentRequestDAO, identityDAO, platformTransactionDAO, shieldedAddressDAO, masternodeKeyDAO, masternodeDAO, this.identityService, this.platformHistoryService, this.walletSyncService, this.platformWorkerService, providers, this.coreDiscoveryService, coreTransactionService, preferences, calibratedIterations)
+    this.transactionNoteService = new TransactionNoteService(walletDAO, transactionNoteDAO)
     this.paymentRequestService = new PaymentRequestService(paymentRequestDAO, this.walletService.lockAddressUtxos)
     this.assetLockService = new AssetLockService(walletDAO, new AssetLockDAO(knex), this.coreLockService, this.platformWorkerService)
     this.shieldedService = new ShieldedService(walletDAO, identityDAO, shieldedNoteDAO, shieldedPoolDAO, shieldedAddressDAO, this.platformWorkerService, this.assetLockService, this.platformHistoryService, preferences)

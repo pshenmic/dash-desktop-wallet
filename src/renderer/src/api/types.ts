@@ -21,6 +21,16 @@ export interface LogFileContent extends LogFileInfo {
   content: string
 }
 
+export interface TransactionNoteDto {
+  walletId: string
+  txid: string
+  note: string | null
+  taxCategory: TaxCategory | null
+  updatedAt: number
+}
+
+export type TaxCategory = 'income' | 'expense' | 'masternode_reward' | 'transfer' | 'gift' | 'mining' | 'trading'
+
 // getAddresses
 export type WalletAddressDto = {
   walletId: string

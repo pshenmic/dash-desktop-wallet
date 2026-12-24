@@ -7,6 +7,7 @@ export const WALLET_SCOPED_TABLES = [
   'identities',
   'addresses',
   'transactions',
+  'transaction_notes',
   'transaction_outputs',
   'transaction_inputs',
   'locked_utxos',

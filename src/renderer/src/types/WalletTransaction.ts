@@ -1,4 +1,5 @@
-import type {PlatformTransaction, Transaction, TransactionInput, TransactionOutput} from '@renderer/api/types'
+import type {PlatformTransaction, TaxCategory, Transaction, TransactionInput, TransactionNoteDto, TransactionOutput} from '@renderer/api/types'
+import type { TaxCategoryFilter } from './TransactionNote'
 import type { TxBalanceChangeFilter } from '@renderer/enums/TxBalanceChangeFilter'
 
 export type WalletTxDto = Transaction
@@ -57,6 +58,8 @@ export interface TransactionCardItem {
   amount: bigint
   date: Date | null
   direction: 'in' | 'out' | 'neutral'
+  note?: string | null
+  taxCategory?: TaxCategory | null
 }
 
 export interface TransactionCardAmount {
@@ -101,6 +104,7 @@ export interface TxFilter {
   balanceChange: TxBalanceChangeFilter
   type: 'all' | HistoryTransactionType
   status: 'all' | TransactionCardItem['status']
+  taxCategory: TaxCategoryFilter
 }
 
 export interface TxFilterChip {
@@ -144,11 +148,15 @@ export interface TransactionsListProps {
   platformFailed: boolean
   loading: boolean
   err: string | null
+  notes?: ReadonlyMap<string, TransactionNoteDto>
+  onExportClick?: () => void
 }
 
 export interface PlatformTransactionDetailProps {
   transaction: PresentedPlatformTransaction
   onBack: () => void
+  noteEntry?: TransactionNoteDto | null
+  onSaveNote?: (txid: string, note: string | null, taxCategory: TaxCategory | null) => Promise<TransactionNoteDto | null>
 }
 
 export type DashboardContentProps = Pick<TransactionsListProps, 'groups' | 'platform' | 'platformFailed' | 'loading' | 'err' | 'onTransactionClick'>

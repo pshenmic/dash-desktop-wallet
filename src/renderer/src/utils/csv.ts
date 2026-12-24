@@ -22,19 +22,23 @@ const CSV_HEADER = [
   'Block Height',
 ]
 
-function neutralizeFormula(value: string): string {
+export function neutralizeFormula(value: string): string {
   if (value.length > 0 && /^[=+\-@\t\r]/.test(value)) {
     return `'${value}`
   }
   return value
 }
 
-function escapeCsvField(value: string): string {
-  const safe = neutralizeFormula(value)
+export function escapeCsvField(value: string, raw = false): string {
+  const safe = raw ? value : neutralizeFormula(value)
   if (/[",\r\n]/.test(safe)) {
     return `"${safe.replace(/"/g, '""')}"`
   }
   return safe
+}
+
+export function formatCsvRow(fields: readonly string[]): string {
+  return fields.join(',')
 }
 
 function toRow(tx: CsvTxRow): string {
@@ -48,7 +52,7 @@ function toRow(tx: CsvTxRow): string {
     String(tx.confirmations),
     tx.blockHeight != null ? String(tx.blockHeight) : '',
   ]
-  return [escapeCsvField(fields[0]), fields[1], signedAmount, ...fields.slice(2).map(escapeCsvField)].join(',')
+  return [escapeCsvField(fields[0]), fields[1], signedAmount, ...fields.slice(2).map((field) => escapeCsvField(field))].join(',')
 }
 
 export function transactionsToCsv(rows: CsvTxRow[]): string {

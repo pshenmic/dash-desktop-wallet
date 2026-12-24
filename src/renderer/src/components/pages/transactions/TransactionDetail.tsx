@@ -28,13 +28,14 @@ import { useBalanceVisibility } from '@renderer/hooks/useBalanceVisibility'
 import { transactionUrl, addressUrl, openExternal } from '@renderer/utils/explorer'
 import { ExternalLinkIcon } from '@renderer/components/dash-ui-kit-extended'
 import { useAuth } from '@renderer/contexts/AuthContext'
-import { Network } from '@renderer/api/types'
+import { Network, TaxCategory, TransactionNoteDto } from '@renderer/api/types'
 import { API } from '@renderer/api'
 import { mapWalletTransaction } from '@renderer/utils/walletTransactions'
 import { coreOwnedAddresses } from '@renderer/utils/ownedAddresses'
 import { useAdresses } from '@renderer/hooks/useAdresses'
 import { BALANCE_REFRESH_MS } from '@renderer/constants'
 import DetailToken from './TransactionDetailToken'
+import TransactionNoteSection from './TransactionNoteSection'
 
 const iconCircleStyles = cva(
   'flex size-[1.875rem] shrink-0 items-center justify-center rounded-full bg-dash-brand/12 dark:bg-dash-mint/12',
@@ -43,6 +44,8 @@ const iconCircleStyles = cva(
 interface TransactionDetailProps {
   transaction: WalletTxItem
   onBack: () => void
+  noteEntry?: TransactionNoteDto | null
+  onSaveNote?: (txid: string, note: string | null, taxCategory: TaxCategory | null) => Promise<TransactionNoteDto | null>
 }
 
 function AddressActions({
@@ -71,7 +74,7 @@ function AddressActions({
   )
 }
 
-export default function TransactionDetail({ transaction, onBack }: TransactionDetailProps): React.JSX.Element {
+export default function TransactionDetail({ transaction, onBack, noteEntry, onSaveNote }: TransactionDetailProps): React.JSX.Element {
   const { detail } = transactionsPage
   const { theme } = useTheme()
   const { status: appStatus } = useAuth()
@@ -262,6 +265,12 @@ export default function TransactionDetail({ transaction, onBack }: TransactionDe
             )}
           </div>
         </div>
+
+        <TransactionNoteSection
+          txid={resolvedTransaction.id}
+          noteEntry={noteEntry}
+          onSave={onSaveNote}
+        />
 
         <div className={TRANSACTION_DETAIL_CARD_CLASS}>
           <div className={"flex items-center gap-2"}>
