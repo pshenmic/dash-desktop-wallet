@@ -2,7 +2,7 @@ import {Transaction, TransactionInput, TransactionOutput} from '../types/Transac
 import {DashscanTransaction, DashscanVOut} from '../types/Dashscan'
 import {DUFFS_PER_DASH} from '../constants/chain'
 
-const duffs = (value: string | number | null): bigint => {
+export const dashscanDuffs = (value: string | number | null): bigint => {
   if (value == null) return 0n
   return typeof value === 'number' ? BigInt(Math.round(value)) : BigInt(value)
 }
@@ -41,12 +41,12 @@ export const dashscanToWalletTransactions = (
 
     const inAmount = inputs
       .filter(input => input.address != null && owned.has(input.address))
-      .reduce((sum, input) => sum + duffs(input.amount), 0n)
+      .reduce((sum, input) => sum + dashscanDuffs(input.amount), 0n)
 
     const walletOutputs = outputs.filter(output =>
       outputAddresses(output).some(address => owned.has(address))
     )
-    const outAmount = walletOutputs.reduce((sum, output) => sum + duffs(output.value), 0n)
+    const outAmount = walletOutputs.reduce((sum, output) => sum + dashscanDuffs(output.value), 0n)
 
     const direction = inAmount > outAmount ? -1 : 1
     const transferAmount = direction === -1 ? inAmount - outAmount : outAmount - inAmount
@@ -60,7 +60,7 @@ export const dashscanToWalletTransactions = (
     }
 
     const vin: TransactionInput[] = inputs.map((input, index) => ({
-      value: dashString(duffs(input.amount)),
+      value: dashString(dashscanDuffs(input.amount)),
       n: index,
       addr: input.address ?? '',
       prevTxId: input.prevTxHash ?? '',
@@ -69,7 +69,7 @@ export const dashscanToWalletTransactions = (
     }))
 
     const vout: TransactionOutput[] = outputs.map((output, index) => ({
-      value: dashString(duffs(output.value)),
+      value: dashString(dashscanDuffs(output.value)),
       n: output.number ?? index,
       address: outputAddresses(output)[0] ?? '',
       spentTxId: output.spentTxId ?? '',

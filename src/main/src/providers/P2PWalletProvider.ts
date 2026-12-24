@@ -1,4 +1,4 @@
-import {Script, utils as sdkUtils} from 'dash-core-sdk'
+import {Script, Transaction as SDKTransaction, utils as sdkUtils} from 'dash-core-sdk'
 import {UTXO} from '../types/UTXO'
 import {AddressInfo} from '../types/AddressInfo'
 import {Transaction} from '../types/Transaction'
@@ -12,9 +12,11 @@ import {confirmationsAt} from '../utils/confirmations'
 import {dedupeTransactions} from '../utils/dedupeTransactions'
 import {AddressUsage} from '../types/AddressDiscovery'
 import {ConnectionStatus} from '../types/ConnectionStatus'
-import {Masternode, MasternodeKeyFilter, MasternodeNetworkSnapshot, NetworkMasternode} from '../types/Masternode'
+import {Masternode, MasternodeHistory, MasternodeKeyFilter, MasternodeNetworkSnapshot, NetworkMasternode} from '../types/Masternode'
 import {Network} from '../types/Network'
+import {DUFFS_PER_DASH} from '../constants/chain'
 import {nodeKeyValues} from '../utils/masternodes'
+import {coreTransactionType} from '../utils/transactionType'
 import {registeredPlatformNodeIds} from '../utils/platformNodeKeys'
 import {GovernanceVote, Proposal, ProposalTally} from '../types/Governance'
 import {isStaleProposal, proposalTally} from '../utils/governance'
@@ -23,6 +25,33 @@ import {Logger} from '../utils/logger'
 const log = new Logger('prevout')
 
 const {addressToPublicKeyHash} = sdkUtils
+
+function payoutAddresses(node: NetworkMasternode): Set<string> {
+  return new Set([
+    node.payeeAddress,
+    ...(node.shares ?? []).map(share => share.ownerAddress),
+  ].filter((address): address is string => address != null && address !== ''))
+}
+
+function nodePayouts(addresses: Set<string>, transactions: Transaction[]): Transaction[] {
+  return transactions
+    .filter(tx => tx.type === 'COINBASE' && tx.blockHeight > 0 && tx.vout.some(output => addresses.has(output.address)))
+    .sort((a, b) => b.blockHeight - a.blockHeight)
+}
+
+// P2P transaction output values are DASH with eight decimals.
+function outputDuffs(value: string): bigint {
+  const [whole, fraction = ''] = value.split('.')
+  return BigInt(whole || '0') * DUFFS_PER_DASH + BigInt(fraction.padEnd(8, '0'))
+}
+
+function coinbasePayoutDuffs(tx: Transaction, addresses: Set<string>): bigint {
+  return tx.vout
+    .filter(output => addresses.has(output.address))
+    .reduce((sum, output) => sum + outputDuffs(output.value), 0n)
+}
+
+const unixSeconds = (date: Date): number => Math.floor(date.getTime() / 1000)
 
 // Reads wallet info from the local SQL database populated by SPV cfilter
 // sync. Only knows about txs that touched our addresses.
@@ -148,10 +177,57 @@ export class P2PWalletProvider implements WalletProvider {
     const coins = filter === 'collateral'
       ? new Map((await this.getWalletUtxos()).map(({txId, vOut, address}) => [`${txId}:${vOut}`, address]))
       : new Map<string, string>()
-    return list
+    const nodes = list
       .map(node => node.collateralAddress != null ? node
         : {...node, collateralAddress: coins.get(`${node.collateralTxid}:${node.collateralVout}`) ?? null})
       .filter(node => nodeKeyValues(filter, node).some(key => wanted.has(key)))
+    if (nodes.length === 0) return nodes
+    const transactions = await this.transactionDAO.getTransactionsByWallet(this.walletId)
+    return nodes.map(node => {
+      const [last] = nodePayouts(payoutAddresses(node), transactions)
+      return {
+        ...node,
+        posePenaltyScore: node.posePenaltyScore ?? (node.status === 'ENABLED' && node.type !== 'Evo' ? 0 : null),
+        lastPaidBlock: node.lastPaidBlock ?? last?.blockHeight ?? null,
+        lastPaidTime: node.lastPaidTime ?? (last == null ? null : unixSeconds(last.date)),
+      }
+    })
+  }
+
+  async getMasternodeHistory(proTxHash: string): Promise<MasternodeHistory | null> {
+    const list = this.walletSyncService.getMasternodeList(this.network)
+    if (list == null) return null
+    const hash = proTxHash.toLowerCase()
+    const node = list.find(entry => entry.proTxHash.toLowerCase() === hash)
+    const transactions = await this.transactionDAO.getTransactionsByWallet(this.walletId)
+    let payouts: MasternodeHistory['payouts'] = []
+    if (node != null) {
+      const addresses = payoutAddresses(node)
+      payouts = nodePayouts(addresses, transactions).map(tx => ({
+        txid: tx.txid,
+        blockHeight: tx.blockHeight,
+        time: unixSeconds(tx.date),
+        amountDuffs: coinbasePayoutDuffs(tx, addresses),
+      }))
+    }
+    const byTxid = new Map(transactions.map(tx => [tx.txid, tx]))
+    const providerTransactions: MasternodeHistory['providerTransactions'] = []
+    for (const raw of await this.transactionDAO.getRawSpecialTransactions(this.walletId)) {
+      try {
+        const tx = SDKTransaction.fromBytes(raw)
+        const type = coreTransactionType(raw)
+        const txid = tx.hash().toLowerCase()
+        const local = byTxid.get(txid)
+        if (type == null || !type.startsWith('PROVIDER_') || local == null || local.blockHeight <= 0) continue
+        const payload = tx.extraPayload as {proTxHash?: string} | undefined
+        const matches = type === 'PROVIDER_REGISTRATION'
+          ? txid === hash
+          : payload?.proTxHash?.toLowerCase() === hash
+        if (matches) providerTransactions.push({txid, type, blockHeight: local.blockHeight, time: unixSeconds(local.date)})
+      } catch {}
+    }
+    providerTransactions.sort((a, b) => b.blockHeight - a.blockHeight)
+    return {proTxHash: hash, payouts, providerTransactions}
   }
 
   async getMasternodeSnapshot(): Promise<MasternodeNetworkSnapshot | null> {

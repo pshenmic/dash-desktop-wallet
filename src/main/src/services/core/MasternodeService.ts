@@ -31,6 +31,7 @@ import {
   MasternodeRegistrarUpdate,
   MasternodeRegistration,
   MasternodeRegistrationPlan,
+  MasternodeHistory,
   MasternodeRegistrationPreview,
   MasternodeRegistrationResult,
   MasternodeServiceUpdate,
@@ -178,6 +179,16 @@ export class MasternodeService {
       provider.getWalletTransactions(),
     ])
     return snapshot == null ? null : computeMasternodeStats(snapshot, transactions)
+  }
+
+  async getHistory(walletId: string, proTxHash: string): Promise<MasternodeHistory | null> {
+    const wallet = await requireWallet(this.walletDAO, walletId)
+    requireProTxHash(proTxHash)
+    if (!this.listed.has(walletId)) await this.discover(walletId)
+    const node = this.listed.get(walletId)?.find(({proTxHash: hash}) =>
+      hash.toLowerCase() === proTxHash.toLowerCase())
+    const provider = this.providers.forWallet(walletId, wallet.network)
+    return provider.getMasternodeHistory(proTxHash, node?.payeeAddress ?? null)
   }
 
   // What the screen reads: this run's list once it has one, otherwise the rows a

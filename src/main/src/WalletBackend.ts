@@ -30,6 +30,7 @@ import { GetTransactionsHandler } from './api/wallet/getTransactions'
 import { GetIdentitiesHandler } from './api/wallet/getIdentities'
 import { GetMasternodesHandler } from './api/masternodes/getMasternodes'
 import { GetMasternodeStatsHandler } from './api/masternodes/getMasternodeStats'
+import { GetMasternodeHistoryHandler } from './api/masternodes/getMasternodeHistory'
 import { GetMasternodeCollateralsHandler } from './api/masternodes/getMasternodeCollaterals'
 import { GetImportedMasternodeKeysHandler } from './api/masternodes/getImportedMasternodeKeys'
 import { GetUnmatchedImportedMasternodeKeysHandler } from './api/masternodes/getUnmatchedImportedMasternodeKeys'
@@ -235,6 +236,7 @@ export class WalletBackend {
     registerHandler('getIdentities', new GetIdentitiesHandler(this.identityService).handle)
     registerHandler('getMasternodes', new GetMasternodesHandler(this.masternodeService).handle)
     registerHandler('getMasternodeStats', new GetMasternodeStatsHandler(this.masternodeService).handle)
+    registerHandler('getMasternodeHistory', new GetMasternodeHistoryHandler(this.masternodeService).handle)
     registerHandler('getMasternodeCollaterals', new GetMasternodeCollateralsHandler(this.masternodeService).handle)
     registerHandler('getImportedMasternodeKeys', new GetImportedMasternodeKeysHandler(this.masternodeService).handle)
     registerHandler('getUnmatchedImportedMasternodeKeys', new GetUnmatchedImportedMasternodeKeysHandler(this.masternodeService).handle)

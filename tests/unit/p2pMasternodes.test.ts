@@ -1,12 +1,14 @@
 import {describe, expect, it} from 'vitest'
 import {OutPoint, Script, Transaction as SDKTransaction, TransactionType} from 'dash-core-sdk'
 import {ProRegTX} from 'dash-core-sdk/src/types/ExtraPayload/ProRegTX.js'
+import {ProUpServTx} from 'dash-core-sdk/src/types/ExtraPayload/ProUpServTx.js'
 import {P2PWalletProvider} from '../../src/main/src/providers/P2PWalletProvider'
 import type {TransactionDAO} from '../../src/main/src/database/TransactionDAO'
 import type {AddressDAO} from '../../src/main/src/database/AddressDAO'
 import type {WalletSyncService} from '../../src/main/src/services/core/WalletSyncService'
 import type {CorePrevOutService} from '../../src/main/src/services/core/CorePrevOutService'
 import type {NetworkMasternode} from '../../src/main/src/types/Masternode'
+import type {Transaction, TransactionOutput} from '../../src/main/src/types/Transaction'
 
 function node(proTxHash: string, fields: Partial<NetworkMasternode> = {}): NetworkMasternode {
   return {
@@ -27,10 +29,34 @@ const rawProRegTx = (platformNodeId: string): Uint8Array => {
   return new SDKTransaction(undefined, undefined, undefined, 3, TransactionType.TRANSACTION_PROVIDER_REGISTER, payload).bytes()
 }
 
+const rawServiceUpdate = (proTxHash: string): Uint8Array => {
+  const payload = new ProUpServTx(2, 0, proTxHash, '1.2.3.4', 19999, new Script(), '00'.repeat(32),
+    undefined, undefined, undefined, '')
+  return new SDKTransaction(undefined, undefined, undefined, 3, TransactionType.TRANSACTION_PROVIDER_UPDATE_SERVICE, payload).bytes()
+}
+
+const blockTime = (blockHeight: number): number => 1_700_000_000 + blockHeight * 150
+
+const output = (n: number, address: string, value: string): TransactionOutput =>
+  ({n, address, value, spentTxId: '', spentIndex: 0, spentHeight: 0})
+
+const walletTx = (
+  txid: string,
+  blockHeight: number,
+  vout: TransactionOutput[],
+  fields: Partial<Transaction> = {},
+): Transaction => ({
+  address: '', type: 'COINBASE', direction: 1, inAmount: 0n, outAmount: 0n, transferAmount: 0n,
+  usdAmount: '0.0', date: new Date(blockTime(blockHeight) * 1000), size: 200, blockHeight,
+  status: 'Pending', walletId: 'w1', confirmations: 0, txid, vin: [], vout,
+  instantLocked: false, chainlocked: false, isLocal: false, ...fields,
+})
+
 const provider = (
   list: NetworkMasternode[] | null,
   rawSpecial: Uint8Array[] = [],
   phase: 'synced' | 'syncing' = 'synced',
+  walletTransactions: Transaction[] = [],
 ): P2PWalletProvider => {
   const walletSyncService = {
     getMasternodeList: () => list,
@@ -48,6 +74,7 @@ const provider = (
     getUtxosByAddresses: async () => [{txid: 'c'.repeat(64), vout: 0, satoshis: '100000000000', address: OURS, height: 5, blockTime: 0}],
     getLockedOutpoints: async () => [],
     getRawSpecialTransactions: async () => rawSpecial,
+    getTransactionsByWallet: async () => walletTransactions,
   } as unknown as TransactionDAO
   return new P2PWalletProvider(transactionDAO, 'w1', walletSyncService, addressDAO, {} as CorePrevOutService, 'testnet')
 }
@@ -56,6 +83,7 @@ describe('masternodes from the p2p list', () => {
   it('has no answer before the first proven list arrives', async () => {
     expect(await provider(null).getMasternodes('voting', ['yvoting'])).toBeNull()
     expect(await provider(null).getMasternodeSnapshot()).toBeNull()
+    expect(await provider(null).getMasternodeHistory('a'.repeat(64))).toBeNull()
   })
 
   it('summarizes network node types and statuses from the list', async () => {
@@ -100,5 +128,73 @@ describe('masternodes from the p2p list', () => {
   it('has no platform answer before the list or a full scan', async () => {
     expect(await provider(null).getRegisteredPlatformNodeIds()).toBeNull()
     expect(await provider([node('a')], [], 'syncing').getRegisteredPlatformNodeIds()).toBeNull()
+  })
+
+  it('fills the last payout and an enabled regular penalty score from coinbases', async () => {
+    const a = 'a'.repeat(64)
+    const b = 'b'.repeat(64)
+    const c = 'c'.repeat(64)
+    const list = [
+      node(a, {payeeAddress: 'ypayee', ownerAddress: 'yowner'}),
+      node(b, {status: 'POSE_BANNED', payeeAddress: 'ynone', ownerAddress: 'yowner'}),
+      node(c, {type: 'Evo', payeeAddress: 'ynone', ownerAddress: 'yowner'}),
+    ]
+    const transactions = [
+      walletTx('p1', 20, [output(0, 'yminer', '1.00000000'), output(1, 'ypayee', '2.50000000')]),
+      walletTx('p2', 30, [output(0, 'yminer', '1.00000000'), output(1, 'ypayee', '2.50000000')]),
+      // Owner and voting keys may not receive a node's payout.
+      walletTx('p3', 40, [output(0, 'yminer', '1.00000000'), output(1, 'yowner', '2.50000000')]),
+    ]
+
+    const found = await provider(list, [], 'synced', transactions).getMasternodes('owner', ['yowner'])
+
+    expect(found!.map(({proTxHash, posePenaltyScore, lastPaidBlock, lastPaidTime}) =>
+      [proTxHash, posePenaltyScore, lastPaidBlock, lastPaidTime])).toEqual([
+      [a, 0, 30, blockTime(30)],
+      [b, null, null, null],
+      [c, null, null, null],
+    ])
+  })
+
+  it('answers coinbase payouts and matching local provider transactions newest first', async () => {
+    const registration = rawProRegTx('302f2615e6955cce8ed3cff81e8011bfd3a2991f')
+    const hash = SDKTransaction.fromBytes(registration).hash()
+    const update = rawServiceUpdate(hash)
+    const otherUpdate = rawServiceUpdate('cd'.repeat(32))
+    const updateTxid = SDKTransaction.fromBytes(update).hash()
+    const otherTxid = SDKTransaction.fromBytes(otherUpdate).hash()
+    const transactions = [
+      walletTx('p1', 10, [output(0, 'yminer', '1.00000000'), output(1, 'ypayee', '1.00000000')]),
+      walletTx('p2', 20, [
+        output(0, '', '0.00000000'),
+        output(1, 'ypayee', '2.50000000'),
+        output(2, 'yshare', '0.25000000'),
+        output(3, 'yminer', '1.00000000'),
+      ]),
+      walletTx('p3', 25, [output(0, 'yminer', '1.00000000'), output(1, 'yother', '1.00000000')]),
+      walletTx('p4', 0, [output(0, 'yminer', '1.00000000'), output(1, 'ypayee', '1.00000000')]),
+      walletTx(hash, 12, [], {type: 'PROVIDER_REGISTRATION'}),
+      walletTx(updateTxid, 15, [], {type: 'PROVIDER_UPDATE_SERVICE'}),
+      walletTx(otherTxid, 16, [], {type: 'PROVIDER_UPDATE_SERVICE'}),
+    ]
+
+    const history = await provider(
+      [node(hash, {payeeAddress: 'ypayee', shares: [{ownerAddress: 'yshare', amountDuffs: 20000000000n}]})],
+      [registration, update, otherUpdate],
+      'synced',
+      transactions,
+    ).getMasternodeHistory(hash.toUpperCase())
+
+    expect(history).toEqual({
+      proTxHash: hash,
+      payouts: [
+        {txid: 'p2', blockHeight: 20, time: blockTime(20), amountDuffs: 275_000_000n},
+        {txid: 'p1', blockHeight: 10, time: blockTime(10), amountDuffs: 100_000_000n},
+      ],
+      providerTransactions: [
+        {txid: updateTxid, type: 'PROVIDER_UPDATE_SERVICE', blockHeight: 15, time: blockTime(15)},
+        {txid: hash, type: 'PROVIDER_REGISTRATION', blockHeight: 12, time: blockTime(12)},
+      ],
+    })
   })
 })

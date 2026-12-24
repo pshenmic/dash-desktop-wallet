@@ -247,6 +247,13 @@ interface MasternodeStatsDTO {
   walletLastRewardBlock: number | null
 }
 
+// Mirrors MasternodeHistory in src/main/src/types/Masternode.
+interface MasternodeHistoryDTO {
+  proTxHash: string
+  payouts: {txid: string; blockHeight: number; time: number; amountDuffs: bigint}[]
+  providerTransactions: {txid: string; type: string; blockHeight: number; time: number}[]
+}
+
 interface PaymentRequestDTO {
   id: number
   walletId: string
@@ -484,6 +491,7 @@ declare global {
       getIdentities: (walletId: string) => Promise<unknown>
       getMasternodes: (walletId: string) => Promise<MasternodeDTO[] | null>
       getMasternodeStats: (walletId: string) => Promise<MasternodeStatsDTO | null>
+      getMasternodeHistory: (walletId: string, proTxHash: string) => Promise<MasternodeHistoryDTO | null>
       getMasternodeIdentities: (walletId: string) => Promise<MasternodeIdentityInfoDTO[]>
       getMasternodeCollaterals: (walletId: string) => Promise<MasternodeCollateralDTO[]>
       getImportedMasternodeKeys: (walletId: string) => Promise<ImportedMasternodeKeyDTO[]>

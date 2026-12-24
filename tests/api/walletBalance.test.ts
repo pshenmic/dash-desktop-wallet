@@ -25,6 +25,7 @@ const providerStub = (walletBalance: bigint): WalletProvider => ({
   nextUnusedAddress: async () => '',
   getMasternodes: async () => null,
   getMasternodeSnapshot: async () => null,
+  getMasternodeHistory: async () => null,
   getRegisteredPlatformNodeIds: async () => null,
   watchMasternodes: async () => [],
   getProposals: async () => null,

@@ -35,6 +35,7 @@ function node(proTxHash: string, fields: Partial<NetworkMasternode> = {}): Netwo
 
 // Each watchMasternodes call, as [owned, fresh] proTxHashes.
 let watched: string[][][] = []
+let historyCalls: Array<[string, string | null]> = []
 
 // A masternode list answering the same OR-of-values search the Dashscan filters run.
 // `follows` is a source that rescans a fresh node from its registration (p2p),
@@ -50,6 +51,10 @@ function source(
     getWalletUtxos: async () => utxos,
     getWalletTransactions: async () => transactions,
     getMasternodeSnapshot: async () => snapshot,
+    getMasternodeHistory: async (proTxHash: string, payeeAddress?: string | null) => {
+      historyCalls.push([proTxHash, payeeAddress ?? null])
+      return null
+    },
     getMasternodes: async (filter: MasternodeKeyFilter, values: string[]) => {
       if (list instanceof Error) throw list
       return list?.filter(entry => nodeKeyValues(filter, entry).some(key => values.includes(key))) ?? null
@@ -93,6 +98,7 @@ describe('MasternodeService.discover', () => {
     masternodes = newService()
     masternodeIdentities = new MasternodeIdentityDAO(wired.knex)
     watched = []
+    historyCalls = []
   })
 
   // A service that shares the database but none of the previous run's memory.
@@ -353,6 +359,15 @@ describe('MasternodeService.discover', () => {
   it('answers null statistics while the provider has no list', async () => {
     current = source(null)
     await expect(masternodes.getStats(walletId)).resolves.toBeNull()
+  })
+
+  it('passes the discovered node payee to the history provider', async () => {
+    const hash = 'ab'.repeat(32)
+    current = source([node(hash, {ownerAddress: key('owner', 0), payeeAddress: 'Xpayee'})])
+
+    await masternodes.getHistory(walletId, hash.toUpperCase())
+
+    expect(historyCalls).toEqual([[hash.toUpperCase(), 'Xpayee']])
   })
 
   it('checks and imports public addresses and operator keys watch-only without a password', async () => {

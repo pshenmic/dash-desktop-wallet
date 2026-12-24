@@ -397,6 +397,13 @@ export interface MasternodeStatsDto {
   walletLastRewardBlock: number | null
 }
 
+// getMasternodeHistory: null while the provider cannot give the network list.
+export interface MasternodeHistoryDto {
+  proTxHash: string
+  payouts: {txid: string; blockHeight: number; time: number; amountDuffs: bigint}[]
+  providerTransactions: {txid: string; type: string; blockHeight: number; time: number}[]
+}
+
 export type MasternodeIdentityRole = 'owner' | 'voter'
 
 // Not seed-derived, so no index or derivation path; empty until Platform indexes the registration.

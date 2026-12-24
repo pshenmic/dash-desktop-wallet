@@ -100,6 +100,7 @@ export const apiDefinitions = (ipcRenderer) => ({
   getIdentities: (walletId: string) => ipcRenderer.invoke('getIdentities', walletId),
   getMasternodes: (walletId: string) => ipcRenderer.invoke('getMasternodes', walletId),
   getMasternodeStats: (walletId: string) => ipcRenderer.invoke('getMasternodeStats', walletId),
+  getMasternodeHistory: (walletId: string, proTxHash: string) => ipcRenderer.invoke('getMasternodeHistory', walletId, proTxHash),
   getMasternodeIdentities: (walletId: string) => ipcRenderer.invoke('getMasternodeIdentities', walletId),
   getMasternodeCollaterals: (walletId: string) => ipcRenderer.invoke('getMasternodeCollaterals', walletId),
   getImportedMasternodeKeys: (walletId: string) => ipcRenderer.invoke('getImportedMasternodeKeys', walletId),

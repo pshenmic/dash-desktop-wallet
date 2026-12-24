@@ -37,6 +37,7 @@ const providerStub = (utxos: UTXO[], ready = true): WalletProvider => ({
   nextUnusedAddress: async () => '',
   getMasternodes: async () => null,
   getMasternodeSnapshot: async () => null,
+  getMasternodeHistory: async () => null,
   getRegisteredPlatformNodeIds: async () => null,
   watchMasternodes: async () => [],
   getProposals: async () => null,

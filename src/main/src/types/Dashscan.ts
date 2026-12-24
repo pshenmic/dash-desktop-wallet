@@ -56,9 +56,8 @@ export interface DashscanTransaction {
   chainLocked: boolean
   coinjoin: boolean
   multisig: boolean
-  // The decoded special-transaction payload. Only a ProRegTx's platform node id
-  // is read here; a regular transaction carries null.
-  extraPayload?: { platformNodeID?: string } | null
+  // The decoded special-transaction payload; a regular transaction carries null.
+  extraPayload?: { platformNodeID?: string; proTxHash?: string } | null
 }
 
 export interface DashscanUTXO {

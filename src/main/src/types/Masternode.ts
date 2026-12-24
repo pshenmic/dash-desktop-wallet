@@ -218,6 +218,12 @@ export interface MasternodeStats {
   walletLastRewardBlock: number | null
 }
 
+export interface MasternodeHistory {
+  proTxHash: string
+  payouts: {txid: string; blockHeight: number; time: number; amountDuffs: bigint}[]
+  providerTransactions: {txid: string; type: string; blockHeight: number; time: number}[]
+}
+
 // publicKey is what the list carries for the role: the address for owner and
 // voting, the hex public key for operator. hasPrivateKey is true when the
 // secret is stored, which is what lets a key sign.
