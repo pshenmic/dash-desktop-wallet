@@ -323,4 +323,13 @@ export const apiDefinitions = (ipcRenderer) => ({
       ipcRenderer.removeListener('deep-link-uri', listener)
     }
   },
+  getWalletConnectStatus: (walletId?: string | null) => ipcRenderer.invoke('getWalletConnectStatus', walletId),
+  setWalletConnectConfig: (update: { enabled?: boolean; projectId?: string | null }) => ipcRenderer.invoke('setWalletConnectConfig', update),
+  pairWalletConnectUri: (walletId: string, uri: string) => ipcRenderer.invoke('pairWalletConnectUri', walletId, uri),
+  approveWalletConnectProposal: (walletId: string, handle: string, identityIds?: string[]) => ipcRenderer.invoke('approveWalletConnectProposal', walletId, handle, identityIds),
+  rejectWalletConnectProposal: (handle: string) => ipcRenderer.invoke('rejectWalletConnectProposal', handle),
+  disconnectWalletConnectSession: (walletId: string, topic: string) => ipcRenderer.invoke('disconnectWalletConnectSession', walletId, topic),
+  getWalletConnectSessions: (walletId: string) => ipcRenderer.invoke('getWalletConnectSessions', walletId),
+  getPendingWalletConnectRequests: (walletId: string) => ipcRenderer.invoke('getPendingWalletConnectRequests', walletId),
+  respondWalletConnectRequest: (walletId: string, params: { topic: string; id: number; approved: boolean; identityId?: string; password?: string }) => ipcRenderer.invoke('respondWalletConnectRequest', walletId, params),
 })

@@ -5,6 +5,7 @@ import {SelectWallet} from '../../src/main/src/api/wallet/selectWallet'
 import {WalletService} from '../../src/main/src/services/wallet/WalletService'
 import {CoreDiscoveryService} from '../../src/main/src/services/core/CoreDiscoveryService'
 import type {MasternodeService} from '../../src/main/src/services/core/MasternodeService'
+import type {WalletConnectService} from '../../src/main/src/services/platform/WalletConnectService'
 import {ApplicationService} from '../../src/main/src/services/app/ApplicationService'
 import {WalletDAO} from '../../src/main/src/database/WalletDAO'
 import {harness, PASSWORD, VALID_SEEDPHRASE} from './harness'
@@ -34,7 +35,12 @@ describe('connection type switch', () => {
 
   it('refreshes nodes after loading the selected wallet addresses', async () => {
     const walletId = await createWalletHandler.handle(null as never, VALID_SEEDPHRASE, 'testnet', PASSWORD)
-    const select = new SelectWallet(walletService, discovery, {rediscover: rediscoverNodes} as unknown as MasternodeService)
+    const select = new SelectWallet(
+      walletService,
+      discovery,
+      {rediscover: rediscoverNodes} as unknown as MasternodeService,
+      {handleWalletSwitch: vi.fn().mockResolvedValue(undefined)} as unknown as WalletConnectService,
+    )
     await select.handle(null as never, walletId)
     await vi.waitFor(() => expect(rediscoverNodes).toHaveBeenCalledWith(walletId))
   })

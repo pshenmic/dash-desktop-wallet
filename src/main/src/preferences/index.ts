@@ -4,6 +4,7 @@ import {GeneralPreferences, GeneralPreferencesJSON, GeneralPreferencesSchema} fr
 import {NetworkPreferences, NetworkPreferencesSchema, renameLegacyPeerFields} from "./network";
 import {SecurityPreferences, SecurityPreferencesSchema} from "./security";
 import {BackupPreferences, BackupPreferencesSchema} from "./backup";
+import {WalletConnectPreferences, WalletConnectPreferencesSchema} from "./walletConnect";
 import {describePreferenceChanges} from '../utils/preferenceChanges'
 import {Logger} from '../utils/logger'
 
@@ -14,12 +15,13 @@ export const PreferencesSchema = z.object({
   network: NetworkPreferencesSchema,
   security: SecurityPreferencesSchema.default(() => SecurityPreferences.default().toJSON()),
   backup: BackupPreferencesSchema.optional(),
+  walletConnect: WalletConnectPreferencesSchema.optional(),
 })
 
 export type PreferencesJSON = z.infer<typeof PreferencesSchema> & { version: number }
 
 export class Preferences {
-  static readonly CURRENT_VERSION = 13
+  static readonly CURRENT_VERSION = 14
 
   // =====================================================
   // ANY CHANGES IN PREFERENCES REQUIRE BUMP VERSION ABOVE
@@ -30,6 +32,7 @@ export class Preferences {
 
   security!: SecurityPreferences
   backup!: BackupPreferences
+  walletConnect!: WalletConnectPreferences
 
   private path: string | null = null
 
@@ -143,6 +146,11 @@ export class Preferences {
       ? BackupPreferences.fromObject(rawBackup.data)
       : defaults.backup
 
+    const rawWalletConnect = WalletConnectPreferencesSchema.safeParse(raw.walletConnect)
+    instance.walletConnect = rawWalletConnect.success
+      ? WalletConnectPreferences.fromObject(rawWalletConnect.data)
+      : defaults.walletConnect
+
     return instance
   }
 
@@ -161,6 +169,7 @@ export class Preferences {
       network: this.network.toJSON(),
       security: this.security.toJSON(),
       backup: this.backup.toJSON(),
+      walletConnect: this.walletConnect.toJSON(),
     }
   }
 
@@ -178,8 +187,12 @@ export class Preferences {
     }
 
     const changes = describePreferenceChanges(
-      {general: this.general, network: this.network, security: this.security, backup: this.backup},
-      {...parsed.data, backup: parsed.data.backup ?? this.backup.toJSON()},
+      {general: this.general, network: this.network, security: this.security, backup: this.backup, walletConnect: this.walletConnect},
+      {
+        ...parsed.data,
+        backup: parsed.data.backup ?? this.backup.toJSON(),
+        walletConnect: parsed.data.walletConnect ?? this.walletConnect.toJSON(),
+      },
     )
 
     this.general = GeneralPreferences.fromObject(parsed.data.general)
@@ -187,6 +200,9 @@ export class Preferences {
     this.security = SecurityPreferences.fromObject(parsed.data.security)
     if (parsed.data.backup !== undefined) {
       this.backup = BackupPreferences.fromObject(parsed.data.backup)
+    }
+    if (parsed.data.walletConnect !== undefined) {
+      this.walletConnect = WalletConnectPreferences.fromObject(parsed.data.walletConnect)
     }
 
     if (changes.length > 0) log.info(`changed — ${changes.join('; ')}`)
@@ -211,6 +227,7 @@ export class Preferences {
     instance.network = NetworkPreferences.default()
     instance.security = SecurityPreferences.default()
     instance.backup = BackupPreferences.default()
+    instance.walletConnect = WalletConnectPreferences.default()
 
     return instance
   }

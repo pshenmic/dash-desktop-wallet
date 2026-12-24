@@ -165,6 +165,7 @@ export function buildMenuTemplate({
         cmd('Peers', 'tools-peers', { accelerator: 'CmdOrCtrl+Shift+P', locked: true }),
         cmd('Wallet Repair', 'tools-repair', { accelerator: 'CmdOrCtrl+Shift+R', locked: true }),
         cmd('Address Book', 'tools-address-book', { locked: true }),
+        cmd('WalletConnect', 'tools-walletconnect', { locked: true }),
         { type: 'separator' },
         cmd('Connection Settings', 'connection-settings'),
         cmd('Application Logs', 'application-logs'),

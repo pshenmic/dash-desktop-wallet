@@ -1615,3 +1615,87 @@ export interface NodeInfo {
   topWarning: NodeWarning | null
   lastError: string | null
 }
+
+export type WalletConnectVerifyStatus = 'unverified' | 'verified' | 'domainMismatch' | 'scam'
+
+export type WalletConnectConfigSource = 'preference' | 'env' | 'none'
+
+export interface WalletConnectMetadataDto {
+  name: string
+  description: string
+  url: string
+  icons: string[]
+}
+
+export interface WalletConnectProposalDto {
+  handle: string
+  id: number
+  pairingTopic: string
+  requiredNamespaces: Record<string, { chains?: string[]; methods?: string[]; events?: string[] }>
+  optionalNamespaces: Record<string, { chains?: string[]; methods?: string[]; events?: string[] }>
+  relays: Array<{ protocol: string; data?: string }>
+  proposer: { publicKey: string; metadata: WalletConnectMetadataDto }
+  chains: string[]
+  methods: string[]
+  expiryTimestamp: number
+  verifyStatus: WalletConnectVerifyStatus
+}
+
+export interface WalletConnectSessionDto {
+  walletId: string
+  topic: string
+  peerName: string
+  peerUrl: string
+  peerDescription: string
+  peerIcon: string | null
+  chains: string[]
+  methods: string[]
+  expiry: number
+  createdAt: number
+}
+
+export interface WalletConnectPendingRequestDto {
+  id: number
+  topic: string
+  walletId: string
+  chainId: string
+  method: string
+  params: unknown
+  appConnectUri: string | null
+  peer: WalletConnectMetadataDto
+  expiresAt: number
+}
+
+export interface WalletConnectStatusDto {
+  supported: boolean
+  enabled: boolean
+  configured: boolean
+  connected: boolean
+  projectIdSource: WalletConnectConfigSource
+  hasProjectId: boolean
+  projectIdPreview: string | null
+  relayUrl: string
+  activeNetwork: Network | null
+  sessionCount: number
+  pendingProposals: WalletConnectProposalDto[]
+  pendingRequests: WalletConnectPendingRequestDto[]
+  lastError: string | null
+}
+
+export interface WalletConnectConfigUpdateDto {
+  enabled?: boolean
+  projectId?: string | null
+}
+
+export interface WalletConnectPairResultDto {
+  topic: string
+  proposal: WalletConnectProposalDto | null
+}
+
+export interface WalletConnectRespondParamsDto {
+  topic: string
+  id: number
+  approved: boolean
+  identityId?: string
+  password?: string
+}

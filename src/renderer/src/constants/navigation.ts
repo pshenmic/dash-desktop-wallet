@@ -1,6 +1,7 @@
 import { DAO_ROUTE } from './dao'
 import { MASTERNODES_ROUTE } from './masternodes'
 import { TOOLS_ROUTE } from './tools'
+import { WALLETCONNECT_ROUTE } from './walletConnect'
 
 export interface NavItem {
   id: string
@@ -73,6 +74,11 @@ export const navGroups: NavGroup[] = [
         id: 'tools',
         label: 'Tools',
         to: TOOLS_ROUTE
+      },
+      {
+        id: 'walletconnect',
+        label: 'WalletConnect',
+        to: WALLETCONNECT_ROUTE
       },
       {
         id: 'shielded',

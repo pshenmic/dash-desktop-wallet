@@ -36,6 +36,7 @@ export const NAV_ITEM_COMMANDS: Partial<Record<string, AppMenuCommand>> = {
   identities: 'go-identities',
   dashpay: 'go-dashpay',
   tools: 'go-tools',
+  walletconnect: 'tools-walletconnect',
   settings: 'open-settings',
 }
 

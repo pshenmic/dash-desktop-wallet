@@ -881,7 +881,7 @@ type AppMenuCommand =
   | 'zoom-in' | 'zoom-out' | 'zoom-reset'
   | 'go-dashboard' | 'go-transactions' | 'go-send' | 'go-receive' | 'go-addresses'
   | 'go-identities' | 'go-dashpay' | 'go-tools' | 'go-back' | 'go-forward'
-  | 'tools-sign-verify' | 'tools-psbt' | 'tools-console' | 'tools-information' | 'tools-peers' | 'tools-repair' | 'tools-address-book'
+  | 'tools-sign-verify' | 'tools-psbt' | 'tools-console' | 'tools-information' | 'tools-peers' | 'tools-repair' | 'tools-address-book' | 'tools-walletconnect'
   | 'connection-settings' | 'application-logs' | 'toggle-advanced-mode' | 'about'
 
 type AppMenuState = {
@@ -1206,6 +1206,15 @@ declare global {
       listStashedLinks: (network: Network) => Promise<unknown[]>
       inspectInvitation: (walletId: string, input: string) => Promise<unknown>
       claimInvitation: (walletId: string, input: string, desiredUsername: string | null, password: string) => Promise<unknown>
+      getWalletConnectStatus: (walletId?: string | null) => Promise<unknown>
+      setWalletConnectConfig: (update: { enabled?: boolean; projectId?: string | null }) => Promise<unknown>
+      pairWalletConnectUri: (walletId: string, uri: string) => Promise<unknown>
+      approveWalletConnectProposal: (walletId: string, handle: string, identityIds?: string[]) => Promise<unknown>
+      rejectWalletConnectProposal: (handle: string) => Promise<void>
+      disconnectWalletConnectSession: (walletId: string, topic: string) => Promise<void>
+      getWalletConnectSessions: (walletId: string) => Promise<unknown[]>
+      getPendingWalletConnectRequests: (walletId: string) => Promise<unknown[]>
+      respondWalletConnectRequest: (walletId: string, params: { topic: string; id: number; approved: boolean; identityId?: string; password?: string }) => Promise<void>
     }
     darkMode: {
       get: () => Promise<boolean>

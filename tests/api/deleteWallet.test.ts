@@ -27,6 +27,7 @@ const rows = (walletId: string): Record<string, Record<string, unknown>> => ({
   platform_node_keys: {wallet_id: walletId, key_index: 0, public_key: Buffer.from([1]), encrypted_private_key: 'x'},
   dashpay_notifications: {wallet_id: walletId, id: `notif-${walletId}`, identity_id: `id-${walletId}`, kind: 'contact_request', title: 'Request', body: 'Body', created_at: 1},
   app_connect_grants: {wallet_id: walletId, id: `grant-${walletId}`, identity_id: `id-${walletId}`, app_name: 'App', key_ids_json: '[6]', status: 'active', created_at: 1},
+  walletconnect_sessions: {wallet_id: walletId, topic: `topic-${walletId}`, peer_name: 'dApp', chains_json: '[]', methods_json: '[]', encrypted_session_blob: 'ss:blob', expiry: 9999999999, created_at: 1},
 })
 
 // Discovered rather than listed, so a table added later shows up here even

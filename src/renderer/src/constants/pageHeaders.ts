@@ -88,6 +88,10 @@ export const PAGE_HEADERS = {
     title: 'Tools',
     subtitle: 'Sign and verify Dash messages and inspect wallet utilities.',
   },
+  walletConnect: {
+    title: 'WalletConnect',
+    subtitle: 'Pair dApps and manage active WalletConnect v2 sessions.',
+  },
   proposalDetail: {
     back: 'Back to Proposals',
   },
