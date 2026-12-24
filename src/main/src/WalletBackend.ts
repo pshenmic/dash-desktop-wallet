@@ -11,6 +11,9 @@ import { PlatformTransactionDAO } from './database/PlatformTransactionDAO'
 import { IdentityDAO } from './database/IdentityDAO'
 import { MasternodeKeyDAO } from './database/MasternodeKeyDAO'
 import { DashPayCache } from './database/DashPayCache'
+import { DashPayNotificationDAO } from './database/DashPayNotificationDAO'
+import { AppConnectDAO } from './database/AppConnectDAO'
+import { StashedLinkDAO } from './database/StashedLinkDAO'
 import { TransactionDAO } from './database/TransactionDAO'
 import { TransactionNoteDAO } from './database/TransactionNoteDAO'
 import { ContactDAO } from './database/ContactDAO'
@@ -65,6 +68,23 @@ import { GetDashPayContactsHandler } from './api/wallet/getDashPayContacts'
 import { SendDashPayContactRequestHandler } from './api/wallet/sendDashPayContactRequest'
 import { SendDashPayPaymentHandler } from './api/wallet/sendDashPayPayment'
 import { GetDashPayPaymentsHandler } from './api/wallet/getDashPayPayments'
+import { GetDashPayProfileHandler } from './api/dashpay/getDashPayProfile'
+import { UpdateDashPayProfileHandler } from './api/dashpay/updateDashPayProfile'
+import { FetchAvatarPreviewHandler } from './api/dashpay/fetchAvatarPreview'
+import { GetTipAddressesHandler } from './api/dashpay/getTipAddresses'
+import { SetTipAddressHandler } from './api/dashpay/setTipAddress'
+import { GetDashPayNotificationsHandler } from './api/dashpay/getDashPayNotifications'
+import { MarkDashPayNotificationsReadHandler } from './api/dashpay/markDashPayNotificationsRead'
+import { InspectAppConnectUriHandler } from './api/dashpay/inspectAppConnectUri'
+import { ApproveAppConnectHandler } from './api/dashpay/approveAppConnect'
+import { GetConnectedAppsHandler } from './api/dashpay/getConnectedApps'
+import { DisconnectAppHandler } from './api/dashpay/disconnectApp'
+import { StashDashPayLinkHandler } from './api/dashpay/stashDashPayLink'
+import { ListStashedLinksHandler } from './api/dashpay/listStashedLinks'
+import { InspectInvitationHandler } from './api/dashpay/inspectInvitation'
+import { ClaimInvitationHandler } from './api/dashpay/claimInvitation'
+import { AvatarService } from './services/platform/AvatarService'
+import { DashPaySocialService } from './services/platform/DashPaySocialService'
 import {GetIdentityBalance} from "./api/wallet/getIdentityBalance";
 import {GetIdentityNonce} from "./api/wallet/getIdentityNonce";
 import {GetPlatformAddressesHandler} from "./api/wallet/getPlatformAddresses";
@@ -259,6 +279,7 @@ export class WalletBackend {
   private consoleService?: ConsoleService
   private backupService?: BackupService
   private identityService?: IdentityService
+  private dashPaySocialService?: DashPaySocialService
   private logService?: LogService
   private securityService?: SecurityService
   private pendingSystemLockListener?: (reason: SystemPowerLockReason) => void
@@ -281,7 +302,7 @@ export class WalletBackend {
   private identityDAO?: IdentityDAO
 
   private initHandlers(): void {
-    if (!this.walletService || !this.transactionNoteService || !this.platformAddressService || !this.platformHistoryService || !this.platformTransferService || !this.feeService || !this.applicationService || !this.walletSyncService || !this.ratesService || !this.contactService || !this.shieldedService || !this.assetLockService || !this.addressDAO || !this.walletDAO || !this.identityDAO || !this.identityRegistrationService || !this.coreDiscoveryService || !this.coreLockService || !this.walletCredentialsService || !this.messageSigningService || !this.psbtService || !this.consoleService || !this.backupService || !this.identityService || !this.logService || !this.securityService || !this.platformWorkerService || !this.masternodeService || !this.paymentRequestService || !this.governanceService || !this.contestedResourceService || !this.bip70Service || !this.qrScanService) {
+    if (!this.walletService || !this.transactionNoteService || !this.platformAddressService || !this.platformHistoryService || !this.platformTransferService || !this.feeService || !this.applicationService || !this.walletSyncService || !this.ratesService || !this.contactService || !this.shieldedService || !this.assetLockService || !this.addressDAO || !this.walletDAO || !this.identityDAO || !this.identityRegistrationService || !this.coreDiscoveryService || !this.coreLockService || !this.walletCredentialsService || !this.messageSigningService || !this.psbtService || !this.consoleService || !this.backupService || !this.identityService || !this.dashPaySocialService || !this.logService || !this.securityService || !this.platformWorkerService || !this.masternodeService || !this.paymentRequestService || !this.governanceService || !this.contestedResourceService || !this.bip70Service || !this.qrScanService) {
       throw new Error('Services not initialized. Call start() first.')
     }
 
@@ -332,6 +353,21 @@ export class WalletBackend {
     registerHandler('sendDashPayContactRequest', new SendDashPayContactRequestHandler(this.identityService).handle)
     registerHandler('sendDashPayPayment', new SendDashPayPaymentHandler(this.walletService).handle)
     registerHandler('getDashPayPayments', new GetDashPayPaymentsHandler(this.walletService).handle)
+    registerHandler('getDashPayProfile', new GetDashPayProfileHandler(this.dashPaySocialService).handle)
+    registerHandler('updateDashPayProfile', new UpdateDashPayProfileHandler(this.dashPaySocialService).handle)
+    registerHandler('fetchAvatarPreview', new FetchAvatarPreviewHandler(this.dashPaySocialService).handle)
+    registerHandler('getTipAddresses', new GetTipAddressesHandler(this.dashPaySocialService).handle)
+    registerHandler('setTipAddress', new SetTipAddressHandler(this.dashPaySocialService).handle)
+    registerHandler('getDashPayNotifications', new GetDashPayNotificationsHandler(this.dashPaySocialService).handle)
+    registerHandler('markDashPayNotificationsRead', new MarkDashPayNotificationsReadHandler(this.dashPaySocialService).handle)
+    registerHandler('inspectAppConnectUri', new InspectAppConnectUriHandler(this.dashPaySocialService).handle)
+    registerHandler('approveAppConnect', new ApproveAppConnectHandler(this.dashPaySocialService).handle)
+    registerHandler('getConnectedApps', new GetConnectedAppsHandler(this.dashPaySocialService).handle)
+    registerHandler('disconnectApp', new DisconnectAppHandler(this.dashPaySocialService).handle)
+    registerHandler('stashDashPayLink', new StashDashPayLinkHandler(this.dashPaySocialService).handle)
+    registerHandler('listStashedLinks', new ListStashedLinksHandler(this.dashPaySocialService).handle)
+    registerHandler('inspectInvitation', new InspectInvitationHandler(this.dashPaySocialService).handle)
+    registerHandler('claimInvitation', new ClaimInvitationHandler(this.dashPaySocialService).handle)
     registerHandler('getIdentityBalance', new GetIdentityBalance(this.identityService).handle)
     registerHandler('getIdentityNonce', new GetIdentityNonce(this.identityService).handle)
     registerHandler('getPlatformAddresses', new GetPlatformAddressesHandler(this.platformAddressService).handle)
@@ -519,6 +555,22 @@ export class WalletBackend {
     const shieldedPoolDAO = new ShieldedPoolDAO(knex)
     this.platformHistoryService = new PlatformHistoryService(walletDAO, identityDAO, platformAddressDAO, platformTransactionDAO, shieldedNoteDAO, shieldedPoolDAO)
     this.walletService = new WalletService(walletDAO, addressDAO, transactionDAO, paymentRequestDAO, identityDAO, platformTransactionDAO, shieldedAddressDAO, masternodeKeyDAO, masternodeDAO, this.identityService, this.platformHistoryService, this.walletSyncService, this.platformWorkerService, providers, this.coreDiscoveryService, coreTransactionService, preferences, calibratedIterations)
+    const socialWalletService = this.walletService
+    const dashPayNotificationDAO = new DashPayNotificationDAO(knex)
+    const appConnectDAO = new AppConnectDAO(knex)
+    const stashedLinkDAO = new StashedLinkDAO(knex)
+    const avatarService = new AvatarService()
+    this.dashPaySocialService = new DashPaySocialService(
+      walletDAO,
+      identityDAO,
+      dashPayCache,
+      dashPayNotificationDAO,
+      appConnectDAO,
+      stashedLinkDAO,
+      this.platformWorkerService,
+      avatarService,
+      (walletId, identifier, contactId) => socialWalletService.getDashPayPayments(walletId, identifier, contactId),
+    )
     this.transactionNoteService = new TransactionNoteService(walletDAO, transactionNoteDAO)
     this.consoleService = new ConsoleService(this.walletService, this.walletSyncService, this.masternodeService, this.governanceService, this.messageSigningService, this.applicationService)
     this.backupService = new BackupService(knex, walletDAO, addressDAO, this.walletCredentialsService, this.walletService, preferences)

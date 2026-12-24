@@ -2,6 +2,7 @@ import {NodeStatus} from 'dash-platform-sdk/types.js'
 import {UsernameCheck, UsernameSearchResult} from '../../src/types/Username'
 import {CoreSpendSource} from '../../src/types/CoinSelection'
 import {DashPayContactRequest} from '../../src/types/DashPay'
+import {AppConnectKeySpec, TipAddressKind} from '../../src/types/DashPayEnhancements'
 import {ContestedResource, ContestedResourceVoteChoice, ContestedResourceVoteRequest} from '../../src/types/Governance'
 import {IdentityKey, IdentityKeyRequest, IdentityKeysUpdate, IdentityPrivateKey} from '../../src/types/IdentityKeys'
 import {LogLevel} from '../../src/types/Log'
@@ -422,6 +423,65 @@ export interface PlatformOperations {
   dashPayContactRequests: {
     payload: {identifier: string; since: number}
     result: {sent: DashPayContactRequest[]; received: DashPayContactRequest[]}
+  }
+  dashPayProfileGet: {
+    payload: {identifier: string}
+    result: {
+      identifier: string
+      documentId: string | null
+      revision: number | null
+      displayName: string | null
+      publicMessage: string | null
+      avatarUrl: string | null
+      avatarHash: string | null
+      avatarFingerprint: string | null
+      corePaymentAddress: string | null
+      platformPaymentAddress: string | null
+      shieldedPaymentAddress: string | null
+      updatedAt: number | null
+    }
+  }
+  dashPayProfileUpdate: {
+    payload: {
+      seed: Uint8Array
+      identifier: string
+      identityIndex: number
+      profile?: {
+        displayName: string | null
+        publicMessage: string | null
+        avatarUrl: string | null
+        avatarHash: string | null
+        avatarFingerprint: string | null
+      }
+      tipUpdate?: {
+        kind: TipAddressKind
+        address: string | null
+      }
+    }
+    result: {
+      stHash: string
+      profile: PlatformOperations['dashPayProfileGet']['result']
+    }
+  }
+  dashPayContractInfo: {
+    payload: {contractId: string}
+    result: {found: boolean; ownerId: string | null}
+  }
+  dashPayAppConnectApprove: {
+    payload: {seed: Uint8Array; identifier: string; identityIndex: number; keys: AppConnectKeySpec[]}
+    result: {stHash: string | null; keyIds: number[]}
+  }
+  dashPayAppConnectRevoke: {
+    payload: {seed: Uint8Array; identifier: string; identityIndex: number; keyIds: number[]}
+    result: {stHash: string | null}
+  }
+  dashPayInvitationInspect: {
+    payload: {inviterId: string | null; privateKeyHashHex: string | null}
+    result: {claimed: boolean; inviterUsername: string | null}
+  }
+  dashPayInvitationClaim: {
+    payload: {seed: Uint8Array; assetLockTxid: string; privateKeyHex: string | null; username: string | null}
+    result: {identifier: string; username: string | null; stHash: string | null}
   }
   identityScan: {
     payload: {seed: Uint8Array; startIndex: number; gapLimit: number; scanLimit: number}

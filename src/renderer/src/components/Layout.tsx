@@ -12,6 +12,7 @@ import RefreshButton from './ui/RefreshButton'
 import DataRefreshNotice from './ui/DataRefreshNotice'
 import P2pReadyNotice from './ui/P2pReadyNotice'
 import ScrollIndicator from './ui/ScrollIndicator'
+import NotificationsBell from './ui/NotificationsBell'
 import WalletUnlockModal from './modal/WalletUnlockModal'
 import { startShieldedSyncWithAddressPool } from '@renderer/hooks/useShieldedAddresses'
 import { useResolvedTheme, setThemePreference } from '@renderer/hooks/useThemeController'
@@ -90,6 +91,7 @@ export default function Layout({ children }: LayoutProps): React.JSX.Element {
 
         <div className={"flex items-center gap-[.625rem]"}>
           {desired === 'rpc' && <RefreshButton />}
+          <NotificationsBell />
           <ConnectionButton />
           <button
             onMouseEnter={hoverNotification.onMouseEnter}
