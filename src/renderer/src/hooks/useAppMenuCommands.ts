@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { navGroups } from '@renderer/constants'
 import { NAV_ITEM_COMMANDS } from '@renderer/constants/appMenu'
 import { DASHPAY_ROUTES } from '@renderer/constants/dashPay'
+import { EXPLORE_ROUTE } from '@renderer/constants/explore'
 import { IDENTITIES_ROUTES } from '@renderer/constants/identities'
 import { TOOLS_PARAMS, TOOLS_ROUTE } from '@renderer/constants/tools'
 import { ToolsTab } from '@renderer/enums/Tools'
@@ -107,6 +108,9 @@ export function useAppMenuCommands(onOpenAbout: () => void, onOpenUri: () => voi
         return
       case 'go-dashpay':
         if (isAuthenticated) navigate(DASHPAY_ROUTES.root)
+        return
+      case 'go-explore':
+        if (isAuthenticated) navigate(EXPLORE_ROUTE)
         return
       case 'go-tools':
         if (isAuthenticated) navigate(TOOLS_ROUTE)

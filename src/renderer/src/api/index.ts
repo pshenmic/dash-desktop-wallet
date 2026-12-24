@@ -1,6 +1,6 @@
 import { WalletTxDto } from '@renderer/types/WalletTransaction'
 import { TransferOperation } from '../enums/TransferOperation'
-import { AddressKeyInfoDto, AutomaticBackupEntryDto, BackupFileInspectionDto, BackupPolicyDto, BackupResultDto, CoreExportFormat, CoreExportResultDto, CoreImportOptionsDto, CoreImportResultDto, RestoreBackupResultDto, UsernameDto, UsernameSearchResultDto, IdentityKeysUpdateDto, IdentityPrivateKeyDto, DashPayContactDto, DashPayPaymentDto, AssetLockFundingKind, AssetLockFundingState, ConnectionType, Contact, ConsoleCommandInfoDto, ConsoleExecuteResultDto, DapiUrlStatus, ExchangeRatesResult, IdentityCreateResult, LogFileContent, LogFileInfo, LogLevel, Network, PaymentRequestDto, PeerInfo, PeerMode, PlatformAddressDto, PlatformSendResult, PreferencesJSON, SendResult, ShieldResult, ShieldedNotesInfo, ShieldedPoolInfo, ShieldedSpendState, ShieldedStatus, ShieldedSyncState, FeeParams, OperationFee, PreviewParams, TransactionPreview, TxLockStatus, WalletHistory, CoreRecipient, CoreSpendSource, PlatformSpendSource, PlatformRecipient, ShieldedRecipient, ShieldedSpendSource, ListedUtxo, MasternodeDto, MasternodeCollateralDto, NetworkMasternodeDto, MasternodeIdentityInfoDto, ImportedMasternodeKeyDto, MasternodeKeyRole, MasternodeRegistrationDto, MasternodeRegistrationPreviewDto, MasternodeRegistrationResult, MasternodeRegistrarUpdateDto, MasternodeServiceUpdateDto, MasternodeUpdateResult, RevocationReason, SharedRegistrationConsentResultDto, SharedRegistrationFundingPreviewDto, ProposalDto, ProposalTally, ContestedResourceDto, ContestedResourceVoteRequest, ContestedResourceVoteChoice, VoteOutcome, VoteResult, SignTransactionInputDto, VerifyMessageResultDto, TaxCategory, TransactionNoteDto, SecuritySettings, SecuritySettingsUpdate, EnrollQuickUnlockParams, UnlockWithQuickAuthParams, QuickAuthResult, SessionSpendPurpose, SessionSpendAuthorization, PaymentUriParseResult, Bip70OpenResult, Bip70PaymentResult, QrScanResult, ScreenCaptureResult, CreatePsbtResult, DecodePsbtResult, SignPsbtResult, FinalizePsbtResult, BroadcastPsbtResult, PsbtFileResult } from './types'
+import { AddressKeyInfoDto, AutomaticBackupEntryDto, BackupFileInspectionDto, BackupPolicyDto, BackupResultDto, CoreExportFormat, CoreExportResultDto, CoreImportOptionsDto, CoreImportResultDto, RestoreBackupResultDto, UsernameDto, UsernameSearchResultDto, IdentityKeysUpdateDto, IdentityPrivateKeyDto, DashPayContactDto, DashPayPaymentDto, AssetLockFundingKind, AssetLockFundingState, ConnectionType, Contact, ConsoleCommandInfoDto, ConsoleExecuteResultDto, DapiUrlStatus, ExchangeRatesResult, IdentityCreateResult, LogFileContent, LogFileInfo, LogLevel, Network, PaymentRequestDto, PeerInfo, PeerMode, PlatformAddressDto, PlatformSendResult, PreferencesJSON, SendResult, ShieldResult, ShieldedNotesInfo, ShieldedPoolInfo, ShieldedSpendState, ShieldedStatus, ShieldedSyncState, FeeParams, OperationFee, PreviewParams, TransactionPreview, TxLockStatus, WalletHistory, CoreRecipient, CoreSpendSource, PlatformSpendSource, PlatformRecipient, ShieldedRecipient, ShieldedSpendSource, ListedUtxo, MasternodeDto, MasternodeCollateralDto, NetworkMasternodeDto, MasternodeIdentityInfoDto, ImportedMasternodeKeyDto, MasternodeKeyRole, MasternodeRegistrationDto, MasternodeRegistrationPreviewDto, MasternodeRegistrationResult, MasternodeRegistrarUpdateDto, MasternodeServiceUpdateDto, MasternodeUpdateResult, RevocationReason, SharedRegistrationConsentResultDto, SharedRegistrationFundingPreviewDto, ProposalDto, ProposalTally, ContestedResourceDto, ContestedResourceVoteRequest, ContestedResourceVoteChoice, VoteOutcome, VoteResult, SignTransactionInputDto, VerifyMessageResultDto, TaxCategory, TransactionNoteDto, SecuritySettings, SecuritySettingsUpdate, EnrollQuickUnlockParams, UnlockWithQuickAuthParams, QuickAuthResult, SessionSpendPurpose, SessionSpendAuthorization, PaymentUriParseResult, Bip70OpenResult, Bip70PaymentResult, QrScanResult, ScreenCaptureResult, CreatePsbtResult, DecodePsbtResult, SignPsbtResult, FinalizePsbtResult, BroadcastPsbtResult, PsbtFileResult, ExploreStatusDto, MerchantQuery, MerchantPageDto, AtmQuery, AtmPageDto, ExploreCoord, MerchantDetailDto, MapTileResultDto, ExploreRowKind, ExploreAction, BuyProvider, ExplorePlaceDto } from './types'
 
 export class API {
   private static get api() {
@@ -692,5 +692,49 @@ export class API {
 
   static async exportDashCoreWallet(walletId: string, format: CoreExportFormat, password: string, targetPath?: string): Promise<CoreExportResultDto | null> {
     return this.api.exportDashCoreWallet(walletId, format, password, targetPath)
+  }
+
+  static async getExploreStatus(network: Network): Promise<ExploreStatusDto> {
+    return this.api.getExploreStatus(network)
+  }
+
+  static async setExploreConsent(agreed: boolean, network: Network): Promise<ExploreStatusDto> {
+    return this.api.setExploreConsent(agreed, network)
+  }
+
+  static async syncExploreDirectory(network: Network, force = false): Promise<ExploreStatusDto> {
+    return this.api.syncExploreDirectory(network, force)
+  }
+
+  static async queryExploreMerchants(network: Network, query: MerchantQuery): Promise<MerchantPageDto> {
+    return this.api.queryExploreMerchants(network, query)
+  }
+
+  static async queryExploreAtms(network: Network, query: AtmQuery): Promise<AtmPageDto> {
+    return this.api.queryExploreAtms(network, query)
+  }
+
+  static async getExploreMerchantDetail(network: Network, merchantId: string, at: ExploreCoord | null = null): Promise<MerchantDetailDto | null> {
+    return this.api.getExploreMerchantDetail(network, merchantId, at)
+  }
+
+  static async fetchExploreLogo(network: Network, merchantId: string): Promise<string | null> {
+    return this.api.fetchExploreLogo(network, merchantId)
+  }
+
+  static async fetchMapTile(z: number, x: number, y: number): Promise<MapTileResultDto | null> {
+    return this.api.fetchMapTile(z, x, y)
+  }
+
+  static async openExploreAction(network: Network, kind: ExploreRowKind, id: number, action: ExploreAction): Promise<void> {
+    return this.api.openExploreAction(network, kind, id, action)
+  }
+
+  static async openBuyDashProvider(provider: BuyProvider, network: Network): Promise<void> {
+    return this.api.openBuyDashProvider(provider, network)
+  }
+
+  static async queryExplorePlaces(network: Network, text: string): Promise<ExplorePlaceDto[]> {
+    return this.api.queryExplorePlaces(network, text)
   }
 }

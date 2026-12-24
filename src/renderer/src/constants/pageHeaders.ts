@@ -84,6 +84,10 @@ export const PAGE_HEADERS = {
     title: 'DAO',
     subtitle: 'Vote on Dash treasury proposals and contested resources.',
   },
+  explore: {
+    title: 'Explore',
+    subtitle: 'Spend, find ATMs, or buy Dash.',
+  },
   tools: {
     title: 'Tools',
     subtitle: 'Sign and verify Dash messages and inspect wallet utilities.',

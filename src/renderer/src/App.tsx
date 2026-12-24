@@ -25,6 +25,7 @@ import DashPayRegisterUsernamePage from "./pages/DashPayRegisterUsername"
 import DashPayAddContactPage from "./pages/DashPayAddContact"
 import DaoPage from "./pages/Dao"
 import MasternodesPage from "./pages/Masternodes"
+import ExplorePage from "./pages/Explore"
 import ToolsPage from "./pages/Tools"
 import AddressesPage from "./pages/Addresses"
 import SettingsPage from "./pages/Settings"
@@ -40,6 +41,7 @@ import { DAO_ROUTE } from "./constants/dao"
 import { DASHPAY_ROUTES } from "./constants/dashPay"
 import { IDENTITIES_ROUTES } from "./constants/identities"
 import { MASTERNODES_ROUTE } from "./constants/masternodes"
+import { EXPLORE_ROUTE } from "./constants/explore"
 import { TOOLS_ROUTE } from "./constants/tools"
 
 function AppContent(): React.JSX.Element {
@@ -136,6 +138,7 @@ function AppContent(): React.JSX.Element {
                 <Route path={DASHPAY_ROUTES.addContact} element={<DashPayAddContactPage />} />
                 <Route path={MASTERNODES_ROUTE} element={<MasternodesPage />} />
                 <Route path={DAO_ROUTE} element={<DaoPage />} />
+                <Route path={EXPLORE_ROUTE} element={<ExplorePage />} />
                 <Route path={TOOLS_ROUTE} element={<ToolsPage />} />
                 <Route path={"/settings"} element={<SettingsPage />} />
                 <Route path={"/settings/logs"} element={<LogsPage />} />
