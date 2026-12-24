@@ -1,0 +1,102 @@
+import type { ConsoleCommandSpec } from '../types/Console'
+
+export const RPC_ERROR_CODE = {
+  MISC_ERROR: -1,
+  TYPE_ERROR: -3,
+  WALLET_ERROR: -4,
+  INVALID_ADDRESS_OR_KEY: -5,
+  WALLET_INSUFFICIENT_FUNDS: -6,
+  INVALID_PARAMETER: -8,
+  CLIENT_NOT_CONNECTED: -9,
+  WALLET_UNLOCK_NEEDED: -13,
+  WALLET_PASSPHRASE_INCORRECT: -14,
+  WALLET_NOT_FOUND: -18,
+} as const
+
+export const CONSOLE_CATEGORIES = [
+  'Blockchain',
+  'Control',
+  'Evo',
+  'Governance',
+  'Network',
+  'Rawtransactions',
+  'Util',
+  'Wallet',
+] as const
+
+export const SENSITIVE_CONSOLE_COMMANDS: readonly string[] = [
+  'importprivkey',
+  'importmulti',
+  'sethdseed',
+  'signmessagewithprivkey',
+  'signrawtransactionwithkey',
+  'upgradetohd',
+  'walletpassphrase',
+  'walletpassphrasechange',
+  'encryptwallet',
+]
+
+export const HELP_CONSOLE_TEXT = [
+  'Standard syntax:      gettransaction <txid>',
+  'Parenthesized syntax: gettransaction(<txid>)',
+  'Nested calls:         getaddressinfo(getnewaddress("label"))',
+  'Comma or space args:  lockunspent false [{"txid":"...","vout":0}]',
+  'Result queries:       gettransaction(<txid>)[confirmations]',
+  'Array indexing:       listunspent()[0][txid]',
+].join('\n')
+
+export const CONSOLE_COMMANDS: readonly ConsoleCommandSpec[] = [
+  { name: 'clear', category: 'Control', usage: 'clear', sensitive: false, available: true, requiresAuth: false },
+  { name: 'combinepsbt', category: 'Rawtransactions', usage: 'combinepsbt ["psbt",...]', sensitive: false, available: true, requiresAuth: false },
+  { name: 'decodepsbt', category: 'Rawtransactions', usage: 'decodepsbt "psbt"', sensitive: false, available: true, requiresAuth: false },
+  { name: 'decoderawtransaction', category: 'Rawtransactions', usage: 'decoderawtransaction "hexstring"', sensitive: false, available: true, requiresAuth: false },
+  { name: 'encryptwallet', category: 'Wallet', usage: '', sensitive: true, available: false, requiresAuth: false },
+  { name: 'estimatesmartfee', category: 'Util', usage: 'estimatesmartfee ( conf_target )', sensitive: false, available: true, requiresAuth: false },
+  { name: 'finalizepsbt', category: 'Rawtransactions', usage: 'finalizepsbt "psbt"', sensitive: false, available: true, requiresAuth: false },
+  { name: 'getaddressesbylabel', category: 'Wallet', usage: 'getaddressesbylabel "label"', sensitive: false, available: true, requiresAuth: false },
+  { name: 'getaddressinfo', category: 'Wallet', usage: 'getaddressinfo "address"', sensitive: false, available: true, requiresAuth: false },
+  { name: 'getbalance', category: 'Wallet', usage: 'getbalance', sensitive: false, available: true, requiresAuth: false },
+  { name: 'getbalances', category: 'Wallet', usage: 'getbalances', sensitive: false, available: true, requiresAuth: false },
+  { name: 'getbestblockhash', category: 'Blockchain', usage: 'getbestblockhash', sensitive: false, available: true, requiresAuth: false },
+  { name: 'getblockchaininfo', category: 'Blockchain', usage: 'getblockchaininfo', sensitive: false, available: true, requiresAuth: false },
+  { name: 'getblockcount', category: 'Blockchain', usage: 'getblockcount', sensitive: false, available: true, requiresAuth: false },
+  { name: 'getconnectioncount', category: 'Network', usage: 'getconnectioncount', sensitive: false, available: true, requiresAuth: false },
+  { name: 'getgovernanceinfo', category: 'Governance', usage: 'getgovernanceinfo', sensitive: false, available: true, requiresAuth: false },
+  { name: 'getnetworkinfo', category: 'Network', usage: 'getnetworkinfo', sensitive: false, available: true, requiresAuth: false },
+  { name: 'getnewaddress', category: 'Wallet', usage: 'getnewaddress ( "label" )', sensitive: false, available: true, requiresAuth: false },
+  { name: 'getpeerinfo', category: 'Network', usage: 'getpeerinfo', sensitive: false, available: true, requiresAuth: false },
+  { name: 'gettransaction', category: 'Wallet', usage: 'gettransaction "txid"', sensitive: false, available: true, requiresAuth: false },
+  { name: 'getunconfirmedbalance', category: 'Wallet', usage: 'getunconfirmedbalance', sensitive: false, available: true, requiresAuth: false },
+  { name: 'getwalletinfo', category: 'Wallet', usage: 'getwalletinfo', sensitive: false, available: true, requiresAuth: false },
+  { name: 'gobject', category: 'Governance', usage: 'gobject "list|count|get" ( "hash" )', sensitive: false, available: true, requiresAuth: false },
+  { name: 'help', category: 'Control', usage: 'help ( "command" )', sensitive: false, available: true, requiresAuth: false },
+  { name: 'help-console', category: 'Control', usage: 'help-console', sensitive: false, available: true, requiresAuth: false },
+  { name: 'importmulti', category: 'Wallet', usage: '', sensitive: true, available: false, requiresAuth: false },
+  { name: 'importprivkey', category: 'Wallet', usage: '', sensitive: true, available: false, requiresAuth: false },
+  { name: 'listlabels', category: 'Wallet', usage: 'listlabels', sensitive: false, available: true, requiresAuth: false },
+  { name: 'listlockunspent', category: 'Wallet', usage: 'listlockunspent', sensitive: false, available: true, requiresAuth: false },
+  { name: 'listtransactions', category: 'Wallet', usage: 'listtransactions ( "label" count skip )', sensitive: false, available: true, requiresAuth: false },
+  { name: 'listunspent', category: 'Wallet', usage: 'listunspent ( minconf )', sensitive: false, available: true, requiresAuth: false },
+  { name: 'listwallets', category: 'Wallet', usage: 'listwallets', sensitive: false, available: true, requiresAuth: false },
+  { name: 'lockunspent', category: 'Wallet', usage: 'lockunspent unlock ( [{"txid":"hex","vout":n},...] )', sensitive: false, available: true, requiresAuth: false },
+  { name: 'mnsync', category: 'Network', usage: 'mnsync "status"', sensitive: false, available: true, requiresAuth: false },
+  { name: 'protx', category: 'Evo', usage: 'protx "list|info" ( "filter|proTxHash" )', sensitive: false, available: true, requiresAuth: false },
+  { name: 'sendrawtransaction', category: 'Rawtransactions', usage: 'sendrawtransaction "hexstring"', sensitive: false, available: true, requiresAuth: false },
+  { name: 'sethdseed', category: 'Wallet', usage: '', sensitive: true, available: false, requiresAuth: false },
+  { name: 'setlabel', category: 'Wallet', usage: 'setlabel "address" "label"', sensitive: false, available: true, requiresAuth: false },
+  { name: 'signmessage', category: 'Wallet', usage: 'signmessage "address" "message"', sensitive: false, available: true, requiresAuth: true },
+  { name: 'signmessagewithprivkey', category: 'Util', usage: '', sensitive: true, available: false, requiresAuth: false },
+  { name: 'signrawtransactionwithkey', category: 'Rawtransactions', usage: '', sensitive: true, available: false, requiresAuth: false },
+  { name: 'stop', category: 'Control', usage: 'stop', sensitive: false, available: true, requiresAuth: false },
+  { name: 'upgradetohd', category: 'Wallet', usage: '', sensitive: true, available: false, requiresAuth: false },
+  { name: 'uptime', category: 'Control', usage: 'uptime', sensitive: false, available: true, requiresAuth: false },
+  { name: 'validateaddress', category: 'Util', usage: 'validateaddress "address"', sensitive: false, available: true, requiresAuth: false },
+  { name: 'verifymessage', category: 'Util', usage: 'verifymessage "address" "signature" "message"', sensitive: false, available: true, requiresAuth: false },
+  { name: 'walletpassphrase', category: 'Wallet', usage: '', sensitive: true, available: false, requiresAuth: false },
+  { name: 'walletpassphrasechange', category: 'Wallet', usage: '', sensitive: true, available: false, requiresAuth: false },
+]
+
+export const SUPERBLOCK_CYCLE_BLOCKS = {
+  mainnet: 16_616,
+  testnet: 24,
+} as const

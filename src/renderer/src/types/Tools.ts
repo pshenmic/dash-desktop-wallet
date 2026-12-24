@@ -37,3 +37,29 @@ export interface SignAddressPickerProps {
   placeholder: string
   disabled?: boolean
 }
+
+export interface ConsoleTabProps {
+  walletId: string
+}
+
+export type ConsoleEntryKind = 'welcome' | 'command' | 'reply' | 'error' | 'info'
+
+export interface ConsoleEntry {
+  id: number
+  kind: ConsoleEntryKind
+  text: string
+  isJson: boolean
+}
+
+export type ConsoleJsonTokenKind = 'key' | 'string' | 'number' | 'boolean' | 'null' | 'punctuation' | 'plain'
+
+export interface ConsoleJsonToken {
+  kind: ConsoleJsonTokenKind
+  text: string
+}
+
+export interface ConsoleAuthPromptState {
+  line: string
+  redactedLine: string
+  message: string
+}

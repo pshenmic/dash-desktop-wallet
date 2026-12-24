@@ -24,6 +24,7 @@ export type AppMenuCommand =
   | 'go-forward'
   | 'tools-sign-verify'
   | 'tools-psbt'
+  | 'tools-console'
   | 'connection-settings'
   | 'application-logs'
   | 'toggle-advanced-mode'

@@ -1232,3 +1232,30 @@ export interface BroadcastPsbtResult {
   unsignedTxid: string
   peersAcked: number
 }
+export interface ConsoleCommandInfoDto {
+  name: string
+  category: string
+  usage: string
+  sensitive: boolean
+  available: boolean
+  requiresAuth: boolean
+}
+
+export type ConsoleFailureKind = 'parse' | 'rpc' | 'authRequired' | 'walletRequired'
+
+export type ConsoleExecuteResultDto =
+  | {
+      ok: true
+      value: string
+      isJson: boolean
+      redactedLine: string
+      clear?: boolean
+    }
+  | {
+      ok: false
+      kind: ConsoleFailureKind
+      code?: number
+      message: string
+      redactedLine: string
+      purpose?: string
+    }

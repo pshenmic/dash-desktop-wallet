@@ -170,6 +170,8 @@ export const apiDefinitions = (ipcRenderer) => ({
   broadcastPsbt: (walletId: string, input: string | Uint8Array) => ipcRenderer.invoke('broadcastPsbt', walletId, input),
   openPsbtFile: () => ipcRenderer.invoke('openPsbtFile'),
   savePsbtFile: (bytes: Uint8Array, suggestedName: string) => ipcRenderer.invoke('savePsbtFile', bytes, suggestedName),
+  executeConsoleCommand: (walletId: string | null, line: string, password?: string) => ipcRenderer.invoke('executeConsoleCommand', walletId, line, password),
+  listConsoleCommands: () => ipcRenderer.invoke('listConsoleCommands'),
   getTxLockStatus: (walletId: string, txid: string) => ipcRenderer.invoke('getTxLockStatus', walletId, txid),
   estimateFee: (walletId: string, operation: string, params: unknown) => ipcRenderer.invoke('estimateFee', walletId, operation, params),
   previewTransaction: (walletId: string, operation: string, params: unknown) => ipcRenderer.invoke('previewTransaction', walletId, operation, params),

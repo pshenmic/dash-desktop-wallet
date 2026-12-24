@@ -160,6 +160,7 @@ export function buildMenuTemplate({
       submenu: [
         cmd('Sign & Verify Message', 'tools-sign-verify', { locked: true }),
         cmd('PSBT', 'tools-psbt', { locked: true }),
+        cmd('Debug Console', 'tools-console', { accelerator: 'CmdOrCtrl+Shift+C', locked: true }),
         { type: 'separator' },
         cmd('Connection Settings', 'connection-settings'),
         cmd('Application Logs', 'application-logs'),

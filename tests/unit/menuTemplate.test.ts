@@ -70,6 +70,9 @@ describe('buildMenuTemplate', () => {
     const unlockedTools = submenuOf(findTopMenu(unlocked, 'tools'))
     expect(findByLabel(lockedTools, 'Sign & Verify Message')?.enabled).toBe(false)
     expect(findByLabel(unlockedTools, 'Sign & Verify Message')?.enabled).toBe(true)
+    expect(findByLabel(lockedTools, 'Debug Console')?.enabled).toBe(false)
+    expect(findByLabel(unlockedTools, 'Debug Console')?.enabled).toBe(true)
+    expect(findByLabel(unlockedTools, 'Debug Console')?.accelerator).toBe('CmdOrCtrl+Shift+C')
 
     // Unlocked-agnostic items remain enabled when locked
     expect(findByLabel(lockedTools, 'Connection Settings')?.enabled).not.toBe(false)

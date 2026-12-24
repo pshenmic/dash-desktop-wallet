@@ -137,6 +137,32 @@ interface BroadcastPsbtResultDTO {
   unsignedTxid: string
   peersAcked: number
 }
+// Mirrors ConsoleCommandInfo and ConsoleExecuteResult in src/main/src/types/Console.
+interface ConsoleCommandInfoDTO {
+  name: string
+  category: string
+  usage: string
+  sensitive: boolean
+  available: boolean
+  requiresAuth: boolean
+}
+
+type ConsoleExecuteResultDTO =
+  | {
+      ok: true
+      value: string
+      isJson: boolean
+      redactedLine: string
+      clear?: boolean
+    }
+  | {
+      ok: false
+      kind: 'parse' | 'rpc' | 'authRequired' | 'walletRequired'
+      code?: number
+      message: string
+      redactedLine: string
+      purpose?: string
+    }
 
 // Mirrors IdentityKeysUpdate in src/main/src/types/IdentityKeys.
 type IdentityKeysUpdate = { add: Array<{ purpose: string; securityLevel: string; contractBounds: { contractId: string; documentType: string | null } | null; totalBudget?: bigint | null; expiresAt?: number | null }>; disable: number[] }
@@ -631,7 +657,7 @@ type AppMenuCommand =
   | 'zoom-in' | 'zoom-out' | 'zoom-reset'
   | 'go-dashboard' | 'go-transactions' | 'go-send' | 'go-receive' | 'go-addresses'
   | 'go-identities' | 'go-dashpay' | 'go-tools' | 'go-back' | 'go-forward'
-  | 'tools-sign-verify' | 'tools-psbt'
+  | 'tools-sign-verify' | 'tools-psbt' | 'tools-console'
   | 'connection-settings' | 'application-logs' | 'toggle-advanced-mode' | 'about'
 
 type AppMenuState = {
@@ -830,6 +856,8 @@ declare global {
       broadcastPsbt: (walletId: string, input: string | Uint8Array) => Promise<BroadcastPsbtResultDTO>
       openPsbtFile: () => Promise<PsbtFileResultDTO | null>
       savePsbtFile: (bytes: Uint8Array, suggestedName: string) => Promise<boolean>
+      executeConsoleCommand: (walletId: string | null, line: string, password?: string) => Promise<ConsoleExecuteResultDTO>
+      listConsoleCommands: () => Promise<ConsoleCommandInfoDTO[]>
       getTxLockStatus: (walletId: string, txid: string) => Promise<unknown>
       estimateFee: (walletId: string, operation: string, params: unknown) => Promise<{ feeCredits: bigint | null; feeDuffs: bigint | null; maxDuffs: bigint | null; maxPerTx: bigint | null; noteLimit: number | null }>
       previewTransaction: (walletId: string, operation: string, params: unknown) => Promise<{ inputs: PreviewEntry[]; outputs: PreviewEntry[]; feeDuffs: bigint | null; feeCredits: bigint | null; unsignedHex: string | null }>
