@@ -191,6 +191,21 @@ describe('listing identities', () => {
     expect(await identities.registerUsername(walletId, IDENTIFIER, 'owl', PASSWORD)).toMatchObject({status: 'voting'})
   })
 
+  it('lists names for sale from the network, cheapest first on the worker side', async () => {
+    const listings = [{
+      identifier: ALICE,
+      documentId: 'doc-1',
+      name: 'alice.dash',
+      label: 'alice',
+      normalizedLabel: 'a11ce',
+      price: 100_000_000_000n,
+    }]
+    request.mockResolvedValueOnce({listings})
+
+    expect(await identities.getUsernamesForSale(walletId)).toEqual(listings)
+    expect(request).toHaveBeenCalledWith('usernameListings', 'testnet', {})
+  })
+
   it('deletes a name, unlocking with the password, and drops only that name from the cache', async () => {
     network.names.set(IDENTIFIER, ['owl.dash', 'frog.dash'])
     network.status = () => ({...UNCHECKED, status: 'registered', documentId: 'doc'})

@@ -35,6 +35,11 @@ export const IDENTITY_NOT_FOUND = /not found/i
 export const DPNS_PARENT_DOMAIN = 'dash'
 export const DPNS_CONTESTED_INDEX = 'parentNameAndLabel'
 
+// The system contract recording document purchases, transfers and price updates
+// for contracts that opt in. DPNS enables pricing history, not an index on price.
+export const DOCUMENT_HISTORY_CONTRACT_ID = '6voHRaoiPcfmMhbqCA9dixH98xcgPQ9UEcuaXjpVu3LD'
+export const DOCUMENT_HISTORY_PRICE_UPDATE = 'priceUpdate'
+
 // dash-sdk's DashPay key rules: requests already on chain may name these purposes.
 export const DASHPAY_RECEIVED_RECIPIENT_KEY_PURPOSES = ['DECRYPTION', 'ENCRYPTION', 'AUTHENTICATION', 'TRANSFER']
 export const DASHPAY_RECEIVED_SENDER_KEY_PURPOSES = ['ENCRYPTION', 'AUTHENTICATION']
@@ -133,6 +138,7 @@ export function laneFor(request: PlatformRequestMessage): string | null {
     case 'identityPrivateKeys':
     case 'usernameStatus':
     case 'usernameSearch':
+    case 'usernameListings':
     case 'usernameContests':
     case 'contestedResources':
     case 'dashPayContactRequests':

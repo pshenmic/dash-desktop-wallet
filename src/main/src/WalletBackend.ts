@@ -60,6 +60,7 @@ import { TombstoneUsernameHandler } from './api/wallet/tombstoneUsername'
 import { UpdateIdentityKeysHandler } from './api/wallet/updateIdentityKeys'
 import { GetIdentityPrivateKeysHandler } from './api/wallet/getIdentityPrivateKeys'
 import { SearchUsernamesHandler } from './api/wallet/searchUsernames'
+import { GetUsernamesForSaleHandler } from './api/wallet/getUsernamesForSale'
 import { GetDashPayContactsHandler } from './api/wallet/getDashPayContacts'
 import { SendDashPayContactRequestHandler } from './api/wallet/sendDashPayContactRequest'
 import { SendDashPayPaymentHandler } from './api/wallet/sendDashPayPayment'
@@ -272,6 +273,7 @@ export class WalletBackend {
     registerHandler('updateIdentityKeys', new UpdateIdentityKeysHandler(this.identityService).handle)
     registerHandler('getIdentityPrivateKeys', new GetIdentityPrivateKeysHandler(this.identityService).handle)
     registerHandler('searchUsernames', new SearchUsernamesHandler(this.identityService).handle)
+    registerHandler('getUsernamesForSale', new GetUsernamesForSaleHandler(this.identityService).handle)
     registerHandler('getDashPayContacts', new GetDashPayContactsHandler(this.identityService).handle)
     registerHandler('sendDashPayContactRequest', new SendDashPayContactRequestHandler(this.identityService).handle)
     registerHandler('sendDashPayPayment', new SendDashPayPaymentHandler(this.walletService).handle)

@@ -1,5 +1,5 @@
 import {NodeStatus} from 'dash-platform-sdk/types.js'
-import {UsernameCheck, UsernameSearchResult} from '../../src/types/Username'
+import {UsernameCheck, UsernameListing, UsernameSearchResult} from '../../src/types/Username'
 import {CoreSpendSource} from '../../src/types/CoinSelection'
 import {DashPayContactRequest} from '../../src/types/DashPay'
 import {ContestedResource, ContestedResourceVoteChoice, ContestedResourceVoteRequest} from '../../src/types/Governance'
@@ -403,6 +403,12 @@ export interface PlatformOperations {
   usernameSearch: {
     payload: {prefix: string}
     result: {results: UsernameSearchResult[]}
+  }
+  // Every DPNS name currently listed for sale, cheapest first. The history
+  // contract finds candidates; current domain documents decide what is listed.
+  usernameListings: {
+    payload: Record<string, never>
+    result: {listings: UsernameListing[]}
   }
   // registerName returns once the domain is in a block, so this answers with the name's state.
   usernameRegister: {

@@ -390,6 +390,16 @@ type ContestedResourceVoteChoiceDTO =
 
 type VoteOutcomeDTO = 'yes' | 'no' | 'abstain'
 
+// Mirrors UsernameListing in src/main/src/types/Username.
+interface UsernameListingDTO {
+  identifier: string
+  documentId: string
+  name: string
+  label: string
+  normalizedLabel: string
+  price: bigint
+}
+
 interface VoteResultDTO {
   proTxHash: string
   peers: number
@@ -523,6 +533,7 @@ declare global {
       updateIdentityKeys: (walletId: string, identifier: string, update: IdentityKeysUpdate, password: string) => Promise<string>
       getIdentityPrivateKeys: (walletId: string, identifier: string, password: string) => Promise<unknown>
       searchUsernames: (walletId: string, prefix: string) => Promise<unknown>
+      getUsernamesForSale: (walletId: string) => Promise<UsernameListingDTO[]>
       getDashPayContacts: (walletId: string) => Promise<unknown>
       sendDashPayContactRequest: (walletId: string, identifier: string, recipient: string, password: string) => Promise<unknown>
       sendDashPayPayment: (walletId: string, identifier: string, contactId: string, amountDuffs: bigint, password: string) => Promise<unknown>

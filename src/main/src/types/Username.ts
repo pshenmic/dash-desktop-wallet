@@ -36,3 +36,14 @@ export interface UsernameSearchResult {
   identifier: string
   name: string
 }
+
+// A DPNS name currently listed for sale, with the identity selling it and the
+// asking price in credits.
+export interface UsernameListing {
+  identifier: string
+  documentId: string
+  name: string
+  label: string
+  normalizedLabel: string
+  price: bigint
+}

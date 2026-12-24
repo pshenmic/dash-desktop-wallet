@@ -6,7 +6,7 @@ import {DashPayCache} from '../../database/DashPayCache'
 import {IdentityDAO} from '../../database/IdentityDAO'
 import {MasternodeIdentityDAO} from '../../database/MasternodeIdentityDAO'
 import {WalletDAO} from '../../database/WalletDAO'
-import {Username, UsernameSearchResult} from '../../types/Username'
+import {Username, UsernameListing, UsernameSearchResult} from '../../types/Username'
 import {DashPayContact} from '../../types/DashPay'
 import {Identity, IdentityInfo, PlatformIdentityInfo} from '../../types/Identity'
 import {MasternodeIdentityInfo} from '../../types/MasternodeIdentity'
@@ -259,6 +259,12 @@ export class IdentityService {
     const wallet = await requireWallet(this.walletDAO, walletId)
     const {results} = await this.platform.request('usernameSearch', wallet.network, {prefix})
     return results
+  }
+
+  async getUsernamesForSale(walletId: string): Promise<UsernameListing[]> {
+    const wallet = await requireWallet(this.walletDAO, walletId)
+    const {listings} = await this.platform.request('usernameListings', wallet.network, {})
+    return listings
   }
 
   async registerUsername(walletId: string, identifier: string, label: string, password: string): Promise<Username> {

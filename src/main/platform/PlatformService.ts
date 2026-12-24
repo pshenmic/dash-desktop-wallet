@@ -24,6 +24,7 @@ import {usernameRegister} from './operations/username/register'
 import {usernameDelete} from './operations/username/delete'
 import {usernameTombstone} from './operations/username/tombstone'
 import {usernameSearch} from './operations/username/search'
+import {usernameListings} from './operations/username/listings'
 import {usernameContests} from './operations/username/contests'
 import {contestedResources} from './operations/governance/contestedResources'
 import {contestedResourceVote} from './operations/governance/vote'
@@ -243,6 +244,7 @@ export class PlatformService {
       case 'usernameDelete': return usernameDelete(request.payload, ctx)
       case 'usernameTombstone': return usernameTombstone(request.payload, ctx)
       case 'usernameSearch': return usernameSearch(request.payload, ctx)
+      case 'usernameListings': return usernameListings(request.payload, ctx)
       case 'usernameContests': return usernameContests(request.payload, ctx)
       case 'contestedResources': return contestedResources(request.payload, ctx)
       case 'contestedResourceVote': return contestedResourceVote(request.payload, ctx)
