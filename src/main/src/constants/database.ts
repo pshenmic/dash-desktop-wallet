@@ -29,6 +29,8 @@ export const WALLET_SCOPED_TABLES = [
   'app_connect_grants',
   'watched_tokens',
   'my_proposals',
+  'coinjoin_settings',
+  'coinjoin_utxo_rounds',
   'dex_orders',
   'gift_card_accounts',
   'gift_card_orders',

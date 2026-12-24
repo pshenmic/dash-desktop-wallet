@@ -88,6 +88,10 @@ export const PAGE_HEADERS = {
     title: 'Explore',
     subtitle: 'Swap, spend, find ATMs, or buy Dash.',
   },
+  coinjoin: {
+    title: 'CoinJoin',
+    subtitle: 'Mix Dash coins across standard denominations.',
+  },
   tools: {
     title: 'Tools',
     subtitle: 'Sign and verify Dash messages and inspect wallet utilities.',

@@ -29,6 +29,10 @@ export class MasternodeList {
     this.registry = new ProviderRegistry(opts)
   }
 
+  getProvenEntries(): ProvenList['entries'] {
+    return this.proven?.entries ?? []
+  }
+
   // A new lock pool may be on another network, so its list is fetched afresh.
   resetPool(): void {
     this.verifiedAt = 0

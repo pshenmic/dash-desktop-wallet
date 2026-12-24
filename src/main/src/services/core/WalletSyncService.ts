@@ -18,6 +18,7 @@ import {AddressDAO} from '../../database/AddressDAO'
 import {PaymentRequestDAO} from '../../database/PaymentRequestDAO'
 import {TransactionDAO} from '../../database/TransactionDAO'
 import {P2PCommand, P2PEvent} from '../../../p2p/types/messages'
+import {P2PCoinJoinRunnerStatus, P2PCoinJoinStartConfig} from '../../../p2p/types/coinjoin'
 import {BroadcastPolicyOverrides, BroadcastResult} from '../../../p2p/types/broadcast'
 import {AppliedBlock, AppliedTx, GapExhausted, WalletSyncStatus, WatchAddress} from '../../../p2p/types/walletSync'
 import {DetailedPeerInfo, PeerInfo, PeerProbeResult} from '../../../p2p/types/pool'
@@ -111,6 +112,14 @@ export class WalletSyncService {
   // per `network:proposalHash`. Absent until it answers.
   private proposals = new Map<Network, Proposal[]>()
   private proposalVotes = new Map<string, GovernanceVote[]>()
+  private coinJoinStatus: P2PCoinJoinRunnerStatus = {
+    walletId: null,
+    active: false,
+    queueSize: 0,
+    submittedDenominations: [],
+    sessions: [],
+    lastError: null,
+  }
   // Wallets whose scan is held waiting for addresses. The worker resumes at the
   // held height, so the addresses answering it must not also rewind the cursor.
   private gapHeld = new Set<string>()
@@ -383,6 +392,12 @@ export class WalletSyncService {
       this.pendingGovObjRelays.delete(data.requestId)
       if (data.errorMessage == null) relay?.resolve({peers: data.peers, accepted: data.accepted})
       else relay?.reject(new Error(data.errorMessage))
+    } else if (data.type === 'coinJoinStatus') {
+      this.coinJoinStatus = data.status
+    } else if (data.type === 'coinJoinSignRequest') {
+      log.debug(`coinJoinSignRequest ignored (no interactive signer bound) session=${data.request.sessionId}`)
+    } else if (data.type === 'coinJoinComplete') {
+      log.info(`coinJoinComplete wallet=${data.walletId} session=${data.sessionId} message=${data.message}`)
     } else if (data.type === 'error') {
       log.error('utility process error:', data.message)
     }
@@ -622,6 +637,34 @@ export class WalletSyncService {
       this.pendingGovObjRelays.set(requestId, {resolve, reject})
       this.send({type: 'relayGovObj', requestId, govObj})
     })
+  }
+
+  getCoinJoinStatus = (): P2PCoinJoinRunnerStatus => this.coinJoinStatus
+
+  startCoinJoin = (config: P2PCoinJoinStartConfig): void => {
+    this.coinJoinStatus = {
+      ...this.coinJoinStatus,
+      walletId: config.walletId,
+      active: true,
+      lastError: null,
+    }
+    if (!this.child) return
+    this.send({type: 'coinJoinStart', config})
+  }
+
+  stopCoinJoin = (walletId?: string): void => {
+    if (walletId == null || this.coinJoinStatus.walletId === walletId) {
+      this.coinJoinStatus = {
+        walletId: walletId ?? this.coinJoinStatus.walletId,
+        active: false,
+        queueSize: this.coinJoinStatus.queueSize,
+        submittedDenominations: [],
+        sessions: [],
+        lastError: null,
+      }
+    }
+    if (!this.child) return
+    this.send({type: 'coinJoinStop', walletId})
   }
 
   getStatus = (): WalletSyncStatus => {

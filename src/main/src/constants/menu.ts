@@ -50,5 +50,6 @@ export const GO_NAV_ITEMS: ReadonlyArray<{ command: AppMenuCommand; label: strin
   { command: 'go-dashpay', label: 'DashPay' },
   { command: 'go-explore', label: 'Explore' },
   { command: 'go-swap', label: 'Swap' },
+  { command: 'go-coinjoin', label: 'CoinJoin' },
   { command: 'go-tools', label: 'Tools' },
 ]

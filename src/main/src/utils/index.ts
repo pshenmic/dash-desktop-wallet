@@ -36,6 +36,7 @@ import * as migration0031 from '../../migrations/0031_dashpay_enhancements'
 import * as migration0032 from '../../migrations/0032_platform_tokens'
 import * as migration0033 from '../../migrations/0033_governance_proposals'
 import * as migration0034 from '../../migrations/0034_masternode_enhancements'
+import * as migration0035 from '../../migrations/0035_coinjoin'
 import * as migration0036 from '../../migrations/0036_dex_swaps'
 import * as migration0037 from '../../migrations/0037_gift_cards'
 
@@ -75,6 +76,7 @@ const migrations = [
   { name: '0032_platform_tokens.ts', migration: migration0032 },
   { name: '0033_governance_proposals.ts', migration: migration0033 },
   { name: '0034_masternode_enhancements.ts', migration: migration0034 },
+  { name: '0035_coinjoin.ts', migration: migration0035 },
   { name: '0036_dex_swaps.ts', migration: migration0036 },
   { name: '0037_gift_cards.ts', migration: migration0037 },
 ]

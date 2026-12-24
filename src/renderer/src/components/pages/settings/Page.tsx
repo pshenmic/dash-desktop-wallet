@@ -28,6 +28,8 @@ import ModalActions from '@renderer/components/ui/ModalActions'
 import DeleteWallet from '@renderer/components/modal/DeleteWallet'
 import ExportMnemonic from '@renderer/components/modal/ExportMnemonic'
 import SecuritySection from '@renderer/components/pages/settings/SecuritySection'
+import CoinJoinSection from '@renderer/components/pages/settings/CoinJoinSection'
+import { COINJOIN_COPY } from '@renderer/constants/coinjoin'
 import { SECURITY_COPY } from '@renderer/constants/security'
 import BackupsSection from './BackupsSection'
 import { useNavigate } from 'react-router-dom'
@@ -236,6 +238,9 @@ export default function Settings(): React.JSX.Element {
         <SectionLabel>{SECURITY_COPY.sectionTitle}</SectionLabel>
         <SecuritySection walletId={walletId} />
         <BackupsSection walletId={walletId} network={network} />
+
+        <SectionLabel>{COINJOIN_COPY.settingsSectionTitle}</SectionLabel>
+        <CoinJoinSection walletId={walletId} />
 
         <SectionLabel>Appearance</SectionLabel>
         <div className="flex flex-col gap-[.625rem]">

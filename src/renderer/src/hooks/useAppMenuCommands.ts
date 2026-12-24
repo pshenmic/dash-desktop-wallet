@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { navGroups } from '@renderer/constants'
 import { NAV_ITEM_COMMANDS } from '@renderer/constants/appMenu'
 import { DASHPAY_ROUTES } from '@renderer/constants/dashPay'
+import { COINJOIN_ROUTE } from '@renderer/constants/coinjoin'
 import { IDENTITIES_ROUTES } from '@renderer/constants/identities'
 import { TOOLS_PARAMS, TOOLS_ROUTE } from '@renderer/constants/tools'
 import { EXPLORE_PARAMS, EXPLORE_ROUTE } from '@renderer/constants/explore'
@@ -115,6 +116,9 @@ export function useAppMenuCommands(onOpenAbout: () => void, onOpenUri: () => voi
         return
       case 'go-swap':
         if (isAuthenticated) navigate(`${EXPLORE_ROUTE}?${EXPLORE_PARAMS.tab}=${ExploreTab.Swap}`)
+        return
+      case 'go-coinjoin':
+        if (isAuthenticated) navigate(COINJOIN_ROUTE)
         return
       case 'go-tools':
         if (isAuthenticated) navigate(TOOLS_ROUTE)

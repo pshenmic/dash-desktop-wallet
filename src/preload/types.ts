@@ -21,6 +21,7 @@ export type AppMenuCommand =
   | 'go-dashpay'
   | 'go-explore'
   | 'go-swap'
+  | 'go-coinjoin'
   | 'go-tools'
   | 'go-back'
   | 'go-forward'

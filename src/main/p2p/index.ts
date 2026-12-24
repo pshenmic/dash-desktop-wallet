@@ -75,6 +75,12 @@ const sync = new SyncService({
     process.parentPort.postMessage({type: 'rescanProgress', walletId, active, fromHeight, currentHeight, targetHeight, startedAt}),
   govObjRelayed: (requestId, peers, accepted, errorMessage) =>
     process.parentPort.postMessage({type: 'govObjRelayed', requestId, peers, accepted, errorMessage}),
+  coinJoinStatus: status =>
+    process.parentPort.postMessage({type: 'coinJoinStatus', status}),
+  coinJoinSignRequest: request =>
+    process.parentPort.postMessage({type: 'coinJoinSignRequest', request}),
+  coinJoinComplete: (walletId, sessionId, message) =>
+    process.parentPort.postMessage({type: 'coinJoinComplete', walletId, sessionId, message}),
 })
 
 process.parentPort.on('message', ({data}) => {
@@ -147,6 +153,15 @@ process.parentPort.on('message', ({data}) => {
       return
     case 'relayGovObj':
       sync.relayGovObj(data)
+      return
+    case 'coinJoinStart':
+      sync.startCoinJoin(data)
+      return
+    case 'coinJoinStop':
+      sync.stopCoinJoin(data)
+      return
+    case 'coinJoinSignedInputs':
+      sync.submitCoinJoinSignedInputs(data)
       return
     case 'probePeer':
       sync.probePeer(data.peer, data.network).then(result =>

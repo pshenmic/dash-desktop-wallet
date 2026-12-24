@@ -26,9 +26,10 @@ import {HeaderSyncWorker} from './workers/HeaderSyncWorker'
 import {CFilterSyncWorker} from './workers/CFilterSyncWorker'
 import {MasternodeList} from './masternodeList'
 import {Governance} from './governance'
+import {CoinJoinRunner} from '../coinjoin/runner'
 import type {ChainLock, HeaderSyncWorkerStatus} from '../types/headerSync'
 import type {CFilterSyncWorkerStatus} from '../types/cfilterSync'
-import {P2PAddWatchAddressesMessage, P2PBroadcastMessage, P2PCancelRescanMessage, P2PListenMessage, P2PRelayGovObjMessage, P2PRelayVoteMessage, P2PRescanFromHeightMessage, P2PReseedUtxosMessage, P2PStartMessage, P2PWatchProvidersMessage, P2PWatchTxsMessage} from '../types/messages'
+import {P2PAddWatchAddressesMessage, P2PBroadcastMessage, P2PCancelRescanMessage, P2PCoinJoinSignedInputsMessage, P2PCoinJoinStartMessage, P2PCoinJoinStopMessage, P2PListenMessage, P2PRelayGovObjMessage, P2PRelayVoteMessage, P2PRescanFromHeightMessage, P2PReseedUtxosMessage, P2PStartMessage, P2PWatchProvidersMessage, P2PWatchTxsMessage} from '../types/messages'
 import type {PayoutUpdate} from '../types/masternodeList'
 import {Network} from '../../src/types/Network'
 import {BroadcastResult} from '../types/broadcast'
@@ -96,6 +97,7 @@ export class SyncService {
   private mempoolReportTimer: ReturnType<typeof setInterval> | null = null
   private readonly masternodeList: MasternodeList
   private readonly governance: Governance
+  private readonly coinJoin: CoinJoinRunner
 
   private status: WalletSyncStatus = {
     phase: 'idle',
@@ -122,6 +124,13 @@ export class SyncService {
   constructor(private readonly events: SyncServiceEvents) {
     this.masternodeList = new MasternodeList({pool: () => this.lockPool, chain: () => this.chainStore, events})
     this.governance = new Governance({pool: () => this.lockPool, chain: () => this.chainStore, events})
+    this.coinJoin = new CoinJoinRunner({
+      pool: () => this.lockPool,
+      masternodes: () => this.masternodeList.getProvenEntries(),
+      emitStatus: status => events.coinJoinStatus?.(status),
+      emitSignRequest: request => events.coinJoinSignRequest?.(request),
+      emitComplete: (walletId, sessionId, message) => events.coinJoinComplete?.(walletId, sessionId, message),
+    })
   }
 
   getStatus = (): WalletSyncStatus => this.status
@@ -205,6 +214,18 @@ export class SyncService {
     } catch (err) {
       this.events.govObjRelayed(cmd.requestId, 0, 0, err instanceof Error ? err.message : String(err))
     }
+  }
+
+  startCoinJoin = (cmd: P2PCoinJoinStartMessage): void => {
+    this.coinJoin.start(cmd.config)
+  }
+
+  stopCoinJoin = (cmd: P2PCoinJoinStopMessage): void => {
+    this.coinJoin.stop(cmd.walletId)
+  }
+
+  submitCoinJoinSignedInputs = (cmd: P2PCoinJoinSignedInputsMessage): void => {
+    this.coinJoin.submitSignedInputs(cmd.requestId, cmd.signedInputs)
   }
 
   // A ready peer answered its handshake already; anything else is claimed for
@@ -309,6 +330,7 @@ export class SyncService {
     this.chainLock = null
     this.masternodeList.resetPool()
     this.governance.resetPool()
+    this.coinJoin.resetPool()
 
     const pinned = overrides?.mode === 'static' ? overrides.staticPeers : []
     this.pinnedOnly = pinned.length > 0
@@ -352,6 +374,11 @@ export class SyncService {
     this.lockPool.on('peergetdata', this.governance.voteRelay.onGetData)
     this.lockPool.on('peergetdata', this.governance.govObjRelay.onGetData)
     this.lockPool.on('peerready', this.governance.onPeerReady)
+    this.lockPool.on('peerready', this.coinJoin.onPeerReady)
+    this.lockPool.on('peerdsq', this.coinJoin.onDsq)
+    this.lockPool.on('peerdssu', this.coinJoin.onDssu)
+    this.lockPool.on('peerdsf', this.coinJoin.onDsf)
+    this.lockPool.on('peerdsc', this.coinJoin.onDsc)
     // Nothing else emits status while the bulk layer is down, so lock-pool
     // churn is a lazy-mode wallet's only signal.
     this.lockPool.on('peerready', this.onLockPeerChange)

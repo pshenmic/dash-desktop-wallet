@@ -35,6 +35,7 @@ export const FORWARDED_EVENTS: Array<keyof PoolServiceEventMap> = [
   'peerislock', 'peerisdlock', 'peerclsig',
   'peergetheaders', 'peermnlistdiff', 'peergetdata',
   'peergovobj', 'peergovobjvote',
+  'peerdsq', 'peerdssu', 'peerdsf', 'peerdsc', 'peerdstx',
   'seederror',
 ]
 

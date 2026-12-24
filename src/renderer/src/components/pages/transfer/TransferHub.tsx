@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { Button, PlusIcon, Text } from "@renderer/components/dash-ui-kit-extended";
+import { Button, InfoCircleIcon, PlusIcon, Text } from "@renderer/components/dash-ui-kit-extended";
 import { QrCodeIcon } from "@renderer/components/dash-ui-kit-extended/icons";
 import Alert from "@renderer/components/ui/Alert";
 import P2pSyncAlert from "@renderer/components/ui/P2pSyncAlert";
@@ -109,6 +109,8 @@ import { setPsbtPrefill } from "@renderer/utils/psbtPrefill";
 import { isEmphasizedCopy } from "@renderer/utils/pageHeader";
 import SignTransactionPanel from "./SignTransactionPanel";
 import { CHIP_VALUE, SURFACE_SECTION } from "@renderer/constants/surfaces";
+import { COINJOIN_COPY, COINJOIN_MIXED_INPUT_WARNING_COUNT } from "@renderer/constants/coinjoin";
+import { SwitchControl } from "@renderer/components/pages/connectionSettings/SettingsControls";
 import { QR_ACCEPTED_IMAGE_TYPES, URI_BANNER_COPY } from "@renderer/constants/uri";
 import {
   destinationKindForUriClass,
@@ -218,6 +220,47 @@ function WalletTransferHub(): React.JSX.Element {
   const [pendingDuplicateAction, setPendingDuplicateAction] = useState<'preview' | 'submit' | null>(null)
   const duplicateBypassRef = useRef(false)
   const [creatingPsbt, setCreatingPsbt] = useState(false)
+  const [mixedOnly, setMixedOnly] = useState(false)
+  const [mixedLoading, setMixedLoading] = useState(false)
+  const [mixedCount, setMixedCount] = useState(0)
+
+  const isCoreToCore = fromKind === SourceKind.Core && toKind === DestinationKind.CoreAddress
+
+  useEffect(() => {
+    if (!isCoreToCore && mixedOnly) {
+      setMixedOnly(false)
+      setMixedCount(0)
+    }
+  }, [isCoreToCore, mixedOnly])
+
+  const handleMixedOnlyToggle = async (next: boolean): Promise<void> => {
+    if (!next) {
+      setMixedOnly(false)
+      setMixedCount(0)
+      setCoinControl(AUTOMATIC_COIN_CONTROL)
+      return
+    }
+    if (!walletId || mixedLoading) return
+    setMixedLoading(true)
+    try {
+      const mixed = await API.getMixedUtxos(walletId)
+      const eligible = mixed.filter(u => !u.isLocked && !u.isCollateral && u.rounds > 0)
+      if (eligible.length === 0) {
+        toast.error(`**CoinJoin** ${COINJOIN_COPY.sendMixedEmpty}`)
+        return
+      }
+      setMixedCount(eligible.length)
+      setMixedOnly(true)
+      setCoinControl({
+        kind: 'coreOutpoints',
+        outpoints: eligible.map(u => `${u.txid}:${u.vout}`),
+      })
+    } catch (err) {
+      toast.error(`**CoinJoin** ${getErrorMessage(err)}`)
+    } finally {
+      setMixedLoading(false)
+    }
+  }
 
   useEffect(() => {
     if (passwordError && !verifying) document.getElementById(SIMPLE_SEND_PASSWORD_ID)?.focus()
@@ -829,6 +872,36 @@ function WalletTransferHub(): React.JSX.Element {
             onRetryIdentities={reloadIdentities}
           />
           {advanced && coinControlSelectionError && <Text size={12} weight="medium" color="red" className="mt-2 block px-1">{coinControlSelectionError}</Text>}
+          {isCoreToCore && (
+            <div className="mt-2 flex flex-col gap-2">
+              <div className="flex items-center justify-between rounded-2xl dash-block px-3.5 py-2.5">
+                <Text size={12} weight="medium" color="brand">{COINJOIN_COPY.sendMixedToggle}</Text>
+                <SwitchControl
+                  checked={mixedOnly}
+                  label={COINJOIN_COPY.sendMixedToggle}
+                  onChange={next => { void handleMixedOnlyToggle(next) }}
+                />
+              </div>
+              {mixedOnly && (
+                <>
+                  <Alert
+                    tone={AlertTone.Warning}
+                    icon={<InfoCircleIcon size={16} color="currentColor" />}
+                    title="No change output"
+                    description={COINJOIN_COPY.sendMixedLeftoverNote}
+                  />
+                  {mixedCount >= COINJOIN_MIXED_INPUT_WARNING_COUNT && (
+                    <Alert
+                      tone={AlertTone.Warning}
+                      icon={<InfoCircleIcon size={16} color="currentColor" />}
+                      title="Large input set"
+                      description={COINJOIN_COPY.sendMixedPrivacyNote}
+                    />
+                  )}
+                </>
+              )}
+            </div>
+          )}
         </>}
         to={<div className="flex flex-col gap-2">
           <DestinationPicker

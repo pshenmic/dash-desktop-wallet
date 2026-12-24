@@ -10,6 +10,7 @@ import { PlatformAddressDAO } from './database/PlatformAddressDAO'
 import { PlatformTransactionDAO } from './database/PlatformTransactionDAO'
 import { IdentityDAO } from './database/IdentityDAO'
 import { MasternodeKeyDAO } from './database/MasternodeKeyDAO'
+import { CoinJoinDAO } from './database/CoinJoinDAO'
 import { DashPayCache } from './database/DashPayCache'
 import { DashPayNotificationDAO } from './database/DashPayNotificationDAO'
 import { AppConnectDAO } from './database/AppConnectDAO'
@@ -39,6 +40,12 @@ import { GetAllWalletsHandler } from './api/wallet/getAllWallets'
 import { GetTransactionsHandler } from './api/wallet/getTransactions'
 import { GetTransactionNotesHandler } from './api/wallet/getTransactionNotes'
 import { SetTransactionNoteHandler } from './api/wallet/setTransactionNote'
+import { GetCoinJoinStatusHandler } from './api/coinjoin/getCoinJoinStatus'
+import { GetCoinJoinSettingsHandler } from './api/coinjoin/getCoinJoinSettings'
+import { SetCoinJoinSettingsHandler } from './api/coinjoin/setCoinJoinSettings'
+import { StartCoinJoinMixingHandler } from './api/coinjoin/startCoinJoinMixing'
+import { StopCoinJoinMixingHandler } from './api/coinjoin/stopCoinJoinMixing'
+import { GetMixedUtxosHandler } from './api/coinjoin/getMixedUtxos'
 import { GetIdentitiesHandler } from './api/wallet/getIdentities'
 import { GetMasternodesHandler } from './api/masternodes/getMasternodes'
 import { GetMasternodeCollateralsHandler } from './api/masternodes/getMasternodeCollaterals'
@@ -263,6 +270,7 @@ import {WalletCredentialsService} from './services/wallet/WalletCredentialsServi
 import {IdentityService} from './services/platform/IdentityService'
 import {UsernameMarketplaceService} from './services/platform/UsernameMarketplaceService'
 import {CoreLockService} from './services/core/CoreLockService'
+import {CoinJoinService} from './services/core/CoinJoinService'
 import {CoreTransactionService} from './services/core/CoreTransactionService'
 import {PsbtService} from './services/core/PsbtService'
 import {MessageSigningService} from './services/core/MessageSigningService'
@@ -345,6 +353,7 @@ export class WalletBackend {
   private assetLockService?: AssetLockService
   private coreDiscoveryService?: CoreDiscoveryService
   private coreLockService?: CoreLockService
+  private coinJoinService?: CoinJoinService
   private masternodeService?: MasternodeService
   private governanceService?: GovernanceService
   private contestedResourceService?: ContestedResourceService
@@ -381,7 +390,7 @@ export class WalletBackend {
   private identityDAO?: IdentityDAO
 
   private initHandlers(): void {
-    if (!this.walletService || !this.transactionNoteService || !this.platformAddressService || !this.platformHistoryService || !this.platformTokenService || !this.platformTransferService || !this.feeService || !this.applicationService || !this.walletSyncService || !this.ratesService || !this.dexService || !this.contactService || !this.shieldedService || !this.assetLockService || !this.addressDAO || !this.walletDAO || !this.identityDAO || !this.identityRegistrationService || !this.coreDiscoveryService || !this.coreLockService || !this.walletCredentialsService || !this.messageSigningService || !this.psbtService || !this.consoleService || !this.backupService || !this.walletRepairService || !this.identityService || !this.dashPaySocialService || !this.usernameMarketplaceService || !this.logService || !this.securityService || !this.platformWorkerService || !this.masternodeService || !this.paymentRequestService || !this.governanceService || !this.contestedResourceService || !this.bip70Service || !this.qrScanService || !this.exploreDirectoryService || !this.giftCardService) {
+    if (!this.walletService || !this.transactionNoteService || !this.platformAddressService || !this.platformHistoryService || !this.platformTokenService || !this.platformTransferService || !this.feeService || !this.applicationService || !this.walletSyncService || !this.ratesService || !this.dexService || !this.contactService || !this.shieldedService || !this.assetLockService || !this.addressDAO || !this.walletDAO || !this.identityDAO || !this.identityRegistrationService || !this.coreDiscoveryService || !this.coreLockService || !this.walletCredentialsService || !this.messageSigningService || !this.psbtService || !this.consoleService || !this.backupService || !this.walletRepairService || !this.identityService || !this.dashPaySocialService || !this.usernameMarketplaceService || !this.logService || !this.securityService || !this.platformWorkerService || !this.masternodeService || !this.paymentRequestService || !this.governanceService || !this.contestedResourceService || !this.bip70Service || !this.qrScanService || !this.exploreDirectoryService || !this.giftCardService || !this.coinJoinService) {
       throw new Error('Services not initialized. Call start() first.')
     }
 
@@ -397,6 +406,12 @@ export class WalletBackend {
     registerHandler('getTransactions', new GetTransactionsHandler(this.walletService).handle)
     registerHandler('getTransactionNotes', new GetTransactionNotesHandler(this.transactionNoteService).handle)
     registerHandler('setTransactionNote', new SetTransactionNoteHandler(this.transactionNoteService).handle)
+    registerHandler('getCoinJoinStatus', new GetCoinJoinStatusHandler(this.coinJoinService).handle)
+    registerHandler('getCoinJoinSettings', new GetCoinJoinSettingsHandler(this.coinJoinService).handle)
+    registerHandler('setCoinJoinSettings', new SetCoinJoinSettingsHandler(this.coinJoinService).handle)
+    registerHandler('startCoinJoinMixing', new StartCoinJoinMixingHandler(this.coinJoinService).handle)
+    registerHandler('stopCoinJoinMixing', new StopCoinJoinMixingHandler(this.coinJoinService).handle)
+    registerHandler('getMixedUtxos', new GetMixedUtxosHandler(this.coinJoinService).handle)
     registerHandler('getBalance', new GetBalance(this.walletService).handle)
     registerHandler("getTransactionByHash", new GetTransactionByHashHandler(this.walletService).handle)
     registerHandler('getIdentities', new GetIdentitiesHandler(this.identityService).handle)
@@ -677,6 +692,8 @@ export class WalletBackend {
     const proposalDAO = new ProposalDAO(knex)
     const providers = new WalletProviderFactory(walletDAO, addressDAO, transactionDAO, this.applicationService, this.walletSyncService, prevOuts, masternodeDAO)
     const coreTransactionService = new CoreTransactionService()
+    const coinJoinDAO = new CoinJoinDAO(knex)
+    this.coinJoinService = new CoinJoinService(walletDAO, coinJoinDAO, addressDAO, providers, this.walletSyncService, preferences)
     this.coreDiscoveryService = new CoreDiscoveryService(walletDAO, addressDAO, identityDAO, dashPayCache, transactionDAO, this.walletSyncService, providers)
     this.coreLockService = new CoreLockService(walletDAO, addressDAO, this.walletSyncService, coreTransactionService, providers, preferences)
     const masternodeKeyDAO = new MasternodeKeyDAO(knex)

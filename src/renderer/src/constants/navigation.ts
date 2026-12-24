@@ -1,5 +1,6 @@
 import { DAO_ROUTE } from './dao'
 import { EXPLORE_ROUTE } from './explore'
+import { COINJOIN_ROUTE } from './coinjoin'
 import { MASTERNODES_ROUTE } from './masternodes'
 import { TOOLS_ROUTE } from './tools'
 
@@ -74,6 +75,11 @@ export const navGroups: NavGroup[] = [
         id: 'explore',
         label: 'Explore',
         to: EXPLORE_ROUTE
+      },
+      {
+        id: 'coinjoin',
+        label: 'CoinJoin',
+        to: COINJOIN_ROUTE
       },
       {
         id: 'tools',

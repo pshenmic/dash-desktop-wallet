@@ -215,6 +215,104 @@ interface SelectableUtxoDTO {
   collateral: boolean
 }
 
+type CoinJoinPoolStateDTO = 'idle' | 'queue' | 'accepting_entries' | 'signing' | 'error'
+type CoinJoinPoolMessageDTO =
+  | 'already_have' | 'denom' | 'entries_full' | 'existing_tx' | 'fees'
+  | 'invalid_collateral' | 'invalid_input' | 'invalid_script' | 'invalid_tx'
+  | 'maximum' | 'mn_list' | 'mode' | 'non_standard_pubkey' | 'not_a_masternode'
+  | 'queue_full' | 'recent' | 'session' | 'missing_tx' | 'version'
+  | 'no_error' | 'success' | 'entries_added' | 'size_mismatch'
+type CoinJoinStateDTO =
+  | 'disabled' | 'idle' | 'mixing' | 'waiting_confirmations'
+  | 'not_enough_funds' | 'no_masternodes' | 'rpc_mode' | 'locked' | 'error'
+
+interface CoinJoinSettingsDTO {
+  walletId: string
+  enabled: boolean
+  targetRounds: number
+  targetAmountDuffs: bigint
+  multiSession: boolean
+  parallelSessions: number
+  denominationCap: number
+  denominationGoal: number
+  saltHex: string
+  updatedAt: number
+}
+
+interface CoinJoinSettingsPatchDTO {
+  enabled?: boolean
+  targetRounds?: number
+  targetAmountDuffs?: bigint
+  multiSession?: boolean
+  parallelSessions?: number
+  denominationCap?: number
+  denominationGoal?: number
+}
+
+interface CoinJoinProgressDTO {
+  overallPercent: number
+  denominatedPercent: number
+  partiallyMixedPercent: number
+  mixedPercent: number
+  maxToAnonymizeDuffs: bigint
+}
+
+interface CoinJoinSessionInfoDTO {
+  sessionId: number
+  proTxHash: string
+  service: string | null
+  denominationDuffs: bigint | null
+  state: CoinJoinPoolStateDTO
+  entries: number
+  round: number
+  lastMessage: CoinJoinPoolMessageDTO | null
+  updatedAt: number
+}
+
+interface CoinJoinBalancesDTO {
+  totalDuffs: bigint
+  anonymizableDuffs: bigint
+  mixedDuffs: bigint
+  partiallyMixedDuffs: bigint
+  denominatedDuffs: bigint
+  unmixedDuffs: bigint
+  collateralDuffs: bigint
+  normalizedAnonymizedDuffs: bigint
+}
+
+interface CoinJoinStatusDTO {
+  walletId: string
+  state: CoinJoinStateDTO
+  statusMessage: string
+  connectionMode: 'p2p' | 'rpc'
+  unlockedForMixing: boolean
+  minimumBalanceDuffs: bigint
+  minimumBalanceMet: boolean
+  progress: CoinJoinProgressDTO
+  averageRounds: number
+  balances: CoinJoinBalancesDTO
+  queueSize: number
+  submittedDenominations: bigint[]
+  sessions: CoinJoinSessionInfoDTO[]
+  settings: CoinJoinSettingsDTO
+  lastError: string | null
+}
+
+interface MixedUtxoDTO {
+  txid: string
+  vout: number
+  satoshis: bigint
+  address: string
+  height: number
+  timestamp: Date | null
+  confirmations: number
+  isLocked: boolean
+  denominationDuffs: bigint
+  rounds: number
+  isFullyMixed: boolean
+  isCollateral: boolean
+}
+
 // Mirrors MasternodeKeyChain, ImportedMasternodeKey, Masternode,
 // OwnedCollateral, MasternodeShare and OwnedMasternodeShare in
 // src/main/src/types/Masternode.
@@ -1160,7 +1258,7 @@ type AppMenuCommand =
   | 'theme-system' | 'theme-light' | 'theme-dark'
   | 'zoom-in' | 'zoom-out' | 'zoom-reset'
   | 'go-dashboard' | 'go-transactions' | 'go-send' | 'go-receive' | 'go-addresses'
-  | 'go-identities' | 'go-dashpay' | 'go-explore' | 'go-swap' | 'go-tools' | 'go-back' | 'go-forward'
+  | 'go-identities' | 'go-dashpay' | 'go-explore' | 'go-swap' | 'go-coinjoin' | 'go-tools' | 'go-back' | 'go-forward'
   | 'tools-sign-verify' | 'tools-psbt' | 'tools-console' | 'tools-information' | 'tools-peers' | 'tools-repair' | 'tools-address-book'
   | 'connection-settings' | 'application-logs' | 'toggle-advanced-mode' | 'about'
 
@@ -1788,6 +1886,12 @@ declare global {
       purchaseGiftCard: (walletId: string, params: PurchaseGiftCardParamsDTO) => Promise<GiftCardOrderDTO>
       getGiftCardOrders: (walletId: string) => Promise<GiftCardOrderDTO[]>
       refreshGiftCardOrder: (walletId: string, provider: GiftCardProviderIdDTO, orderId: string) => Promise<GiftCardOrderDTO>
+      getCoinJoinStatus: (walletId: string) => Promise<CoinJoinStatusDTO>
+      getCoinJoinSettings: (walletId: string) => Promise<CoinJoinSettingsDTO>
+      setCoinJoinSettings: (walletId: string, patch: CoinJoinSettingsPatchDTO) => Promise<CoinJoinSettingsDTO>
+      startCoinJoinMixing: (walletId: string, password: string) => Promise<CoinJoinStatusDTO>
+      stopCoinJoinMixing: (walletId: string) => Promise<CoinJoinStatusDTO>
+      getMixedUtxos: (walletId: string) => Promise<MixedUtxoDTO[]>
       onDeepLinkUri: (cb: (uri: string) => void) => () => void
       getDashPayProfile: (walletId: string, identifier: string) => Promise<unknown>
       updateDashPayProfile: (walletId: string, identifier: string, update: { displayName: string | null; publicMessage: string | null; avatarUrl: string | null; avatarHash: string | null; avatarFingerprint: string | null }, password: string) => Promise<unknown>

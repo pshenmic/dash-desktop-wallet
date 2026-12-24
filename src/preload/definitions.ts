@@ -195,6 +195,15 @@ type ExploreAtmQuery = {
 type ExploreRowKind = 'merchant' | 'atm'
 type ExploreAction = 'website' | 'call' | 'directions'
 type BuyProvider = 'topper' | 'uphold' | 'coinbase' | 'kraken' | 'faucet'
+type CoinJoinSettingsPatch = {
+  enabled?: boolean
+  targetRounds?: number
+  targetAmountDuffs?: bigint
+  multiSession?: boolean
+  parallelSessions?: number
+  denominationCap?: number
+  denominationGoal?: number
+}
 
 export const apiDefinitions = (ipcRenderer) => ({
   createWallet: (seedphrase: string, network: Network, password: string) => ipcRenderer.invoke('createWallet', seedphrase, network, password),
@@ -448,6 +457,12 @@ export const apiDefinitions = (ipcRenderer) => ({
   purchaseGiftCard: (walletId: string, params: PurchaseGiftCardParams) => ipcRenderer.invoke('purchaseGiftCard', walletId, params),
   getGiftCardOrders: (walletId: string) => ipcRenderer.invoke('getGiftCardOrders', walletId),
   refreshGiftCardOrder: (walletId: string, provider: GiftCardProviderId, orderId: string) => ipcRenderer.invoke('refreshGiftCardOrder', walletId, provider, orderId),
+  getCoinJoinStatus: (walletId: string) => ipcRenderer.invoke('getCoinJoinStatus', walletId),
+  getCoinJoinSettings: (walletId: string) => ipcRenderer.invoke('getCoinJoinSettings', walletId),
+  setCoinJoinSettings: (walletId: string, patch: CoinJoinSettingsPatch) => ipcRenderer.invoke('setCoinJoinSettings', walletId, patch),
+  startCoinJoinMixing: (walletId: string, password: string) => ipcRenderer.invoke('startCoinJoinMixing', walletId, password),
+  stopCoinJoinMixing: (walletId: string) => ipcRenderer.invoke('stopCoinJoinMixing', walletId),
+  getMixedUtxos: (walletId: string) => ipcRenderer.invoke('getMixedUtxos', walletId),
   onDeepLinkUri: (cb: (uri: string) => void) => {
     const listener = (_event: unknown, uri: string): void => cb(uri)
     ipcRenderer.on('deep-link-uri', listener)
