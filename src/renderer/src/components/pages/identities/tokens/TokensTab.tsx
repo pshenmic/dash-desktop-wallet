@@ -65,7 +65,7 @@ export default function TokensTab({ walletId, identities }: TokensTabProps): Rea
               <select
                 value={selectedIdentityId ?? ''}
                 onChange={e => setSelectedIdentityId(e.target.value || null)}
-                className={`${FIELD_COMPACT} max-w-[32rem] min-w-[14rem] text-xs font-medium`}
+                className={`${FIELD_COMPACT} max-w-[32rem] min-w-[14rem] text-xs font-medium dash-text-default outline-none dark:bg-[#1a2b4a]`}
               >
                 {identities.map(identity => {
                   const name = identityName(identity)
@@ -73,7 +73,7 @@ export default function TokensTab({ walletId, identities }: TokensTabProps): Rea
                     ? `${name} · ${identity.identifier}`
                     : identity.identifier
                   return (
-                    <option key={identity.identifier} value={identity.identifier}>
+                    <option key={identity.identifier} value={identity.identifier} className={'bg-white text-dash-primary-dark-blue dark:bg-[#1a2b4a] dark:text-white'}>
                       {label}
                     </option>
                   )

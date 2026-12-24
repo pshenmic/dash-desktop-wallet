@@ -209,7 +209,7 @@ export default function SendTokenModal({
           placeholder={copy.recipientPlaceholder}
           spellCheck={false}
           autoComplete={'off'}
-          className={`${FIELD_COMPACT} font-mono text-xs ${recipientErr != null ? FIELD_INVALID : ''}`}
+          className={`${FIELD_COMPACT} font-mono text-xs dash-text-default outline-none placeholder:text-dash-primary-dark-blue/40 dark:placeholder:text-white/40 ${recipientErr != null ? FIELD_INVALID : ''}`}
         />
         {resolving && (
           <Text size={12} weight={'medium'} color={'brand'} opacity={50}>
@@ -274,7 +274,7 @@ export default function SendTokenModal({
             onChange={e => setAmountText(e.target.value)}
             placeholder={copy.amountPlaceholder}
             autoComplete={'off'}
-            className={'h-full w-full min-w-0 bg-transparent text-sm font-medium outline-none dash-text-default tabular-nums placeholder:text-current placeholder:opacity-40'}
+            className={'h-full w-full min-w-0 bg-transparent text-sm font-medium outline-none dash-text-default tabular-nums placeholder:text-dash-primary-dark-blue/40 dark:placeholder:text-white/40'}
           />
           <Text size={12} weight={'bold'} color={'brand'} opacity={60} className={'shrink-0'}>
             {name}
@@ -300,7 +300,7 @@ export default function SendTokenModal({
             value={publicNote}
             onChange={e => setPublicNote(e.target.value)}
             placeholder={copy.notePlaceholder}
-            className={`${FIELD_COMPACT} text-xs ${validation.noteError != null ? FIELD_INVALID : ''}`}
+            className={`${FIELD_COMPACT} text-xs dash-text-default outline-none placeholder:text-dash-primary-dark-blue/40 dark:placeholder:text-white/40 ${validation.noteError != null ? FIELD_INVALID : ''}`}
           />
           <Text size={12} weight={'medium'} color={'brand'} opacity={50}>
             {copy.notePublicHint}

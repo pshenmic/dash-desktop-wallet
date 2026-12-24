@@ -126,7 +126,7 @@ export default function AddTokenModal({
             placeholder={copy.placeholder}
             spellCheck={false}
             autoComplete={'off'}
-            className={`${FIELD_COMPACT} font-mono text-xs ${shownError != null ? FIELD_INVALID : ''}`}
+            className={`${FIELD_COMPACT} font-mono text-xs dash-text-default outline-none placeholder:text-dash-primary-dark-blue/40 dark:placeholder:text-white/40 ${shownError != null ? FIELD_INVALID : ''}`}
           />
           {shownError != null && (
             <Text size={12} weight={'medium'} className={'text-dash-red'}>
