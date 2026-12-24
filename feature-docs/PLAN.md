@@ -125,7 +125,7 @@ Each feature branch writes `feature-docs/<slug>.md` and stores its Dark + Light 
 - [ ] **2.1** `coinjoin-mixing` — Native CoinJoin Mixing Protocol, Dashboard, Settings & Mixed-Coin Spending *(migration `0035`)*
 - [x] **2.2** `dex-swaps` — Explore Hub Shell & DEX Cross-Chain Swaps (NEAR Intents 1Click & Maya Protocol) *(migration `0036`)*
 - [x] **2.3** `explore-directory` — Explore Merchants Directory, Interactive ATMs Map & Buy Dash On-Ramps *(separate `explore/*.db`)*
-- [ ] **2.4** `gift-cards` — Unified Gift Cards Store (CTX, PiggyCards, CardsRelay, Bitrefill) & Barcode Redemption *(migration `0037`)*
+- [x] **2.4** `gift-cards` — Unified Gift Cards Store (CTX, PiggyCards, CardsRelay, Bitrefill) & Barcode Redemption *(migration `0037`)*
 
 #### Batch 6 — WalletConnect, Hardware Wallet & App-Wide Polish (3 parallel features)
 - [ ] **2.5** `walletconnect-v2` — WalletConnect v2 Pairing, Session Manager & DashPay App Connect Bridge *(migration `0038`)*
