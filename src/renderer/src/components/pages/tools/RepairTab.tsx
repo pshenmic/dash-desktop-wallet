@@ -357,27 +357,27 @@ export default function RepairTab({ walletId }: RepairTabProps): React.JSX.Eleme
 
         <div className={TOOLS_DIVIDER_CLASS} />
 
-        <div className={'flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between'}>
-          <div className={'flex flex-1 flex-col gap-2'}>
-            <Text size={14} weight={'medium'} color={'brand'}>{TOOLS_REPAIR_COPY.abandonTitle}</Text>
+        <div className={'flex flex-col items-stretch gap-2 py-3'}>
+          <Text size={14} weight={'medium'} color={'brand'} className={'text-left'}>{TOOLS_REPAIR_COPY.abandonTitle}</Text>
+          <div className={'flex flex-row items-center gap-3'}>
             <input
               type={'text'}
               value={abandonTxid}
               onChange={(e) => setAbandonTxid(e.target.value)}
               placeholder={TOOLS_REPAIR_COPY.abandonPlaceholder}
-              className={SIGN_VERIFY_INPUT_CLASS}
+              className={`${SIGN_VERIFY_INPUT_CLASS} min-w-0 flex-1`}
             />
+            <Button
+              type={'button'}
+              size={'compact'}
+              colorScheme={'lightBlue-mint'}
+              disabled={busy || !isValidTxid(abandonTxid)}
+              onClick={() => setConfirmKind('abandonTx')}
+              className={'shrink-0 rounded-xl normal-case!'}
+            >
+              {TOOLS_REPAIR_COPY.abandonAction}
+            </Button>
           </div>
-          <Button
-            type={'button'}
-            size={'compact'}
-            colorScheme={'lightBlue-mint'}
-            disabled={busy || !isValidTxid(abandonTxid)}
-            onClick={() => setConfirmKind('abandonTx')}
-            className={'shrink-0 self-end rounded-xl normal-case!'}
-          >
-            {TOOLS_REPAIR_COPY.abandonAction}
-          </Button>
         </div>
 
         <div className={TOOLS_DIVIDER_CLASS} />
