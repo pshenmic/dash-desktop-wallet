@@ -1,4 +1,5 @@
 import { DAO_ROUTE } from './dao'
+import { EXPLORE_ROUTE } from './explore'
 import { MASTERNODES_ROUTE } from './masternodes'
 import { TOOLS_ROUTE } from './tools'
 
@@ -68,6 +69,11 @@ export const navGroups: NavGroup[] = [
         id: 'dao',
         label: 'DAO',
         to: DAO_ROUTE
+      },
+      {
+        id: 'explore',
+        label: 'Explore',
+        to: EXPLORE_ROUTE
       },
       {
         id: 'tools',

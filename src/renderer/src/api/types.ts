@@ -1345,3 +1345,123 @@ export interface CoreExportResultDto {
   keyCount: number
   warnings: string[]
 }
+
+export type DexDirection = 'buy' | 'sell'
+export type DexProvider = 'near' | 'maya'
+export type DexOrderStatus =
+  | 'awaitingDeposit'
+  | 'incomplete'
+  | 'pending'
+  | 'swapping'
+  | 'completed'
+  | 'refunded'
+  | 'failed'
+  | 'expired'
+
+export interface DexAssetDto {
+  id: string
+  symbol: string
+  name: string
+  chain: string
+  chainName: string
+  decimals: number
+  priceUsd: number
+  nearAssetId: string | null
+  mayaAssetId: string | null
+  supportsBuy: boolean
+  supportsSell: boolean
+  halted: boolean
+  exampleAddress: string | null
+}
+
+export interface DexCatalogDto {
+  assets: DexAssetDto[]
+  dashPriceUsd: number
+  mayaGlobalHalt: boolean
+  nearError: string | null
+  mayaError: string | null
+}
+
+export interface DexQuoteRequestDto {
+  direction: DexDirection
+  assetId: string
+  amount: string
+  address?: string | null
+  dry?: boolean
+}
+
+export interface DexQuoteDto {
+  direction: DexDirection
+  provider: DexProvider
+  assetId: string
+  fromAsset: string
+  fromChain: string
+  toAsset: string
+  toChain: string
+  fromAmount: string
+  expectedToAmount: string
+  minToAmount: string | null
+  amountInDuffs: bigint | null
+  expectedOutDuffs: bigint | null
+  estimatedSeconds: number | null
+  feeSummary: string | null
+  assetPriceUsd: number
+  requiresMemo: boolean
+  depositAddress: string | null
+  depositMemo: string | null
+  expiresAt: number | null
+}
+
+export interface DexQuoteComparisonDto {
+  best: DexQuoteDto
+  quotes: DexQuoteDto[]
+}
+
+export interface DexOrderDto {
+  walletId: string
+  orderId: string
+  provider: DexProvider
+  direction: DexDirection
+  fromAsset: string
+  fromChain: string
+  toAsset: string
+  toChain: string
+  depositAddress: string
+  depositMemo: string | null
+  refundAddress: string | null
+  recipientAddress: string
+  amountIn: string
+  expectedOut: string
+  actualOut: string | null
+  txid: string | null
+  outboundTxHash: string | null
+  explorerUrl: string | null
+  refundReason: string | null
+  status: DexOrderStatus
+  expiresAt: number | null
+  createdAt: number
+  updatedAt: number
+}
+
+export interface CreateDexSwapOrderParamsDto {
+  direction: DexDirection
+  provider?: DexProvider
+  assetId: string
+  amount: string
+  address?: string | null
+}
+
+export interface ExecuteDexSellSwapParamsDto {
+  assetId: string
+  provider?: DexProvider
+  amount: string
+  destinationAddress: string
+  amountInDuffs?: bigint | null
+}
+
+export interface ExecuteDexSellSwapResultDto {
+  order: DexOrderDto
+  txid: string
+  feeDuffs: bigint
+  peersAcked: number
+}

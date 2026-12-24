@@ -303,7 +303,7 @@ export class CoreTransactionService {
   }
 
   buildTransfer(params: BuildTransferParams): SDKTransaction {
-    const {inputs, outputs, changeAddress, inputTotal, feeDuffs} = params
+    const {inputs, outputs, changeAddress, inputTotal, feeDuffs, memo} = params
 
     const transaction = new SDKTransaction()
     this.addInputs(transaction, inputs)
@@ -318,6 +318,22 @@ export class CoreTransactionService {
       }
       transaction.addOutput(recipientOutput)
       outputTotal += output.amountDuffs
+    }
+
+    if (memo != null && memo.length > 0) {
+      const memoBytes = new TextEncoder().encode(memo)
+      if (memoBytes.length > 80) {
+        throw new Error('OP_RETURN memo exceeds 80 bytes')
+      }
+      // Fresh Uint8Array avoids dash-core-sdk reading a shared Node Buffer slab.
+      const opReturnScript = new Script()
+      opReturnScript.pushOpCode('OP_RETURN')
+      if (memoBytes.length <= 75) {
+        opReturnScript.pushOpCode(`OP_PUSHBYTES_${memoBytes.length}` as unknown as OPCODES_ENUM, memoBytes)
+      } else {
+        opReturnScript.pushOpCode('OP_PUSHDATA1', memoBytes)
+      }
+      transaction.addOutput(new Output(0n, opReturnScript))
     }
 
     this.addChange(transaction, inputTotal - outputTotal - feeDuffs, changeAddress)

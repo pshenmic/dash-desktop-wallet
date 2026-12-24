@@ -743,7 +743,7 @@ type AppMenuCommand =
   | 'theme-system' | 'theme-light' | 'theme-dark'
   | 'zoom-in' | 'zoom-out' | 'zoom-reset'
   | 'go-dashboard' | 'go-transactions' | 'go-send' | 'go-receive' | 'go-addresses'
-  | 'go-identities' | 'go-dashpay' | 'go-tools' | 'go-back' | 'go-forward'
+  | 'go-identities' | 'go-dashpay' | 'go-explore' | 'go-swap' | 'go-tools' | 'go-back' | 'go-forward'
   | 'tools-sign-verify' | 'tools-psbt' | 'tools-console'
   | 'connection-settings' | 'application-logs' | 'toggle-advanced-mode' | 'about'
 
@@ -857,6 +857,126 @@ interface ScreenCaptureResultDTO {
   dataUrl: string
   width: number
   height: number
+}
+
+type DexDirectionDTO = 'buy' | 'sell'
+type DexProviderDTO = 'near' | 'maya'
+type DexOrderStatusDTO =
+  | 'awaitingDeposit'
+  | 'incomplete'
+  | 'pending'
+  | 'swapping'
+  | 'completed'
+  | 'refunded'
+  | 'failed'
+  | 'expired'
+
+interface DexAssetDTO {
+  id: string
+  symbol: string
+  name: string
+  chain: string
+  chainName: string
+  decimals: number
+  priceUsd: number
+  nearAssetId: string | null
+  mayaAssetId: string | null
+  supportsBuy: boolean
+  supportsSell: boolean
+  halted: boolean
+  exampleAddress: string | null
+}
+
+interface DexCatalogDTO {
+  assets: DexAssetDTO[]
+  dashPriceUsd: number
+  mayaGlobalHalt: boolean
+  nearError: string | null
+  mayaError: string | null
+}
+
+interface DexQuoteRequestDTO {
+  direction: DexDirectionDTO
+  assetId: string
+  amount: string
+  address?: string | null
+  dry?: boolean
+}
+
+interface DexQuoteDTO {
+  direction: DexDirectionDTO
+  provider: DexProviderDTO
+  assetId: string
+  fromAsset: string
+  fromChain: string
+  toAsset: string
+  toChain: string
+  fromAmount: string
+  expectedToAmount: string
+  minToAmount: string | null
+  amountInDuffs: bigint | null
+  expectedOutDuffs: bigint | null
+  estimatedSeconds: number | null
+  feeSummary: string | null
+  assetPriceUsd: number
+  requiresMemo: boolean
+  depositAddress: string | null
+  depositMemo: string | null
+  expiresAt: number | null
+}
+
+interface DexQuoteComparisonDTO {
+  best: DexQuoteDTO
+  quotes: DexQuoteDTO[]
+}
+
+interface DexOrderDTO {
+  walletId: string
+  orderId: string
+  provider: DexProviderDTO
+  direction: DexDirectionDTO
+  fromAsset: string
+  fromChain: string
+  toAsset: string
+  toChain: string
+  depositAddress: string
+  depositMemo: string | null
+  refundAddress: string | null
+  recipientAddress: string
+  amountIn: string
+  expectedOut: string
+  actualOut: string | null
+  txid: string | null
+  outboundTxHash: string | null
+  explorerUrl: string | null
+  refundReason: string | null
+  status: DexOrderStatusDTO
+  expiresAt: number | null
+  createdAt: number
+  updatedAt: number
+}
+
+interface CreateDexSwapOrderParamsDTO {
+  direction: DexDirectionDTO
+  provider?: DexProviderDTO
+  assetId: string
+  amount: string
+  address?: string | null
+}
+
+interface ExecuteDexSellSwapParamsDTO {
+  assetId: string
+  provider?: DexProviderDTO
+  amount: string
+  destinationAddress: string
+  amountInDuffs?: bigint | null
+}
+
+interface ExecuteDexSellSwapResultDTO {
+  order: DexOrderDTO
+  txid: string
+  feeDuffs: bigint
+  peersAcked: number
 }
 
 interface AppMenuBridge {
@@ -993,6 +1113,12 @@ declare global {
       setUtxoLocked: (walletId: string, txid: string, vout: number, locked: boolean) => Promise<void>
       hasSyncProgress: (walletId: string) => Promise<boolean>
       getExchangeRates: () => Promise<unknown>
+      getDexAssets: (walletId: string) => Promise<DexCatalogDTO>
+      getDexQuote: (walletId: string, request: DexQuoteRequestDTO) => Promise<DexQuoteComparisonDTO>
+      createDexSwapOrder: (walletId: string, params: CreateDexSwapOrderParamsDTO) => Promise<DexOrderDTO>
+      executeDexSellSwap: (walletId: string, params: ExecuteDexSellSwapParamsDTO, password: string) => Promise<ExecuteDexSellSwapResultDTO>
+      getDexOrders: (walletId: string) => Promise<DexOrderDTO[]>
+      refreshDexOrderStatus: (walletId: string, orderId: string) => Promise<DexOrderDTO>
       saveTextFile: (defaultFileName: string, content: string) => Promise<boolean>
       listLogFiles: () => Promise<{ name: string; size: number; modifiedAt: number; rotated: boolean }[]>
       getLogFile: (name: string) => Promise<{ name: string; content: string; size: number; modifiedAt: number; rotated: boolean }>

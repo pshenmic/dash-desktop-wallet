@@ -100,6 +100,29 @@ type UnlockWithQuickAuthParams =
   | { walletId: string; mode: 'os' }
 type CoreExportFormat = 'dumpWallet' | 'importDescriptorsJson'
 type CoreImportOptions = { label?: string | null; filePassphrase?: string | null }
+type DexDirection = 'buy' | 'sell'
+type DexProvider = 'near' | 'maya'
+type DexQuoteRequest = {
+  direction: DexDirection
+  assetId: string
+  amount: string
+  address?: string | null
+  dry?: boolean
+}
+type CreateDexSwapOrderParams = {
+  direction: DexDirection
+  provider?: DexProvider
+  assetId: string
+  amount: string
+  address?: string | null
+}
+type ExecuteDexSellSwapParams = {
+  assetId: string
+  provider?: DexProvider
+  amount: string
+  destinationAddress: string
+  amountInDuffs?: bigint | null
+}
 
 export const apiDefinitions = (ipcRenderer) => ({
   createWallet: (seedphrase: string, network: Network, password: string) => ipcRenderer.invoke('createWallet', seedphrase, network, password),
@@ -225,6 +248,12 @@ export const apiDefinitions = (ipcRenderer) => ({
   broadcastTransaction: (txHex: string) => ipcRenderer.invoke('broadcastTransaction', txHex),
 
   getExchangeRates: () => ipcRenderer.invoke('getExchangeRates'),
+  getDexAssets: (walletId: string) => ipcRenderer.invoke('getDexAssets', walletId),
+  getDexQuote: (walletId: string, request: DexQuoteRequest) => ipcRenderer.invoke('getDexQuote', walletId, request),
+  createDexSwapOrder: (walletId: string, params: CreateDexSwapOrderParams) => ipcRenderer.invoke('createDexSwapOrder', walletId, params),
+  executeDexSellSwap: (walletId: string, params: ExecuteDexSellSwapParams, password: string) => ipcRenderer.invoke('executeDexSellSwap', walletId, params, password),
+  getDexOrders: (walletId: string) => ipcRenderer.invoke('getDexOrders', walletId),
+  refreshDexOrderStatus: (walletId: string, orderId: string) => ipcRenderer.invoke('refreshDexOrderStatus', walletId, orderId),
 
   saveTextFile: (defaultFileName: string, content: string) => ipcRenderer.invoke('saveTextFile', defaultFileName, content),
   listLogFiles: () => ipcRenderer.invoke('listLogFiles'),

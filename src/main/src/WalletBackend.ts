@@ -170,6 +170,14 @@ import {GetShieldedAddressHandler} from './api/shielded/getShieldedAddress'
 import {GetShieldedAddressesHandler} from './api/shielded/getShieldedAddresses'
 import {AddShieldedAddressHandler} from './api/shielded/addShieldedAddress'
 import {RatesService} from './services/app/RatesService'
+import {DexService} from './services/app/DexService'
+import {DexOrderDAO} from './database/DexOrderDAO'
+import {GetDexAssetsHandler} from './api/dex/getDexAssets'
+import {GetDexQuoteHandler} from './api/dex/getDexQuote'
+import {CreateDexSwapOrderHandler} from './api/dex/createDexSwapOrder'
+import {ExecuteDexSellSwapHandler} from './api/dex/executeDexSellSwap'
+import {GetDexOrdersHandler} from './api/dex/getDexOrders'
+import {RefreshDexOrderStatusHandler} from './api/dex/refreshDexOrderStatus'
 import {GetExchangeRatesHandler} from './api/getExchangeRates'
 import {ContactService} from './services/app/ContactService'
 import {PaymentRequestService} from './services/wallet/PaymentRequestService'
@@ -242,6 +250,7 @@ export class WalletBackend {
   private applicationService?: ApplicationService
   private walletSyncService?: WalletSyncService
   private ratesService?: RatesService
+  private dexService?: DexService
   private contactService?: ContactService
   private paymentRequestService?: PaymentRequestService
   private identityRegistrationService?: IdentityRegistrationService
@@ -281,7 +290,7 @@ export class WalletBackend {
   private identityDAO?: IdentityDAO
 
   private initHandlers(): void {
-    if (!this.walletService || !this.transactionNoteService || !this.platformAddressService || !this.platformHistoryService || !this.platformTransferService || !this.feeService || !this.applicationService || !this.walletSyncService || !this.ratesService || !this.contactService || !this.shieldedService || !this.assetLockService || !this.addressDAO || !this.walletDAO || !this.identityDAO || !this.identityRegistrationService || !this.coreDiscoveryService || !this.coreLockService || !this.walletCredentialsService || !this.messageSigningService || !this.psbtService || !this.consoleService || !this.backupService || !this.identityService || !this.logService || !this.securityService || !this.platformWorkerService || !this.masternodeService || !this.paymentRequestService || !this.governanceService || !this.contestedResourceService || !this.bip70Service || !this.qrScanService) {
+    if (!this.walletService || !this.transactionNoteService || !this.platformAddressService || !this.platformHistoryService || !this.platformTransferService || !this.feeService || !this.applicationService || !this.walletSyncService || !this.ratesService || !this.dexService || !this.contactService || !this.shieldedService || !this.assetLockService || !this.addressDAO || !this.walletDAO || !this.identityDAO || !this.identityRegistrationService || !this.coreDiscoveryService || !this.coreLockService || !this.walletCredentialsService || !this.messageSigningService || !this.psbtService || !this.consoleService || !this.backupService || !this.identityService || !this.logService || !this.securityService || !this.platformWorkerService || !this.masternodeService || !this.paymentRequestService || !this.governanceService || !this.contestedResourceService || !this.bip70Service || !this.qrScanService) {
       throw new Error('Services not initialized. Call start() first.')
     }
 
@@ -414,6 +423,12 @@ export class WalletBackend {
     registerHandler('hasSyncProgress', new HasSyncProgressHandler(this.walletSyncService).handle)
     registerHandler('broadcastTransaction', new BroadcastTransactionHandler(this.walletSyncService).handle)
     registerHandler('getExchangeRates', new GetExchangeRatesHandler(this.ratesService).handle)
+    registerHandler('getDexAssets', new GetDexAssetsHandler(this.dexService).handle)
+    registerHandler('getDexQuote', new GetDexQuoteHandler(this.dexService).handle)
+    registerHandler('createDexSwapOrder', new CreateDexSwapOrderHandler(this.dexService).handle)
+    registerHandler('executeDexSellSwap', new ExecuteDexSellSwapHandler(this.dexService).handle)
+    registerHandler('getDexOrders', new GetDexOrdersHandler(this.dexService).handle)
+    registerHandler('refreshDexOrderStatus', new RefreshDexOrderStatusHandler(this.dexService).handle)
     registerHandler('getContacts', new GetContactsHandler(this.contactService).handle)
     registerHandler('addContact', new AddContactHandler(this.contactService).handle)
     registerHandler('deleteContact', new DeleteContactHandler(this.contactService).handle)
@@ -520,6 +535,7 @@ export class WalletBackend {
     this.platformHistoryService = new PlatformHistoryService(walletDAO, identityDAO, platformAddressDAO, platformTransactionDAO, shieldedNoteDAO, shieldedPoolDAO)
     this.walletService = new WalletService(walletDAO, addressDAO, transactionDAO, paymentRequestDAO, identityDAO, platformTransactionDAO, shieldedAddressDAO, masternodeKeyDAO, masternodeDAO, this.identityService, this.platformHistoryService, this.walletSyncService, this.platformWorkerService, providers, this.coreDiscoveryService, coreTransactionService, preferences, calibratedIterations)
     this.transactionNoteService = new TransactionNoteService(walletDAO, transactionNoteDAO)
+    this.dexService = new DexService(walletDAO, new DexOrderDAO(knex), this.walletService)
     this.consoleService = new ConsoleService(this.walletService, this.walletSyncService, this.masternodeService, this.governanceService, this.messageSigningService, this.applicationService)
     this.backupService = new BackupService(knex, walletDAO, addressDAO, this.walletCredentialsService, this.walletService, preferences)
     await this.backupService.cleanupExportStagingFiles()
