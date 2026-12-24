@@ -77,6 +77,14 @@ export class PlatformWorkerService {
     return this.status
   }
 
+  getQuorumKeyCount(network: Network): number {
+    return this.quorumKeys.get(network)?.size ?? 0
+  }
+
+  getCachedEvonodeDapiUrls(network: Network): string[] {
+    return this.evonodeDapiUrls.get(network) ?? []
+  }
+
   request = async <K extends PlatformKind>(
     kind: K,
     network: Network,

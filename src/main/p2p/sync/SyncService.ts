@@ -28,7 +28,7 @@ import {MasternodeList} from './masternodeList'
 import {Governance} from './governance'
 import type {ChainLock, HeaderSyncWorkerStatus} from '../types/headerSync'
 import type {CFilterSyncWorkerStatus} from '../types/cfilterSync'
-import {P2PAddWatchAddressesMessage, P2PBroadcastMessage, P2PListenMessage, P2PRelayVoteMessage, P2PReseedUtxosMessage, P2PStartMessage, P2PWatchProvidersMessage, P2PWatchTxsMessage} from '../types/messages'
+import {P2PAddWatchAddressesMessage, P2PBroadcastMessage, P2PCancelRescanMessage, P2PListenMessage, P2PRelayVoteMessage, P2PRescanFromHeightMessage, P2PReseedUtxosMessage, P2PStartMessage, P2PWatchProvidersMessage, P2PWatchTxsMessage} from '../types/messages'
 import type {PayoutUpdate} from '../types/masternodeList'
 import {Network} from '../../src/types/Network'
 import {BroadcastResult} from '../types/broadcast'
@@ -37,7 +37,7 @@ import {Inventory, Message, Peer} from 'dash-core-p2p'
 import {Transaction as SDKTransaction} from 'dash-core-sdk'
 import {ChainTipState, PersistedHeader} from '../types/chainStore'
 import {SyncServiceEvents} from '../types/sync'
-import {PeerInfo, PeerOverrides, PeerProbeResult, PoolServiceOptions} from '../types/pool'
+import {DetailedPeerInfo, PeerInfo, PeerOverrides, PeerProbeResult, PoolServiceOptions} from '../types/pool'
 import {Logger} from '../../src/utils/logger'
 
 const log = new Logger('p2p')
@@ -116,6 +116,7 @@ export class SyncService {
     updatedAt: Date.now(),
   }
 
+  private activeRescan: {walletId: string; fromHeight: number; targetHeight: number; startedAt: number} | null = null
   private phaseStart: {phase: WalletSyncStatus['phase']; startedAt: number; startHeight: number} | null = null
 
   constructor(private readonly events: SyncServiceEvents) {
@@ -131,6 +132,50 @@ export class SyncService {
     ...this.lockPool?.peerInfo() ?? [],
     ...this.bulkPool?.peerInfo() ?? [],
   ]
+
+  getDetailedPeers = (): DetailedPeerInfo[] => [
+    ...this.lockPool?.detailedPeerInfo() ?? [],
+    ...this.bulkPool?.detailedPeerInfo() ?? [],
+  ]
+
+  rotatePeers = (): number => {
+    let dropped = 0
+    if (this.lockPool) dropped += this.lockPool.rotatePeers()
+    if (this.bulkPool && this.bulkPool !== this.lockPool) dropped += this.bulkPool.rotatePeers()
+    this.emit({})
+    return dropped
+  }
+
+  rescanFromHeight = (cmd: P2PRescanFromHeightMessage): void => {
+    if (!this.cfilterSyncWorker || this.activeWalletId !== cmd.walletId) {
+      this.events.rescanProgress(cmd.walletId, false, cmd.fromHeight, null, null, null)
+      return
+    }
+    const fromHeight = Math.max(1, Math.floor(cmd.fromHeight))
+    const targetHeight = Math.max(this.status.tipHeight, this.status.cfilterScanHeight, fromHeight)
+    const startedAt = Math.floor(Date.now() / 1000)
+    this.activeRescan = {walletId: cmd.walletId, fromHeight, targetHeight, startedAt}
+    this.cfilterSyncWorker.rescanFromHeight(fromHeight)
+    this.events.rescanProgress(cmd.walletId, true, fromHeight, fromHeight, targetHeight, startedAt)
+  }
+
+  cancelRescan = (cmd: P2PCancelRescanMessage): void => {
+    const previous = this.activeRescan
+    if (previous?.walletId === cmd.walletId) {
+      this.activeRescan = null
+    }
+    if (this.activeWalletId === cmd.walletId) {
+      this.cfilterSyncWorker?.cancelRescan()
+    }
+    this.events.rescanProgress(
+      cmd.walletId,
+      false,
+      previous?.fromHeight ?? 0,
+      this.status.cfilterScanHeight > 0 ? this.status.cfilterScanHeight : null,
+      previous?.targetHeight ?? null,
+      previous?.startedAt ?? null,
+    )
+  }
 
   refreshMasternodes = (): void => {
     this.masternodeList.refresh()
@@ -731,6 +776,11 @@ export class SyncService {
   // ── private ───────────────────────────────────────────────────────────────
 
   private async teardownBulk(): Promise<void> {
+    if (this.activeRescan) {
+      const prev = this.activeRescan
+      this.activeRescan = null
+      this.events.rescanProgress(prev.walletId, false, prev.fromHeight, this.status.cfilterScanHeight > 0 ? this.status.cfilterScanHeight : null, prev.targetHeight, prev.startedAt)
+    }
     if (this.cfilterSyncWorker) {
       this.cfilterSyncWorker.stop()
       this.cfilterSyncWorker.removeAllListeners()
@@ -890,6 +940,18 @@ export class SyncService {
       matchedBlocksPending: s.matchedBlocksPending,
       peerCount: Math.max(this.status.peerCount, s.peerCount),
     })
+
+    const rescan = this.activeRescan
+    if (rescan && this.activeWalletId === rescan.walletId) {
+      const targetHeight = Math.max(rescan.targetHeight, this.status.tipHeight)
+      rescan.targetHeight = targetHeight
+      if (phase === 'synced' || phase === 'stopped') {
+        this.activeRescan = null
+        this.events.rescanProgress(rescan.walletId, false, rescan.fromHeight, s.cfilterScanHeight, targetHeight, rescan.startedAt)
+      } else {
+        this.events.rescanProgress(rescan.walletId, true, rescan.fromHeight, s.cfilterScanHeight, targetHeight, rescan.startedAt)
+      }
+    }
   }
 
   private handleWorkerError(workerName: string, message: string): void {

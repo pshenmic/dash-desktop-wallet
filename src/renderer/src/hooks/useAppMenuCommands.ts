@@ -120,6 +120,18 @@ export function useAppMenuCommands(onOpenAbout: () => void, onOpenUri: () => voi
       case 'tools-console':
         if (isAuthenticated) navigate(`${TOOLS_ROUTE}?${TOOLS_PARAMS.tab}=${ToolsTab.Console}`)
         return
+      case 'tools-information':
+        if (isAuthenticated) navigate(`${TOOLS_ROUTE}?${TOOLS_PARAMS.tab}=${ToolsTab.Information}`)
+        return
+      case 'tools-peers':
+        if (isAuthenticated) navigate(`${TOOLS_ROUTE}?${TOOLS_PARAMS.tab}=${ToolsTab.Peers}`)
+        return
+      case 'tools-repair':
+        if (isAuthenticated) navigate(`${TOOLS_ROUTE}?${TOOLS_PARAMS.tab}=${ToolsTab.Repair}`)
+        return
+      case 'tools-address-book':
+        if (isAuthenticated) navigate(`${TOOLS_ROUTE}?${TOOLS_PARAMS.tab}=${ToolsTab.AddressBook}`)
+        return
       case 'go-back':
         navigate(-1)
         return

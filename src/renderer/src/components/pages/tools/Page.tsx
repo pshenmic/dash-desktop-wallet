@@ -9,11 +9,19 @@ import { enumParam, withParams } from '@renderer/utils/searchParams'
 import SignVerifyTab from './SignVerifyTab'
 import PsbtTab from './PsbtTab'
 import ConsoleTab from './ConsoleTab'
+import InformationTab from './InformationTab'
+import PeersTab from './PeersTab'
+import RepairTab from './RepairTab'
+import AddressBookTab from './AddressBookTab'
 
 const TOOLS_TAB_ITEMS = [
   { value: ToolsTab.SignVerify, label: TOOLS_TAB_LABELS[ToolsTab.SignVerify] },
   { value: ToolsTab.Psbt, label: TOOLS_TAB_LABELS[ToolsTab.Psbt] },
   { value: ToolsTab.Console, label: TOOLS_TAB_LABELS[ToolsTab.Console] },
+  { value: ToolsTab.Information, label: TOOLS_TAB_LABELS[ToolsTab.Information] },
+  { value: ToolsTab.Peers, label: TOOLS_TAB_LABELS[ToolsTab.Peers] },
+  { value: ToolsTab.Repair, label: TOOLS_TAB_LABELS[ToolsTab.Repair] },
+  { value: ToolsTab.AddressBook, label: TOOLS_TAB_LABELS[ToolsTab.AddressBook] },
 ] as const
 
 export default function ToolsPage({ walletId }: ToolsPageProps): React.JSX.Element {
@@ -36,7 +44,7 @@ export default function ToolsPage({ walletId }: ToolsPageProps): React.JSX.Eleme
 
         <div className={`relative flex flex-col gap-5 rounded-3xl p-4 sm:p-[0.9375rem]! ${SURFACE_PANEL}`}>
           <div className={'flex flex-wrap items-center justify-between gap-3 border-b border-dash-primary-dark-blue/10 dark:border-white/12'}>
-            <div role={'tablist'} aria-label={PAGE_HEADERS.tools.title} className={'flex items-center gap-7'}>
+            <div role={'tablist'} aria-label={PAGE_HEADERS.tools.title} className={'flex flex-wrap items-center gap-7'}>
               {TOOLS_TAB_ITEMS.map((item) => {
                 const active = tab === item.value
                 return (
@@ -64,6 +72,10 @@ export default function ToolsPage({ walletId }: ToolsPageProps): React.JSX.Eleme
           <div className={tab === ToolsTab.Console ? 'contents' : 'hidden'}>
             <ConsoleTab walletId={walletId} />
           </div>
+          {tab === ToolsTab.Information && <InformationTab walletId={walletId} />}
+          {tab === ToolsTab.Peers && <PeersTab walletId={walletId} />}
+          {tab === ToolsTab.Repair && <RepairTab walletId={walletId} />}
+          {tab === ToolsTab.AddressBook && <AddressBookTab walletId={walletId} />}
         </div>
       </div>
     </div>

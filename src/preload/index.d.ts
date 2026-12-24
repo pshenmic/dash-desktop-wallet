@@ -795,6 +795,85 @@ interface CoreExportResultDTO {
   warnings: string[]
 }
 
+type NodeWarningCode = 'syncStalled' | 'noPeers' | 'platformContextUnavailable' | 'prereleaseBuild'
+
+interface NodeWarningDTO {
+  code: NodeWarningCode
+  message: string
+}
+
+interface MasternodeCountsDTO {
+  total: number
+  enabled: number
+}
+
+type RescanStartDTO =
+  | { kind: 'birth' }
+  | { kind: 'genesis' }
+  | { kind: 'height'; height: number }
+
+interface RescanStateDTO {
+  walletId: string
+  active: boolean
+  fromHeight: number
+  currentHeight: number | null
+  targetHeight: number | null
+  startedAt: number | null
+}
+
+interface DetailedPeerInfoDTO {
+  pool: string
+  address: string
+  host: string
+  port: number
+  direction: 'inbound' | 'outbound'
+  userAgent: string | null
+  protocolVersion: number | null
+  startHeight: number | null
+  pingMs: number | null
+  connectedSince: number | null
+  bytesSent: number | null
+  bytesRecv: number | null
+  services: bigint | null
+  supportsCompactFilters: boolean
+}
+
+interface NodeInfoDTO {
+  appVersion: string
+  electronVersion: string
+  chromeVersion: string
+  nodeVersion: string
+  protocolVersion: number
+  userAgent: string
+  network: Network
+  connectionType: 'p2p' | 'rpc'
+  peerMode: 'dynamic' | 'static' | null
+  dataDir: string
+  startupTime: number
+  connectionsIn: number
+  connectionsOut: number
+  lockPeerCount: number
+  filterCapablePeerCount: number
+  syncPhase: string
+  tipHeight: number | null
+  tipHash: string | null
+  estimatedChainHeight: number | null
+  cfheadersHeight: number | null
+  cfilterScanHeight: number | null
+  matchedBlocksPending: number
+  chainLockHeight: number | null
+  masternodes: MasternodeCountsDTO | null
+  evonodes: MasternodeCountsDTO | null
+  listedMasternodeCount: number | null
+  v24Active: boolean | null
+  activeDapiUrls: string[]
+  platformQuorumCount: number
+  platformStatus: 'ready' | 'warming' | 'unavailable'
+  warnings: NodeWarningDTO[]
+  topWarning: NodeWarningDTO | null
+  lastError: string | null
+}
+
 // Mirrors src/main/src/types/Menu, which the bundles do not share.
 type AppMenuCommand =
   | 'lock-wallet' | 'open-uri' | 'load-psbt' | 'export-transactions' | 'open-settings' | 'toggle-balances' | 'toggle-discreet-mode'
@@ -802,7 +881,7 @@ type AppMenuCommand =
   | 'zoom-in' | 'zoom-out' | 'zoom-reset'
   | 'go-dashboard' | 'go-transactions' | 'go-send' | 'go-receive' | 'go-addresses'
   | 'go-identities' | 'go-dashpay' | 'go-tools' | 'go-back' | 'go-forward'
-  | 'tools-sign-verify' | 'tools-psbt' | 'tools-console'
+  | 'tools-sign-verify' | 'tools-psbt' | 'tools-console' | 'tools-information' | 'tools-peers' | 'tools-repair' | 'tools-address-book'
   | 'connection-settings' | 'application-logs' | 'toggle-advanced-mode' | 'about'
 
 type AppMenuState = {
@@ -1008,6 +1087,14 @@ declare global {
       savePsbtFile: (bytes: Uint8Array, suggestedName: string) => Promise<boolean>
       executeConsoleCommand: (walletId: string | null, line: string, password?: string) => Promise<ConsoleExecuteResultDTO>
       listConsoleCommands: () => Promise<ConsoleCommandInfoDTO[]>
+      getNodeInfo: (walletId: string) => Promise<NodeInfoDTO>
+      getDetailedPeers: (network: Network) => Promise<DetailedPeerInfoDTO[]>
+      rotatePeers: (network: Network) => Promise<number>
+      startWalletRescan: (walletId: string, start: RescanStartDTO) => Promise<RescanStateDTO>
+      cancelWalletRescan: (walletId: string) => Promise<RescanStateDTO>
+      getRescanState: (walletId: string) => Promise<RescanStateDTO>
+      dropUnconfirmedTransactions: (walletId: string) => Promise<number>
+      abandonTransaction: (walletId: string, txid: string) => Promise<boolean>
       getTxLockStatus: (walletId: string, txid: string) => Promise<unknown>
       estimateFee: (walletId: string, operation: string, params: unknown) => Promise<{ feeCredits: bigint | null; feeDuffs: bigint | null; maxDuffs: bigint | null; maxPerTx: bigint | null; noteLimit: number | null }>
       previewTransaction: (walletId: string, operation: string, params: unknown) => Promise<{ inputs: PreviewEntry[]; outputs: PreviewEntry[]; feeDuffs: bigint | null; feeCredits: bigint | null; unsignedHex: string | null }>

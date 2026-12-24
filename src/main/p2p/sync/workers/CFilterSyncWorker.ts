@@ -324,6 +324,21 @@ export class CFilterSyncWorker extends Worker {
     this.resumeScan()
   }
 
+  rescanFromHeight = (fromHeight: number): void => {
+    if (this.stopped) return
+    const target = Math.max(this.birthdayHeight, Math.floor(fromHeight))
+    this.gapPausedAt = null
+    this.rewindCursor(target, `manual rescan from h=${target}`)
+    this.resumeScan()
+  }
+
+  cancelRescan = (): void => {
+    if (this.stopped) return
+    this.clearTimers()
+    this.matchedBlocks.clear()
+    this.emitStatus('stopped')
+  }
+
   // Only ever down: a cursor still below the target reaches the new items anyway.
   private rewindCursor(height: number, reason: string): void {
     const target = Math.min(this.cfilter.cursor, Math.max(this.birthdayHeight, height))

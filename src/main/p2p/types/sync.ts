@@ -28,4 +28,12 @@ export interface SyncServiceEvents {
   proposals: (network: Network, proposals: Proposal[]) => void
   proposalVotes: (network: Network, proposalHash: string, votes: GovernanceVote[]) => void
   voteRelayed: (requestId: string, peers: number, accepted: number, errorMessage: string | null) => void
+  rescanProgress: (
+    walletId: string,
+    active: boolean,
+    fromHeight: number,
+    currentHeight: number | null,
+    targetHeight: number | null,
+    startedAt: number | null,
+  ) => void
 }

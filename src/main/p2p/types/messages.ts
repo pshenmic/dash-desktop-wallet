@@ -3,7 +3,7 @@ import {Network} from '../../src/types/Network'
 import {GovernanceVote, Proposal} from '../../src/types/Governance'
 import {NetworkMasternode} from '../../src/types/Masternode'
 import {BroadcastPolicyOverrides, BroadcastResult} from './broadcast'
-import {PeerInfo, PeerOverrides, PeerProbeResult} from './pool'
+import {PeerInfo, PeerOverrides, PeerProbeResult, DetailedPeerInfo} from './pool'
 import {AppliedBlock, AppliedTx, GapExhausted, UnconfirmedInputOutpoint, WalletSyncStatus, WalletSyncUtxo, WatchAddress} from './walletSync'
 
 // IPC envelopes between the main process and the p2p utility process. P2P* is
@@ -106,6 +106,27 @@ export interface P2PGetConnectedPeersMessage {
   requestId: string
 }
 
+export interface P2PGetDetailedPeersMessage {
+  type: 'getDetailedPeers'
+  requestId: string
+}
+
+export interface P2PRotatePeersMessage {
+  type: 'rotatePeers'
+  requestId: string
+}
+
+export interface P2PRescanFromHeightMessage {
+  type: 'rescanFromHeight'
+  walletId: string
+  fromHeight: number
+}
+
+export interface P2PCancelRescanMessage {
+  type: 'cancelRescan'
+  walletId: string
+}
+
 // requestId is echoed back in P2PPeerProbeMessage. Carries its own network:
 // the entry is being checked before it is pinned, so the answer must not depend
 // on which network a session happens to be running.
@@ -166,6 +187,10 @@ export type P2PCommand =
   | P2PReseedUtxosMessage
   | P2PSetLogLevelMessage
   | P2PGetConnectedPeersMessage
+  | P2PGetDetailedPeersMessage
+  | P2PRotatePeersMessage
+  | P2PRescanFromHeightMessage
+  | P2PCancelRescanMessage
   | P2PBanPeersMessage
   | P2PProbePeerMessage
   | P2PRefreshMasternodesMessage
@@ -230,6 +255,28 @@ export interface P2PPeersMessage {
   type: 'peers'
   requestId: string
   peers: PeerInfo[]
+}
+
+export interface P2PDetailedPeersMessage {
+  type: 'detailedPeers'
+  requestId: string
+  peers: DetailedPeerInfo[]
+}
+
+export interface P2PRotatePeersResultMessage {
+  type: 'rotatePeersResult'
+  requestId: string
+  droppedCount: number
+}
+
+export interface P2PRescanProgressMessage {
+  type: 'rescanProgress'
+  walletId: string
+  active: boolean
+  fromHeight: number
+  currentHeight: number | null
+  targetHeight: number | null
+  startedAt: number | null
 }
 
 export interface P2PPeerProbeMessage {
@@ -336,6 +383,9 @@ export type P2PEvent =
   | P2PErrorMessage
   | P2PBroadcastResultMessage
   | P2PPeersMessage
+  | P2PDetailedPeersMessage
+  | P2PRotatePeersResultMessage
+  | P2PRescanProgressMessage
   | P2PPeerProbeMessage
   | P2PTxInstantLockedMessage
   | P2PChainLockedMessage

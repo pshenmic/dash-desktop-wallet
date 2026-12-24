@@ -127,6 +127,14 @@ import {OpenBackupsFolderHandler} from './api/backup/openBackupsFolder'
 import {ImportDashCoreWalletHandler} from './api/backup/importDashCoreWallet'
 import {ExportDashCoreWalletHandler} from './api/backup/exportDashCoreWallet'
 import {BackupService} from './services/wallet/BackupService'
+import {GetNodeInfoHandler} from "./api/tools/getNodeInfo";
+import {GetDetailedPeersHandler} from "./api/tools/getDetailedPeers";
+import {RotatePeersHandler} from "./api/tools/rotatePeers";
+import {StartWalletRescanHandler} from "./api/tools/startWalletRescan";
+import {CancelWalletRescanHandler} from "./api/tools/cancelWalletRescan";
+import {GetRescanStateHandler} from "./api/tools/getRescanState";
+import {DropUnconfirmedTransactionsHandler} from "./api/tools/dropUnconfirmedTransactions";
+import {AbandonTransactionHandler} from "./api/tools/abandonTransaction";
 import {GetTxLockStatusHandler} from "./api/wallet/getTxLockStatus";
 import {EstimateFeeHandler} from "./api/wallet/estimateFee";
 import {PreviewTransactionHandler} from "./api/wallet/previewTransaction";
@@ -226,6 +234,7 @@ import {CoreTransactionService} from './services/core/CoreTransactionService'
 import {PsbtService} from './services/core/PsbtService'
 import {MessageSigningService} from './services/core/MessageSigningService'
 import {ConsoleService} from './services/app/ConsoleService'
+import {WalletRepairService} from './services/core/WalletRepairService'
 import {WalletProviderFactory} from './providers/WalletProviderFactory'
 import {HasSyncProgressHandler} from './api/walletSync/hasSyncProgress'
 import {BroadcastTransactionHandler} from './api/walletSync/broadcastTransaction'
@@ -286,6 +295,7 @@ export class WalletBackend {
   private psbtService?: PsbtService
   private consoleService?: ConsoleService
   private backupService?: BackupService
+  private walletRepairService?: WalletRepairService
   private identityService?: IdentityService
   private dashPaySocialService?: DashPaySocialService
   private logService?: LogService
@@ -310,7 +320,7 @@ export class WalletBackend {
   private identityDAO?: IdentityDAO
 
   private initHandlers(): void {
-    if (!this.walletService || !this.transactionNoteService || !this.platformAddressService || !this.platformHistoryService || !this.platformTokenService || !this.platformTransferService || !this.feeService || !this.applicationService || !this.walletSyncService || !this.ratesService || !this.contactService || !this.shieldedService || !this.assetLockService || !this.addressDAO || !this.walletDAO || !this.identityDAO || !this.identityRegistrationService || !this.coreDiscoveryService || !this.coreLockService || !this.walletCredentialsService || !this.messageSigningService || !this.psbtService || !this.consoleService || !this.backupService || !this.identityService || !this.dashPaySocialService || !this.logService || !this.securityService || !this.platformWorkerService || !this.masternodeService || !this.paymentRequestService || !this.governanceService || !this.contestedResourceService || !this.bip70Service || !this.qrScanService) {
+    if (!this.walletService || !this.transactionNoteService || !this.platformAddressService || !this.platformHistoryService || !this.platformTokenService || !this.platformTransferService || !this.feeService || !this.applicationService || !this.walletSyncService || !this.ratesService || !this.contactService || !this.shieldedService || !this.assetLockService || !this.addressDAO || !this.walletDAO || !this.identityDAO || !this.identityRegistrationService || !this.coreDiscoveryService || !this.coreLockService || !this.walletCredentialsService || !this.messageSigningService || !this.psbtService || !this.consoleService || !this.backupService || !this.walletRepairService || !this.identityService || !this.dashPaySocialService || !this.logService || !this.securityService || !this.platformWorkerService || !this.masternodeService || !this.paymentRequestService || !this.governanceService || !this.contestedResourceService || !this.bip70Service || !this.qrScanService) {
       throw new Error('Services not initialized. Call start() first.')
     }
 
@@ -410,6 +420,14 @@ export class WalletBackend {
     registerHandler('openBackupsFolder', new OpenBackupsFolderHandler(this.backupService).handle)
     registerHandler('importDashCoreWallet', new ImportDashCoreWalletHandler(this.backupService).handle)
     registerHandler('exportDashCoreWallet', new ExportDashCoreWalletHandler(this.backupService).handle)
+    registerHandler('getNodeInfo', new GetNodeInfoHandler(this.walletDAO, this.walletRepairService, this.platformWorkerService).handle)
+    registerHandler('getDetailedPeers', new GetDetailedPeersHandler(this.walletRepairService).handle)
+    registerHandler('rotatePeers', new RotatePeersHandler(this.walletRepairService).handle)
+    registerHandler('startWalletRescan', new StartWalletRescanHandler(this.walletRepairService).handle)
+    registerHandler('cancelWalletRescan', new CancelWalletRescanHandler(this.walletRepairService).handle)
+    registerHandler('getRescanState', new GetRescanStateHandler(this.walletRepairService).handle)
+    registerHandler('dropUnconfirmedTransactions', new DropUnconfirmedTransactionsHandler(this.walletRepairService).handle)
+    registerHandler('abandonTransaction', new AbandonTransactionHandler(this.walletRepairService).handle)
     registerHandler('getTxLockStatus', new GetTxLockStatusHandler(this.coreLockService).handle)
     registerHandler('estimateFee', new EstimateFeeHandler(this.feeService).handle)
     registerHandler('previewTransaction', new PreviewTransactionHandler(this.feeService).handle)
@@ -557,6 +575,7 @@ export class WalletBackend {
     const platformAddressDAO = new PlatformAddressDAO(knex)
     this.walletCredentialsService = new WalletCredentialsService(walletDAO, addressDAO, platformAddressDAO, masternodeKeyDAO, calibratedIterations)
     this.messageSigningService = new MessageSigningService(walletDAO, addressDAO, masternodeKeyDAO)
+    this.walletRepairService = new WalletRepairService(walletDAO, transactionDAO, this.walletSyncService, preferences)
     this.securityService = new SecurityService(preferences, this.walletCredentialsService)
     if (this.pendingSystemLockListener) {
       this.securityService.onSystemLock = this.pendingSystemLockListener

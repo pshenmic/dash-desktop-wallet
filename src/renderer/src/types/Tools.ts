@@ -63,3 +63,40 @@ export interface ConsoleAuthPromptState {
   redactedLine: string
   message: string
 }
+export interface InformationTabProps {
+  walletId: string
+}
+
+export interface PeersTabProps {
+  walletId: string
+}
+
+export interface RepairTabProps {
+  walletId: string
+}
+
+export interface AddressBookTabProps {
+  walletId: string
+}
+
+export type PeerSortKey =
+  | 'address'
+  | 'direction'
+  | 'userAgent'
+  | 'protocolVersion'
+  | 'startHeight'
+  | 'pingMs'
+  | 'connectedSince'
+  | 'bytesSent'
+  | 'bytesRecv'
+
+export type SortDirection = 'asc' | 'desc'
+
+export type RescanMode = 'birth' | 'date' | 'height' | 'genesis'
+
+export type RepairConfirmKind = 'dropUnconfirmed' | 'abandonTx' | 'resetSync' | null
+
+export interface RepairOutcome {
+  ok: boolean
+  text: string
+}

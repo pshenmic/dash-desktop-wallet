@@ -71,6 +71,8 @@ const sync = new SyncService({
     process.parentPort.postMessage({type: 'proposalVotes', network, proposalHash, votes}),
   voteRelayed: (requestId, peers, accepted, errorMessage) =>
     process.parentPort.postMessage({type: 'voteRelayed', requestId, peers, accepted, errorMessage}),
+  rescanProgress: (walletId, active, fromHeight, currentHeight, targetHeight, startedAt) =>
+    process.parentPort.postMessage({type: 'rescanProgress', walletId, active, fromHeight, currentHeight, targetHeight, startedAt}),
 })
 
 process.parentPort.on('message', ({data}) => {
@@ -116,6 +118,18 @@ process.parentPort.on('message', ({data}) => {
       return
     case 'getConnectedPeers':
       process.parentPort.postMessage({type: 'peers', requestId: data.requestId, peers: sync.getConnectedPeers()})
+      return
+    case 'getDetailedPeers':
+      process.parentPort.postMessage({type: 'detailedPeers', requestId: data.requestId, peers: sync.getDetailedPeers()})
+      return
+    case 'rotatePeers':
+      process.parentPort.postMessage({type: 'rotatePeersResult', requestId: data.requestId, droppedCount: sync.rotatePeers()})
+      return
+    case 'rescanFromHeight':
+      sync.rescanFromHeight(data)
+      return
+    case 'cancelRescan':
+      sync.cancelRescan(data)
       return
     case 'refreshMasternodes':
       sync.refreshMasternodes()

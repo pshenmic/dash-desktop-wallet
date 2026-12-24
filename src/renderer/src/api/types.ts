@@ -1536,3 +1536,82 @@ export interface TransferPlatformTokenResult {
   amount: bigint
   publicNote: string | null
 }
+// Node Info, Detailed Peers & Wallet Repair
+
+export type NodeWarningCode =
+  | 'syncStalled'
+  | 'noPeers'
+  | 'platformContextUnavailable'
+  | 'prereleaseBuild'
+
+export interface NodeWarning {
+  code: NodeWarningCode
+  message: string
+}
+
+export interface MasternodeCounts {
+  total: number
+  enabled: number
+}
+
+export type RescanStart =
+  | { kind: 'birth' }
+  | { kind: 'genesis' }
+  | { kind: 'height'; height: number }
+
+export interface RescanState {
+  walletId: string
+  active: boolean
+  fromHeight: number
+  currentHeight: number | null
+  targetHeight: number | null
+  startedAt: number | null
+}
+
+export interface DetailedPeerInfo extends PeerInfo {
+  address: string
+  direction: 'inbound' | 'outbound'
+  protocolVersion: number | null
+  startHeight: number | null
+  connectedSince: number | null
+  bytesSent: number | null
+  bytesRecv: number | null
+  services: bigint | null
+  supportsCompactFilters: boolean
+}
+
+export interface NodeInfo {
+  appVersion: string
+  electronVersion: string
+  chromeVersion: string
+  nodeVersion: string
+  protocolVersion: number
+  userAgent: string
+  network: Network
+  connectionType: 'p2p' | 'rpc'
+  peerMode: PeerMode | null
+  dataDir: string
+  startupTime: number
+  connectionsIn: number
+  connectionsOut: number
+  lockPeerCount: number
+  filterCapablePeerCount: number
+  syncPhase: string
+  tipHeight: number | null
+  tipHash: string | null
+  estimatedChainHeight: number | null
+  cfheadersHeight: number | null
+  cfilterScanHeight: number | null
+  matchedBlocksPending: number
+  chainLockHeight: number | null
+  masternodes: MasternodeCounts | null
+  evonodes: MasternodeCounts | null
+  listedMasternodeCount: number | null
+  v24Active: boolean | null
+  activeDapiUrls: string[]
+  platformQuorumCount: number
+  platformStatus: 'ready' | 'warming' | 'unavailable'
+  warnings: NodeWarning[]
+  topWarning: NodeWarning | null
+  lastError: string | null
+}
