@@ -81,6 +81,7 @@ export function listedMasternode(entry: SimplifiedMNListEntry, registration: Pro
     collateralVout: registration?.collateralVout ?? null,
     collateralAddress: registration?.collateralAddress ?? null,
     serviceAddress: entry.address == null ? null : hostPort(entry.address),
+    countryCode: null,
     payeeAddress: registration?.payouts.at(-1)?.address ?? null,
     ownerAddress: registration?.ownerAddress ?? null,
     votingAddress: sdkUtils.publicKeyHashToAddress(hexToBytes(entry.keyIDVoting), network),

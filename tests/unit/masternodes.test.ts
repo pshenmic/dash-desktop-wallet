@@ -38,7 +38,7 @@ function node(proTxHash: string, fields: Partial<NetworkMasternode> = {}): Netwo
   return {
     proTxHash, type: 'Regular', status: 'ENABLED', posePenaltyScore: 0,
     collateralTxid: 'c'.repeat(64), collateralVout: 0, collateralAddress: 'Xcollateral',
-    serviceAddress: '1.2.3.4:9999', payeeAddress: 'Xpayee', ownerAddress: 'Xowner', votingAddress: 'Xvoting',
+    serviceAddress: '1.2.3.4:9999', countryCode: null, payeeAddress: 'Xpayee', ownerAddress: 'Xowner', votingAddress: 'Xvoting',
     operatorPublicKey: 'ff'.repeat(48), platformNodeId: null, platformP2PPort: null, platformHttpPort: null,
     lastPaidBlock: 0, lastPaidTime: 0, registeredHeight: null, isShared: false, shares: [], ...fields,
   }
@@ -58,9 +58,21 @@ describe('networkMasternode', () => {
     }
     expect(networkMasternode(row)).toMatchObject({
       collateralTxid: 'ab'.repeat(32), collateralVout: 1, lastPaidTime: 0, operatorPublicKey: 'a73d',
-      serviceAddress: '1.2.3.4:19999', payeeAddress: 'ypayee', platformHttpPort: 22822,
+      serviceAddress: '1.2.3.4:19999', countryCode: null, payeeAddress: 'ypayee', platformHttpPort: 22822,
       isShared: false, shares: null,
     })
+  })
+
+  it('reads the country supplied by the indexer GeoIP lookup', () => {
+    const row: DashscanMasternode = {
+      proTxHash: 'p', address: '1.2.3.4:19999', payee: 'ypayee', status: 'ENABLED', type: 'Regular', posPenaltyScore: 0,
+      lastPaidTime: '1970-01-01T00:00:00.000Z', lastPaidBlock: 0, ownerAddress: 'yowner', votingAddress: 'yvoting',
+      collateralAddress: 'ycollateral', pubKeyOperator: 'A73D', outpoint: `${'ab'.repeat(32)}-1`,
+      platformNodeId: null, platformP2PPort: null, platformHTTPPort: null,
+      geoIpInfo: {countryCode: 'DE'},
+    }
+    expect(networkMasternode(row).countryCode).toBe('DE')
+    expect(networkMasternode({...row, geoIpInfo: null}).countryCode).toBeNull()
   })
 
   // A node the indexer has not read the share table of yet, i.e. the API
@@ -334,7 +346,7 @@ describe('storedMasternodes', () => {
     expect(storedMasternodes([{proTxHash: 'p'.repeat(64), txid: 'c'.repeat(64), vout: 1, followed: false, type: 'Evo', isShared: true, shares, platformNodeId: 'platform-id'}])).toEqual([{
       proTxHash: 'p'.repeat(64), type: 'Evo', status: 'Unknown', posePenaltyScore: null,
       collateralTxid: 'c'.repeat(64), collateralVout: 1, collateralAddress: null,
-      serviceAddress: null, payeeAddress: null, ownerAddress: null, votingAddress: '', operatorPublicKey: '',
+      serviceAddress: null, countryCode: null, payeeAddress: null, ownerAddress: null, votingAddress: '', operatorPublicKey: '',
       platformNodeId: 'platform-id', platformP2PPort: null, platformHttpPort: null,
       lastPaidBlock: null, lastPaidTime: null, registeredHeight: null, isShared: true, shares,
       ownerKeyIndex: null, votingKeyIndex: null, operatorKeyIndex: null, importedRoles: [], importedSigningRoles: [],

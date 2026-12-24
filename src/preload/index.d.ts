@@ -188,6 +188,7 @@ interface NetworkMasternodeDTO {
   collateralVout: number | null
   collateralAddress: string | null
   serviceAddress: string | null
+  countryCode: string | null
   payeeAddress: string | null
   ownerAddress: string | null
   votingAddress: string
@@ -211,6 +212,7 @@ interface MasternodeDTO {
   collateralVout: number | null
   collateralAddress: string | null
   serviceAddress: string | null
+  countryCode: string | null
   payeeAddress: string | null
   ownerAddress: string | null
   votingAddress: string

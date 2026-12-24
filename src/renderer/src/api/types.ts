@@ -330,6 +330,7 @@ export interface NetworkMasternodeDto {
   collateralVout: number | null
   collateralAddress: string | null
   serviceAddress: string | null
+  countryCode: string | null
   payeeAddress: string | null
   ownerAddress: string | null
   votingAddress: string
@@ -361,6 +362,7 @@ export interface MasternodeDto {
   collateralVout: number | null
   collateralAddress: string | null
   serviceAddress: string | null
+  countryCode: string | null
   payeeAddress: string | null
   ownerAddress: string | null
   votingAddress: string

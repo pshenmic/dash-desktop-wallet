@@ -27,7 +27,7 @@ function node(proTxHash: string, fields: Partial<NetworkMasternode> = {}): Netwo
   return {
     proTxHash, type: 'Regular', status: 'ENABLED', posePenaltyScore: 0,
     collateralTxid: proTxHash.repeat(64).slice(0, 64), collateralVout: 0, collateralAddress: 'Xnobody',
-    serviceAddress: '1.2.3.4:9999', payeeAddress: 'Xpayee', ownerAddress: 'Xnobody', votingAddress: 'Xnobody',
+    serviceAddress: '1.2.3.4:9999', countryCode: null, payeeAddress: 'Xpayee', ownerAddress: 'Xnobody', votingAddress: 'Xnobody',
     operatorPublicKey: 'ff'.repeat(48), platformNodeId: null, platformP2PPort: null, platformHttpPort: null,
     lastPaidBlock: 0, lastPaidTime: 0, registeredHeight: null, isShared: false, shares: [], ...fields,
   }

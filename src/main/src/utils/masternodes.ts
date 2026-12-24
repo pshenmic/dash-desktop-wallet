@@ -52,6 +52,7 @@ export function networkMasternode(row: DashscanMasternode): NetworkMasternode {
     collateralVout: collateralVout == null ? null : Number(collateralVout),
     collateralAddress: row.collateralAddress === 'UNKNOWN' ? null : row.collateralAddress,
     serviceAddress: row.address,
+    countryCode: row.geoIpInfo?.countryCode ?? null,
     payeeAddress: row.payee,
     // A shared registration has no top-level owner key.
     ownerAddress: shared ? null : owners[0] ?? null,
@@ -132,6 +133,7 @@ export function localSharedRegistrations(rawTxs: Uint8Array[], network: Network)
         collateralVout: vOut,
         collateralAddress: internal ? tx.outputs[vOut]?.getAddress(sdkNetwork) ?? null : null,
         serviceAddress: payload.ipAddress == null ? null : `${payload.ipAddress}:${payload.port}`,
+        countryCode: null,
         payeeAddress: null,
         ownerAddress: null,
         votingAddress: payload.getVotingAddress(sdkNetwork),
@@ -311,6 +313,7 @@ export function storedMasternodes(stored: MasternodeCollateral[]): Masternode[] 
     collateralVout: vout,
     collateralAddress: null,
     serviceAddress: null,
+    countryCode: null,
     payeeAddress: null,
     ownerAddress: null,
     votingAddress: '',

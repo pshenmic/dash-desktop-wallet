@@ -13,6 +13,7 @@ import {dedupeTransactions} from '../utils/dedupeTransactions'
 import {AddressUsage} from '../types/AddressDiscovery'
 import {ConnectionStatus} from '../types/ConnectionStatus'
 import {Masternode, MasternodeHistory, MasternodeKeyFilter, MasternodeNetworkSnapshot, NetworkMasternode} from '../types/Masternode'
+import {GeoIPLookup} from '../types/GeoIP'
 import {Network} from '../types/Network'
 import {DUFFS_PER_DASH} from '../constants/chain'
 import {nodeKeyValues} from '../utils/masternodes'
@@ -64,6 +65,7 @@ export class P2PWalletProvider implements WalletProvider {
     private readonly addressDAO: AddressDAO,
     private readonly prevOutService: CorePrevOutService,
     private readonly network: Network,
+    private readonly geoIP: GeoIPLookup,
   ) {}
 
   async getWalletTransactions(): Promise<Transaction[]> {
@@ -189,6 +191,7 @@ export class P2PWalletProvider implements WalletProvider {
       const [last] = nodePayouts(payoutAddresses(node), transactions)
       return {
         ...node,
+        countryCode: this.geoIP.countryCode(node.serviceAddress),
         posePenaltyScore: node.posePenaltyScore ?? (node.status === 'ENABLED' && node.type !== 'Evo' ? 0 : null),
         lastPaidBlock: node.lastPaidBlock ?? last?.blockHeight ?? null,
         lastPaidTime: node.lastPaidTime ?? (last == null ? null : unixSeconds(last.date)),

@@ -145,6 +145,8 @@ import {GetShieldedAddressHandler} from './api/shielded/getShieldedAddress'
 import {GetShieldedAddressesHandler} from './api/shielded/getShieldedAddresses'
 import {AddShieldedAddressHandler} from './api/shielded/addShieldedAddress'
 import {RatesService} from './services/app/RatesService'
+import {GeoIPService} from './services/app/GeoIPService'
+import {GEOIP_FOLDER_NAME} from './constants/geoip'
 import {GetExchangeRatesHandler} from './api/getExchangeRates'
 import {ContactService} from './services/app/ContactService'
 import {PaymentRequestService} from './services/wallet/PaymentRequestService'
@@ -197,6 +199,7 @@ export class WalletBackend {
   private applicationService?: ApplicationService
   private walletSyncService?: WalletSyncService
   private ratesService?: RatesService
+  private geoIPService?: GeoIPService
   private contactService?: ContactService
   private paymentRequestService?: PaymentRequestService
   private identityRegistrationService?: IdentityRegistrationService
@@ -381,6 +384,8 @@ export class WalletBackend {
     this.applicationService = new ApplicationService(preferences)
     this.walletSyncService = new WalletSyncService(walletDAO, addressDAO, transactionDAO, preferences, paymentRequestDAO)
     this.ratesService = new RatesService()
+    this.geoIPService = new GeoIPService(dataPath(GEOIP_FOLDER_NAME))
+    this.geoIPService.start()
     this.contactService = new ContactService(contactDAO)
     this.logService = new LogService(dataPath(LogsFolderName))
     const shieldedAddressDAO = new ShieldedAddressDAO(knex)
@@ -397,7 +402,7 @@ export class WalletBackend {
     const prevOuts = new CorePrevOutService(walletDAO, transactionDAO)
     const masternodeDAO = new MasternodeDAO(knex)
     const masternodeIdentityDAO = new MasternodeIdentityDAO(knex)
-    const providers = new WalletProviderFactory(walletDAO, addressDAO, transactionDAO, this.applicationService, this.walletSyncService, prevOuts, masternodeDAO)
+    const providers = new WalletProviderFactory(walletDAO, addressDAO, transactionDAO, this.applicationService, this.walletSyncService, prevOuts, masternodeDAO, this.geoIPService)
     const coreTransactionService = new CoreTransactionService()
     this.coreDiscoveryService = new CoreDiscoveryService(walletDAO, addressDAO, identityDAO, dashPayCache, transactionDAO, this.walletSyncService, providers)
     this.coreLockService = new CoreLockService(walletDAO, addressDAO, this.walletSyncService, coreTransactionService, providers, preferences)
@@ -547,6 +552,7 @@ export class WalletBackend {
   }
 
   async shutdown(): Promise<void> {
+    this.geoIPService?.shutdown()
     await this.walletSyncService?.shutdown()
     await this.platformWorkerService?.shutdown()
   }

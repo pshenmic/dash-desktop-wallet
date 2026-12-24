@@ -7,6 +7,7 @@ import type {TransactionDAO} from '../../src/main/src/database/TransactionDAO'
 import type {AddressDAO} from '../../src/main/src/database/AddressDAO'
 import type {WalletSyncService} from '../../src/main/src/services/core/WalletSyncService'
 import type {CorePrevOutService} from '../../src/main/src/services/core/CorePrevOutService'
+import type {GeoIPLookup} from '../../src/main/src/types/GeoIP'
 import type {NetworkMasternode} from '../../src/main/src/types/Masternode'
 import type {Transaction, TransactionOutput} from '../../src/main/src/types/Transaction'
 
@@ -14,7 +15,7 @@ function node(proTxHash: string, fields: Partial<NetworkMasternode> = {}): Netwo
   return {
     proTxHash, type: 'Regular', status: 'ENABLED', posePenaltyScore: null,
     collateralTxid: 'c'.repeat(64), collateralVout: 0, collateralAddress: null,
-    serviceAddress: '1.2.3.4:19999', payeeAddress: null, ownerAddress: 'yowner', votingAddress: 'yvoting',
+    serviceAddress: '1.2.3.4:19999', countryCode: null, payeeAddress: null, ownerAddress: 'yowner', votingAddress: 'yvoting',
     operatorPublicKey: 'ff'.repeat(48), platformNodeId: null, platformP2PPort: null, platformHttpPort: null,
     lastPaidBlock: null, lastPaidTime: null, registeredHeight: 10, isShared: false, shares: [], ...fields,
   }
@@ -57,6 +58,7 @@ const provider = (
   rawSpecial: Uint8Array[] = [],
   phase: 'synced' | 'syncing' = 'synced',
   walletTransactions: Transaction[] = [],
+  geoIP: GeoIPLookup = {countryCode: () => null},
 ): P2PWalletProvider => {
   const walletSyncService = {
     getMasternodeList: () => list,
@@ -77,7 +79,7 @@ const provider = (
     getRawSpecialTransactions: async () => rawSpecial,
     getTransactionsByWallet: async () => walletTransactions,
   } as unknown as TransactionDAO
-  return new P2PWalletProvider(transactionDAO, 'w1', walletSyncService, addressDAO, {} as CorePrevOutService, 'testnet')
+  return new P2PWalletProvider(transactionDAO, 'w1', walletSyncService, addressDAO, {} as CorePrevOutService, 'testnet', geoIP)
 }
 
 describe('masternodes from the p2p list', () => {
@@ -106,6 +108,15 @@ describe('masternodes from the p2p list', () => {
     const list = [node('a'), node('b', {ownerAddress: 'yother', votingAddress: 'ynone'})]
     expect((await provider(list).getMasternodes('owner', ['yowner', 'yother']))!.map(({proTxHash}) => proTxHash)).toEqual(['a', 'b'])
     expect((await provider(list).getMasternodes('voting', ['yvoting']))!.map(({proTxHash}) => proTxHash)).toEqual(['a'])
+  })
+
+  it('reads each node country from its service address', async () => {
+    const found = await provider(
+      [node('a'), node('b', {serviceAddress: '5.6.7.8:19999'})],
+      [], 'synced', [],
+      {countryCode: address => address?.startsWith('1.2.3.4') ? 'US' : null},
+    ).getMasternodes('owner', ['yowner'])
+    expect(found!.map(({proTxHash, countryCode}) => [proTxHash, countryCode])).toEqual([['a', 'US'], ['b', null]])
   })
 
   // A collateral made outside the ProRegTx has no address in the index.

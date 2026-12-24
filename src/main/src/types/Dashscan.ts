@@ -121,6 +121,7 @@ export interface DashscanMasternode {
   platformNodeId: string | null
   platformP2PPort: number | null
   platformHTTPPort: number | null
+  geoIpInfo?: {countryCode: string | null} | null
   // Absent until the shared-masternode index is deployed; empty for a regular node.
   shares?: DashscanMasternodeShare[] | null
 }
