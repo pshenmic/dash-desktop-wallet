@@ -3,6 +3,7 @@ import type {AddressDAO} from '../../src/main/src/database/AddressDAO'
 import type {TransactionDAO} from '../../src/main/src/database/TransactionDAO'
 import type {WalletDAO} from '../../src/main/src/database/WalletDAO'
 import type {DashscanMasternode, DashscanTransaction, DashscanVOut} from '../../src/main/src/types/Dashscan'
+import type {GeoIPLookup} from '../../src/main/src/types/GeoIP'
 
 const mocks = vi.hoisted(() => ({fetch: vi.fn()}))
 
@@ -22,11 +23,11 @@ const row: DashscanMasternode = {
   ],
 }
 
-const provider = (): InstanceType<typeof DashscanWalletProvider> =>
+const provider = (geoIP?: GeoIPLookup): InstanceType<typeof DashscanWalletProvider> =>
   new DashscanWalletProvider('testnet', 'w1',
     {getAddressesByWalletId: async () => ({receiving: [], change: [], dashPay: []})} as unknown as AddressDAO,
     {getWalletById: async () => ({coreXpub: 'xpub'})} as unknown as WalletDAO,
-    {} as TransactionDAO)
+    {} as TransactionDAO, geoIP)
 
 const response = (body: unknown): Response => ({ok: true, status: 200, json: async () => body} as Response)
 
@@ -65,6 +66,15 @@ describe('Dashscan masternode list', () => {
       {ownerAddress: 'yowner1', amountDuffs: 20000000000n},
       {ownerAddress: 'yowner2', amountDuffs: 30000000000n},
     ])
+  })
+
+  it('falls back to local GeoIP when the indexer omits a country', async () => {
+    answer([{...row, geoIpInfo: null}, {...row, proTxHash: 'q', geoIpInfo: {countryCode: 'FR'}}])
+    const found = await provider({
+      countryCode: address => address?.startsWith('1.2.3.4') ? 'DE' : null,
+    }).getMasternodes('owner', ['yowner2'])
+
+    expect(found.map(({countryCode}) => countryCode)).toEqual(['DE', 'FR'])
   })
 
   it('matches a comma-joined owner list before the share table is indexed', async () => {

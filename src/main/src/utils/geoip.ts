@@ -4,6 +4,13 @@ import type {GeoIPCountryResponse} from '../types/GeoIP'
 export function serviceAddressHost(serviceAddress: string | null): string | null {
   const value = serviceAddress?.trim()
   if (value == null || value === '') return null
+  if (value.includes('://')) {
+    try {
+      return serviceAddressHost(new URL(value).hostname)
+    } catch {
+      return null
+    }
+  }
 
   let host: string
   if (value.startsWith('[')) {

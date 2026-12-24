@@ -17,3 +17,5 @@ export interface GeoIPRelease {
 export interface GeoIPLookup {
   countryCode(serviceAddress: string | null): string | null
 }
+
+export type GeoIPCountries = Record<string, string | null>

@@ -23,6 +23,10 @@ export class API {
     return this.api.getConnectedPeers() as Promise<PeerInfo[]>
   }
 
+  static async getGeoInfo(addresses: string[]): Promise<Record<string, string | null>> {
+    return this.api.getGeoInfo(addresses)
+  }
+
   static async setPeerMode(mode: PeerMode): Promise<void> {
     return this.api.setPeerMode(mode)
   }

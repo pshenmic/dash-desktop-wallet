@@ -166,6 +166,7 @@ export const apiDefinitions = (ipcRenderer) => ({
   getCollectMetrics: () => ipcRenderer.invoke('getCollectMetrics'),
   setCollectMetrics: (collectMetrics: boolean) => ipcRenderer.invoke('setCollectMetrics', collectMetrics),
   getConnectedPeers: () => ipcRenderer.invoke('getConnectedPeers'),
+  getGeoInfo: (addresses: string[]) => ipcRenderer.invoke('getGeoInfo', addresses),
   setPeerMode: (mode: 'dynamic' | 'static') => ipcRenderer.invoke('setPeerMode', mode),
   pushStaticPeer: (network: Network, peer: string) => ipcRenderer.invoke('pushStaticPeer', network, peer),
   removeStaticPeer: (network: Network, peer: string) => ipcRenderer.invoke('removeStaticPeer', network, peer),

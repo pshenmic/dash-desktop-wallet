@@ -720,6 +720,7 @@ export interface PeerInfo {
   port: number
   userAgent: string | null
   pingMs: number | null
+  countryCode: string | null
 }
 
 export interface PeerOverridesJSON {
@@ -751,6 +752,7 @@ export interface DapiUrlStatus {
   driveVersion: string | null
   blockHeight: bigint | null
   error: string | null
+  countryCode: string | null
 }
 
 export interface PreferencesJSON {

@@ -37,6 +37,8 @@ export interface WalletProvider {
   // Every listed masternode carrying any of the values for that key. Null when
   // the source has no masternode list.
   getMasternodes(filter: MasternodeKeyFilter, values: string[]): Promise<NetworkMasternode[] | null>
+  // Country for a node address that is not in a listing yet.
+  countryCode?(serviceAddress: string | null): string | null
   // Network-wide counts and the chain height that dates the block subsidy. Null
   // while the source has no masternode list yet.
   getMasternodeSnapshot(): Promise<MasternodeNetworkSnapshot | null>

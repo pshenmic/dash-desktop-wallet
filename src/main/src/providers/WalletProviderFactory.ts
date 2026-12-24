@@ -56,6 +56,7 @@ export class WalletProviderFactory {
       this.addressDAO,
       this.walletDAO,
       this.transactionDAO,
+      this.geoIP,
     )
   }
 

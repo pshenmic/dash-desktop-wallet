@@ -72,6 +72,9 @@ describe('service address GeoIP helpers', () => {
     expect(serviceAddressHost('[::]:0')).toBeNull()
     expect(serviceAddressHost('0.0.0.0:0')).toBeNull()
     expect(serviceAddressHost('localhost:19999')).toBeNull()
+    expect(serviceAddressHost('https://1.2.3.4:1443')).toBe('1.2.3.4')
+    expect(serviceAddressHost('https://[2001:db8::1]:1443')).toBe('2001:db8::1')
+    expect(serviceAddressHost('https://node.example.org:1443')).toBeNull()
     expect(serviceAddressHost(null)).toBeNull()
   })
 

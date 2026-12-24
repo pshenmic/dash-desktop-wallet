@@ -106,6 +106,7 @@ import {ResetPreferencesHandler} from "./api/resetPreferences";
 import {GetCollectMetricsHandler} from './api/getCollectMetrics'
 import {SetCollectMetricsHandler} from './api/setCollectMetrics'
 import {GetConnectedPeersHandler} from "./api/getConnectedPeers";
+import {GetGeoInfoHandler} from './api/getGeoInfo'
 import {SetPeerModeHandler} from "./api/setPeerMode";
 import {PushStaticPeerHandler} from "./api/pushStaticPeer";
 import {RemoveStaticPeerHandler} from "./api/removeStaticPeer";
@@ -220,7 +221,7 @@ export class WalletBackend {
   private identityDAO?: IdentityDAO
 
   private initHandlers(): void {
-    if (!this.walletService || !this.platformAddressService || !this.platformHistoryService || !this.platformTransferService || !this.feeService || !this.applicationService || !this.walletSyncService || !this.ratesService || !this.contactService || !this.shieldedService || !this.assetLockService || !this.addressDAO || !this.walletDAO || !this.identityDAO || !this.identityRegistrationService || !this.coreDiscoveryService || !this.coreLockService || !this.walletCredentialsService || !this.identityService || !this.logService || !this.platformWorkerService || !this.masternodeService || !this.paymentRequestService || !this.governanceService || !this.contestedResourceService) {
+    if (!this.walletService || !this.platformAddressService || !this.platformHistoryService || !this.platformTransferService || !this.feeService || !this.applicationService || !this.walletSyncService || !this.ratesService || !this.geoIPService || !this.contactService || !this.shieldedService || !this.assetLockService || !this.addressDAO || !this.walletDAO || !this.identityDAO || !this.identityRegistrationService || !this.coreDiscoveryService || !this.coreLockService || !this.walletCredentialsService || !this.identityService || !this.logService || !this.platformWorkerService || !this.masternodeService || !this.paymentRequestService || !this.governanceService || !this.contestedResourceService) {
       throw new Error('Services not initialized. Call start() first.')
     }
 
@@ -308,7 +309,8 @@ export class WalletBackend {
     registerHandler('getCollectMetrics', new GetCollectMetricsHandler(this.applicationService).handle)
     registerHandler('setCollectMetrics', new SetCollectMetricsHandler(this.applicationService).handle)
     registerHandler('setConnectionType', new SetConnectionTypeHandler(this.applicationService, this.walletService, this.coreDiscoveryService, this.masternodeService).handle)
-    registerHandler('getConnectedPeers', new GetConnectedPeersHandler(this.walletSyncService).handle)
+    registerHandler('getConnectedPeers', new GetConnectedPeersHandler(this.walletSyncService, this.geoIPService).handle)
+    registerHandler('getGeoInfo', new GetGeoInfoHandler(this.geoIPService).handle)
     registerHandler('setPeerMode', new SetPeerModeHandler(this.applicationService, this.walletSyncService).handle)
     registerHandler('pushStaticPeer', new PushStaticPeerHandler(this.applicationService, this.walletSyncService).handle)
     registerHandler('removeStaticPeer', new RemoveStaticPeerHandler(this.applicationService, this.walletSyncService).handle)
@@ -322,7 +324,7 @@ export class WalletBackend {
     registerHandler('setDapiMode', new SetDapiModeHandler(this.applicationService, this.platformWorkerService).handle)
     registerHandler('setDapiUrls', new SetDapiUrlsHandler(this.applicationService, this.platformWorkerService).handle)
     registerHandler('getDapiUrls', new GetDapiUrlsHandler(this.applicationService).handle)
-    registerHandler('getActiveDapiUrls', new GetActiveDapiUrlsHandler(this.platformWorkerService).handle)
+    registerHandler('getActiveDapiUrls', new GetActiveDapiUrlsHandler(this.platformWorkerService, this.geoIPService).handle)
     registerHandler('resetPreferences', new ResetPreferencesHandler(this.applicationService).handle)
     registerHandler('startWalletSync', new StartWalletSyncHandler(this.walletService).handle)
     registerHandler('stopWalletSync', new StopWalletSyncHandler(this.walletSyncService).handle)

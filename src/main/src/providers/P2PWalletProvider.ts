@@ -172,6 +172,10 @@ export class P2PWalletProvider implements WalletProvider {
     return null
   }
 
+  countryCode(serviceAddress: string | null): string | null {
+    return this.geoIP.countryCode(serviceAddress)
+  }
+
   // Answers from the proven list the p2p index last sent. A collateral created
   // outside its ProRegTx has no address there, so ours is filled in from the coin.
   async getMasternodes(filter: MasternodeKeyFilter, values: string[]): Promise<NetworkMasternode[] | null> {

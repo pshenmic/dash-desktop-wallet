@@ -141,7 +141,7 @@ describe('localSharedRegistrations', () => {
       new CollateralShare(60_000_000_000n, p2pkh('f5e39ebf4b0ede3685a8de904d71bea7c71a5f9d'), new Script(), owner.getPublicKey().getPublicKeyHash()),
       new CollateralShare(40_000_000_000n, p2pkh('92cc55887af36a89aa15f3b4b9b10511d2fe557d'), new Script(), '4a3d03d232aa03e67ec79a8325c61645602d2c16'),
     ]
-    const payload = new ProRegTX(3, 0, 0, new OutPoint('00'.repeat(32), 0), undefined, undefined,
+    const payload = new ProRegTX(3, 0, 0, new OutPoint('00'.repeat(32), 0), '1.2.3.4', 19999,
       '00'.repeat(20), 'b1861e7cebdb77ae860788edf2d8b80fda62bcd4647a4cee6841b753b7c438b4c084554b2d71703891092b6d9e509f05',
       '40660b7a7c0ef6cd15a5cb8912cc86326661e19b', 500, new Script(), '00'.repeat(32),
       undefined, undefined, undefined, '',
@@ -154,12 +154,12 @@ describe('localSharedRegistrations', () => {
   it('reads shares from a locally seen shared ProRegTx and skips other txs', () => {
     const owner = PrivateKey.fromBytes(new Uint8Array(32).fill(7), 'mainnet')
     const tx = sharedTx(owner)
-    const [found] = localSharedRegistrations([tx.bytes(), new Uint8Array([1, 2, 3])], 'mainnet')
+    const [found] = localSharedRegistrations([tx.bytes(), new Uint8Array([1, 2, 3])], 'mainnet', () => 'DE')
 
     expect(found).toMatchObject({
       proTxHash: tx.hash(), type: 'Regular', status: 'REGISTERING', isShared: true,
       collateralTxid: tx.hash(), collateralVout: 0, collateralAddress: null, ownerAddress: null,
-      payeeAddress: null, registeredHeight: null,
+      countryCode: 'DE', payeeAddress: null, registeredHeight: null,
     })
     expect(found.shares).toEqual([
       {ownerAddress: owner.getAddress(), amountDuffs: 60_000_000_000n},

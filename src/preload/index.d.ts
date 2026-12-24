@@ -562,6 +562,7 @@ declare global {
       getCollectMetrics: () => Promise<boolean>
       setCollectMetrics: (collectMetrics: boolean) => Promise<void>
       getConnectedPeers: () => Promise<unknown>
+      getGeoInfo: (addresses: string[]) => Promise<Record<string, string | null>>
       setPeerMode: (mode: 'dynamic' | 'static') => Promise<void>
       pushStaticPeer: (network: Network, peer: string) => Promise<unknown>
       removeStaticPeer: (network: Network, peer: string) => Promise<unknown>

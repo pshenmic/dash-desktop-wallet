@@ -1177,7 +1177,11 @@ export class MasternodeService {
       this.transactionDAO.getRawSpecialTransactions(walletId),
     ])
     if (found == null) return
-    const local = localSharedRegistrations(rawSpecialTxs, wallet.network)
+    const local = localSharedRegistrations(
+      rawSpecialTxs,
+      wallet.network,
+      serviceAddress => provider.countryCode?.(serviceAddress) ?? null,
+    )
 
     const matches = {} as Record<MasternodeKeyFilter, Map<string, number>>
     const ownerIndexes = new Map<string, number>()

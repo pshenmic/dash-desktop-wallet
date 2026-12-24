@@ -13,6 +13,7 @@ import {networkMasternode} from '../utils/masternodes'
 import {dashscanProposal, isStaleProposal} from '../utils/governance'
 import {Proposal, ProposalTally} from '../types/Governance'
 import {MasternodeHistory, MasternodeKeyFilter, MasternodeNetworkSnapshot, NetworkMasternode} from '../types/Masternode'
+import {GeoIPLookup} from '../types/GeoIP'
 import {
   DashscanAddressInfo,
   DashscanBlockReward,
@@ -61,6 +62,7 @@ export class DashscanWalletProvider implements WalletProvider {
     private readonly addressDAO: AddressDAO,
     private readonly walletDAO: WalletDAO,
     private readonly transactionDAO: TransactionDAO,
+    private readonly geoIP: GeoIPLookup = {countryCode: () => null},
   ) {
     this.request = {
       baseUrl: DASHSCAN_BASE_URLS[network],
@@ -377,12 +379,19 @@ export class DashscanWalletProvider implements WalletProvider {
     return infos.filter(info => info.txCount > 0).map(info => info.address)
   }
 
+  countryCode(serviceAddress: string | null): string | null {
+    return this.geoIP.countryCode(serviceAddress)
+  }
+
   // Without a limit the endpoint answers every match in one page.
   async getMasternodes(filter: MasternodeKeyFilter, values: string[]): Promise<NetworkMasternode[]> {
     const pages = await Promise.all(this.chunkAddresses(values).map(chunk =>
       requestJson<DashscanPage<DashscanMasternode>>(this.request, `/masternodes?${DASHSCAN_MASTERNODE_FILTER[filter]}=${chunk.join(',')}`)
     ))
-    return pages.flatMap(({resultSet}) => resultSet.map(networkMasternode))
+    return pages.flatMap(({resultSet}) => resultSet.map(row => {
+      const node = networkMasternode(row)
+      return {...node, countryCode: node.countryCode ?? this.geoIP.countryCode(node.serviceAddress)}
+    }))
   }
 
   async getMasternodeSnapshot(): Promise<MasternodeNetworkSnapshot | null> {
