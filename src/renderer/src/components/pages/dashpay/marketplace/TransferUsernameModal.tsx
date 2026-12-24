@@ -112,13 +112,14 @@ export default function TransferUsernameModal({
         </Text>
         <Input
           type={'text'}
+          colorScheme={'primary'}
           value={recipientInput}
           onChange={(event) => setRecipientInput(event.target.value)}
           placeholder={MARKETPLACE_COPY.recipientPlaceholder}
           aria-label={MARKETPLACE_COPY.recipientId}
           spellCheck={false}
           autoComplete={'off'}
-          className={'dash-text-default placeholder:text-dash-primary-dark-blue/40 dark:placeholder:text-white/40'}
+          className={'h-12 rounded-2xl bg-transparent! dash-text-default placeholder:text-dash-primary-dark-blue/40 dark:placeholder:text-white/40'}
         />
         {recipientError != null && (
           <Text size={10} weight={'medium'} color={'red'} className={'px-1'}>

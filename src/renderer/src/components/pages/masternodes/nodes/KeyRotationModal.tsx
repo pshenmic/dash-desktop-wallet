@@ -9,7 +9,6 @@ import {
   CheckIcon,
   HighlightedIdentifier,
   InfoCircleIcon,
-  Input,
   Text,
 } from '@renderer/components/dash-ui-kit-extended'
 import Alert from '@renderer/components/ui/Alert'
@@ -17,6 +16,7 @@ import CopyButton from '@renderer/components/ui/CopyButton'
 import CustomBadge from '@renderer/components/ui/CustomBadge'
 import Modal from '@renderer/components/ui/Modal'
 import ModalActions from '@renderer/components/ui/ModalActions'
+import PasswordField from '@renderer/components/ui/PasswordField'
 import { DASH_UNIT } from '@renderer/constants/balance'
 import { KEY_ROTATION_COPY } from '@renderer/constants/masternodeEnhancements'
 import { MASTERNODE_LIST_COPY } from '@renderer/constants/masternodeNodes'
@@ -314,18 +314,13 @@ export default function KeyRotationModal({
             </Text>
           </div>
 
-          <div className={'flex flex-col gap-1.5'}>
-            <Text size={12} weight={'medium'} color={'brand'} opacity={50}>
-              {'Wallet password'}
-            </Text>
-            <Input
-              type={'password'}
-              value={password}
-              onChange={(event) => { setPassword(event.target.value); setError(null) }}
-              placeholder={'Enter wallet password'}
-              disabled={busy}
-            />
-          </div>
+          <PasswordField
+            id={'key-rotation-password'}
+            value={password}
+            onChange={(value) => { setPassword(value); setError(null) }}
+            onSubmit={() => { void handleBroadcast() }}
+            disabled={busy}
+          />
 
           {error != null && (
             <Alert tone={AlertTone.Error} icon={<InfoCircleIcon size={14} />} title={'Rotation failed'} description={error} />

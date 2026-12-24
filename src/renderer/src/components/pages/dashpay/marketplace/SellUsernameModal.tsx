@@ -160,11 +160,12 @@ export default function SellUsernameModal({
           <Input
             type={'text'}
             inputMode={'decimal'}
+            colorScheme={'primary'}
             value={priceText}
             onChange={(event) => setPriceText(event.target.value)}
             placeholder={MARKETPLACE_COPY.pricePlaceholder}
             aria-label={MARKETPLACE_COPY.priceFieldLabel}
-            className={'dash-text-default placeholder:text-dash-primary-dark-blue/40 dark:placeholder:text-white/40'}
+            className={'h-12 rounded-2xl bg-transparent! dash-text-default placeholder:text-dash-primary-dark-blue/40 dark:placeholder:text-white/40'}
           />
           <div className={'flex items-center justify-between gap-2 px-1'}>
             {parsed.error != null && priceText.trim() !== '' ? (

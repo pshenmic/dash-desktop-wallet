@@ -10,6 +10,7 @@ import {
 } from '@renderer/components/dash-ui-kit-extended'
 import Alert from '@renderer/components/ui/Alert'
 import CustomBadge from '@renderer/components/ui/CustomBadge'
+import SegmentedControl from '@renderer/components/ui/SegmentedControl'
 import Spinner from '@renderer/components/ui/Spinner'
 import { toast } from '@renderer/components/ui/Toast'
 import {
@@ -290,25 +291,16 @@ export default function SwapTab({ walletId }: SwapTabProps): React.JSX.Element {
 
       <div className={'grid grid-cols-1 gap-4 xl:grid-cols-12'}>
         <div className={`flex flex-col gap-4 xl:col-span-6 ${SURFACE_SECTION}`}>
-          <div className={'grid grid-cols-2 gap-1 rounded-2xl bg-dash-primary-dark-blue/6 p-1 dark:bg-white/8'}>
-            {(['sell', 'buy'] as const).map((dir) => {
-              const active = direction === dir
-              return (
-                <button
-                  key={dir}
-                  type={'button'}
-                  onClick={() => switchDirection(dir)}
-                  className={
-                    active
-                      ? 'h-10 cursor-pointer rounded-xl bg-white text-sm font-semibold shadow-xs dash-text-default dark:bg-[#1e2f46]'
-                      : 'h-10 cursor-pointer rounded-xl text-sm font-medium text-dash-primary-dark-blue/55 transition-colors hover:text-dash-primary-dark-blue/80 dark:text-white/55 dark:hover:text-white/85'
-                  }
-                >
-                  {dir === 'buy' ? SWAP_COPY.buyTab : SWAP_COPY.sellTab}
-                </button>
-              )
-            })}
-          </div>
+          <SegmentedControl
+            ariaLabel={'Swap direction'}
+            options={[
+              { value: 'sell' as const, label: SWAP_COPY.sellTab },
+              { value: 'buy' as const, label: SWAP_COPY.buyTab },
+            ]}
+            value={direction}
+            onChange={switchDirection}
+            className={'w-full [&>button]:flex-1'}
+          />
 
           <div className={'flex flex-col gap-1.5'}>
             <Text reset size={12} weight={'bold'} color={'brand'} opacity={60}>

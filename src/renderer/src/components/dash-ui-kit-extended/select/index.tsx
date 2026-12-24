@@ -9,7 +9,7 @@ const selectTrigger = cva(
     variants: {
       theme: {
         light: 'text-[#0C1C33] bg-white',
-        dark: 'text-white bg-gray-800'
+        dark: 'text-white bg-transparent'
       },
       colorScheme: {
         default: 'focus:ring-blue-500/20',
@@ -70,7 +70,7 @@ const selectContent = cva(
     variants: {
       theme: {
         light: 'bg-white border border-gray-200',
-        dark: 'bg-gray-800 border border-gray-700'
+        dark: 'bg-[#1e2f46] border border-white/15'
       }
     }
   }
@@ -86,7 +86,7 @@ const selectItem = cva(
     variants: {
       theme: {
         light: 'text-gray-900 focus:bg-gray-100',
-        dark: 'text-gray-100 focus:bg-gray-700'
+        dark: 'text-gray-100 focus:bg-white/10'
       },
       size: {
         sm: 'dash-block-sm',

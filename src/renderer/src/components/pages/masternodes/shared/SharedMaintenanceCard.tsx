@@ -11,12 +11,12 @@ import {
   CheckIcon,
   HighlightedIdentifier,
   InfoCircleIcon,
-  Input,
   Text,
 } from '@renderer/components/dash-ui-kit-extended'
 import DashboardHeading from '@renderer/components/pages/dashboard/DashboardHeading'
 import Alert from '@renderer/components/ui/Alert'
 import CopyButton from '@renderer/components/ui/CopyButton'
+import PasswordField from '@renderer/components/ui/PasswordField'
 import StatusPill from '@renderer/components/ui/StatusPill'
 import { DASH_UNIT } from '@renderer/constants/balance'
 import { SHARED_MAINTENANCE_COPY } from '@renderer/constants/masternodeEnhancements'
@@ -118,12 +118,15 @@ export default function SharedMaintenanceCard({
 
         <div className={'flex flex-wrap items-center gap-2'}>
           <div className={'min-w-[12rem] flex-1'}>
-            <Input
-              type={'password'}
+            <PasswordField
+              id={`shared-maintenance-password-${node.proTxHash}`}
+              label={SHARED_MAINTENANCE_COPY.passwordLabel}
+              hideLabel
               value={password}
-              onChange={(event) => { setPassword(event.target.value); setError(null) }}
-              placeholder={SHARED_MAINTENANCE_COPY.passwordPlaceholder}
+              onChange={(value) => { setPassword(value); setError(null) }}
+              onSubmit={() => { void handleCreate() }}
               disabled={creating}
+              autoFocus={false}
             />
           </div>
           <Button

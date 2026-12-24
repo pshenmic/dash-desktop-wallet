@@ -178,7 +178,7 @@ export default function GiftCardCheckoutModal({
           {!quote ? (
             <>
               <div className={'flex flex-col gap-2'}>
-                <Text reset size={12} weight={'bold'} className={'text-dash-primary-dark-blue/56 dark:text-white/56'}>
+                <Text reset size={12} weight={'medium'} color={'brand'} opacity={50}>
                   Amount ({merchant.currency})
                 </Text>
                 {quickChips.length > 0 && (
@@ -210,6 +210,8 @@ export default function GiftCardCheckoutModal({
                     type={'text'}
                     inputMode={'decimal'}
                     variant={'outlined'}
+                    colorScheme={'primary'}
+                    className={'h-12 rounded-2xl bg-transparent!'}
                     value={customAmount}
                     onChange={(e: React.ChangeEvent<HTMLInputElement>) => setCustomAmount(e.target.value)}
                     placeholder={
@@ -223,7 +225,7 @@ export default function GiftCardCheckoutModal({
 
               {merchant.offers.length > 0 && (
                 <div className={'flex flex-col gap-2'}>
-                  <Text reset size={12} weight={'bold'} className={'text-dash-primary-dark-blue/56 dark:text-white/56'}>
+                  <Text reset size={12} weight={'medium'} color={'brand'} opacity={50}>
                     {GIFT_CARD_COPY.providerLabel}
                   </Text>
                   <div className={'flex flex-col gap-2'}>
@@ -264,13 +266,17 @@ export default function GiftCardCheckoutModal({
 
               {needsGuestEmail && (
                 <div className={'flex flex-col gap-1.5'}>
-                  <label htmlFor={'gc-guest-email'} className={'text-xs font-medium text-dash-primary-dark-blue/60 dark:text-white/60'}>
-                    Receipt email
+                  <label htmlFor={'gc-guest-email'}>
+                    <Text reset size={12} weight={'medium'} color={'brand'} opacity={50}>
+                      Receipt email
+                    </Text>
                   </label>
                   <Input
                     id={'gc-guest-email'}
                     type={'email'}
                     variant={'outlined'}
+                    colorScheme={'primary'}
+                    className={'h-12 rounded-2xl bg-transparent!'}
                     value={guestEmail}
                     onChange={(e: React.ChangeEvent<HTMLInputElement>) => setGuestEmail(e.target.value)}
                     placeholder={'you@example.com'}

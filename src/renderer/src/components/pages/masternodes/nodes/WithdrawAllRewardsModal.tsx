@@ -5,7 +5,6 @@ import {
   Button,
   CheckIcon,
   HighlightedIdentifier,
-  Input,
   Text,
 } from '@renderer/components/dash-ui-kit-extended'
 import RecipientInput from '@renderer/components/pages/transfer/RecipientInput'
@@ -14,6 +13,7 @@ import Checkbox from '@renderer/components/ui/Checkbox'
 import CopyButton from '@renderer/components/ui/CopyButton'
 import Modal from '@renderer/components/ui/Modal'
 import ModalActions from '@renderer/components/ui/ModalActions'
+import PasswordField from '@renderer/components/ui/PasswordField'
 import SensitiveValue from '@renderer/components/ui/SensitiveValue'
 import StatusPill from '@renderer/components/ui/StatusPill'
 import { DASH_UNIT } from '@renderer/constants/balance'
@@ -402,19 +402,15 @@ export default function WithdrawAllRewardsModal({
             </div>
           </div>
 
-          <div className={'flex flex-col gap-1.5'}>
-            <Text size={12} weight={'medium'} color={'brand'} opacity={50}>
-              {WITHDRAW_ALL_COPY.passwordLabel}
-            </Text>
-            <Input
-              type={'password'}
-              value={password}
-              onChange={(event) => { setPassword(event.target.value); setError(null) }}
-              placeholder={WITHDRAW_ALL_COPY.passwordPlaceholder}
-              disabled={submitting}
-              autoFocus
-            />
-          </div>
+          <PasswordField
+            id={'withdraw-all-password'}
+            label={WITHDRAW_ALL_COPY.passwordLabel}
+            value={password}
+            onChange={(value) => { setPassword(value); setError(null) }}
+            onSubmit={() => { void handleSubmit() }}
+            disabled={submitting}
+            autoFocus
+          />
 
           {error != null && (
             <Alert tone={AlertTone.Error} icon={<CheckIcon size={14} />} title={'Withdrawal failed'} description={error} />

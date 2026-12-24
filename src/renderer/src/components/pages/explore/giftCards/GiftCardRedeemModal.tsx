@@ -5,6 +5,7 @@ import Alert from '@renderer/components/ui/Alert'
 import CopyButton from '@renderer/components/ui/CopyButton'
 import Modal from '@renderer/components/ui/Modal'
 import ModalActions from '@renderer/components/ui/ModalActions'
+import SegmentedControl from '@renderer/components/ui/SegmentedControl'
 import { GIFT_CARD_COPY, GIFT_CARD_PROVIDER_META, GIFT_CARD_STATUS_META } from '@renderer/constants/giftCards'
 import { SURFACE_SECTION } from '@renderer/constants/surfaces'
 import { AlertTone } from '@renderer/enums/AlertTone'
@@ -85,25 +86,15 @@ export default function GiftCardRedeemModal({
           {barcodeContent && (
             <div className={'flex flex-col items-center gap-3'}>
               <LinearBarcodeSvg format={barcodeFormat} content={barcodeContent} />
-              <div className={'inline-flex rounded-xl bg-dash-primary-dark-blue/6 p-1 dark:bg-white/8'}>
-                {(['barcode', 'qr'] as const).map(next => {
-                  const active = mode === next
-                  return (
-                    <button
-                      key={next}
-                      type={'button'}
-                      onClick={() => setMode(next)}
-                      className={`cursor-pointer rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${
-                        active
-                          ? 'bg-white dash-text-default shadow-sm dark:bg-dash-primary-dark-blue'
-                          : 'text-dash-primary-dark-blue/56 hover:dash-text-default dark:text-white/56'
-                      }`}
-                    >
-                      {next === 'barcode' ? 'Barcode' : 'QR Code'}
-                    </button>
-                  )
-                })}
-              </div>
+              <SegmentedControl
+                ariaLabel={'Display format'}
+                options={[
+                  { value: 'barcode' as const, label: 'Barcode' },
+                  { value: 'qr' as const, label: 'QR Code' },
+                ]}
+                value={mode}
+                onChange={setMode}
+              />
             </div>
           )}
 

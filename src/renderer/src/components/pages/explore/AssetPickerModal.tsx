@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
-import { CheckmarkIcon, SearchIcon, Text } from '@renderer/components/dash-ui-kit-extended'
-import Modal from '@renderer/components/ui/Modal'
+import { CheckmarkIcon, Text } from '@renderer/components/dash-ui-kit-extended'
 import CustomBadge from '@renderer/components/ui/CustomBadge'
-import { DEX_PROVIDER_SHORT, SWAP_COPY, SWAP_INPUT_CLASS } from '@renderer/constants/explore'
+import Modal from '@renderer/components/ui/Modal'
+import SearchField from '@renderer/components/ui/SearchField'
+import { DEX_PROVIDER_SHORT, SWAP_COPY } from '@renderer/constants/explore'
 import { ModalSize } from '@renderer/enums/ModalSize'
 import type { AssetPickerModalProps } from '@renderer/types/Explore'
 import { formatDexUnitPrice } from '@renderer/utils/dex'
@@ -50,21 +51,13 @@ export default function AssetPickerModal({
   return (
     <Modal open={open} onClose={onClose} title={SWAP_COPY.selectAsset} size={ModalSize.Md}>
       <div className={'mt-4 flex flex-col gap-3'}>
-        <div className={'relative'}>
-          <SearchIcon
-            size={14}
-            color={'currentColor'}
-            className={'pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-dash-primary-dark-blue/40 dark:text-white/40'}
-          />
-          <input
-            type={'text'}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={SWAP_COPY.searchAssetsPlaceholder}
-            autoFocus
-            className={`${SWAP_INPUT_CLASS} pl-10`}
-          />
-        </div>
+        <SearchField
+          value={query}
+          onChange={setQuery}
+          placeholder={SWAP_COPY.searchAssetsPlaceholder}
+          ariaLabel={SWAP_COPY.searchAssetsPlaceholder}
+          autoFocus
+        />
 
         <div className={'flex flex-wrap gap-1.5'}>
           {(['ALL', ...chains] as const).map((chain) => {

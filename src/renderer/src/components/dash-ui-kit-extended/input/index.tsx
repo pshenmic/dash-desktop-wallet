@@ -118,13 +118,7 @@ const input = cva(
       // Outlined variant background
       {
         variant: 'outlined',
-        theme: 'light',
-        class: 'bg-white'
-      },
-      {
-        variant: 'outlined',
-        theme: 'dark',
-        class: 'bg-gray-800'
+        class: 'bg-transparent'
       },
       // Filled variant colors
       {
@@ -160,7 +154,7 @@ const input = cva(
     ],
     defaultVariants: {
       theme: 'light',
-      colorScheme: 'default',
+      colorScheme: 'primary',
       size: 'xl',
       variant: 'outlined',
       disabled: false

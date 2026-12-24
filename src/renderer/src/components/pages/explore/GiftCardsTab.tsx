@@ -19,9 +19,11 @@ import {
   GIFT_CARD_STATUS_META,
   type GiftCardCategory,
 } from '@renderer/constants/giftCards'
+import { SEGMENTED_CONTROL_APPEARANCE_STYLES } from '@renderer/constants/segmentedControl'
 import { SURFACE_ROW } from '@renderer/constants/surfaces'
 import { AlertTone } from '@renderer/enums/AlertTone'
 import { NoResultsTone } from '@renderer/enums/NoResultsTone'
+import { SegmentedControlAppearance } from '@renderer/enums/SegmentedControlAppearance'
 import type { GiftCardsTabProps } from '@renderer/types/GiftCards'
 import { davToDash } from '@renderer/utils/balance'
 import {
@@ -157,6 +159,8 @@ export default function GiftCardsTab({ walletId }: GiftCardsTabProps): React.JSX
     setRedeemTarget(order)
   }
 
+  const segStyles = SEGMENTED_CONTROL_APPEARANCE_STYLES[SegmentedControlAppearance.Boxed]
+
   if (loading) {
     return <ListSkeleton rows={4} />
   }
@@ -166,7 +170,7 @@ export default function GiftCardsTab({ walletId }: GiftCardsTabProps): React.JSX
       {error && <Alert tone={AlertTone.Error} icon={<InfoCircleIcon size={16} color={'currentColor'} />} title={error} />}
 
       <div className={'flex flex-wrap items-center justify-between gap-3'}>
-        <div className={'inline-flex items-center gap-1 rounded-xl bg-dash-primary-dark-blue/5 p-1 dark:bg-white/6'}>
+        <div role={'group'} className={`inline-flex items-center ${segStyles.group}`}>
           {([
             { id: 'catalog' as const, label: GIFT_CARD_COPY.catalogTab, count: catalog.length },
             { id: 'orders' as const, label: GIFT_CARD_COPY.ordersTab, count: orders.length },
@@ -177,16 +181,19 @@ export default function GiftCardsTab({ walletId }: GiftCardsTabProps): React.JSX
               <button
                 key={item.id}
                 type={'button'}
+                aria-pressed={active}
                 onClick={() => setSubView(item.id)}
-                className={`inline-flex h-8 cursor-pointer items-center gap-2 rounded-lg px-3 text-xs font-semibold transition-colors ${
-                  active
-                    ? 'bg-white dash-text-default shadow-sm dark:bg-dash-primary-dark-blue'
-                    : 'text-dash-primary-dark-blue/56 hover:dash-text-default dark:text-white/56'
-                }`}
+                className={`inline-flex cursor-pointer items-center gap-2 text-xs font-medium ${segStyles.option} ${active ? `${segStyles.active} ${segStyles.activeText}` : `${segStyles.inactive} ${segStyles.inactiveText}`}`}
               >
                 <span>{item.label}</span>
                 {item.count > 0 && (
-                  <span className={'rounded-full bg-dash-brand/12 px-1.5 py-0.5 text-[10px] font-bold text-dash-brand dark:bg-dash-mint/12 dark:text-dash-mint'}>
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                      active
+                        ? 'bg-white/20 text-white dark:bg-dash-mint/20 dark:text-dash-mint'
+                        : 'bg-dash-brand/12 text-dash-brand dark:bg-dash-mint/12 dark:text-dash-mint'
+                    }`}
+                  >
                     {item.count}
                   </span>
                 )}

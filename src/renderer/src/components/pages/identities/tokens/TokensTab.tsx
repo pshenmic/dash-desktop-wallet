@@ -9,17 +9,18 @@ import {
   Text,
 } from '@renderer/components/dash-ui-kit-extended'
 import CustomBadge from '@renderer/components/ui/CustomBadge'
+import IdentitySelect from '@renderer/components/ui/IdentitySelect'
 import NoResults from '@renderer/components/ui/NoResults'
 import RetryButton from '@renderer/components/ui/RetryButton'
 import SensitiveValue from '@renderer/components/ui/SensitiveValue'
 import ListSkeleton from '@renderer/components/ui/Skeleton'
 import { PLATFORM_TOKENS_COPY } from '@renderer/constants/platformTokens'
-import { FIELD_COMPACT, SURFACE_ROW } from '@renderer/constants/surfaces'
+import { SURFACE_ROW } from '@renderer/constants/surfaces'
+import { IdentitySelectAppearance } from '@renderer/enums/IdentitySelectAppearance'
 import { NoResultsTone } from '@renderer/enums/NoResultsTone'
 import { useBalanceVisibility } from '@renderer/hooks/useBalanceVisibility'
 import { refreshPlatformTokenBalances, usePlatformTokenBalances } from '@renderer/hooks/usePlatformTokens'
 import type { TokensTabProps } from '@renderer/types/PlatformTokens'
-import { identityName } from '@renderer/utils/identifierFormat'
 import { tokenBalanceDisplay, tokenRowName } from '@renderer/utils/platformTokens'
 import AddTokenModal from './AddTokenModal'
 import SendTokenModal from './SendTokenModal'
@@ -45,6 +46,10 @@ export default function TokensTab({ walletId, identities }: TokensTabProps): Rea
   }, [identities, selectedIdentityId])
 
   const { tokens, loading, err } = usePlatformTokenBalances(walletId, selectedIdentityId)
+  const selectedIdentity = useMemo(
+    () => identities.find(i => i.identifier === selectedIdentityId),
+    [identities, selectedIdentityId],
+  )
   const existingTokenIds = useMemo(() => tokens.map(item => item.tokenId), [tokens])
   const addedCount = useMemo(() => tokens.filter(item => item.source === 'added').length, [tokens])
 
@@ -58,28 +63,24 @@ export default function TokensTab({ walletId, identities }: TokensTabProps): Rea
       <div className={'flex flex-wrap items-center justify-between gap-3'}>
         <div className={'flex min-w-0 flex-1 items-center gap-3'}>
           {identities.length > 0 && (
-            <label className={'flex min-w-0 items-center gap-2'}>
+            <div className={'flex min-w-0 flex-1 items-center gap-2'}>
               <Text size={12} weight={'medium'} color={'brand'} opacity={50} className={'shrink-0'}>
                 {PLATFORM_TOKENS_COPY.identityLabel}
               </Text>
-              <select
-                value={selectedIdentityId ?? ''}
-                onChange={e => setSelectedIdentityId(e.target.value || null)}
-                className={`${FIELD_COMPACT} max-w-[32rem] min-w-[14rem] text-xs font-medium dash-text-default outline-none dark:bg-[#1a2b4a]`}
-              >
-                {identities.map(identity => {
-                  const name = identityName(identity)
-                  const label = name != null
-                    ? `${name} · ${identity.identifier}`
-                    : identity.identifier
-                  return (
-                    <option key={identity.identifier} value={identity.identifier} className={'bg-white text-dash-primary-dark-blue dark:bg-[#1a2b4a] dark:text-white'}>
-                      {label}
-                    </option>
-                  )
-                })}
-              </select>
-            </label>
+              <div className={'w-full max-w-[32rem] min-w-[14rem]'}>
+                <IdentitySelect
+                  identities={identities}
+                  loading={false}
+                  error={null}
+                  selected={selectedIdentity}
+                  onSelect={id => setSelectedIdentityId(id)}
+                  onRetry={handleRefresh}
+                  appearance={IdentitySelectAppearance.Field}
+                  searchable
+                  ariaLabel={PLATFORM_TOKENS_COPY.identityLabel}
+                />
+              </div>
+            </div>
           )}
         </div>
         <Button

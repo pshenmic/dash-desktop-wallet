@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
-import { Button, HighlightedIdentifier, Text } from '@renderer/components/dash-ui-kit-extended'
+import { HighlightedIdentifier, Text } from '@renderer/components/dash-ui-kit-extended'
 import { CheckIcon, ExclamationIcon } from '@renderer/components/dash-ui-kit-extended/icons'
 import Alert from '@renderer/components/ui/Alert'
 import CustomBadge from '@renderer/components/ui/CustomBadge'
 import Modal from '@renderer/components/ui/Modal'
+import ModalActions from '@renderer/components/ui/ModalActions'
 import { WALLETCONNECT_COPY } from '@renderer/constants/walletConnect'
 import { SURFACE_ROW, SURFACE_SECTION } from '@renderer/constants/surfaces'
 import { AlertTone } from '@renderer/enums/AlertTone'
@@ -64,29 +65,19 @@ export default function WalletConnectProposalModal({
       )
       : null
 
-  const rejectButton = (
-    <Button
-      type={'button'}
-      colorScheme={safePrimary ? 'primary' : 'primary-light'}
-      disabled={busy !== null}
-      onClick={onReject}
-      className={'flex-1 rounded-xl'}
-    >
-      {busy === 'reject' ? WALLETCONNECT_COPY.rejectingButton : WALLETCONNECT_COPY.rejectButton}
-    </Button>
-  )
+  const rejectAction = {
+    label: busy === 'reject' ? WALLETCONNECT_COPY.rejectingButton : WALLETCONNECT_COPY.rejectButton,
+    onClick: onReject,
+    disabled: busy !== null,
+    loading: busy === 'reject',
+  }
 
-  const approveButton = (
-    <Button
-      type={'button'}
-      colorScheme={safePrimary ? 'primary-light' : 'primary'}
-      disabled={busy !== null}
-      onClick={() => onApprove(selectedIds)}
-      className={'flex-1 rounded-xl'}
-    >
-      {busy === 'approve' ? WALLETCONNECT_COPY.approvingButton : WALLETCONNECT_COPY.approveButton}
-    </Button>
-  )
+  const approveAction = {
+    label: busy === 'approve' ? WALLETCONNECT_COPY.approvingButton : WALLETCONNECT_COPY.approveButton,
+    onClick: () => onApprove(selectedIds),
+    disabled: busy !== null,
+    loading: busy === 'approve',
+  }
 
   return (
     <Modal
@@ -201,21 +192,12 @@ export default function WalletConnectProposalModal({
             title={error}
           />
         )}
-
-        <div className={'flex items-center gap-2'}>
-          {safePrimary ? (
-            <>
-              {approveButton}
-              {rejectButton}
-            </>
-          ) : (
-            <>
-              {rejectButton}
-              {approveButton}
-            </>
-          )}
-        </div>
       </div>
+
+      <ModalActions
+        secondary={safePrimary ? approveAction : rejectAction}
+        primary={safePrimary ? rejectAction : approveAction}
+      />
     </Modal>
   )
 }

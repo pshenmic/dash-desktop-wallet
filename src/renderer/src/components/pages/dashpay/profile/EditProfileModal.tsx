@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import { API } from '@renderer/api'
-import type { AvatarPreviewDto, DashPayProfileDto } from '@renderer/api/types'
+import type { AvatarPreviewDto } from '@renderer/api/types'
 import { Button, HighlightedIdentifier, Input, Text } from '@renderer/components/dash-ui-kit-extended'
 import Alert from '@renderer/components/ui/Alert'
 import Modal from '@renderer/components/ui/Modal'
+import ModalActions from '@renderer/components/ui/ModalActions'
+import PasswordField from '@renderer/components/ui/PasswordField'
 import { toast } from '@renderer/components/ui/Toast'
 import {
   DASHPAY_PROFILE_COPY,
@@ -14,16 +16,8 @@ import { FIELD_COMPACT, SURFACE_SECTION } from '@renderer/constants/surfaces'
 import { AlertTone } from '@renderer/enums/AlertTone'
 import { ModalSize } from '@renderer/enums/ModalSize'
 import { emitDashPaySocialRefresh } from '@renderer/hooks/useDashPayEnhancements'
+import type { EditProfileModalProps } from '@renderer/types/DashPayEnhancements'
 import { ExclamationIcon } from '@renderer/components/dash-ui-kit-extended/icons'
-
-interface EditProfileModalProps {
-  open: boolean
-  walletId: string
-  identifier: string
-  profile: DashPayProfileDto | null
-  onClose: () => void
-  onSaved: (next: DashPayProfileDto) => void
-}
 
 export default function EditProfileModal({
   open,
@@ -117,14 +111,14 @@ export default function EditProfileModal({
             )}
           </div>
           <div className={'flex min-w-0 flex-1 flex-col gap-1'}>
-            <Text reset size={12} weight={'bold'} color={'brand'}>Avatar</Text>
+            <Text reset size={12} weight={'medium'} color={'brand'} opacity={50}>Avatar</Text>
             {preview ? (
               <HighlightedIdentifier className={'text-[.625rem]! opacity-60'}>
                 {preview.avatarHash}
               </HighlightedIdentifier>
             ) : (
               <Text reset size={12} weight={'medium'} color={'brand'} opacity={50}>
-                Square-cropped and verified via main process
+                {DASHPAY_PROFILE_COPY.avatarHint}
               </Text>
             )}
           </div>
@@ -132,22 +126,24 @@ export default function EditProfileModal({
 
         <label className={'flex flex-col gap-1.5'}>
           <div className={'flex items-center justify-between'}>
-            <Text reset size={12} weight={'bold'} color={'brand'}>{DASHPAY_PROFILE_COPY.displayName}</Text>
+            <Text reset size={12} weight={'medium'} color={'brand'} opacity={50}>{DASHPAY_PROFILE_COPY.displayName}</Text>
             <Text reset size={10} weight={'medium'} color={'brand'} opacity={50}>
               {displayName.length}/{PROFILE_DISPLAY_NAME_MAX}
             </Text>
           </div>
           <Input
+            colorScheme={'primary'}
             value={displayName}
             maxLength={PROFILE_DISPLAY_NAME_MAX}
             onChange={e => setDisplayName(e.target.value)}
             placeholder={'Alice'}
+            className={'h-12 rounded-2xl bg-transparent!'}
           />
         </label>
 
         <label className={'flex flex-col gap-1.5'}>
           <div className={'flex items-center justify-between'}>
-            <Text reset size={12} weight={'bold'} color={'brand'}>{DASHPAY_PROFILE_COPY.publicMessage}</Text>
+            <Text reset size={12} weight={'medium'} color={'brand'} opacity={50}>{DASHPAY_PROFILE_COPY.publicMessage}</Text>
             <Text reset size={10} weight={'medium'} color={'brand'} opacity={50}>
               {publicMessage.length}/{PROFILE_PUBLIC_MESSAGE_MAX}
             </Text>
@@ -163,15 +159,16 @@ export default function EditProfileModal({
         </label>
 
         <label className={'flex flex-col gap-1.5'}>
-          <Text reset size={12} weight={'bold'} color={'brand'}>{DASHPAY_PROFILE_COPY.avatarUrl}</Text>
+          <Text reset size={12} weight={'medium'} color={'brand'} opacity={50}>{DASHPAY_PROFILE_COPY.avatarUrl}</Text>
           <div className={'flex items-center gap-2'}>
             <Input
+              colorScheme={'primary'}
               value={avatarUrl}
               onChange={e => { setAvatarUrl(e.target.value); setPreview(null) }}
               placeholder={'https://example.com/avatar.png'}
-              className={'flex-1'}
+              className={'flex-1 h-12 rounded-2xl bg-transparent!'}
             />
-            <Button type={'button'} size={'compact'} colorScheme={'primary-light'} disabled={previewing || !avatarUrl.trim()} onClick={() => void handlePreview()}>
+            <Button type={'button'} size={'compact'} colorScheme={'primary-light'} disabled={previewing || !avatarUrl.trim()} onClick={() => void handlePreview()} className={'h-12 shrink-0 rounded-2xl'}>
               {previewing ? 'Loading…' : DASHPAY_PROFILE_COPY.preview}
             </Button>
           </div>
@@ -179,15 +176,15 @@ export default function EditProfileModal({
 
         <div className={'h-px bg-dash-primary-dark-blue/8 dark:bg-white/10'} />
 
-        <label className={'flex flex-col gap-1.5'}>
-          <Text reset size={12} weight={'bold'} color={'brand'}>{DASHPAY_PROFILE_COPY.password}</Text>
-          <Input
-            type={'password'}
-            value={password}
-            onChange={e => setPassword(e.target.value)}
-            placeholder={'Wallet password'}
-          />
-        </label>
+        <PasswordField
+          id={'edit-profile-password'}
+          label={DASHPAY_PROFILE_COPY.password}
+          value={password}
+          onChange={setPassword}
+          onSubmit={() => void handleSave()}
+          disabled={saving}
+          autoFocus={false}
+        />
 
         {error && (
           <Alert
@@ -196,17 +193,17 @@ export default function EditProfileModal({
             title={error}
           />
         )}
-
-        <Button
-          type={'button'}
-          colorScheme={'primary'}
-          disabled={saving || !password}
-          onClick={() => void handleSave()}
-          className={'w-full'}
-        >
-          {saving ? 'Saving…' : DASHPAY_PROFILE_COPY.saveProfile}
-        </Button>
       </div>
+
+      <ModalActions
+        secondary={{ label: DASHPAY_PROFILE_COPY.cancel, onClick: onClose, disabled: saving }}
+        primary={{
+          label: saving ? 'Saving…' : DASHPAY_PROFILE_COPY.saveProfile,
+          onClick: () => void handleSave(),
+          disabled: !password,
+          loading: saving,
+        }}
+      />
     </Modal>
   )
 }

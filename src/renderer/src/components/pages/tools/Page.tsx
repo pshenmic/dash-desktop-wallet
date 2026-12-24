@@ -54,11 +54,15 @@ export default function ToolsPage({ walletId }: ToolsPageProps): React.JSX.Eleme
                     type={'button'}
                     role={'tab'}
                     aria-selected={active}
+                    data-state={active ? 'active' : 'inactive'}
                     onClick={() => selectTab(item.value)}
                     className={
-                      active
-                        ? '-mb-px inline-flex cursor-pointer items-center gap-2.5 border-b border-dash-brand pb-2.5 text-2xl font-medium tracking-[-0.03em] dash-text-default dark:border-dash-mint'
-                        : '-mb-px inline-flex cursor-pointer items-center gap-2.5 border-b border-transparent pb-2.5 text-2xl font-medium tracking-[-0.03em] text-dash-primary-dark-blue/32 transition-colors hover:text-dash-primary-dark-blue/60 dark:text-white/32 dark:hover:text-white/60'
+                      'relative -mb-px inline-flex cursor-pointer items-center gap-2.5 border-b border-transparent pb-2.5 text-2xl font-medium tracking-[-0.03em] transition-colors ' +
+                      'after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-transparent after:transition-colors ' +
+                      'data-[state=active]:border-dash-brand data-[state=active]:text-dash-primary-dark-blue data-[state=active]:after:bg-dash-brand ' +
+                      'data-[state=inactive]:text-dash-primary-dark-blue/35 data-[state=inactive]:hover:text-dash-primary-dark-blue/60 ' +
+                      'dark:data-[state=active]:border-dash-mint dark:data-[state=active]:text-white dark:data-[state=active]:after:bg-dash-mint ' +
+                      'dark:data-[state=inactive]:text-white/35 dark:data-[state=inactive]:hover:text-white/60'
                     }
                   >
                     <span>{item.label}</span>

@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import { API } from '@renderer/api'
-import type { TipAddressesDto, TipAddressKindDto } from '@renderer/api/types'
-import { Button, HighlightedIdentifier, Input, Text } from '@renderer/components/dash-ui-kit-extended'
+import type { TipAddressKindDto } from '@renderer/api/types'
+import { HighlightedIdentifier, Input, Text } from '@renderer/components/dash-ui-kit-extended'
 import Alert from '@renderer/components/ui/Alert'
 import Modal from '@renderer/components/ui/Modal'
+import ModalActions from '@renderer/components/ui/ModalActions'
+import PasswordField from '@renderer/components/ui/PasswordField'
 import { toast } from '@renderer/components/ui/Toast'
 import DashboardHeading from '@renderer/components/pages/dashboard/DashboardHeading'
 import {
@@ -16,14 +18,8 @@ import { CHIP_ACTION, SURFACE_ROW, SURFACE_SECTION } from '@renderer/constants/s
 import { AlertTone } from '@renderer/enums/AlertTone'
 import { ModalSize } from '@renderer/enums/ModalSize'
 import { emitDashPaySocialRefresh } from '@renderer/hooks/useDashPayEnhancements'
+import type { TipAddressesCardProps } from '@renderer/types/DashPayEnhancements'
 import { ExclamationIcon } from '@renderer/components/dash-ui-kit-extended/icons'
-
-interface TipAddressesCardProps {
-  walletId: string
-  identifier: string
-  tipAddresses: TipAddressesDto | null
-  onUpdated: (next: TipAddressesDto) => void
-}
 
 export default function TipAddressesCard({
   walletId,
@@ -134,37 +130,37 @@ export default function TipAddressesCard({
       >
         <div className={'mt-4 flex flex-col gap-3'}>
           <label className={'flex flex-col gap-1.5'}>
-            <Text reset size={12} weight={'bold'} color={'brand'}>Address</Text>
+            <Text reset size={12} weight={'medium'} color={'brand'} opacity={50}>Address</Text>
             <Input
+              colorScheme={'primary'}
               value={addressInput}
               onChange={e => setAddressInput(e.target.value)}
               placeholder={editingKind ? TIP_ADDRESS_PLACEHOLDERS[editingKind] : ''}
+              className={'h-12 rounded-2xl bg-transparent!'}
             />
           </label>
-          <label className={'flex flex-col gap-1.5'}>
-            <Text reset size={12} weight={'bold'} color={'brand'}>{DASHPAY_PROFILE_COPY.password}</Text>
-            <Input
-              type={'password'}
-              value={password}
-              onChange={e => setPassword(e.target.value)}
-              placeholder={'Wallet password'}
-            />
-          </label>
+          <PasswordField
+            id={'tip-address-password'}
+            label={DASHPAY_PROFILE_COPY.password}
+            value={password}
+            onChange={setPassword}
+            onSubmit={() => void submitUpdate(addressInput.trim() || null)}
+            disabled={saving}
+            autoFocus={false}
+          />
           {error && (
             <Alert tone={AlertTone.Error} icon={<ExclamationIcon size={16} color={'currentColor'} />} title={error} />
           )}
-          <div className={'flex items-center gap-2'}>
-            <Button
-              type={'button'}
-              colorScheme={'primary'}
-              disabled={saving || !password}
-              onClick={() => void submitUpdate(addressInput.trim() || null)}
-              className={'flex-1'}
-            >
-              {saving ? 'Saving…' : addressInput.trim() ? DASHPAY_PROFILE_COPY.save : DASHPAY_PROFILE_COPY.clear}
-            </Button>
-          </div>
         </div>
+        <ModalActions
+          secondary={{ label: DASHPAY_PROFILE_COPY.cancel, onClick: () => setEditingKind(null), disabled: saving }}
+          primary={{
+            label: saving ? 'Saving…' : addressInput.trim() ? DASHPAY_PROFILE_COPY.save : DASHPAY_PROFILE_COPY.clear,
+            onClick: () => void submitUpdate(addressInput.trim() || null),
+            disabled: !password,
+            loading: saving,
+          }}
+        />
       </Modal>
     </section>
   )

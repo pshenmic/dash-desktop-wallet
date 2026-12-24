@@ -1,21 +1,16 @@
-import type { AppConnectInspectionDto } from '@renderer/api/types'
-import { Button, HighlightedIdentifier, Text } from '@renderer/components/dash-ui-kit-extended'
+import { HighlightedIdentifier, Text } from '@renderer/components/dash-ui-kit-extended'
 import { ExclamationIcon, SignIcon } from '@renderer/components/dash-ui-kit-extended/icons'
 import Alert from '@renderer/components/ui/Alert'
 import Modal from '@renderer/components/ui/Modal'
+import ModalActions from '@renderer/components/ui/ModalActions'
 import StatusPill from '@renderer/components/ui/StatusPill'
 import { DASHPAY_PROFILE_COPY } from '@renderer/constants/dashPayEnhancements'
 import { SURFACE_SECTION } from '@renderer/constants/surfaces'
 import { AlertTone } from '@renderer/enums/AlertTone'
 import { ModalSize } from '@renderer/enums/ModalSize'
 import { StatusPillTone } from '@renderer/enums/StatusPillTone'
+import type { AppSignModalProps } from '@renderer/types/DashPayEnhancements'
 import { formatShortTimestamp } from '@renderer/utils/dashPayShare'
-
-interface AppSignModalProps {
-  open: boolean
-  inspection: AppConnectInspectionDto
-  onClose: () => void
-}
 
 export default function AppSignModal({ open, inspection, onClose }: AppSignModalProps): React.JSX.Element {
   return (
@@ -48,7 +43,7 @@ export default function AppSignModal({ open, inspection, onClose }: AppSignModal
         <div className={`flex flex-col gap-2.5 ${SURFACE_SECTION}`}>
           {inspection.transitionHash && (
             <div className={'flex flex-col gap-1'}>
-              <Text reset size={12} weight={'bold'} color={'brand'} opacity={50}>Transition hash</Text>
+              <Text reset size={12} weight={'medium'} color={'brand'} opacity={50}>Transition hash</Text>
               <HighlightedIdentifier className={'text-xs!'}>{inspection.transitionHash}</HighlightedIdentifier>
             </div>
           )}
@@ -57,7 +52,7 @@ export default function AppSignModal({ open, inspection, onClose }: AppSignModal
             <>
               <div className={'h-px bg-dash-primary-dark-blue/8 dark:bg-white/10'} />
               <div className={'flex flex-col gap-1'}>
-                <Text reset size={12} weight={'bold'} color={'brand'} opacity={50}>App contract ID</Text>
+                <Text reset size={12} weight={'medium'} color={'brand'} opacity={50}>App contract ID</Text>
                 <HighlightedIdentifier className={'text-xs!'}>{inspection.contractId}</HighlightedIdentifier>
               </div>
             </>
@@ -67,7 +62,7 @@ export default function AppSignModal({ open, inspection, onClose }: AppSignModal
             <>
               <div className={'h-px bg-dash-primary-dark-blue/8 dark:bg-white/10'} />
               <div className={'flex items-center justify-between'}>
-                <Text reset size={12} weight={'bold'} color={'brand'} opacity={50}>Expires</Text>
+                <Text reset size={12} weight={'medium'} color={'brand'} opacity={50}>Expires</Text>
                 <Text reset size={12} weight={'bold'} color={'brand'}>
                   {formatShortTimestamp(inspection.expiresAt)}
                 </Text>
@@ -75,11 +70,9 @@ export default function AppSignModal({ open, inspection, onClose }: AppSignModal
             </>
           )}
         </div>
-
-        <Button type={'button'} colorScheme={'primary'} onClick={onClose} className={'w-full'}>
-          {DASHPAY_PROFILE_COPY.acknowledge}
-        </Button>
       </div>
+
+      <ModalActions primary={{ label: DASHPAY_PROFILE_COPY.acknowledge, onClick: onClose }} />
     </Modal>
   )
 }

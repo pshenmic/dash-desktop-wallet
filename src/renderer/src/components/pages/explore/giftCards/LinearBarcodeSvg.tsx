@@ -1,13 +1,7 @@
 import { useMemo } from 'react'
 import QRCode from 'react-qr-code'
-import type { GiftCardBarcodeFormat } from '@renderer/api/types'
+import type { LinearBarcodeSvgProps } from '@renderer/types/GiftCards'
 import { encodeLinearBarcode, isLinearBarcodeFormat } from '@renderer/utils/linearBarcode'
-
-interface LinearBarcodeSvgProps {
-  format: GiftCardBarcodeFormat
-  content: string
-  height?: number
-}
 
 export default function LinearBarcodeSvg({
   format,

@@ -85,7 +85,7 @@ export default function WalletConnectSetupCard({
 
       <div className={'flex flex-col gap-2'}>
         <div className={'flex items-center justify-between gap-2'}>
-          <Text reset size={12} weight={'bold'} color={'brand'} opacity={60}>
+          <Text reset size={12} weight={'medium'} color={'brand'} opacity={50}>
             {WALLETCONNECT_COPY.projectIdLabel}
           </Text>
           {projectIdSource === 'env' && (
@@ -99,12 +99,13 @@ export default function WalletConnectSetupCard({
         </div>
         <Input
           type={'text'}
+          colorScheme={'primary'}
           value={draftProjectId}
           onChange={e => setDraftProjectId(e.target.value)}
           placeholder={hasProjectId ? 'Replace saved project ID' : WALLETCONNECT_COPY.projectIdPlaceholder}
           spellCheck={false}
           autoComplete={'off'}
-          className={'font-mono'}
+          className={'h-12 rounded-2xl bg-transparent! font-mono'}
         />
       </div>
 
@@ -119,8 +120,9 @@ export default function WalletConnectSetupCard({
       <Button
         type={'submit'}
         colorScheme={'primary'}
+        size={'sm'}
         disabled={saving || (draftEnabled && !hasProjectId && draftProjectId.trim().length === 0)}
-        className={'w-full rounded-xl'}
+        className={'w-full rounded-[.9375rem]'}
       >
         {saving ? WALLETCONNECT_COPY.savingButton : WALLETCONNECT_COPY.saveButton}
       </Button>

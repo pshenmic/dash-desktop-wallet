@@ -5,15 +5,9 @@ import Modal from '@renderer/components/ui/Modal'
 import { DASHPAY_PROFILE_COPY } from '@renderer/constants/dashPayEnhancements'
 import { SURFACE_SECTION } from '@renderer/constants/surfaces'
 import { ModalSize } from '@renderer/enums/ModalSize'
+import type { ShareUsernameModalProps } from '@renderer/types/DashPayEnhancements'
 import { copyWithToast } from '@renderer/utils/clipboard'
 import { buildDashPayUserShareUri } from '@renderer/utils/dashPayShare'
-
-interface ShareUsernameModalProps {
-  open: boolean
-  identifier: string
-  username: string | null
-  onClose: () => void
-}
 
 export default function ShareUsernameModal({
   open,
@@ -49,11 +43,11 @@ export default function ShareUsernameModal({
         </div>
 
         <div className={'flex w-full items-center gap-2'}>
-          <Button type={'button'} colorScheme={'primary'} className={'flex-1 gap-1.5'} onClick={() => copyWithToast(shareUri)}>
+          <Button type={'button'} colorScheme={'primary'} size={'sm'} className={'flex-1 rounded-[.9375rem] gap-1.5'} onClick={() => copyWithToast(shareUri)}>
             <CopyIcon2 size={13} color={'currentColor'} />
             {DASHPAY_PROFILE_COPY.copyLink}
           </Button>
-          <Button type={'button'} colorScheme={'primary-light'} className={'flex-1 gap-1.5'} onClick={() => copyWithToast(identifier)}>
+          <Button type={'button'} colorScheme={'primary-light'} size={'sm'} className={'flex-1 rounded-[.9375rem] gap-1.5'} onClick={() => copyWithToast(identifier)}>
             <CopyIcon2 size={13} color={'currentColor'} />
             {DASHPAY_PROFILE_COPY.copyId}
           </Button>

@@ -1,14 +1,17 @@
 import { useEffect, useState } from 'react'
 import { API } from '@renderer/api'
 import type { AppConnectInspectionDto } from '@renderer/api/types'
-import { Button, HighlightedIdentifier, Input, Text } from '@renderer/components/dash-ui-kit-extended'
+import { HighlightedIdentifier, Text } from '@renderer/components/dash-ui-kit-extended'
 import { ExclamationIcon, WebIcon } from '@renderer/components/dash-ui-kit-extended/icons'
 import Alert from '@renderer/components/ui/Alert'
 import CustomBadge from '@renderer/components/ui/CustomBadge'
+import DropdownField from '@renderer/components/ui/DropdownField'
 import Modal from '@renderer/components/ui/Modal'
+import ModalActions from '@renderer/components/ui/ModalActions'
+import PasswordField from '@renderer/components/ui/PasswordField'
 import { toast } from '@renderer/components/ui/Toast'
 import { WALLETCONNECT_COPY } from '@renderer/constants/walletConnect'
-import { SURFACE_SECTION } from '@renderer/constants/surfaces'
+import { FIELD_COMPACT, SURFACE_SECTION } from '@renderer/constants/surfaces'
 import { AlertTone } from '@renderer/enums/AlertTone'
 import { ModalSize } from '@renderer/enums/ModalSize'
 import type { WalletConnectAppConnectModalProps } from '@renderer/types/WalletConnect'
@@ -118,7 +121,7 @@ export default function WalletConnectAppConnectModal({
 
         {request.appConnectUri && (
           <div className={`flex flex-col gap-1 ${SURFACE_SECTION}`}>
-            <Text reset size={12} weight={'bold'} color={'brand'} opacity={50}>
+            <Text reset size={12} weight={'medium'} color={'brand'} opacity={50}>
               Request URI
             </Text>
             <HighlightedIdentifier className={'text-xs!'}>
@@ -128,35 +131,33 @@ export default function WalletConnectAppConnectModal({
         )}
 
         {identities.length > 0 && (
-          <label className={'flex flex-col gap-1.5'}>
-            <Text reset size={12} weight={'bold'} color={'brand'} opacity={60}>
+          <div className={'flex flex-col gap-1.5'}>
+            <Text reset size={12} weight={'medium'} color={'brand'} opacity={50}>
               Identity
             </Text>
-            <select
+            <DropdownField
+              ariaLabel={'Identity'}
+              triggerClassName={FIELD_COMPACT}
               value={selectedId}
-              onChange={e => setSelectedId(e.target.value)}
-              className={'h-11 w-full rounded-xl border border-dash-primary-dark-blue/15 bg-transparent px-3 text-sm font-medium dash-text-default outline-none focus:border-dash-brand dark:border-white/20 dark:focus:border-dash-mint'}
-            >
-              {identities.map(item => (
-                <option key={item.identifier} value={item.identifier} className={'bg-white dark:bg-dash-primary-dark-blue'}>
-                  {item.username ? `${item.username} (${item.identifier})` : item.identifier}
-                </option>
-              ))}
-            </select>
-          </label>
+              onChange={setSelectedId}
+              options={identities.map(item => ({
+                value: item.identifier,
+                label: item.username ?? item.identifier,
+                description: item.username ? item.identifier : undefined,
+              }))}
+            />
+          </div>
         )}
 
-        <label className={'flex flex-col gap-1.5'}>
-          <Text reset size={12} weight={'bold'} color={'brand'} opacity={60}>
-            {WALLETCONNECT_COPY.passwordLabel}
-          </Text>
-          <Input
-            type={'password'}
-            value={password}
-            onChange={e => setPassword(e.target.value)}
-            placeholder={'Enter wallet password'}
-          />
-        </label>
+        <PasswordField
+          id={'wc-app-connect-password'}
+          label={WALLETCONNECT_COPY.passwordLabel}
+          value={password}
+          onChange={setPassword}
+          onSubmit={() => void handleApprove()}
+          disabled={busy !== null}
+          autoFocus={false}
+        />
 
         {error && (
           <Alert
@@ -165,28 +166,22 @@ export default function WalletConnectAppConnectModal({
             title={error}
           />
         )}
-
-        <div className={'flex items-center gap-2'}>
-          <Button
-            type={'button'}
-            colorScheme={'primary-light'}
-            disabled={busy !== null}
-            onClick={() => void handleReject()}
-            className={'flex-1 rounded-xl'}
-          >
-            {busy === 'reject' ? WALLETCONNECT_COPY.rejectingButton : WALLETCONNECT_COPY.rejectButton}
-          </Button>
-          <Button
-            type={'button'}
-            colorScheme={'primary'}
-            disabled={busy !== null || !selectedId || !password}
-            onClick={() => void handleApprove()}
-            className={'flex-1 rounded-xl'}
-          >
-            {busy === 'approve' ? WALLETCONNECT_COPY.approvingButton : WALLETCONNECT_COPY.approveButton}
-          </Button>
-        </div>
       </div>
+
+      <ModalActions
+        secondary={{
+          label: busy === 'reject' ? WALLETCONNECT_COPY.rejectingButton : WALLETCONNECT_COPY.rejectButton,
+          onClick: () => void handleReject(),
+          disabled: busy !== null,
+          loading: busy === 'reject',
+        }}
+        primary={{
+          label: busy === 'approve' ? WALLETCONNECT_COPY.approvingButton : WALLETCONNECT_COPY.approveButton,
+          onClick: () => void handleApprove(),
+          disabled: busy !== null || !selectedId || !password,
+          loading: busy === 'approve',
+        }}
+      />
     </Modal>
   )
 }

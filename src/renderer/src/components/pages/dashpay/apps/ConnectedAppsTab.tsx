@@ -6,22 +6,21 @@ import { ExclamationIcon, KeyIcon, WebIcon } from '@renderer/components/dash-ui-
 import Alert from '@renderer/components/ui/Alert'
 import CustomBadge from '@renderer/components/ui/CustomBadge'
 import Modal from '@renderer/components/ui/Modal'
+import ModalActions from '@renderer/components/ui/ModalActions'
+import PasswordField from '@renderer/components/ui/PasswordField'
 import StatusPill from '@renderer/components/ui/StatusPill'
 import { toast } from '@renderer/components/ui/Toast'
 import { DASHPAY_PROFILE_COPY } from '@renderer/constants/dashPayEnhancements'
+import { SETTINGS_INLINE_INPUT } from '@renderer/constants/settingsControls'
 import { SURFACE_ROW, SURFACE_SECTION } from '@renderer/constants/surfaces'
 import { AlertTone } from '@renderer/enums/AlertTone'
 import { ModalSize } from '@renderer/enums/ModalSize'
 import { StatusPillTone } from '@renderer/enums/StatusPillTone'
 import { emitDashPaySocialRefresh, useConnectedApps } from '@renderer/hooks/useDashPayEnhancements'
+import type { ConnectedAppsTabProps } from '@renderer/types/DashPayEnhancements'
 import { formatShortTimestamp } from '@renderer/utils/dashPayShare'
 import AppConnectModal from './AppConnectModal'
 import AppSignModal from './AppSignModal'
-
-interface ConnectedAppsTabProps {
-  walletId: string
-  identifier: string
-}
 
 export default function ConnectedAppsTab({ walletId, identifier }: ConnectedAppsTabProps): React.JSX.Element {
   const { apps, loading, setApps } = useConnectedApps(walletId)
@@ -80,10 +79,12 @@ export default function ConnectedAppsTab({ walletId, identifier }: ConnectedApps
         </Text>
         <div className={'flex flex-wrap items-center gap-2'}>
           <Input
+            variant={'filled'}
+            colorScheme={'light'}
             value={uriInput}
             onChange={e => setUriInput(e.target.value)}
             placeholder={'dashpay://connect?... or dashpay://sign?...'}
-            className={'flex-1 min-w-[16rem]'}
+            className={`flex-1 min-w-[16rem] ${SETTINGS_INLINE_INPUT}`}
           />
           <Button
             type={'button'}
@@ -91,6 +92,7 @@ export default function ConnectedAppsTab({ walletId, identifier }: ConnectedApps
             size={'compact'}
             disabled={inspecting || !uriInput.trim()}
             onClick={() => void handleInspect()}
+            className={'h-10 rounded-[.75rem]'}
           >
             {inspecting ? 'Checking…' : DASHPAY_PROFILE_COPY.inspect}
           </Button>
@@ -213,25 +215,27 @@ export default function ConnectedAppsTab({ walletId, identifier }: ConnectedApps
           <Text reset size={14} weight={'medium'} color={'brand'} opacity={70}>
             Revoke keys for {disconnectTarget?.appName}?
           </Text>
-          <Input
-            type={'password'}
+          <PasswordField
+            id={'disconnect-app-password'}
+            label={DASHPAY_PROFILE_COPY.password}
             value={disconnectPassword}
-            onChange={e => setDisconnectPassword(e.target.value)}
-            placeholder={'Wallet password'}
+            onChange={setDisconnectPassword}
+            onSubmit={() => void handleDisconnect()}
+            disabled={disconnecting}
           />
           {disconnectError && (
             <Alert tone={AlertTone.Error} icon={<ExclamationIcon size={16} color={'currentColor'} />} title={disconnectError} />
           )}
-          <Button
-            type={'button'}
-            colorScheme={'primary'}
-            disabled={disconnecting || !disconnectPassword}
-            onClick={() => void handleDisconnect()}
-            className={'w-full'}
-          >
-            {disconnecting ? 'Revoking…' : DASHPAY_PROFILE_COPY.disconnect}
-          </Button>
         </div>
+        <ModalActions
+          secondary={{ label: DASHPAY_PROFILE_COPY.cancel, onClick: () => setDisconnectTarget(null), disabled: disconnecting }}
+          primary={{
+            label: disconnecting ? 'Revoking…' : DASHPAY_PROFILE_COPY.disconnect,
+            onClick: () => void handleDisconnect(),
+            disabled: !disconnectPassword,
+            loading: disconnecting,
+          }}
+        />
       </Modal>
     </div>
   )

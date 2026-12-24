@@ -1,25 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { API } from '@renderer/api'
 import type { NodeInfo, ProtocolCompatibility } from '@renderer/api/types'
-import { Button, CheckIcon, Text } from '@renderer/components/dash-ui-kit-extended'
+import { CheckIcon, Text } from '@renderer/components/dash-ui-kit-extended'
 import { CopyIcon2 } from '@renderer/components/dash-ui-kit-extended/icons'
 import Modal from '@renderer/components/ui/Modal'
+import ModalActions from '@renderer/components/ui/ModalActions'
 import SegmentedControl from '@renderer/components/ui/SegmentedControl'
 import { toast } from '@renderer/components/ui/Toast'
 import { SUPPORT_REPORT_FILENAME_PREFIX } from '@renderer/constants/supportReport'
-import { SURFACE_SECTION } from '@renderer/constants/surfaces'
+import { CHIP_ACTION, SURFACE_SECTION } from '@renderer/constants/surfaces'
 import { SUPPORT_REPORT_COPIED_MS } from '@renderer/constants/updates'
 import { useAuth } from '@renderer/contexts/AuthContext'
 import { useDisplayUnit } from '@renderer/contexts/DisplayUnitContext'
 import { useI18n } from '@renderer/contexts/I18nContext'
 import { ModalSize } from '@renderer/enums/ModalSize'
 import type { AppInfo } from '@renderer/types/AppMenu'
+import type { SupportReportModalProps } from '@renderer/types/SupportReport'
 import { buildSupportReport, type SupportReportKind } from '@renderer/utils/supportReport'
-
-interface SupportReportModalProps {
-  open: boolean
-  onClose: () => void
-}
 
 export default function SupportReportModal({ open, onClose }: SupportReportModalProps): React.JSX.Element {
   const { status } = useAuth()
@@ -126,11 +123,32 @@ export default function SupportReportModal({ open, onClose }: SupportReportModal
       size={ModalSize.Lg}
     >
       <div className="mt-4 flex flex-col gap-4">
-        <div className="flex items-center justify-between gap-4">
-          <Text size={14} weight="medium" color="brand" opacity={70}>
-            {t('supportReport.typeLabel')}
-          </Text>
-          <SegmentedControl options={typeOptions} value={kind} onChange={setKind} />
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <SegmentedControl
+            options={typeOptions}
+            value={kind}
+            onChange={setKind}
+            ariaLabel={t('supportReport.typeLabel')}
+          />
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleCopy}
+              aria-label={t('supportReport.copyReport')}
+              className={`inline-flex items-center gap-1.5 font-medium ${CHIP_ACTION}`}
+            >
+              {copied ? <CheckIcon size={12} color="currentColor" /> : <CopyIcon2 size={12} color="currentColor" />}
+              <span>{copied ? t('common.copied') : t('common.copy')}</span>
+            </button>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => { void handleSave() }}
+              className={`inline-flex items-center gap-1.5 font-medium disabled:opacity-50 ${CHIP_ACTION}`}
+            >
+              <span>{t('supportReport.saveToFile')}</span>
+            </button>
+          </div>
         </div>
 
         <pre
@@ -143,42 +161,9 @@ export default function SupportReportModal({ open, onClose }: SupportReportModal
         <Text size={12} weight="medium" color="brand" opacity={50}>
           {t('supportReport.privacyNotice')}
         </Text>
-
-        <div className="mt-1 flex gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            colorScheme="primary-light"
-            size="sm"
-            onClick={handleCopy}
-            className="flex-1 rounded-[.9375rem] gap-2"
-          >
-            {copied ? <CheckIcon size={14} color="currentColor" /> : <CopyIcon2 size={14} color="currentColor" />}
-            <span>{copied ? t('common.copied') : t('supportReport.copyReport')}</span>
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            colorScheme="primary-light"
-            size="sm"
-            disabled={saving}
-            onClick={() => { void handleSave() }}
-            className="flex-1 rounded-[.9375rem]"
-          >
-            {t('supportReport.saveToFile')}
-          </Button>
-          <Button
-            type="button"
-            variant="solid"
-            colorScheme="primary"
-            size="sm"
-            onClick={onClose}
-            className="rounded-[.9375rem] px-6"
-          >
-            {t('common.close')}
-          </Button>
-        </div>
       </div>
+
+      <ModalActions primary={{ label: t('common.close'), onClick: onClose }} />
     </Modal>
   )
 }

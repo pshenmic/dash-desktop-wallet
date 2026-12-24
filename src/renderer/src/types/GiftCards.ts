@@ -1,4 +1,5 @@
 import type {
+  GiftCardBarcodeFormat,
   GiftCardCatalogItemDto,
   GiftCardOrderDto,
   GiftCardProviderId,
@@ -45,4 +46,10 @@ export interface GiftCardRedeemModalProps {
   order: GiftCardOrderDto | null
   onClose: () => void
   onUpdated: (order: GiftCardOrderDto) => void
+}
+
+export interface LinearBarcodeSvgProps {
+  format: GiftCardBarcodeFormat
+  content: string
+  height?: number
 }

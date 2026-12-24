@@ -8,8 +8,10 @@ import type {
   ExploreCoord,
   ExplorePlaceDto,
 } from '@renderer/api/types'
-import { Button, ExternalLinkIcon, SearchIcon, WebIcon } from '@renderer/components/dash-ui-kit-extended'
+import { Button, ExternalLinkIcon, WebIcon } from '@renderer/components/dash-ui-kit-extended'
 import CustomBadge from '@renderer/components/ui/CustomBadge'
+import SearchField from '@renderer/components/ui/SearchField'
+import SegmentedControl from '@renderer/components/ui/SegmentedControl'
 import Spinner from '@renderer/components/ui/Spinner'
 import { toast } from '@renderer/components/ui/Toast'
 import {
@@ -19,7 +21,7 @@ import {
   EXPLORE_COPY,
   EXPLORE_PAGE_SIZE,
 } from '@renderer/constants/explore'
-import { SURFACE_ROW, SURFACE_SECTION } from '@renderer/constants/surfaces'
+import { POPOVER, POPOVER_OPTION, SURFACE_ROW, SURFACE_SECTION } from '@renderer/constants/surfaces'
 import { useAuth } from '@renderer/contexts/AuthContext'
 import type { AtmsTabProps, PlaceMapPoint } from '@renderer/types/Explore'
 import {
@@ -56,6 +58,7 @@ export default function AtmsTab({
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [actionBusy, setActionBusy] = useState(false)
   const unit = useMemo(() => detectDistanceUnit(), [])
+  const atmFilterOptions = useMemo(() => [...ATM_FILTER_OPTIONS], [])
 
   useEffect(() => {
     if (!installed) {
@@ -162,27 +165,23 @@ export default function AtmsTab({
         <>
           <div className={'flex flex-wrap items-center justify-between gap-3'}>
             <div className={'flex flex-1 flex-wrap items-center gap-2'}>
-              <div className={'flex h-10 min-w-[200px] flex-1 items-center gap-2.5 rounded-xl border border-dash-primary-dark-blue/12 bg-transparent px-3 focus-within:border-dash-brand dark:border-white/15 dark:focus-within:border-dash-mint'}>
-                <SearchIcon size={14} color={'currentColor'} className={'shrink-0 text-dash-primary-dark-blue/40 dark:text-white/40'} />
-                <input
-                  type={'text'}
-                  value={text}
-                  onChange={(e) => setText(e.target.value)}
-                  placeholder={EXPLORE_COPY.searchAtms}
-                  className={'w-full bg-transparent text-sm outline-none dash-text-default placeholder:text-dash-primary-dark-blue/40 dark:placeholder:text-white/40'}
-                />
-              </div>
+              <SearchField
+                value={text}
+                onChange={setText}
+                placeholder={EXPLORE_COPY.searchAtms}
+                ariaLabel={EXPLORE_COPY.searchAtms}
+                className={'min-w-[200px] flex-1'}
+              />
 
-              <div className={'relative min-w-[180px]'}>
-                <input
-                  type={'text'}
+              <div className={'relative min-w-[200px]'}>
+                <SearchField
                   value={placeText}
-                  onChange={(e) => setPlaceText(e.target.value)}
+                  onChange={setPlaceText}
                   placeholder={EXPLORE_COPY.searchLocation}
-                  className={'h-10 w-full rounded-xl border border-dash-primary-dark-blue/12 bg-transparent px-3 text-sm outline-none dash-text-default placeholder:text-dash-primary-dark-blue/40 focus:border-dash-brand dark:border-white/15 dark:placeholder:text-white/40 dark:focus:border-dash-mint'}
+                  ariaLabel={EXPLORE_COPY.searchLocation}
                 />
                 {places.length > 0 && (
-                  <div className={'absolute top-11 left-0 z-40 w-full overflow-hidden rounded-xl border border-dash-primary-dark-blue/12 bg-white shadow-lg dark:border-white/15 dark:bg-[#1a2b42]'}>
+                  <div className={`absolute top-[calc(100%+.375rem)] left-0 z-40 w-full overflow-hidden ${POPOVER}`}>
                     {places.map((p) => (
                       <button
                         key={`${p.label}-${p.coord.lat}-${p.coord.lon}`}
@@ -194,7 +193,7 @@ export default function AtmsTab({
                           setPlaceText('')
                           setPlaces([])
                         }}
-                        className={'flex w-full cursor-pointer items-center px-3 py-2 text-left text-xs font-medium dash-text-default hover:bg-dash-brand/10 dark:hover:bg-dash-mint/12'}
+                        className={`flex w-full items-center text-left text-xs font-medium dash-text-default ${POPOVER_OPTION}`}
                       >
                         {p.label}
                       </button>
@@ -204,26 +203,12 @@ export default function AtmsTab({
               </div>
             </div>
 
-            <div className={'inline-flex rounded-xl bg-dash-primary-dark-blue/5 p-1 dark:bg-white/6'} role={'group'}>
-              {ATM_FILTER_OPTIONS.map((opt) => {
-                const active = filter === opt.value
-                return (
-                  <button
-                    key={opt.value}
-                    type={'button'}
-                    aria-pressed={active}
-                    onClick={() => setFilter(opt.value)}
-                    className={`h-8 cursor-pointer rounded-lg px-3 text-xs font-semibold transition-colors ${
-                      active
-                        ? 'bg-white dash-text-default shadow-sm dark:bg-dash-mint dark:text-dash-primary-dark-blue'
-                        : 'text-dash-primary-dark-blue/55 hover:text-dash-primary-dark-blue dark:text-white/55 dark:hover:text-white'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                )
-              })}
-            </div>
+            <SegmentedControl
+              ariaLabel={'ATM filter'}
+              options={atmFilterOptions}
+              value={filter}
+              onChange={setFilter}
+            />
           </div>
 
           <div className={'grid grid-cols-1 gap-4 lg:grid-cols-12'}>

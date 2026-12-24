@@ -107,13 +107,17 @@ export default function ProviderAuthModal({
         ) : step === 'email' ? (
           <div className={'flex flex-col gap-3'}>
             <div className={'flex flex-col gap-1.5'}>
-              <label htmlFor={'gc-auth-email'} className={'text-xs font-medium text-dash-primary-dark-blue/60 dark:text-white/60'}>
-                Email
+              <label htmlFor={'gc-auth-email'}>
+                <Text reset size={12} weight={'medium'} color={'brand'} opacity={50}>
+                  Email
+                </Text>
               </label>
               <Input
                 id={'gc-auth-email'}
                 type={'email'}
                 variant={'outlined'}
+                colorScheme={'primary'}
+                className={'h-12 rounded-2xl bg-transparent!'}
                 value={email}
                 onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEmail(e.target.value)}
                 onKeyDown={(e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -138,14 +142,18 @@ export default function ProviderAuthModal({
               Enter the code sent to {email}.
             </Text>
             <div className={'flex flex-col gap-1.5'}>
-              <label htmlFor={'gc-auth-code'} className={'text-xs font-medium text-dash-primary-dark-blue/60 dark:text-white/60'}>
-                Verification code
+              <label htmlFor={'gc-auth-code'}>
+                <Text reset size={12} weight={'medium'} color={'brand'} opacity={50}>
+                  Verification code
+                </Text>
               </label>
               <Input
                 id={'gc-auth-code'}
                 type={'text'}
                 inputMode={'numeric'}
                 variant={'outlined'}
+                colorScheme={'primary'}
+                className={'h-12 rounded-2xl bg-transparent!'}
                 value={code}
                 onChange={(e: React.ChangeEvent<HTMLInputElement>) => setCode(e.target.value)}
                 onKeyDown={(e: React.KeyboardEvent<HTMLInputElement>) => {

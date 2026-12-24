@@ -96,7 +96,7 @@ export default function CreateWallet({ password, setPassword, generateSeedPhrase
               setPassword(e.target.value);
               setError('');
             }}
-            className={'h-full rounded-[1.25rem] bg-transparent'}
+            className={'h-full rounded-[1.25rem] bg-transparent!'}
             iconColor={iconColor}
             colorScheme={error ? 'error' : 'primary'}
           />
@@ -117,7 +117,7 @@ export default function CreateWallet({ password, setPassword, generateSeedPhrase
               setConfirmPassword(e.target.value);
               setError('');
             }}
-            className={'h-full rounded-[1.25rem] bg-transparent'}
+            className={'h-full rounded-[1.25rem] bg-transparent!'}
             iconColor={iconColor}
             colorScheme={error ? 'error' : 'primary'}
           />

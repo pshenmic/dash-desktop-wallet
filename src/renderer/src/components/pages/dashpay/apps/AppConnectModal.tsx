@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { API } from '@renderer/api'
-import type { AppConnectGrantDto, AppConnectInspectionDto } from '@renderer/api/types'
-import { Button, HighlightedIdentifier, Input, Text } from '@renderer/components/dash-ui-kit-extended'
+import { HighlightedIdentifier, Text } from '@renderer/components/dash-ui-kit-extended'
 import { ExclamationIcon, WebIcon } from '@renderer/components/dash-ui-kit-extended/icons'
 import Alert from '@renderer/components/ui/Alert'
 import CustomBadge from '@renderer/components/ui/CustomBadge'
 import Modal from '@renderer/components/ui/Modal'
+import ModalActions from '@renderer/components/ui/ModalActions'
+import PasswordField from '@renderer/components/ui/PasswordField'
 import StatusPill from '@renderer/components/ui/StatusPill'
 import { toast } from '@renderer/components/ui/Toast'
 import { DASHPAY_PROFILE_COPY } from '@renderer/constants/dashPayEnhancements'
@@ -14,17 +15,8 @@ import { AlertTone } from '@renderer/enums/AlertTone'
 import { ModalSize } from '@renderer/enums/ModalSize'
 import { StatusPillTone } from '@renderer/enums/StatusPillTone'
 import { emitDashPaySocialRefresh } from '@renderer/hooks/useDashPayEnhancements'
+import type { AppConnectModalProps } from '@renderer/types/DashPayEnhancements'
 import { formatShortTimestamp } from '@renderer/utils/dashPayShare'
-
-interface AppConnectModalProps {
-  open: boolean
-  walletId: string
-  identifier: string
-  uri: string
-  inspection: AppConnectInspectionDto
-  onClose: () => void
-  onApproved: (grant: AppConnectGrantDto) => void
-}
 
 export default function AppConnectModal({
   open,
@@ -90,7 +82,7 @@ export default function AppConnectModal({
           {inspection.contractId && (
             <div className={'flex flex-col gap-1'}>
               <div className={'flex items-center justify-between gap-2'}>
-                <Text reset size={12} weight={'bold'} color={'brand'} opacity={50}>Contract ID</Text>
+                <Text reset size={12} weight={'medium'} color={'brand'} opacity={50}>Contract ID</Text>
                 {inspection.contractFound != null && (
                   <CustomBadge
                     variant={inspection.contractFound ? 'default' : 'warning'}
@@ -108,7 +100,7 @@ export default function AppConnectModal({
 
           {inspection.requestedKeys.length > 0 && (
             <div className={'flex flex-col gap-1.5'}>
-              <Text reset size={12} weight={'bold'} color={'brand'} opacity={50}>Requested keys</Text>
+              <Text reset size={12} weight={'medium'} color={'brand'} opacity={50}>Requested keys</Text>
               <div className={'flex flex-wrap gap-1.5'}>
                 {inspection.requestedKeys.map((key, idx) => (
                   <CustomBadge
@@ -125,7 +117,7 @@ export default function AppConnectModal({
             <>
               <div className={'h-px bg-dash-primary-dark-blue/8 dark:bg-white/10'} />
               <div className={'flex items-center justify-between'}>
-                <Text reset size={12} weight={'bold'} color={'brand'} opacity={50}>Expires</Text>
+                <Text reset size={12} weight={'medium'} color={'brand'} opacity={50}>Expires</Text>
                 <Text reset size={12} weight={'bold'} color={'brand'}>
                   {formatShortTimestamp(inspection.expiresAt)}
                 </Text>
@@ -135,36 +127,30 @@ export default function AppConnectModal({
         </div>
 
         {inspection.valid && (
-          <label className={'flex flex-col gap-1.5'}>
-            <Text reset size={12} weight={'bold'} color={'brand'}>{DASHPAY_PROFILE_COPY.password}</Text>
-            <Input
-              type={'password'}
-              value={password}
-              onChange={e => setPassword(e.target.value)}
-              placeholder={'Wallet password'}
-            />
-          </label>
+          <PasswordField
+            id={'app-connect-password'}
+            label={DASHPAY_PROFILE_COPY.password}
+            value={password}
+            onChange={setPassword}
+            onSubmit={() => void handleApprove()}
+            disabled={approving}
+          />
         )}
 
         {error && (
           <Alert tone={AlertTone.Error} icon={<ExclamationIcon size={16} color={'currentColor'} />} title={error} />
         )}
-
-        <div className={'flex items-center gap-2'}>
-          <Button type={'button'} colorScheme={'primary-light'} onClick={onClose} className={'flex-1'}>
-            {DASHPAY_PROFILE_COPY.reject}
-          </Button>
-          <Button
-            type={'button'}
-            colorScheme={'primary'}
-            disabled={!inspection.valid || approving || !password}
-            onClick={() => void handleApprove()}
-            className={'flex-1'}
-          >
-            {approving ? 'Approving…' : DASHPAY_PROFILE_COPY.approve}
-          </Button>
-        </div>
       </div>
+
+      <ModalActions
+        secondary={{ label: DASHPAY_PROFILE_COPY.reject, onClick: onClose, disabled: approving }}
+        primary={{
+          label: approving ? 'Approving…' : DASHPAY_PROFILE_COPY.approve,
+          onClick: () => void handleApprove(),
+          disabled: !inspection.valid || !password,
+          loading: approving,
+        }}
+      />
     </Modal>
   )
 }
