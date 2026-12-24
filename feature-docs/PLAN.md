@@ -130,7 +130,7 @@ Each feature branch writes `feature-docs/<slug>.md` and stores its Dark + Light 
 #### Batch 6 — WalletConnect, Hardware Wallet & App-Wide Polish (3 parallel features)
 - [ ] **2.5** `walletconnect-v2` — WalletConnect v2 Pairing, Session Manager & DashPay App Connect Bridge *(migration `0038`)*
 - [ ] **2.6** `hardware-wallet-trezor` — Trezor Hardware Wallet Support (Model One & Model T USB Pairing, Verify, Send, PSBT, Message Sign) *(migration `0039`)*
-- [ ] **2.7** `i18n-updates-support` — Multi-Language i18n (12 Locales + RTL), Display Units (`DASH`/`mDASH`/`µDASH`/`duffs`), App Update Checker, Protocol Advisory Banner & Redacted Support Report *(no migration)*
+- [x] **2.7** `i18n-updates-support` — Multi-Language i18n (12 Locales + RTL), Display Units (`DASH`/`mDASH`/`µDASH`/`duffs`), App Update Checker, Protocol Advisory Banner & Redacted Support Report *(no migration)*
 
 ---
 
