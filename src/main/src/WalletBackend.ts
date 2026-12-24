@@ -61,6 +61,11 @@ import { RegisterUsernameHandler } from './api/wallet/registerUsername'
 import { UpdateIdentityKeysHandler } from './api/wallet/updateIdentityKeys'
 import { GetIdentityPrivateKeysHandler } from './api/wallet/getIdentityPrivateKeys'
 import { SearchUsernamesHandler } from './api/wallet/searchUsernames'
+import { BrowseMarketplaceUsernamesHandler } from './api/marketplace/browseMarketplaceUsernames'
+import { GetUsernameMarketplaceDetailHandler } from './api/marketplace/getUsernameMarketplaceDetail'
+import { SetUsernamePriceHandler } from './api/marketplace/setUsernamePrice'
+import { PurchaseUsernameHandler } from './api/marketplace/purchaseUsername'
+import { TransferUsernameHandler } from './api/marketplace/transferUsername'
 import { GetDashPayContactsHandler } from './api/wallet/getDashPayContacts'
 import { SendDashPayContactRequestHandler } from './api/wallet/sendDashPayContactRequest'
 import { SendDashPayPaymentHandler } from './api/wallet/sendDashPayPayment'
@@ -184,6 +189,7 @@ import {MasternodeIdentityDAO} from './database/MasternodeIdentityDAO'
 import {CorePrevOutService} from './services/core/CorePrevOutService'
 import {WalletCredentialsService} from './services/wallet/WalletCredentialsService'
 import {IdentityService} from './services/platform/IdentityService'
+import {UsernameMarketplaceService} from './services/platform/UsernameMarketplaceService'
 import {CoreLockService} from './services/core/CoreLockService'
 import {CoreTransactionService} from './services/core/CoreTransactionService'
 import {PsbtService} from './services/core/PsbtService'
@@ -248,6 +254,7 @@ export class WalletBackend {
   private psbtService?: PsbtService
   private consoleService?: ConsoleService
   private identityService?: IdentityService
+  private usernameMarketplaceService?: UsernameMarketplaceService
   private logService?: LogService
   private securityService?: SecurityService
   private pendingSystemLockListener?: (reason: SystemPowerLockReason) => void
@@ -270,7 +277,7 @@ export class WalletBackend {
   private identityDAO?: IdentityDAO
 
   private initHandlers(): void {
-    if (!this.walletService || !this.transactionNoteService || !this.platformAddressService || !this.platformHistoryService || !this.platformTransferService || !this.feeService || !this.applicationService || !this.walletSyncService || !this.ratesService || !this.contactService || !this.shieldedService || !this.assetLockService || !this.addressDAO || !this.walletDAO || !this.identityDAO || !this.identityRegistrationService || !this.coreDiscoveryService || !this.coreLockService || !this.walletCredentialsService || !this.messageSigningService || !this.psbtService || !this.consoleService || !this.identityService || !this.logService || !this.securityService || !this.platformWorkerService || !this.masternodeService || !this.paymentRequestService || !this.governanceService || !this.contestedResourceService || !this.bip70Service || !this.qrScanService) {
+    if (!this.walletService || !this.transactionNoteService || !this.platformAddressService || !this.platformHistoryService || !this.platformTransferService || !this.feeService || !this.applicationService || !this.walletSyncService || !this.ratesService || !this.contactService || !this.shieldedService || !this.assetLockService || !this.addressDAO || !this.walletDAO || !this.identityDAO || !this.identityRegistrationService || !this.coreDiscoveryService || !this.coreLockService || !this.walletCredentialsService || !this.messageSigningService || !this.psbtService || !this.consoleService || !this.identityService || !this.usernameMarketplaceService || !this.logService || !this.securityService || !this.platformWorkerService || !this.masternodeService || !this.paymentRequestService || !this.governanceService || !this.contestedResourceService || !this.bip70Service || !this.qrScanService) {
       throw new Error('Services not initialized. Call start() first.')
     }
 
@@ -317,6 +324,11 @@ export class WalletBackend {
     registerHandler('updateIdentityKeys', new UpdateIdentityKeysHandler(this.identityService).handle)
     registerHandler('getIdentityPrivateKeys', new GetIdentityPrivateKeysHandler(this.identityService).handle)
     registerHandler('searchUsernames', new SearchUsernamesHandler(this.identityService).handle)
+    registerHandler('browseMarketplaceUsernames', new BrowseMarketplaceUsernamesHandler(this.usernameMarketplaceService).handle)
+    registerHandler('getUsernameMarketplaceDetail', new GetUsernameMarketplaceDetailHandler(this.usernameMarketplaceService).handle)
+    registerHandler('setUsernamePrice', new SetUsernamePriceHandler(this.usernameMarketplaceService).handle)
+    registerHandler('purchaseUsername', new PurchaseUsernameHandler(this.usernameMarketplaceService).handle)
+    registerHandler('transferUsername', new TransferUsernameHandler(this.usernameMarketplaceService).handle)
     registerHandler('getDashPayContacts', new GetDashPayContactsHandler(this.identityService).handle)
     registerHandler('sendDashPayContactRequest', new SendDashPayContactRequestHandler(this.identityService).handle)
     registerHandler('sendDashPayPayment', new SendDashPayPaymentHandler(this.walletService).handle)
@@ -494,6 +506,7 @@ export class WalletBackend {
     }
     this.psbtService = new PsbtService(walletDAO, addressDAO, masternodeKeyDAO, transactionDAO, providers, coreTransactionService, this.walletSyncService, preferences)
     this.identityService = new IdentityService(walletDAO, identityDAO, masternodeIdentityDAO, dashPayCache, this.platformWorkerService)
+    this.usernameMarketplaceService = new UsernameMarketplaceService(walletDAO, identityDAO, this.identityService, this.platformWorkerService)
     const shieldedNoteDAO = new ShieldedNoteDAO(knex)
     const platformTransactionDAO = new PlatformTransactionDAO(knex)
     const shieldedPoolDAO = new ShieldedPoolDAO(knex)

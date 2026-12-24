@@ -1,5 +1,10 @@
 import {NodeStatus} from 'dash-platform-sdk/types.js'
 import {UsernameCheck, UsernameSearchResult} from '../../src/types/Username'
+import {
+  MarketplaceBrowseResult,
+  MarketplaceDetailResult,
+  MarketplaceTradeResult,
+} from '../../src/types/UsernameMarketplace'
 import {CoreSpendSource} from '../../src/types/CoinSelection'
 import {DashPayContactRequest} from '../../src/types/DashPay'
 import {ContestedResource, ContestedResourceVoteChoice, ContestedResourceVoteRequest} from '../../src/types/Governance'
@@ -408,6 +413,26 @@ export interface PlatformOperations {
   usernameRegister: {
     payload: {seed: Uint8Array; identifier: string; identityIndex: number; label: string}
     result: UsernameCheck
+  }
+  marketplaceBrowse: {
+    payload: {prefix?: string; limit?: number; startAfter?: string | null}
+    result: MarketplaceBrowseResult
+  }
+  marketplaceDetail: {
+    payload: {normalizedLabel: string}
+    result: MarketplaceDetailResult | null
+  }
+  marketplaceSetPrice: {
+    payload: {seed: Uint8Array; identifier: string; identityIndex: number; documentId: string; priceCredits: bigint | null}
+    result: MarketplaceTradeResult
+  }
+  marketplacePurchase: {
+    payload: {seed: Uint8Array; identifier: string; identityIndex: number; documentId: string; priceCredits: bigint}
+    result: MarketplaceTradeResult
+  }
+  marketplaceTransfer: {
+    payload: {seed: Uint8Array; identifier: string; identityIndex: number; documentId: string; recipientIdentityId: string}
+    result: MarketplaceTradeResult
   }
   dashPayContactRequestSend: {
     payload: {seed: Uint8Array; identifier: string; identityIndex: number; recipient: string}

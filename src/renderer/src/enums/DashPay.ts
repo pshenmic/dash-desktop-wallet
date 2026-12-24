@@ -27,6 +27,7 @@ export enum DashPayTab {
   Overview = 'overview',
   Contacts = 'contacts',
   Usernames = 'usernames',
+  Marketplace = 'marketplace',
 }
 
 export enum ContactSegment {

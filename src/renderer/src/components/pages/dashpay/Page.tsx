@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import ContactDetail from '@renderer/components/pages/dashpay/contacts/ContactDetail'
 import ContactsTab from '@renderer/components/pages/dashpay/contacts/ContactsTab'
+import MarketplaceTab from '@renderer/components/pages/dashpay/marketplace/MarketplaceTab'
 import OverviewTab from '@renderer/components/pages/dashpay/overview/OverviewTab'
 import UsernamesTab from '@renderer/components/pages/dashpay/usernames/UsernamesTab'
 import NoResults from '@renderer/components/ui/NoResults'
@@ -48,7 +49,9 @@ export default function DashPayPage({ walletId }: DashPayPageProps): React.JSX.E
   const [announcement, setAnnouncement] = useState('')
 
   const requestedTab = enumParam(DashPayTab, searchParams.get(DASHPAY_PARAMS.tab), DashPayTab.Overview)
-  const tab = identity == null || readiness == null ? DashPayTab.Overview : requestedTab
+  const tab = (identity == null || readiness == null) && requestedTab !== DashPayTab.Marketplace
+    ? DashPayTab.Overview
+    : requestedTab
   const segment = enumParam(ContactSegment, searchParams.get(DASHPAY_PARAMS.segment), ContactSegment.All)
   const contactId = searchParams.get(DASHPAY_PARAMS.contact)
   const saveListScroll = useDetailScrollRestore(contactId != null && identity != null ? contactId : null)
@@ -192,7 +195,14 @@ export default function DashPayPage({ walletId }: DashPayPageProps): React.JSX.E
       label: DASHPAY_TAB_LABELS[DashPayTab.Usernames],
       disabled: tabsDisabled,
       content: identity != null && readiness != null && body(
-        <UsernamesTab walletId={walletId} identity={identity} readiness={readiness} now={now} />
+        <UsernamesTab walletId={walletId} identity={identity} identities={identities} readiness={readiness} now={now} />
+      ),
+    },
+    {
+      value: DashPayTab.Marketplace,
+      label: DASHPAY_TAB_LABELS[DashPayTab.Marketplace],
+      content: body(
+        <MarketplaceTab walletId={walletId} activeIdentity={identity} identities={identities} now={now} />
       ),
     },
   ]

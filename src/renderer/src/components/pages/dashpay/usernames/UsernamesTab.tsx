@@ -15,10 +15,12 @@ import type { UsernamesTabProps } from '@renderer/types/DashPayScreens'
 import type { UsernameRowModel } from '@renderer/types/Dpns'
 import { primaryFirst, registerUsernameHref } from '@renderer/utils/dashPayUsernames'
 import { mergeIdentityUsernames } from '@renderer/utils/usernames'
+import SellUsernameModal from '../marketplace/SellUsernameModal'
+import TransferUsernameModal from '../marketplace/TransferUsernameModal'
 import UsernameDetailModal from './UsernameDetailModal'
 import UsernameRow from './UsernameRow'
 
-export default function UsernamesTab({ walletId, identity, readiness, now }: UsernamesTabProps): React.JSX.Element {
+export default function UsernamesTab({ walletId, identity, identities, readiness, now }: UsernamesTabProps): React.JSX.Element {
   const navigate = useNavigate()
   const location = useLocation()
   const { status } = useAuth()
@@ -27,6 +29,8 @@ export default function UsernamesTab({ walletId, identity, readiness, now }: Use
   const [visibleCount, setVisibleCount] = useState(DASHPAY_USERNAMES_PAGE_SIZE)
   const [detail, setDetail] = useState<UsernameRowModel | null>(null)
   const [detailOpen, setDetailOpen] = useState(false)
+  const [sellingRow, setSellingRow] = useState<UsernameRowModel | null>(null)
+  const [transferRow, setTransferRow] = useState<UsernameRowModel | null>(null)
 
   const rows = useMemo(
     () => primaryFirst(mergeIdentityUsernames(identity.usernames, walletUsernames, identity.identifier)),
@@ -92,6 +96,8 @@ export default function UsernamesTab({ walletId, identity, readiness, now }: Use
               now={now}
               onOpen={openRow}
               onRegister={registerRow}
+              onSell={(target) => setSellingRow(target)}
+              onTransfer={(target) => setTransferRow(target)}
             />
           ))}
         </ul>
@@ -122,7 +128,51 @@ export default function UsernamesTab({ walletId, identity, readiness, now }: Use
         now={now}
         network={network}
         onRegister={registerRow}
+        onSell={(target) => setSellingRow(target)}
+        onTransfer={(target) => setTransferRow(target)}
       />
+      {sellingRow?.username?.documentId != null && (
+        <SellUsernameModal
+          open
+          onClose={() => setSellingRow(null)}
+          walletId={walletId}
+          identities={identities}
+          activeIdentity={identity}
+          ownedNames={[{
+            documentId: sellingRow.username.documentId,
+            label: sellingRow.label,
+            normalizedLabel: sellingRow.normalizedLabel,
+            fullName: sellingRow.fullName,
+            ownerId: sellingRow.username.identifier,
+            priceCredits: null,
+          }]}
+          preselected={{
+            documentId: sellingRow.username.documentId,
+            label: sellingRow.label,
+            normalizedLabel: sellingRow.normalizedLabel,
+            fullName: sellingRow.fullName,
+            ownerId: sellingRow.username.identifier,
+            priceCredits: null,
+          }}
+          onUpdated={() => {
+            void refreshDashPayUsernames(walletId)
+          }}
+        />
+      )}
+      {transferRow?.username?.documentId != null && (
+        <TransferUsernameModal
+          open
+          onClose={() => setTransferRow(null)}
+          walletId={walletId}
+          ownerIdentity={identity}
+          identities={identities}
+          documentId={transferRow.username.documentId}
+          fullName={transferRow.fullName}
+          onUpdated={() => {
+            void refreshDashPayUsernames(walletId)
+          }}
+        />
+      )}
     </div>
   )
 }

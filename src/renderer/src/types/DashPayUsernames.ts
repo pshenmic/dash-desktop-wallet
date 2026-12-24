@@ -8,6 +8,8 @@ export interface UsernameRowProps {
   now: number
   onOpen: (row: UsernameRowModel) => void
   onRegister: (row: UsernameRowModel) => void
+  onSell?: (row: UsernameRowModel) => void
+  onTransfer?: (row: UsernameRowModel) => void
 }
 
 export interface UsernameDetailModalProps {
@@ -18,6 +20,8 @@ export interface UsernameDetailModalProps {
   now: number
   network: Network | null
   onRegister: (row: UsernameRowModel) => void
+  onSell?: (row: UsernameRowModel) => void
+  onTransfer?: (row: UsernameRowModel) => void
 }
 
 export interface UsernameDetailLine {

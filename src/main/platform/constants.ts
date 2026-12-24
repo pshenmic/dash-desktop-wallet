@@ -114,6 +114,9 @@ export function laneFor(request: PlatformRequestMessage): string | null {
     case 'identityUpdateKeys':
     case 'dashPayContactRequestSend':
     case 'usernameRegister':
+    case 'marketplaceSetPrice':
+    case 'marketplacePurchase':
+    case 'marketplaceTransfer':
       return `${request.network}:identity:${request.payload.identifier}`
 
     // A voter identity has one nonce, so votes for one node must not interleave.
@@ -132,6 +135,8 @@ export function laneFor(request: PlatformRequestMessage): string | null {
     case 'usernameStatus':
     case 'usernameSearch':
     case 'usernameContests':
+    case 'marketplaceBrowse':
+    case 'marketplaceDetail':
     case 'contestedResources':
     case 'dashPayContactRequests':
     case 'dashPayContactKey':
