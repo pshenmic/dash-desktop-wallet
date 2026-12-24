@@ -152,6 +152,8 @@ import DismissAssetLockFundingModal from "@renderer/components/modal/DismissAsse
 import QrScanModal from "@renderer/components/modal/QrScanModal";
 import Bip70PaymentSheet from "@renderer/components/modal/Bip70PaymentSheet";
 import DuplicateRecipientsModal from "@renderer/components/modal/DuplicateRecipientsModal";
+import { TREZOR_COPY } from "@renderer/constants/trezor";
+import { useActiveHardwareWallet } from "@renderer/hooks/useTrezorPrompt";
 
 export default function TransferHub(): React.JSX.Element {
   const { status } = useAuth()
@@ -163,6 +165,7 @@ function WalletTransferHub(): React.JSX.Element {
   const { syncIncomplete } = useConnectionModeContext()
   const walletId = status?.selectedWalletId ?? null
   const network = status?.network ?? null
+  const { isHardware: isHardwareWallet } = useActiveHardwareWallet(walletId)
 
   const [searchParams, setSearchParams] = useSearchParams()
   const location = useLocation()
@@ -1676,6 +1679,15 @@ function WalletTransferHub(): React.JSX.Element {
       <div className={previewOpen || coinControlOpen || recipientsViewOpen ? 'hidden' : `flex flex-1 min-h-0 flex-col overflow-y-auto px-12 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${advanced ? '' : 'pb-8'}`}>
         {transferHeader}
 
+        {isHardwareWallet && operation != null && operation !== TransferOperation.CoreSend && (
+          <Alert
+            tone={AlertTone.Warning}
+            icon={<InfoCircleIcon size={16} color="currentColor" />}
+            title={TREZOR_COPY.softwareOnlyNotice}
+            className="mb-4"
+          />
+        )}
+
         {resumableFunding && (
           <div className={`${SURFACE_SECTION} mb-7 flex items-center justify-between gap-4`}>
             <div className={"flex flex-col gap-1 min-w-0"}>
@@ -1807,6 +1819,7 @@ function WalletTransferHub(): React.JSX.Element {
           changeTo={changeTo}
           sourceValid={signingSourceValid}
           presetPassword={presetPassword}
+          isHardwareWallet={isHardwareWallet}
           onSuccess={() => {
             resetForm()
             if (walletId) {

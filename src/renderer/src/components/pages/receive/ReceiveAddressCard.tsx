@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { API } from '@renderer/api'
-import { InfoTooltip, Text } from '@renderer/components/dash-ui-kit-extended'
+import { Button, InfoTooltip, KeyIcon, Text } from '@renderer/components/dash-ui-kit-extended'
 import Checkbox from '@renderer/components/ui/Checkbox'
 import NoResults from '@renderer/components/ui/NoResults'
 import { toast } from '@renderer/components/ui/Toast'
@@ -21,6 +21,9 @@ import {
   nextReceiveCoreAddress,
 } from '@renderer/utils/receiveDefaults'
 import { receiveAmountDuffs } from '@renderer/utils/receiveInvoice'
+import { TREZOR_COPY } from '@renderer/constants/trezor'
+import { useActiveHardwareWallet, withTrezorPromptPolling } from '@renderer/hooks/useTrezorPrompt'
+import { getErrorMessage } from '@renderer/utils/error'
 import ReceiveRequestForm from './ReceiveRequestForm'
 import ReceiveRequestModal from './ReceiveRequestModal'
 import ReceiveRequestsTable from './ReceiveRequestsTable'
@@ -37,6 +40,8 @@ export default function ReceiveAddressCard({
   const [derivedAddress, setDerivedAddress] = useState<string | null>(null)
   const [lockIncoming, setLockIncoming] = useState(false)
   const [selectedRequest, setSelectedRequest] = useState<ReceiveRequestDto | null>(null)
+  const [verifyingTrezor, setVerifyingTrezor] = useState(false)
+  const { isHardware } = useActiveHardwareWallet(walletId)
 
   const { requests, loading, err } = useReceiveRequests(walletId, 'core')
   const claimed = useMemo(() => claimedReceiveAddresses(requests), [requests])
@@ -44,6 +49,23 @@ export default function ReceiveAddressCard({
     () => resolveActiveReceiveCoreAddress({ addresses, claimed, defaultAddress, derivedAddress }),
     [addresses, claimed, defaultAddress, derivedAddress],
   )
+  const currentAddressIndex = useMemo(
+    () => addresses.find(row => row.address === currentAddress)?.index ?? 0,
+    [addresses, currentAddress],
+  )
+
+  const handleVerifyOnTrezor = async (): Promise<void> => {
+    if (!walletId || !currentAddress || verifyingTrezor) return
+    setVerifyingTrezor(true)
+    try {
+      await withTrezorPromptPolling(() => API.verifyTrezorAddress(walletId, currentAddressIndex))
+      toast.success(TREZOR_COPY.verifiedSuccess)
+    } catch (error) {
+      toast.error(getErrorMessage(error))
+    } finally {
+      setVerifyingTrezor(false)
+    }
+  }
 
   const handleClear = (): void => {
     setLabel('')
@@ -112,6 +134,20 @@ export default function ReceiveAddressCard({
           error={formError}
           submitDisabled={!walletId}
           hasExtraValues={lockIncoming}
+          headerExtra={isHardware ? (
+            <Button
+              type="button"
+              variant="solid"
+              colorScheme="primary-light"
+              size="compact"
+              disabled={verifyingTrezor || busy}
+              onClick={() => { void handleVerifyOnTrezor() }}
+              className="gap-1.5 rounded-lg px-2.5! py-1! text-xs! normal-case!"
+            >
+              <KeyIcon size={12} color="currentColor" />
+              {verifyingTrezor ? TREZOR_COPY.verifyingOnDevice : TREZOR_COPY.verifyOnDevice}
+            </Button>
+          ) : undefined}
           extraFields={walletId != null ? (
             <div className={'flex items-center gap-1.5'}>
               <Checkbox

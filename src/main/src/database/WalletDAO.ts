@@ -2,8 +2,20 @@ import {Wallet} from '../types/Wallet'
 import {MasternodeKeys} from '../types/Masternode'
 import {WALLET_SCOPED_TABLES} from '../constants/database'
 
-function fromRow({wallet_id, label, network, encrypted_mnemonic, selected, platform_xpub, core_xpub, dashpay_xpub}): Wallet {
-  return {walletId: wallet_id, network, label, encryptedMnemonic: encrypted_mnemonic, selected: Boolean(selected), platformXpub: platform_xpub ?? null, coreXpub: core_xpub ?? null, dashPayXpub: dashpay_xpub ?? null}
+function fromRow({wallet_id, label, network, encrypted_mnemonic, selected, platform_xpub, core_xpub, dashpay_xpub, device_type, device_fingerprint, is_watch_only}): Wallet {
+  return {
+    walletId: wallet_id,
+    network,
+    label,
+    encryptedMnemonic: encrypted_mnemonic,
+    selected: Boolean(selected),
+    platformXpub: platform_xpub ?? null,
+    coreXpub: core_xpub ?? null,
+    dashPayXpub: dashpay_xpub ?? null,
+    deviceType: device_type ?? null,
+    deviceFingerprint: device_fingerprint ?? null,
+    isWatchOnly: Boolean(is_watch_only),
+  }
 }
 
 export class WalletDAO {
@@ -23,9 +35,32 @@ export class WalletDAO {
       })
   }
 
+  saveHardwareWallet = async (params: {
+    walletId: string
+    network: string
+    label: string | null
+    coreXpub: string
+    deviceType: 'trezor_one' | 'trezor_t'
+    deviceFingerprint: string | null
+  }): Promise<void> => {
+    // Watch-only hardware wallets store no seed; the unique placeholder satisfies
+    // wallet.encrypted_mnemonic's UNIQUE NOT NULL constraint without persisting secrets.
+    const placeholder = `hw:${params.deviceType}:${params.deviceFingerprint ?? params.walletId}:${params.network}:${params.walletId}`
+    await this.knex('wallet').insert({
+      wallet_id: params.walletId,
+      network: params.network,
+      label: params.label,
+      encrypted_mnemonic: placeholder,
+      core_xpub: params.coreXpub,
+      device_type: params.deviceType,
+      device_fingerprint: params.deviceFingerprint,
+      is_watch_only: true,
+    })
+  }
+
   getWalletById = async (walletId): Promise<Wallet | null> => {
     const rows = await this.knex('wallet')
-      .select('encrypted_mnemonic', 'network', 'wallet_id', 'label', 'selected', 'platform_xpub', 'core_xpub', 'dashpay_xpub')
+      .select('encrypted_mnemonic', 'network', 'wallet_id', 'label', 'selected', 'platform_xpub', 'core_xpub', 'dashpay_xpub', 'device_type', 'device_fingerprint', 'is_watch_only')
       .where('wallet_id', walletId)
       .limit(1)
 
@@ -40,14 +75,14 @@ export class WalletDAO {
 
   getAllWallets = async (): Promise<Wallet[]> => {
     const rows = await this.knex('wallet')
-      .select('encrypted_mnemonic', 'network', 'wallet_id', 'label', 'selected', 'platform_xpub', 'core_xpub', 'dashpay_xpub')
+      .select('encrypted_mnemonic', 'network', 'wallet_id', 'label', 'selected', 'platform_xpub', 'core_xpub', 'dashpay_xpub', 'device_type', 'device_fingerprint', 'is_watch_only')
 
     return rows.map(fromRow)
   }
 
   getSelectedWallet = async (): Promise<Wallet | null> => {
     const rows = await this.knex('wallet')
-      .select('encrypted_mnemonic', 'network', 'wallet_id', 'label', 'selected', 'platform_xpub', 'core_xpub', 'dashpay_xpub')
+      .select('encrypted_mnemonic', 'network', 'wallet_id', 'label', 'selected', 'platform_xpub', 'core_xpub', 'dashpay_xpub', 'device_type', 'device_fingerprint', 'is_watch_only')
       .where('selected', true)
       .limit(1)
 
@@ -181,7 +216,7 @@ export class WalletDAO {
 
   getWalletsByNetwork = async (network): Promise<Wallet[]> => {
     const rows = await this.knex('wallet')
-      .select('encrypted_mnemonic', 'network', 'wallet_id', 'label', 'selected', 'platform_xpub', 'core_xpub', 'dashpay_xpub')
+      .select('encrypted_mnemonic', 'network', 'wallet_id', 'label', 'selected', 'platform_xpub', 'core_xpub', 'dashpay_xpub', 'device_type', 'device_fingerprint', 'is_watch_only')
       .where('network', network)
 
     return rows.map(fromRow)

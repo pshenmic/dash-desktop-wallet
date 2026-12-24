@@ -4,6 +4,79 @@ import { ElectronAPI } from '@electron-toolkit/preload'
 // share types, so each spells the two networks out for itself.
 type Network = 'mainnet' | 'testnet'
 
+type HardwareDeviceTypeDTO = 'trezor_one' | 'trezor_t'
+
+interface TrezorDeviceInfoDTO {
+  id: string
+  model: HardwareDeviceTypeDTO
+  modelLabel: string
+  transport: 'usb' | 'emulator' | 'mock'
+  firmwareVersion: string | null
+  initialized: boolean
+  locked: boolean
+  fingerprint: string | null
+}
+
+interface TrezorDiscoveryResultDTO {
+  devices: TrezorDeviceInfoDTO[]
+  usbDriverAvailable: boolean
+  notice: string | null
+}
+
+type TrezorPromptKindDTO =
+  | 'connecting'
+  | 'pin'
+  | 'passphrase'
+  | 'pair_passphrase'
+  | 'pair_address'
+  | 'confirm_device'
+  | 'error'
+
+type TrezorOperationKindDTO =
+  | 'pair'
+  | 'verify_address'
+  | 'sign_tx'
+  | 'sign_message'
+
+interface TrezorPromptStateDTO {
+  active: boolean
+  operationId: string | null
+  operation: TrezorOperationKindDTO | null
+  promptId: string | null
+  kind: TrezorPromptKindDTO | null
+  deviceModel: HardwareDeviceTypeDTO | null
+  deviceLabel: string | null
+  address: string | null
+  message: string | null
+  deadlineMs: number | null
+  error: string | null
+}
+
+interface TrezorPairResultDTO {
+  walletId: string
+  network: Network
+  label: string
+  deviceType: HardwareDeviceTypeDTO
+  deviceFingerprint: string
+  firstAddress: string
+  coreXpub: string
+}
+
+interface TrezorVerifyAddressResultDTO {
+  address: string
+  derivationPath: string
+  verified: boolean
+}
+
+interface TrezorSignTransactionResultDTO {
+  psbtBase64: string
+  psbtHex: string
+  psbtBytes: Uint8Array
+  rawTxHex: string
+  txid: string
+  signedCount: number
+}
+
 // Mirrors src/main/src/types/TransactionNote.
 type TaxCategoryDTO = 'income' | 'expense' | 'masternode_reward' | 'transfer' | 'gift' | 'mining' | 'trading'
 
@@ -1965,6 +2038,15 @@ declare global {
       getWalletConnectSessions: (walletId: string) => Promise<unknown[]>
       getPendingWalletConnectRequests: (walletId: string) => Promise<unknown[]>
       respondWalletConnectRequest: (walletId: string, params: { topic: string; id: number; approved: boolean; identityId?: string; password?: string }) => Promise<void>
+      listConnectedTrezorDevices: () => Promise<TrezorDiscoveryResultDTO>
+      pairTrezorWallet: (network: Network, label?: string | null) => Promise<TrezorPairResultDTO>
+      verifyTrezorAddress: (walletId: string, addressIndex: number) => Promise<TrezorVerifyAddressResultDTO>
+      signTrezorTransaction: (walletId: string, psbt: string | Uint8Array) => Promise<TrezorSignTransactionResultDTO>
+      signTrezorMessage: (walletId: string, address: string, message: string) => Promise<string>
+      submitTrezorPin: (promptId: string, positions: string) => Promise<void>
+      submitTrezorPassphrase: (promptId: string, passphrase: string, confirmation?: string | null) => Promise<void>
+      cancelTrezorRequest: (promptId?: string | null) => Promise<void>
+      getTrezorPromptState: () => Promise<TrezorPromptStateDTO>
     }
     darkMode: {
       get: () => Promise<boolean>

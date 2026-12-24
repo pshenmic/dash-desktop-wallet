@@ -925,6 +925,9 @@ export interface WalletDto {
   selected: boolean
   label?: string | null
   encryptedMnemonic?: string
+  deviceType?: HardwareDeviceType | null
+  deviceFingerprint?: string | null
+  isWatchOnly?: boolean
 }
 
 // preferences
@@ -2524,4 +2527,79 @@ export interface WalletConnectRespondParamsDto {
   approved: boolean
   identityId?: string
   password?: string
+}
+
+// Hardware wallet (Trezor)
+
+export type HardwareDeviceType = 'trezor_one' | 'trezor_t'
+
+export interface TrezorDeviceInfo {
+  id: string
+  model: HardwareDeviceType
+  modelLabel: string
+  transport: 'usb' | 'emulator' | 'mock'
+  firmwareVersion: string | null
+  initialized: boolean
+  locked: boolean
+  fingerprint: string | null
+}
+
+export interface TrezorDiscoveryResult {
+  devices: TrezorDeviceInfo[]
+  usbDriverAvailable: boolean
+  notice: string | null
+}
+
+export type TrezorPromptKind =
+  | 'connecting'
+  | 'pin'
+  | 'passphrase'
+  | 'pair_passphrase'
+  | 'pair_address'
+  | 'confirm_device'
+  | 'error'
+
+export type TrezorOperationKind =
+  | 'pair'
+  | 'verify_address'
+  | 'sign_tx'
+  | 'sign_message'
+
+export interface TrezorPromptState {
+  active: boolean
+  operationId: string | null
+  operation: TrezorOperationKind | null
+  promptId: string | null
+  kind: TrezorPromptKind | null
+  deviceModel: HardwareDeviceType | null
+  deviceLabel: string | null
+  address: string | null
+  message: string | null
+  deadlineMs: number | null
+  error: string | null
+}
+
+export interface TrezorPairResult {
+  walletId: string
+  network: Network
+  label: string
+  deviceType: HardwareDeviceType
+  deviceFingerprint: string
+  firstAddress: string
+  coreXpub: string
+}
+
+export interface TrezorVerifyAddressResult {
+  address: string
+  derivationPath: string
+  verified: boolean
+}
+
+export interface TrezorSignTransactionResult {
+  psbtBase64: string
+  psbtHex: string
+  psbtBytes: Uint8Array
+  rawTxHex: string
+  txid: string
+  signedCount: number
 }

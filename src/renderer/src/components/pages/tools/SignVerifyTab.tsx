@@ -15,6 +15,8 @@ import PasswordField from '@renderer/components/ui/PasswordField'
 import Spinner from '@renderer/components/ui/Spinner'
 import { CHIP_ACTION, ICON_CHIP, SURFACE_ROW, SURFACE_SECTION } from '@renderer/constants/surfaces'
 import { SIGN_VERIFY_COPY, SIGN_VERIFY_TEXTAREA_CLASS } from '@renderer/constants/tools'
+import { TREZOR_COPY } from '@renderer/constants/trezor'
+import { useActiveHardwareWallet, withTrezorPromptPolling } from '@renderer/hooks/useTrezorPrompt'
 import { useAuth } from '@renderer/contexts/AuthContext'
 import { AlertTone } from '@renderer/enums/AlertTone'
 import { useAddressBook } from '@renderer/hooks/useAddressBook'
@@ -32,6 +34,7 @@ import SignAddressPicker from './SignAddressPicker'
 export default function SignVerifyTab({ walletId }: SignVerifyTabProps): React.JSX.Element {
   const { status } = useAuth()
   const network = status?.network ?? 'mainnet'
+  const { isHardware } = useActiveHardwareWallet(walletId)
   const formId = useId()
 
   const { receiving, change } = useAdresses(walletId)
@@ -97,13 +100,15 @@ export default function SignVerifyTab({ walletId }: SignVerifyTabProps): React.J
 
   const handleSign = async (): Promise<void> => {
     const address = signAddress.trim()
-    if (signing || address === '' || signPassword === '') return
+    if (signing || address === '' || (!isHardware && signPassword === '')) return
     const reqId = ++signReqIdRef.current
     setSigning(true)
     setSignature('')
     setSignResult(null)
     try {
-      const sig = await API.signMessage(walletId, address, signMessage, signPassword)
+      const sig = isHardware
+        ? await withTrezorPromptPolling(() => API.signTrezorMessage(walletId, address, signMessage))
+        : await API.signMessage(walletId, address, signMessage, signPassword)
       if (reqId !== signReqIdRef.current) return
       setSignature(sig)
       setSignPassword('')
@@ -166,7 +171,7 @@ export default function SignVerifyTab({ walletId }: SignVerifyTabProps): React.J
     setVerifySignature('')
   }
 
-  const canSign = !signing && signAddress.trim() !== '' && signPassword !== ''
+  const canSign = !signing && signAddress.trim() !== '' && (isHardware || signPassword !== '')
   const canVerify = !verifying && verifyAddress.trim() !== '' && verifySignature.trim() !== ''
 
   return (
@@ -232,20 +237,26 @@ export default function SignVerifyTab({ walletId }: SignVerifyTabProps): React.J
             />
           </div>
 
-          <PasswordField
-            id={`${formId}-sign-password`}
-            label={SIGN_VERIFY_COPY.passwordLabel}
-            value={signPassword}
-            onChange={(next) => {
-              setSignPassword(next)
-              if (signResult != null && !signResult.ok) {
-                setSignResult(null)
-              }
-            }}
-            onSubmit={() => { void handleSign() }}
-            disabled={signing}
-            autoFocus={false}
-          />
+          {isHardware ? (
+            <Text size={12} weight={'medium'} color={'brand'} opacity={60}>
+              {TREZOR_COPY.messageAsciiHint}
+            </Text>
+          ) : (
+            <PasswordField
+              id={`${formId}-sign-password`}
+              label={SIGN_VERIFY_COPY.passwordLabel}
+              value={signPassword}
+              onChange={(next) => {
+                setSignPassword(next)
+                if (signResult != null && !signResult.ok) {
+                  setSignResult(null)
+                }
+              }}
+              onSubmit={() => { void handleSign() }}
+              disabled={signing}
+              autoFocus={false}
+            />
+          )}
 
           <div className={'flex flex-wrap items-center gap-2 pt-1'}>
             <Button
@@ -257,7 +268,9 @@ export default function SignVerifyTab({ walletId }: SignVerifyTabProps): React.J
               className={'gap-2 rounded-xl normal-case!'}
             >
               {signing && <Spinner size={14} className={'text-current'} />}
-              {signing ? SIGN_VERIFY_COPY.signingButton : SIGN_VERIFY_COPY.signButton}
+              {signing
+                ? (isHardware ? TREZOR_COPY.signingOnTrezor : SIGN_VERIFY_COPY.signingButton)
+                : (isHardware ? TREZOR_COPY.signOnTrezor : SIGN_VERIFY_COPY.signButton)}
             </Button>
             <Button
               type={'button'}

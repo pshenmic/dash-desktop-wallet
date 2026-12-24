@@ -38,6 +38,8 @@ import { DISPLAY_UNIT_OPTIONS, DISPLAY_UNIT_PREVIEW_DUFFS } from '@renderer/cons
 import LanguageSelect from './LanguageSelect'
 import UpdatesSupportSection from './UpdatesSupportSection'
 import SupportReportModal from '@renderer/components/modal/SupportReportModal'
+import HardwareWalletsSection from './HardwareWalletsSection'
+import { TREZOR_COPY } from '@renderer/constants/trezor'
 import type { DisplayUnit } from '@renderer/api/types'
 
 function SettingsActionRow({
@@ -274,6 +276,9 @@ export default function Settings(): React.JSX.Element {
 
         <SectionLabel>{COINJOIN_COPY.settingsSectionTitle}</SectionLabel>
         <CoinJoinSection walletId={walletId} />
+
+        <SectionLabel>{TREZOR_COPY.sectionTitle}</SectionLabel>
+        <HardwareWalletsSection walletId={walletId} network={network} wallets={wallets} />
 
         <SectionLabel>{t('settings.sectionLanguageDisplay')}</SectionLabel>
         <div className="flex flex-col gap-[.625rem]">

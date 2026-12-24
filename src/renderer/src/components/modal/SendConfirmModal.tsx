@@ -24,6 +24,8 @@ import { refreshTransactions } from '@renderer/hooks/useWalletTransactions'
 import { INVALID_WALLET_PASSWORD_MESSAGE } from '@renderer/constants'
 import { SURFACE_SECTION } from '@renderer/constants/surfaces'
 import { SEND_BROADCASTING_LABEL, SEND_CANCEL_DELAY_MS, SEND_INPUTS_CHANGED_MESSAGE, SEND_LOCK_PHASE_COPY, SEND_PROGRESS_TITLE } from '@renderer/constants/sendConfirmModal'
+import { TREZOR_COPY } from '@renderer/constants/trezor'
+import { withTrezorPromptPolling } from '@renderer/hooks/useTrezorPrompt'
 
 const LOCK_POLL_INTERVAL_MS = 2_000
 const FALLBACK_POLL_INTERVAL_MS = 10_000
@@ -42,10 +44,12 @@ export default function SendConfirmModal({
   changeTo,
   sourceValid = true,
   presetPassword,
+  isHardwareWallet = false,
   onSuccess,
 }: SendConfirmModalProps): React.JSX.Element {
   const sourceValidRef = useRef(sourceValid)
   sourceValidRef.current = sourceValid
+  const isHardware = isHardwareWallet
   const amountDuffs = recipients.reduce((sum, recipient) => sum + recipient.amountDuffs, 0n)
   const [password, setPassword] = useState('')
   const [phase, setPhase] = useState<ConfirmModalPhase>(ConfirmModalPhase.Confirm)
@@ -180,7 +184,46 @@ export default function SendConfirmModal({
     modalTitle = lockFinal ? 'Transaction confirmed' : 'Transaction sent'
   }
 
+  const handleHardwareConfirm = async (): Promise<void> => {
+    if (!walletId || sending || !sourceValidRef.current) return
+    const id = ++runId.current
+    setPhase(ConfirmModalPhase.Sending)
+    setCancellable(false)
+    try {
+      const submittedRecipients = recipients.map(recipient => ({ ...recipient }))
+      setSentRecipients(submittedRecipients)
+      const created = await API.createPsbt(walletId, submittedRecipients, source, changeTo)
+      if (runId.current !== id) return
+      const signed = await withTrezorPromptPolling(() => API.signTrezorTransaction(walletId, created.psbtBytes))
+      if (runId.current !== id) return
+      const broadcast = await API.broadcastPsbt(walletId, signed.psbtBytes)
+      if (runId.current !== id) {
+        onSuccess()
+        return
+      }
+      setResult({
+        txid: broadcast.txid,
+        amount: amountDuffs,
+        fee: created.analysis.feeDuffs ?? feeDuffs ?? 0n,
+        changeAddress: changeTo ?? null,
+        peersAcked: broadcast.peersAcked,
+      })
+      setPhase(ConfirmModalPhase.Done)
+      onSuccess()
+    } catch (e) {
+      if (runId.current !== id) return
+      toast.error(getErrorMessage(e))
+      setPhase(ConfirmModalPhase.Confirm)
+    } finally {
+      setCancellable(false)
+    }
+  }
+
   const handleConfirm = async (): Promise<void> => {
+    if (isHardware) {
+      await handleHardwareConfirm()
+      return
+    }
     if (!walletId || password.length === 0 || sending || !sourceValidRef.current) return
     const id = ++runId.current
     setPhase(ConfirmModalPhase.Sending)
@@ -229,22 +272,28 @@ export default function SendConfirmModal({
             className={"mt-5"}
           />
 
-          <PasswordField
-            id={"send-password"}
-            value={password}
-            onChange={(value) => { setPasswordInvalid(false); setPassword(value) }}
-            onSubmit={handleConfirm}
-            error={passwordInvalid ? INVALID_WALLET_PASSWORD_MESSAGE : null}
-            disabled={sending}
-            className={"mt-5"}
-          />
+          {!isHardware && (
+            <PasswordField
+              id={"send-password"}
+              value={password}
+              onChange={(value) => { setPasswordInvalid(false); setPassword(value) }}
+              onSubmit={handleConfirm}
+              error={passwordInvalid ? INVALID_WALLET_PASSWORD_MESSAGE : null}
+              disabled={sending}
+              className={"mt-5"}
+            />
+          )}
 
           <ModalActions
             secondary={{ label: 'Cancel', onClick: requestClose, disabled: !cancelAllowed }}
             primary={{
-              label: sending ? 'Sending…' : advanced ? 'Sign & Send' : 'Confirm',
+              label: sending
+                ? (isHardware ? TREZOR_COPY.signingOnTrezor : 'Sending…')
+                : isHardware
+                  ? TREZOR_COPY.confirmOnTrezor
+                  : advanced ? 'Sign & Send' : 'Confirm',
               onClick: handleConfirm,
-              disabled: password.length === 0 || !sourceValid,
+              disabled: (!isHardware && password.length === 0) || !sourceValid,
               loading: sending,
             }}
           />
