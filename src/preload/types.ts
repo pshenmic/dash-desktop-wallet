@@ -32,6 +32,8 @@ export type AppMenuCommand =
   | 'connection-settings'
   | 'application-logs'
   | 'toggle-advanced-mode'
+  | 'check-for-updates'
+  | 'generate-support-report'
   | 'about'
 
 export type AppMenuId = 'file' | 'edit' | 'view' | 'go' | 'tools' | 'help'

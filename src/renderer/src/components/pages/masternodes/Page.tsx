@@ -10,9 +10,9 @@ import {
   MASTERNODES_PAGE_SIZE,
   MASTERNODES_TAB_LABELS,
 } from '@renderer/constants/masternodes'
-import { PAGE_HEADERS } from '@renderer/constants/pageHeaders'
 import { SURFACE_PANEL } from '@renderer/constants/surfaces'
 import { useAuth } from '@renderer/contexts/AuthContext'
+import { useI18n } from '@renderer/contexts/I18nContext'
 import { AlertTone } from '@renderer/enums/AlertTone'
 import { MasternodesTab } from '@renderer/enums/Masternodes'
 import { prefetchAddresses, useWalletAddressSet } from '@renderer/hooks/useAdresses'
@@ -40,6 +40,7 @@ import SharedTab from './shared/SharedTab'
 
 export default function MasternodesPage({ walletId }: MasternodesPageProps): React.JSX.Element {
   const { status } = useAuth()
+  const { t } = useI18n()
   const network = status?.network ?? undefined
   const location = useLocation()
   const navigate = useNavigate()
@@ -195,8 +196,8 @@ export default function MasternodesPage({ walletId }: MasternodesPageProps): Rea
         ) : (
           <>
             <PageHeader
-              title={PAGE_HEADERS.masternodes.title}
-              subtitle={MASTERNODES_HEADER_COPY.subtitle}
+              title={t('pages.masternodes.title')}
+              subtitle={t('pages.masternodes.subtitle')}
               actions={(
                 <div className={'flex items-center gap-2'}>
                   <button

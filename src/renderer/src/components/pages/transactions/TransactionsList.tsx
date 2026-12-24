@@ -5,7 +5,6 @@ import { CloseIcon, DocumentIcon } from '@renderer/components/dash-ui-kit-extend
 import { transactionsPage } from '@renderer/constants'
 import { SEARCH_CLEAR_LABEL, TOOLBAR_SEARCH_CLASS } from '@renderer/constants/listToolbar'
 import { DEFAULT_TX_FILTER } from '@renderer/constants/transactionFilters'
-import { PAGE_HEADERS } from '@renderer/constants/pageHeaders'
 import { CHIP_ACTION } from '@renderer/constants/surfaces'
 import TransactionCard from './TransactionCard'
 import TransactionsFilter from './TransactionsFilter'
@@ -16,6 +15,7 @@ import PartialDataNotice from '@renderer/components/ui/PartialDataNotice'
 import SearchField from '@renderer/components/ui/SearchField'
 import SensitiveValue from '@renderer/components/ui/SensitiveValue'
 import { useAuth } from '@renderer/contexts/AuthContext'
+import { useI18n } from '@renderer/contexts/I18nContext'
 import { creditsToDash } from '@renderer/utils/balance'
 import { useBalanceVisibility } from '@renderer/hooks/useBalanceVisibility'
 import { useIdentities } from '@renderer/hooks/useIdentities'
@@ -58,13 +58,14 @@ export default function TransactionsList({
   const sentinelRef = useScrollEndSentinel(showMoreVisible, onShowMore, visibleCount)
   const activeFilters = activeTxFilterChips(filter)
   const searchRef = useRef<HTMLInputElement>(null)
+  const { t } = useI18n()
   const changeSearch = (search: string): void => onFilterChange({ ...filter, search })
 
   return (
     <div className={'px-12 pb-8'}>
       <PageHeader
-        title={PAGE_HEADERS.transactions.title}
-        subtitle={PAGE_HEADERS.transactions.subtitle}
+        title={t('pages.transactions.title')}
+        subtitle={t('pages.transactions.subtitle')}
         actions={onExportClick && (
           <button
             type={'button'}

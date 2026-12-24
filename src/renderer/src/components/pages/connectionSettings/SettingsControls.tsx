@@ -33,7 +33,7 @@ export function SwitchControl({
     >
       <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-6 rounded-full bg-dash-primary-dark-blue/15 dark:bg-white/15">
         <span
-          className={`block size-6 rounded-full shadow-sm transition ${thumbActive ? 'bg-dash-brand dark:bg-dash-mint' : 'bg-white dark:bg-white/70'} ${checked ? 'translate-x-7' : 'translate-x-0'}`}
+          className={`block size-6 rounded-full shadow-sm transition ${thumbActive ? 'bg-dash-brand dark:bg-dash-mint' : 'bg-white dark:bg-white/70'} ${checked ? 'translate-x-7 rtl:-translate-x-7' : 'translate-x-0'}`}
         />
       </div>
       {positions ? positions.map((position, index) => {

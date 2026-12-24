@@ -2,6 +2,7 @@ import { useMemo, useRef } from "react";
 import { refreshIdentities, useIdentities } from "@renderer/hooks/useIdentities";
 import { refreshMasternodeIdentities, useMasternodeIdentities } from "@renderer/hooks/useMasternodeIdentities";
 import { useAuth } from "@renderer/contexts/AuthContext";
+import { useI18n } from "@renderer/contexts/I18nContext";
 import IdentityRow from "./IdentityRow";
 import CustomBadge from "@renderer/components/ui/CustomBadge";
 import NoResults from "@renderer/components/ui/NoResults";
@@ -11,7 +12,6 @@ import ListSkeleton from "@renderer/components/ui/Skeleton";
 import PageHeader from "@renderer/components/ui/PageHeader";
 import PageTabs from "@renderer/components/ui/PageTabs";
 import SearchField from "@renderer/components/ui/SearchField";
-import { PAGE_HEADERS } from "@renderer/constants/pageHeaders";
 import { CHIP_ACTION, SURFACE_PANEL } from "@renderer/constants/surfaces";
 import {
   IDENTITIES_ROUTES,
@@ -32,6 +32,7 @@ import TokensTab from "./tokens/TokensTab";
 
 export default function Identities(): React.JSX.Element {
   const navigate = useNavigate()
+  const { t } = useI18n()
   const [searchParams, setSearchParams] = useSearchParams()
   const { status } = useAuth()
   const walletId = status?.selectedWalletId ?? undefined
@@ -213,8 +214,8 @@ export default function Identities(): React.JSX.Element {
     <div className={"relative flex flex-col pb-12"}>
       <div className={"px-12"}>
         <PageHeader
-          title={PAGE_HEADERS.identities.title}
-          subtitle={PAGE_HEADERS.identities.subtitle}
+          title={t('pages.identities.title')}
+          subtitle={t('pages.identities.subtitle')}
           actions={<Button type={"button"} size={"compact"} colorScheme={"primary"} onClick={() => navigate(IDENTITIES_ROUTES.register)}>Register identity</Button>}
         />
         <div className={`relative ${SURFACE_PANEL}`}>

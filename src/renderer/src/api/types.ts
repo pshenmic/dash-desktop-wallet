@@ -699,6 +699,47 @@ export interface WalletDto {
 // preferences
 export type ConnectionType = 'p2p' | 'rpc'
 export type LogLevel = 'error' | 'warn' | 'info' | 'debug'
+export type DisplayUnit = 'DASH' | 'mDASH' | 'uDASH' | 'duffs'
+export type UpdateChannel = 'stable' | 'candidate'
+export type UpdateCheckStatus = 'idle' | 'upToDate' | 'updateAvailable' | 'rateLimited' | 'error'
+
+export interface UpdateReleaseInfo {
+  version: string
+  tagName: string
+  name: string | null
+  htmlUrl: string
+  publishedAt: string | null
+  prerelease: boolean
+  notes: string | null
+}
+
+export interface UpdateSettings {
+  enabled: boolean
+  channel: UpdateChannel
+}
+
+export interface UpdateSettingsPatch {
+  enabled?: boolean
+  channel?: UpdateChannel
+}
+
+export interface UpdateCheckResult {
+  status: UpdateCheckStatus
+  currentVersion: string
+  channel: UpdateChannel
+  checkedAt: number
+  latest: UpdateReleaseInfo | null
+  error: string | null
+}
+
+export interface ProtocolCompatibility {
+  supportedVersion: number
+  networkVersion: number | null
+  network: Network | null
+  advisory: boolean
+  releasesUrl: string
+  checkedAt: number
+}
 
 export interface GeneralPreferencesJSON {
   language: string
@@ -708,6 +749,9 @@ export interface GeneralPreferencesJSON {
   platformFeeMultiplier: Partial<Record<TransferOperation, number>>
   coreFeeMultiplier: number
   collectMetrics: boolean
+  displayUnit?: DisplayUnit
+  updateCheckEnabled?: boolean
+  updateChannel?: UpdateChannel
 }
 
 export type PeerMode = 'dynamic' | 'static'

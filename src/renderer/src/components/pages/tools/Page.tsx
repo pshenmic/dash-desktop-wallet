@@ -1,8 +1,8 @@
 import { useSearchParams } from 'react-router-dom'
 import PageHeader from '@renderer/components/ui/PageHeader'
-import { PAGE_HEADERS } from '@renderer/constants/pageHeaders'
 import { SURFACE_PANEL } from '@renderer/constants/surfaces'
-import { TOOLS_HEADER_COPY, TOOLS_PARAMS, TOOLS_TAB_LABELS } from '@renderer/constants/tools'
+import { TOOLS_PARAMS, TOOLS_TAB_LABELS } from '@renderer/constants/tools'
+import { useI18n } from '@renderer/contexts/I18nContext'
 import { ToolsTab } from '@renderer/enums/Tools'
 import type { ToolsPageProps } from '@renderer/types/Tools'
 import { enumParam, withParams } from '@renderer/utils/searchParams'
@@ -26,6 +26,7 @@ const TOOLS_TAB_ITEMS = [
 
 export default function ToolsPage({ walletId }: ToolsPageProps): React.JSX.Element {
   const [searchParams, setSearchParams] = useSearchParams()
+  const { t } = useI18n()
   const tab = enumParam(ToolsTab, searchParams.get(TOOLS_PARAMS.tab), ToolsTab.SignVerify)
 
   const selectTab = (next: ToolsTab): void => {
@@ -38,13 +39,13 @@ export default function ToolsPage({ walletId }: ToolsPageProps): React.JSX.Eleme
     <div className={'relative flex flex-col pb-12'}>
       <div className={'px-12'}>
         <PageHeader
-          title={PAGE_HEADERS.tools.title}
-          subtitle={TOOLS_HEADER_COPY.subtitle}
+          title={t('pages.tools.title')}
+          subtitle={t('pages.tools.subtitle')}
         />
 
         <div className={`relative flex flex-col gap-5 rounded-3xl p-4 sm:p-[0.9375rem]! ${SURFACE_PANEL}`}>
           <div className={'flex flex-wrap items-center justify-between gap-3 border-b border-dash-primary-dark-blue/10 dark:border-white/12'}>
-            <div role={'tablist'} aria-label={PAGE_HEADERS.tools.title} className={'flex flex-wrap items-center gap-7'}>
+            <div role={'tablist'} aria-label={t('pages.tools.title')} className={'flex flex-wrap items-center gap-7'}>
               {TOOLS_TAB_ITEMS.map((item) => {
                 const active = tab === item.value
                 return (

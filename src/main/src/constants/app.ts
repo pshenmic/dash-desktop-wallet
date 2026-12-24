@@ -21,8 +21,36 @@ export const PBKDF2_SALT_LENGTH = 32
 export const PBKDF2_TARGET_MS = 200
 
 export const SUPPORTED_LANGUAGES = [
-  "en",
-]
+  'en',
+  'es',
+  'pt-BR',
+  'de',
+  'fr',
+  'it',
+  'ru',
+  'tr',
+  'zh-Hans',
+  'ja',
+  'ko',
+  'ar',
+] as const
+
+export const DISPLAY_UNITS = [
+  'DASH',
+  'mDASH',
+  'uDASH',
+  'duffs',
+] as const
+
+export const UPDATE_CHANNELS = [
+  'stable',
+  'candidate',
+] as const
+
+export const UPDATE_RELEASES_API_URL = 'https://api.github.com/repos/pshenmic/dash-desktop-wallet/releases?per_page=20'
+export const UPDATE_RELEASES_PAGE_URL = 'https://github.com/pshenmic/dash-desktop-wallet/releases'
+export const UPDATE_CHECK_TIMEOUT_MS = 10_000
+export const UPDATE_CACHE_TTL_MS = 15 * 60_000
 
 export const SUPPORTED_CURRENCIES = [
   "usd",

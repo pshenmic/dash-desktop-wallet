@@ -11,12 +11,15 @@ import SyncProgressBar from './ui/SyncProgressBar'
 import RefreshButton from './ui/RefreshButton'
 import DataRefreshNotice from './ui/DataRefreshNotice'
 import P2pReadyNotice from './ui/P2pReadyNotice'
+import ProtocolAdvisoryBanner from './ui/ProtocolAdvisoryBanner'
+import UpdateAvailableBanner from './ui/UpdateAvailableBanner'
 import ScrollIndicator from './ui/ScrollIndicator'
 import NotificationsBell from './ui/NotificationsBell'
 import WalletUnlockModal from './modal/WalletUnlockModal'
 import { startShieldedSyncWithAddressPool } from '@renderer/hooks/useShieldedAddresses'
 import { useResolvedTheme, setThemePreference } from '@renderer/hooks/useThemeController'
 import { useConnectionModeContext } from '@renderer/contexts/ConnectionModeContext'
+import { useI18n } from '@renderer/contexts/I18nContext'
 import { SCROLL_CONTAINER_ID } from '@renderer/constants/scrollIndicator'
 
 interface LayoutProps {
@@ -42,6 +45,7 @@ export default function Layout({ children }: LayoutProps): React.JSX.Element {
   const [pendingWalletId, setPendingWalletId] = useState<string | null>(null)
   const hoverNotification = useRipple()
   const { status, switchWallet, goToCreateWallet } = useAuth()
+  const { t } = useI18n()
   const wallets = useWallets()
   const resolvedTheme = useResolvedTheme()
 
@@ -85,7 +89,7 @@ export default function Layout({ children }: LayoutProps): React.JSX.Element {
             value={selectedWallet}
             onChange={handleWalletChange}
             onAdd={goToCreateWallet}
-            addLabel={"Add wallet"}
+            addLabel={t('nav.addWallet')}
           />
         </div>
 
@@ -99,7 +103,7 @@ export default function Layout({ children }: LayoutProps): React.JSX.Element {
             onMouseLeave={hoverNotification.onMouseLeave}
             className={headerButtonClass}
             onClick={() => setThemePreference(resolvedTheme === 'dark' ? 'light' : 'dark')}
-            title={resolvedTheme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+            title={resolvedTheme === 'dark' ? t('nav.lightTheme') : t('nav.darkTheme')}
           >
             <SunIcon size={26} className="dash-text-default" />
           </button>
@@ -108,6 +112,8 @@ export default function Layout({ children }: LayoutProps): React.JSX.Element {
 
       <main className={`flex-1 mt-8 ${showSyncUI && status?.walletSync.phase !== 'synced' ? 'pb-28' : ''}`}>
         <P2pReadyNotice />
+        <ProtocolAdvisoryBanner />
+        <UpdateAvailableBanner />
         <DataRefreshNotice />
         {children}
       </main>

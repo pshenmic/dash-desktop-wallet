@@ -1,13 +1,17 @@
 import {z} from 'zod'
-import {SUPPORTED_CURRENCIES, SUPPORTED_LANGUAGES} from '../constants/app'
+import {DISPLAY_UNITS, SUPPORTED_CURRENCIES, SUPPORTED_LANGUAGES, UPDATE_CHANNELS} from '../constants/app'
 import {DEFAULT_LOG_LEVEL, LOG_LEVELS} from '../constants/logging'
 import {MAX_FEE_MULTIPLIER, MIN_FEE_MULTIPLIER, TRANSITION_FEE_OPERATIONS} from '../constants/credits'
 import {DEFAULT_PLATFORM_FEE_MULTIPLIER} from '../constants/fee/platform'
 import {DEFAULT_CORE_FEE_MULTIPLIER} from '../constants/fee/core'
 import {LogLevel} from '../types/Log'
+import type {DisplayUnit, SupportedLanguage, UpdateChannel} from '../types/Updates'
 
 export const ConnectionTypeSchema = z.enum(['p2p', 'rpc'])
 export type ConnectionType = z.infer<typeof ConnectionTypeSchema>
+
+export const DisplayUnitSchema = z.enum(DISPLAY_UNITS)
+export const UpdateChannelSchema = z.enum(UPDATE_CHANNELS)
 
 export const LogLevelSchema = z.enum(LOG_LEVELS as [LogLevel, ...LogLevel[]])
 
@@ -31,28 +35,37 @@ export const GeneralPreferencesSchema = z.object({
   coreFeeMultiplier: FeeMultiplierSchema,
   logLevel: LogLevelSchema,
   collectMetrics: z.boolean(),
+  displayUnit: DisplayUnitSchema.default('DASH'),
+  updateCheckEnabled: z.boolean().default(false),
+  updateChannel: UpdateChannelSchema.default('stable'),
 })
 
 export type GeneralPreferencesJSON = z.infer<typeof GeneralPreferencesSchema>
 export type PlatformFeeMultiplier = GeneralPreferencesJSON['platformFeeMultiplier']
 
 export class GeneralPreferences {
-  language: string
+  language: SupportedLanguage
   currency: string
   connectionType: ConnectionType
   platformFeeMultiplier: PlatformFeeMultiplier
   coreFeeMultiplier: number
   logLevel: LogLevel
   collectMetrics: boolean
+  displayUnit: DisplayUnit
+  updateCheckEnabled: boolean
+  updateChannel: UpdateChannel
 
   constructor(
-    language: string,
+    language: SupportedLanguage,
     currency: string,
     connectionType: ConnectionType,
     platformFeeMultiplier: PlatformFeeMultiplier,
     coreFeeMultiplier: number,
     logLevel: LogLevel,
     collectMetrics: boolean,
+    displayUnit: DisplayUnit = 'DASH',
+    updateCheckEnabled: boolean = false,
+    updateChannel: UpdateChannel = 'stable',
   ) {
     this.language = language
     this.currency = currency
@@ -61,6 +74,9 @@ export class GeneralPreferences {
     this.coreFeeMultiplier = coreFeeMultiplier
     this.logLevel = logLevel
     this.collectMetrics = collectMetrics
+    this.displayUnit = displayUnit
+    this.updateCheckEnabled = updateCheckEnabled
+    this.updateChannel = updateChannel
   }
 
   toJSON(): GeneralPreferencesJSON {
@@ -72,6 +88,9 @@ export class GeneralPreferences {
       coreFeeMultiplier: this.coreFeeMultiplier,
       logLevel: this.logLevel,
       collectMetrics: this.collectMetrics,
+      displayUnit: this.displayUnit,
+      updateCheckEnabled: this.updateCheckEnabled,
+      updateChannel: this.updateChannel,
     }
   }
 
@@ -85,6 +104,9 @@ export class GeneralPreferences {
       parsed.coreFeeMultiplier,
       parsed.logLevel,
       parsed.collectMetrics,
+      parsed.displayUnit,
+      parsed.updateCheckEnabled,
+      parsed.updateChannel,
     )
   }
 
@@ -96,7 +118,10 @@ export class GeneralPreferences {
       DEFAULT_PLATFORM_FEE_MULTIPLIER,
       DEFAULT_CORE_FEE_MULTIPLIER,
       DEFAULT_LOG_LEVEL,
-      false
+      false,
+      'DASH',
+      false,
+      'stable',
     )
   }
 }

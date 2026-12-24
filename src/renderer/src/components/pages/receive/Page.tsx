@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { RECEIVE_REFRESH_MS, ReceivePageType } from "@renderer/constants";
-import { PAGE_HEADERS } from "@renderer/constants/pageHeaders";
 import { SURFACE_PANEL } from "@renderer/constants/surfaces";
 import PageHeader from "@renderer/components/ui/PageHeader";
 import PageTabs from "@renderer/components/ui/PageTabs";
@@ -8,6 +7,7 @@ import ReceiveAddressCard from "./ReceiveAddressCard";
 import ShieldedReceiveCard from "./ShieldedReceiveCard";
 import PlatformReceiveCard from "./PlatformReceiveCard";
 import { useAuth } from "@renderer/contexts/AuthContext";
+import { useI18n } from "@renderer/contexts/I18nContext";
 import { useConnectionModeContext } from "@renderer/contexts/ConnectionModeContext";
 import { API } from "@renderer/api";
 import { useAsyncWithCache } from "@renderer/hooks/useAsyncWithCache";
@@ -17,6 +17,7 @@ import SyncGateNotice from "@renderer/components/ui/SyncGateNotice";
 
 export default function Receive({pageData}: {pageData: ReceivePageType}): React.JSX.Element {
   const [activeTab, setActiveTab] = useState('core')
+  const { t } = useI18n()
   const { status } = useAuth()
   const { syncIncomplete } = useConnectionModeContext()
   const walletId = status?.selectedWalletId ?? undefined
@@ -63,7 +64,7 @@ export default function Receive({pageData}: {pageData: ReceivePageType}): React.
   return (
     <div className={`relative flex min-w-0 flex-col pb-12`}>
         <div className={"min-w-0 px-12"}>
-          <PageHeader title={PAGE_HEADERS.receive.title} subtitle={PAGE_HEADERS.receive.subtitle} />
+          <PageHeader title={t('pages.receive.title')} subtitle={t('pages.receive.subtitle')} />
           <div className={`relative flex min-w-0 ${SURFACE_PANEL}`}>
             <PageTabs
               items={tabItems}
