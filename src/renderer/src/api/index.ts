@@ -1,6 +1,6 @@
 import { WalletTxDto } from '@renderer/types/WalletTransaction'
 import { TransferOperation } from '../enums/TransferOperation'
-import { AddressKeyInfoDto, UsernameDto, UsernameSearchResultDto, IdentityKeysUpdateDto, IdentityPrivateKeyDto, DashPayContactDto, DashPayPaymentDto, AssetLockFundingKind, AssetLockFundingState, ConnectionType, Contact, DapiUrlStatus, ExchangeRatesResult, IdentityCreateResult, LogFileContent, LogFileInfo, LogLevel, Network, PaymentRequestDto, PeerInfo, PeerMode, PlatformAddressDto, PlatformSendResult, PreferencesJSON, SendResult, ShieldResult, ShieldedNotesInfo, ShieldedPoolInfo, ShieldedSpendState, ShieldedStatus, ShieldedSyncState, FeeParams, OperationFee, PreviewParams, TransactionPreview, TxLockStatus, WalletHistory, CoreRecipient, CoreSpendSource, PlatformSpendSource, PlatformRecipient, ShieldedRecipient, ShieldedSpendSource, ListedUtxo, MasternodeDto, MasternodeCollateralDto, NetworkMasternodeDto, MasternodeIdentityInfoDto, ImportedMasternodeKeyDto, MasternodeKeyRole, MasternodeRegistrationDto, MasternodeRegistrationPreviewDto, MasternodeRegistrationResult, MasternodeRegistrarUpdateDto, MasternodeServiceUpdateDto, MasternodeUpdateResult, RevocationReason, SharedRegistrationConsentResultDto, SharedRegistrationFundingPreviewDto, ProposalDto, ProposalTally, ContestedResourceDto, ContestedResourceVoteRequest, ContestedResourceVoteChoice, VoteOutcome, VoteResult, SignTransactionInputDto, VerifyMessageResultDto, TaxCategory, TransactionNoteDto, SecuritySettings, SecuritySettingsUpdate, EnrollQuickUnlockParams, UnlockWithQuickAuthParams, QuickAuthResult, SessionSpendPurpose, SessionSpendAuthorization, PaymentUriParseResult, Bip70OpenResult, Bip70PaymentResult, QrScanResult, ScreenCaptureResult } from './types'
+import { AddressKeyInfoDto, UsernameDto, UsernameSearchResultDto, IdentityKeysUpdateDto, IdentityPrivateKeyDto, DashPayContactDto, DashPayPaymentDto, AssetLockFundingKind, AssetLockFundingState, ConnectionType, Contact, DapiUrlStatus, ExchangeRatesResult, IdentityCreateResult, LogFileContent, LogFileInfo, LogLevel, Network, PaymentRequestDto, PeerInfo, PeerMode, PlatformAddressDto, PlatformSendResult, PreferencesJSON, SendResult, ShieldResult, ShieldedNotesInfo, ShieldedPoolInfo, ShieldedSpendState, ShieldedStatus, ShieldedSyncState, FeeParams, OperationFee, PreviewParams, TransactionPreview, TxLockStatus, WalletHistory, CoreRecipient, CoreSpendSource, PlatformSpendSource, PlatformRecipient, ShieldedRecipient, ShieldedSpendSource, ListedUtxo, MasternodeDto, MasternodeCollateralDto, NetworkMasternodeDto, MasternodeIdentityInfoDto, ImportedMasternodeKeyDto, MasternodeKeyRole, MasternodeRegistrationDto, MasternodeRegistrationPreviewDto, MasternodeRegistrationResult, MasternodeRegistrarUpdateDto, MasternodeServiceUpdateDto, MasternodeUpdateResult, RevocationReason, SharedRegistrationConsentResultDto, SharedRegistrationFundingPreviewDto, ProposalDto, ProposalTally, ContestedResourceDto, ContestedResourceVoteRequest, ContestedResourceVoteChoice, VoteOutcome, VoteResult, SignTransactionInputDto, VerifyMessageResultDto, TaxCategory, TransactionNoteDto, SecuritySettings, SecuritySettingsUpdate, EnrollQuickUnlockParams, UnlockWithQuickAuthParams, QuickAuthResult, SessionSpendPurpose, SessionSpendAuthorization, PaymentUriParseResult, Bip70OpenResult, Bip70PaymentResult, QrScanResult, ScreenCaptureResult, PlatformTokenBalance, PlatformTokenHistory, PlatformTokenInfo, TransferPlatformTokenParams, TransferPlatformTokenResult } from './types'
 
 export class API {
   private static get api() {
@@ -616,5 +616,25 @@ export class API {
 
   static onDeepLinkUri(cb: (uri: string) => void): () => void {
     return this.api.onDeepLinkUri(cb)
+  }
+
+  static async getIdentityTokenBalances(walletId: string, identityId: string | null): Promise<PlatformTokenBalance[]> {
+    return this.api.getIdentityTokenBalances(walletId, identityId) as Promise<PlatformTokenBalance[]>
+  }
+
+  static async addWatchedToken(walletId: string, tokenId: string): Promise<PlatformTokenInfo> {
+    return this.api.addWatchedToken(walletId, tokenId) as Promise<PlatformTokenInfo>
+  }
+
+  static async removeWatchedToken(walletId: string, tokenId: string): Promise<void> {
+    return this.api.removeWatchedToken(walletId, tokenId)
+  }
+
+  static async getTokenTransferHistory(walletId: string, identityId: string, tokenId: string): Promise<PlatformTokenHistory> {
+    return this.api.getTokenTransferHistory(walletId, identityId, tokenId) as Promise<PlatformTokenHistory>
+  }
+
+  static async transferPlatformToken(walletId: string, params: TransferPlatformTokenParams, password: string): Promise<TransferPlatformTokenResult> {
+    return this.api.transferPlatformToken(walletId, params, password) as Promise<TransferPlatformTokenResult>
   }
 }

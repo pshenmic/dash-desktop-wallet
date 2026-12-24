@@ -28,6 +28,7 @@ import { usePeriodicDashPayRefresh } from "@renderer/hooks/useDashPayRefresh";
 import { identityHref, identityVotingNames } from "@renderer/utils/identities";
 import { matchesIdentityQuery } from "@renderer/utils/dpnsLabel";
 import { groupMasternodeIdentities, masternodeIdentityHref, matchesMasternodeIdentityQuery } from "@renderer/utils/masternodeIdentityView";
+import TokensTab from "./tokens/TokensTab";
 
 export default function Identities(): React.JSX.Element {
   const navigate = useNavigate()
@@ -45,12 +46,14 @@ export default function Identities(): React.JSX.Element {
   const requestedTab = searchParams.get(IDENTITIES_TABS.param)
   const activeTab = requestedTab === IDENTITIES_TABS.masternodeIdentities
     ? IDENTITIES_TABS.masternodeIdentities
-    : IDENTITIES_TABS.yourIdentities
+    : requestedTab === IDENTITIES_TABS.tokens
+      ? IDENTITIES_TABS.tokens
+      : IDENTITIES_TABS.yourIdentities
 
   const handleTabChange = (nextTab: string): void => {
     const nextParams = new URLSearchParams(searchParams)
-    if (nextTab === IDENTITIES_TABS.masternodeIdentities) {
-      nextParams.set(IDENTITIES_TABS.param, IDENTITIES_TABS.masternodeIdentities)
+    if (nextTab === IDENTITIES_TABS.masternodeIdentities || nextTab === IDENTITIES_TABS.tokens) {
+      nextParams.set(IDENTITIES_TABS.param, nextTab)
     } else {
       nextParams.delete(IDENTITIES_TABS.param)
     }
@@ -194,6 +197,15 @@ export default function Identities(): React.JSX.Element {
           </div>
         </div>
       )
+    },
+    {
+      value: IDENTITIES_TABS.tokens,
+      label: IDENTITIES_TABS.tokensLabel,
+      content: walletId != null ? (
+        <TokensTab walletId={walletId} identities={identities} />
+      ) : (
+        <></>
+      ),
     },
   ]
 

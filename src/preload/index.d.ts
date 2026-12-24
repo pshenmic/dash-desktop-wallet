@@ -472,6 +472,64 @@ interface PlatformTransactionPartDTO {
   amount: bigint
 }
 
+// Mirrors src/main/src/types/PlatformToken.
+type TokenSourceDTO = 'default' | 'added'
+type TokenUnreadableReasonDTO = 'notFound' | 'unverified'
+type TokenTransferDirectionDTO = 'received' | 'sent'
+
+interface PlatformTokenInfoDTO {
+  tokenId: string
+  contractId: string
+  position: number
+  name: string
+  pluralName: string
+  decimals: number
+  keepsTransferHistory: boolean
+  transferable: boolean
+  totalSupply: bigint | null
+  source: TokenSourceDTO
+}
+
+interface PlatformTokenBalanceDTO {
+  tokenId: string
+  source: TokenSourceDTO
+  token: PlatformTokenInfoDTO | null
+  unreadable: TokenUnreadableReasonDTO | null
+  balance: bigint | null
+}
+
+interface PlatformTokenTransferDTO {
+  id: string
+  direction: TokenTransferDirectionDTO
+  counterparty: string
+  amount: bigint
+  createdAtMs: number | null
+  publicNote: string | null
+}
+
+interface PlatformTokenHistoryDTO {
+  token: PlatformTokenInfoDTO
+  kept: boolean
+  transfers: PlatformTokenTransferDTO[]
+}
+
+interface TransferPlatformTokenParamsDTO {
+  fromIdentityId: string
+  tokenId: string
+  recipientIdentityId: string
+  amount: bigint
+  publicNote: string | null
+}
+
+interface TransferPlatformTokenResultDTO {
+  stHash: string
+  tokenId: string
+  fromIdentityId: string
+  recipientIdentityId: string
+  amount: bigint
+  publicNote: string | null
+}
+
 // Mirrors src/main/src/types/Security.
 type AutoLockMinutes = 0 | 1 | 5 | 15 | 30 | 60
 type QuickUnlockMode = 'none' | 'os' | 'pin'
@@ -717,6 +775,11 @@ declare global {
       getDashPayPayments: (walletId: string, identifier: string, contactId: string) => Promise<unknown>
       getIdentityBalance: (identifier: string) => Promise<bigint>
       getIdentityNonce: (identifier: string) => Promise<bigint>
+      getIdentityTokenBalances: (walletId: string, identityId: string | null) => Promise<PlatformTokenBalanceDTO[]>
+      addWatchedToken: (walletId: string, tokenId: string) => Promise<PlatformTokenInfoDTO>
+      removeWatchedToken: (walletId: string, tokenId: string) => Promise<void>
+      getTokenTransferHistory: (walletId: string, identityId: string, tokenId: string) => Promise<PlatformTokenHistoryDTO>
+      transferPlatformToken: (walletId: string, params: TransferPlatformTokenParamsDTO, password: string) => Promise<TransferPlatformTokenResultDTO>
       getPlatformAddresses: (walletId: string) => Promise<unknown>
       addPlatformAddress: (walletId: string) => Promise<unknown>
       deleteWallet: (walletId: string) => Promise<void>

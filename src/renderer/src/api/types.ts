@@ -1137,3 +1137,62 @@ export interface ScreenCaptureResult {
   width: number
   height: number
 }
+
+// Dash Platform Tokens
+
+export type TokenSource = 'default' | 'added'
+export type TokenUnreadableReason = 'notFound' | 'unverified'
+export type TokenTransferDirection = 'received' | 'sent'
+
+export interface PlatformTokenInfo {
+  tokenId: string
+  contractId: string
+  position: number
+  name: string
+  pluralName: string
+  decimals: number
+  keepsTransferHistory: boolean
+  transferable: boolean
+  totalSupply: bigint | null
+  source: TokenSource
+}
+
+export interface PlatformTokenBalance {
+  tokenId: string
+  source: TokenSource
+  token: PlatformTokenInfo | null
+  unreadable: TokenUnreadableReason | null
+  balance: bigint | null
+}
+
+export interface PlatformTokenTransfer {
+  id: string
+  direction: TokenTransferDirection
+  counterparty: string
+  amount: bigint
+  createdAtMs: number | null
+  publicNote: string | null
+}
+
+export interface PlatformTokenHistory {
+  token: PlatformTokenInfo
+  kept: boolean
+  transfers: PlatformTokenTransfer[]
+}
+
+export interface TransferPlatformTokenParams {
+  fromIdentityId: string
+  tokenId: string
+  recipientIdentityId: string
+  amount: bigint
+  publicNote: string | null
+}
+
+export interface TransferPlatformTokenResult {
+  stHash: string
+  tokenId: string
+  fromIdentityId: string
+  recipientIdentityId: string
+  amount: bigint
+  publicNote: string | null
+}

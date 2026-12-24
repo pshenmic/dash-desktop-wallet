@@ -51,6 +51,7 @@ import {
   masternodeWithdrawDisabledReason,
 } from '@renderer/utils/masternodeIdentityView'
 import IdentityKeysSection from './keys/IdentityKeysSection'
+import IdentityTokensSection from './tokens/IdentityTokensSection'
 import IdentityVotingName from './IdentityVotingName'
 import WithdrawMasternodeIdentityModal from './WithdrawMasternodeIdentityModal'
 
@@ -245,6 +246,10 @@ export default function IdentityDetail({ walletId, identifier }: IdentityDetailP
         </div>
 
         <IdentityKeysSection walletId={walletId} identity={identity} readOnly={isMasternodeIdentity} />
+
+        {!isMasternodeIdentity && (
+          <IdentityTokensSection walletId={walletId} identityId={identity.identifier} />
+        )}
       </div>
 
       {canShowWithdraw && (

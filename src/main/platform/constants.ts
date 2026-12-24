@@ -120,6 +120,9 @@ export function laneFor(request: PlatformRequestMessage): string | null {
     case 'contestedResourceVote':
       return `${request.network}:vote:${request.payload.proTxHash}`
 
+    case 'tokenTransfer':
+      return `${request.network}:identity:${request.payload.fromIdentityId}`
+
     case 'transitionFee':
     case 'previewTransition':
     case 'spendFeeCurve':
@@ -143,6 +146,9 @@ export function laneFor(request: PlatformRequestMessage): string | null {
     case 'notesCount':
     case 'encryptedNotes':
     case 'checkNullifiers':
+    case 'tokenInfo':
+    case 'tokenBalances':
+    case 'tokenTransferHistory':
       return null
   }
 }

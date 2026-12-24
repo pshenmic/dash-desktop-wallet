@@ -4,6 +4,13 @@ import {CoreSpendSource} from '../../src/types/CoinSelection'
 import {DashPayContactRequest} from '../../src/types/DashPay'
 import {ContestedResource, ContestedResourceVoteChoice, ContestedResourceVoteRequest} from '../../src/types/Governance'
 import {IdentityKey, IdentityKeyRequest, IdentityKeysUpdate, IdentityPrivateKey} from '../../src/types/IdentityKeys'
+import {
+  PlatformTokenBalance,
+  PlatformTokenHistory,
+  PlatformTokenInfo,
+  TokenSource,
+  TokenUnreadableReason,
+} from '../../src/types/PlatformToken'
 import {LogLevel} from '../../src/types/Log'
 import {Network} from '../../src/types/Network'
 import {FeeStrategyStep, PlatformSpendSource} from '../../src/types/PlatformTransfer'
@@ -456,6 +463,30 @@ export interface PlatformOperations {
   checkNullifiers: {
     payload: {nullifiers: Uint8Array[]}
     result: {spent: Uint8Array[]}
+  }
+  tokenInfo: {
+    payload: {tokenId: string; source: TokenSource}
+    result: {token: PlatformTokenInfo | null; unreadable: TokenUnreadableReason | null}
+  }
+  tokenBalances: {
+    payload: {identityId: string | null; tokens: Array<{tokenId: string; source: TokenSource}>}
+    result: {balances: PlatformTokenBalance[]}
+  }
+  tokenTransferHistory: {
+    payload: {identityId: string; tokenId: string; source: TokenSource}
+    result: PlatformTokenHistory
+  }
+  tokenTransfer: {
+    payload: {
+      seed: Uint8Array
+      identityIndex: number
+      fromIdentityId: string
+      tokenId: string
+      recipientIdentityId: string
+      amount: bigint
+      publicNote: string | null
+    }
+    result: {stHash: string}
   }
 }
 
