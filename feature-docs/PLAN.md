@@ -21,7 +21,9 @@ Workers **must not** re-implement features already present in `dash-desktop-wall
 ## 2. Architecture, Navigation & Engineering Rules (Mandatory for All Features)
 
 ### 2.1 Lean Sidebar & Grouped Tabbed Hubs
-Match the visual design of `src/renderer/src/components/pages/masternodes/Page.tsx` (`PageHeader` with title/subtitle/actions, `SURFACE_PANEL` rounded-3xl card, underline `role="tablist"` tabs with count pills, `DetailToken` cards, `CustomBadge`, `StatusPill`, `Alert`, `Modal`, `ModalActions`):
+Match the visual design of `src/renderer/src/components/pages/masternodes/Page.tsx` (authoritative Figma reference: `https://www.figma.com/design/NhqAw92oD8z67Nj1H1kye5/Dash-Desktop-Wallet--Copy-?node-id=1650-4713`; also `RegisterMasternodeWizard.tsx`, `RegisterWizardSteps.tsx`, `NodeDetail.tsx`, `MasternodesEmptyState.tsx`, `MasternodesFilter.tsx` — `PageHeader` with title/subtitle/actions, `SURFACE_PANEL` rounded-3xl card, subtle translucent tints, hairline `h-px` dividers, 40×40 icon-led selectable option tiles with check circles, key-value spec rows with muted icon+label left and crisp value right, horizontal numbered steppers + segmented bottom progress bars for wizards, full-width primary CTAs, underline `role="tablist"` tabs with count pills, `DetailToken` cards, `CustomBadge`, `StatusPill`, `Alert`, `Modal`, `ModalActions`).
+
+**Laconic, concise, non-verbose UI:** Keep headings short (1–3 words) and subtitles crisp/single-line only when genuinely needed — omit redundant card/field explanations and multi-sentence helper walls.
 
 - **Compact new sidebar items** (added to `src/renderer/src/constants/navigation.ts` and `src/renderer/src/components/sidebar/index.tsx`):
   1. **`Tools`** (`/tools`) — grouped tabbed hub: `Sign & Verify`, `PSBT`, `Console`, `Information`, `Peers`, `Repair`, `Address Book`.
@@ -97,7 +99,7 @@ Each feature branch writes `feature-docs/<slug>.md` and stores its Dark + Light 
 ### Wave 1 — Core & Platform Native Wallet Features (13 Features, 4 Batches)
 
 #### Batch 1 — Foundation & Hubs (4 parallel features)
-- [ ] **1.1** `tools-sign-verify` — Tools Hub shell & Sign / Verify Message *(no migration)*
+- [x] **1.1** `tools-sign-verify` — Tools Hub shell & Sign / Verify Message *(no migration)*
 - [ ] **1.2** `tx-export-notes-tax` — Transaction Notes, Tax Categories & Enhanced CSV / Tax CSV Export *(migration `0030`)*
 - [ ] **1.3** `send-uri-qr-bip70` — BIP-21 URI Handling, QR Scanner, BIP-70 Payment Requests & Multi-Recipient Send Polish *(no migration)*
 - [ ] **1.4** `security-unlocking` — Auto-Lock, Unlock-Once Spending Limit, Quick Unlock (Windows Hello / Touch ID / PIN) & Full Discreet Mode *(no migration)*
