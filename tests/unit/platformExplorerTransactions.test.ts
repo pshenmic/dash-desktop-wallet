@@ -1,13 +1,13 @@
 import { describe, it, expect } from 'vitest'
 import {
   addressTransitionToPlatformTransaction,
+  identityTransactionToPlatformTransaction,
   mergePlatformTransactions,
-  transferToPlatformTransaction,
   transitionToHeader,
 } from '../../src/main/src/utils/platformExplorerTransactions'
 import {
   PlatformExplorerAddressTransition,
-  PlatformExplorerTransfer,
+  PlatformExplorerIdentityTransaction,
   PlatformExplorerTransition,
 } from '../../src/main/src/types/PlatformExplorer'
 import { PlatformTransaction } from '../../src/main/src/types/PlatformTransaction'
@@ -37,22 +37,6 @@ function transition(overrides: Partial<PlatformExplorerAddressTransition> = {}):
     base58Address: OUR_ADDRESS_BASE58,
     bech32mAddress: OUR_ADDRESS,
     addressesCount: 1,
-    ...overrides,
-  }
-}
-
-function transfer(overrides: Partial<PlatformExplorerTransfer> = {}): PlatformExplorerTransfer {
-  return {
-    amount: '1000000000',
-    sender: null,
-    recipient: OUR_IDENTITY,
-    timestamp: '2025-01-12T08:07:25.094Z',
-    txHash: 'CCCC',
-    type: 'IDENTITY_CREATE',
-    blockHash: 'DDDD',
-    gasUsed: 120337200,
-    status: null,
-    error: null,
     ...overrides,
   }
 }
@@ -106,27 +90,100 @@ describe('addressTransitionToPlatformTransaction', () => {
   })
 })
 
-describe('transferToPlatformTransaction', () => {
-  it('signs the amount by which side of it we are', () => {
-    const received = transferToPlatformTransaction(transfer(), OUR_IDENTITY, WALLET)
-    expect(received.netCredits).toBe(1_000_000_000n)
-    expect(received.recipient).toEqual([part(OUR_IDENTITY, 1_000_000_000n)])
+function identityTransaction(
+  overrides: Partial<PlatformExplorerIdentityTransaction> = {},
+): PlatformExplorerIdentityTransaction {
+  return {
+    hash: 'XXXX',
+    index: 0,
+    blockHash: 'BBBB',
+    blockHeight: 1234,
+    type: 'IDENTITY_UPDATE',
+    batchType: null,
+    data: null,
+    timestamp: '2026-01-15T16:15:33.127Z',
+    gasUsed: 22_164_320,
+    status: 'SUCCESS',
+    error: null,
+    owner: {identifier: OUR_IDENTITY},
+    incoming: null,
+    amount: null,
+    base58Address: null,
+    bech32mAddress: null,
+    ...overrides,
+  }
+}
 
-    const sent = transferToPlatformTransaction(
-      transfer({ sender: OUR_IDENTITY, recipient: 'someone-else' }),
+describe('identityTransactionToPlatformTransaction', () => {
+  it('keeps a key update as a zero-credit transition by our identity', () => {
+    const row = identityTransactionToPlatformTransaction(identityTransaction(), OUR_IDENTITY, WALLET)
+
+    expect(row).toMatchObject({
+      hash: 'XXXX',
+      type: 'IDENTITY_UPDATE',
+      blockHeight: 1234,
+      status: 'SUCCESS',
+      gasCredits: 22_164_320n,
+      netCredits: 0n,
+      amountCredits: 0n,
+    })
+    expect(row.sender).toEqual([part(OUR_IDENTITY, 0n)])
+    expect(row.recipient).toEqual([])
+  })
+
+  it('names the other identity as sender on a transition paid to ours', () => {
+    const row = identityTransactionToPlatformTransaction(
+      identityTransaction({type: 'BATCH', batchType: 'DOCUMENT_TRANSFER', owner: {identifier: 'OTHER'}}),
       OUR_IDENTITY,
       WALLET,
     )
-    expect(sent.netCredits).toBe(-1_000_000_000n)
-    expect(sent.sender).toEqual([part(OUR_IDENTITY, 1_000_000_000n)])
-    expect(sent.recipient).toEqual([part('someone-else', 1_000_000_000n)])
+
+    expect(row.type).toBe('DOCUMENT_TRANSFER')
+    expect(row.sender).toEqual([part('OTHER', 0n)])
+    expect(row.recipient).toEqual([part(OUR_IDENTITY, 0n)])
   })
 
-  it('reports no block height, which the endpoint omits, but keeps the status it sends', () => {
-    const row = transferToPlatformTransaction(transfer({status: 'SUCCESS'}), OUR_IDENTITY, WALLET)
-    expect(row.blockHeight).toBeNull()
-    expect(row.status).toBe('SUCCESS')
-    expect(transferToPlatformTransaction(transfer(), OUR_IDENTITY, WALLET).status).toBeNull()
+  it('names the action inside a batch as the transition type', () => {
+    const row = identityTransactionToPlatformTransaction(
+      identityTransaction({type: 'BATCH', batchType: 'DOCUMENT_CREATE'}),
+      OUR_IDENTITY,
+      WALLET,
+    )
+
+    expect(row.type).toBe('DOCUMENT_CREATE')
+  })
+
+  it('signs credit movements from the owner and the transition type', () => {
+    const received = identityTransactionToPlatformTransaction(
+      identityTransaction({type: 'IDENTITY_CREATE', amount: '1000000000'}),
+      OUR_IDENTITY,
+      WALLET,
+    )
+    expect(received.netCredits).toBe(1_000_000_000n)
+    expect(received.sender).toEqual([])
+    expect(received.recipient).toEqual([part(OUR_IDENTITY, 1_000_000_000n)])
+
+    const sent = identityTransactionToPlatformTransaction(
+      identityTransaction({type: 'IDENTITY_CREDIT_TRANSFER', amount: '500'}),
+      OUR_IDENTITY,
+      WALLET,
+    )
+    expect(sent.netCredits).toBe(-500n)
+    expect(sent.sender).toEqual([part(OUR_IDENTITY, 500n)])
+    expect(sent.recipient).toEqual([])
+
+    const incoming = identityTransactionToPlatformTransaction(
+      identityTransaction({
+        type: 'IDENTITY_CREDIT_TRANSFER',
+        amount: '700',
+        owner: {identifier: 'ExternalSenderIdentity'},
+      }),
+      OUR_IDENTITY,
+      WALLET,
+    )
+    expect(incoming.netCredits).toBe(700n)
+    expect(incoming.sender).toEqual([part('ExternalSenderIdentity', 700n)])
+    expect(incoming.recipient).toEqual([part(OUR_IDENTITY, 700n)])
   })
 })
 
@@ -170,8 +227,11 @@ describe('mergePlatformTransactions', () => {
         transition({ hash, type: 'IDENTITY_TOP_UP_FROM_ADDRESSES', amount: '-1000000000' }),
         WALLET,
       ),
-      transferToPlatformTransaction(
-        transfer({ txHash: hash, type: 'IDENTITY_TOP_UP_FROM_ADDRESSES', amount: '1000000000' }),
+      identityTransactionToPlatformTransaction(
+        identityTransaction({
+          hash, type: 'IDENTITY_TOP_UP_FROM_ADDRESSES', amount: '1000000000',
+          timestamp: '2025-01-12T08:07:25.094Z', gasUsed: 120337200,
+        }),
         OUR_IDENTITY,
         WALLET,
       ),
@@ -190,15 +250,18 @@ describe('mergePlatformTransactions', () => {
     const hash = 'IIII'
     const merged = mergePlatformTransactions([
       addressTransitionToPlatformTransaction(transition({ hash, incoming: true, amount: '900' }), WALLET),
-      transferToPlatformTransaction(
-        transfer({ txHash: hash, amount: '900', sender: 'ExternalSenderIdentity', recipient: OUR_IDENTITY }),
+      identityTransactionToPlatformTransaction(
+        identityTransaction({
+          hash, type: 'IDENTITY_CREDIT_TRANSFER', amount: '900',
+          timestamp: '2025-01-12T08:07:25.094Z', owner: {identifier: 'ExternalSenderIdentity'},
+        }),
         OUR_IDENTITY,
         WALLET,
       ),
     ])
     expect(merged[0].sender).toEqual([part('ExternalSenderIdentity', 900n)])
     // Both walks named a participant this transition paid: our address, and the
-    // identity the transfer endpoint reports.
+    // identity the transactions endpoint reports.
     expect(merged[0].recipient).toEqual([part(OUR_ADDRESS, 900n), part(OUR_IDENTITY, 900n)])
   })
 
@@ -238,7 +301,13 @@ describe('mergePlatformTransactions', () => {
     const hash = 'JJJJ'
     const merged = mergePlatformTransactions([
       addressTransitionToPlatformTransaction(transition({ hash, amount: '-900' }), WALLET),
-      transferToPlatformTransaction(transfer({ txHash: hash, amount: '900' }), OUR_IDENTITY, WALLET),
+      identityTransactionToPlatformTransaction(
+        identityTransaction({
+          hash, type: 'IDENTITY_CREATE', amount: '900', timestamp: '2025-01-12T08:07:25.094Z',
+        }),
+        OUR_IDENTITY,
+        WALLET,
+      ),
     ])
     expect(merged[0].amountCredits).toBe(900n)
   })
@@ -247,7 +316,14 @@ describe('mergePlatformTransactions', () => {
     const hash = 'FFFF'
     const merged = mergePlatformTransactions([
       addressTransitionToPlatformTransaction(transition({ hash, gasUsed: 500 }), WALLET),
-      transferToPlatformTransaction(transfer({ txHash: hash, gasUsed: 500 }), OUR_IDENTITY, WALLET),
+      identityTransactionToPlatformTransaction(
+        identityTransaction({
+          hash, type: 'IDENTITY_CREATE', amount: '1000000000', gasUsed: 500,
+          timestamp: '2025-01-12T08:07:25.094Z',
+        }),
+        OUR_IDENTITY,
+        WALLET,
+      ),
     ])
     expect(merged[0].gasCredits).toBe(500n)
   })
@@ -255,7 +331,14 @@ describe('mergePlatformTransactions', () => {
   it('takes the block height and status from whichever side reports them', () => {
     const hash = 'GGGG'
     const merged = mergePlatformTransactions([
-      transferToPlatformTransaction(transfer({ txHash: hash }), OUR_IDENTITY, WALLET),
+      identityTransactionToPlatformTransaction(
+        identityTransaction({
+          hash, type: 'IDENTITY_CREATE', amount: '1000000000', blockHeight: null, status: null,
+          timestamp: '2025-01-12T08:07:25.094Z',
+        }),
+        OUR_IDENTITY,
+        WALLET,
+      ),
       addressTransitionToPlatformTransaction(transition({ hash, blockHeight: 999, status: 'SUCCESS' }), WALLET),
     ])
     expect(merged[0].blockHeight).toBe(999)

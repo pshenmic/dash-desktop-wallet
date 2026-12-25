@@ -9,7 +9,7 @@ export class CheckMasternodeKeyHandler {
     this.masternodes = masternodes
   }
 
-  handle = async (_event: IpcMainInvokeEvent, walletId: string, role: MasternodeKeyChain, privateKey: string): Promise<NetworkMasternode[] | null> => {
-    return this.masternodes.checkKey(walletId, role, privateKey)
+  handle = async (_event: IpcMainInvokeEvent, walletId: string, role: MasternodeKeyChain, key: string): Promise<NetworkMasternode[] | null> => {
+    return this.masternodes.checkKey(walletId, role, key)
   }
 }

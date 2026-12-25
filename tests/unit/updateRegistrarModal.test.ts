@@ -146,6 +146,7 @@ function makeNode(overrides: Partial<MasternodeDto> = {}): MasternodeDto {
     collateralVout: 0,
     collateralAddress: collateralAddr,
     serviceAddress: '45.67.89.10:19999',
+    countryCode: null,
     payeeAddress: payeeAddr,
     ownerAddress: ownerAddr,
     votingAddress: votingAddr,
