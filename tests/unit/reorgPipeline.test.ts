@@ -266,7 +266,9 @@ describe('WalletSyncService reorg persistence', () => {
     }
 
     const walletDAO = {getWalletById: vi.fn().mockResolvedValue({walletId: WALLET, network: 'testnet'})}
-    service = new WalletSyncService(walletDAO as never, {} as never, transactionDAO as never, Preferences.default())
+    const preferences = Preferences.default()
+    preferences.general.connectionType = 'p2p'
+    service = new WalletSyncService(walletDAO as never, {} as never, transactionDAO as never, preferences)
   })
 
   afterEach(() => {
@@ -349,7 +351,9 @@ describe('WalletSyncService incoming mempool tx', () => {
       getInitialScanComplete: vi.fn().mockResolvedValue(false),
     }
     const walletDAO = {getWalletById: vi.fn().mockResolvedValue({walletId: WALLET, network: 'testnet'})}
-    service = new WalletSyncService(walletDAO as never, {} as never, transactionDAO as never, Preferences.default())
+    const preferences = Preferences.default()
+    preferences.general.connectionType = 'p2p'
+    service = new WalletSyncService(walletDAO as never, {} as never, transactionDAO as never, preferences)
   })
 
   // Lock arming and rebroadcast both no-op without a child, which in production

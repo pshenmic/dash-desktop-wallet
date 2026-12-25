@@ -11,7 +11,7 @@ import {
   UNKNOWN_MASTERNODE_TYPE,
 } from '../constants/chain'
 import {DerivedAddress} from '../types/AddressWindow'
-import {DashscanMasternode} from '../types/Dashscan'
+import {DashscanDeployment, DashscanMasternode} from '../types/Dashscan'
 import {CoreSpendSource, ListedUtxo, SelectableUtxo} from '../types/CoinSelection'
 import {
   ImportedMasternodeKey,
@@ -485,4 +485,33 @@ export function ownedMasternodes(
       || ownedAddresses.has(node.votingAddress)
       || node.importedRoles.length > 0
       || matched.has(node.proTxHash))
+}
+
+// The evonode DAPI urls rpc mode gets from the indexer, which carries no list
+// the wallet can prove against its own chain.
+export function dashscanEvonodeDapiUrls(rows: DashscanMasternode[]): string[] {
+  const urls = rows.flatMap(row => {
+    if ((row.type ?? '').toLowerCase() !== 'evo' || row.status !== 'ENABLED' || row.platformHTTPPort == null) return []
+    const host = row.address == null ? null : serviceHost(row.address)
+    return host == null ? [] : [`https://${host.includes(':') ? `[${host}]` : host}:${row.platformHTTPPort}`]
+  })
+  return [...new Set(urls)].sort()
+}
+
+export function dashscanV24Active(deployments: DashscanDeployment[]): boolean {
+  const v24 = deployments.find(({id}) => id === 'v24')
+  if (v24?.active != null) return v24.active
+  return v24?.status === 'active'
+}
+
+// Core reports a service address as host:port, a bracketed IPv6 host included.
+function serviceHost(address: string): string | null {
+  const value = address.trim()
+  if (value === '' || value === '[::]:0') return null
+  if (value.startsWith('[')) {
+    const end = value.indexOf(']')
+    return end > 1 ? value.slice(1, end) : null
+  }
+  const colon = value.lastIndexOf(':')
+  return colon > 0 ? value.slice(0, colon) : value
 }
