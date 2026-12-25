@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import {
   Button,
   HighlightedIdentifier,
@@ -35,6 +35,7 @@ import Alert from '@renderer/components/ui/Alert'
 import Checkbox from '@renderer/components/ui/Checkbox'
 import CopyButton from '@renderer/components/ui/CopyButton'
 import CopyableError from '@renderer/components/ui/CopyableError'
+import CountryFlag from '@renderer/components/ui/CountryFlag'
 import CustomBadge from '@renderer/components/ui/CustomBadge'
 import HashField from '@renderer/components/ui/HashField'
 import Modal from '@renderer/components/ui/Modal'
@@ -73,6 +74,7 @@ import {
 import { CHIP_ACTION, SURFACE_ROW } from '@renderer/constants/surfaces'
 import { AlertTone } from '@renderer/enums/AlertTone'
 import { ModalSize } from '@renderer/enums/ModalSize'
+import { useGeoInfo } from '@renderer/hooks/useGeoInfo'
 import type {
   MasternodeType,
   RegisterStepAddressesProps,
@@ -1041,6 +1043,10 @@ export function RegisterStepNetwork({
   const portInvalid = draft.serviceMode === 'now'
     && draft.servicePort.trim() !== ''
     && !isValidServicePort(draft.servicePort, network)
+  const geoIp = isValidServiceIp(draft.serviceIp) ? draft.serviceIp.trim() : ''
+  const geoAddresses = useMemo(() => (geoIp ? [geoIp] : []), [geoIp])
+  const geoInfo = useGeoInfo(geoAddresses)
+  const serviceCountryCode = geoIp ? geoInfo[geoIp] : null
 
   const handlePasteIp = (): void => {
     if (typeof navigator === 'undefined' || navigator.clipboard?.readText == null) return
@@ -1190,10 +1196,20 @@ export function RegisterStepNetwork({
 
         <div className={'grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_12rem]! gap-3'}>
           <div className={'flex min-w-0 flex-1 flex-col gap-2'}>
-            <span className={'text-xs font-semibold leading-[1.3] dash-text-default'}>
-              {REGISTER_WIZARD_COPY.serviceIpLabel}{' '}
-              <span className={'text-dash-primary-dark-blue/48 dark:text-white/48'}>{REGISTER_WIZARD_COPY.optionalTag}</span>
-            </span>
+            <div className={'flex items-center justify-between gap-2'}>
+              <span className={'text-xs font-semibold leading-[1.3] dash-text-default'}>
+                {REGISTER_WIZARD_COPY.serviceIpLabel}{' '}
+                <span className={'text-dash-primary-dark-blue/48 dark:text-white/48'}>{REGISTER_WIZARD_COPY.optionalTag}</span>
+              </span>
+              {serviceCountryCode && (
+                <CountryFlag
+                  code={serviceCountryCode}
+                  size={'sm'}
+                  showLabel
+                  className={'shrink-0 text-xs font-medium text-dash-primary-dark-blue/70 dark:text-white/70'}
+                />
+              )}
+            </div>
             <div className={`${REGISTER_WIZARD_PANEL_CLASSES.fieldBox} flex items-center justify-between gap-2 ${ipInvalid ? REGISTER_WIZARD_PANEL_CLASSES.fieldBoxInvalid : ''}`}>
               <input
                 type={'text'}

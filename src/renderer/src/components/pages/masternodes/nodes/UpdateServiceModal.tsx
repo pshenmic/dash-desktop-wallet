@@ -4,11 +4,13 @@ import type { MasternodeUpdateResult } from '@renderer/api/types'
 import { HighlightedIdentifier, Text } from '@renderer/components/dash-ui-kit-extended'
 import SignedActionModal from '@renderer/components/modal/SignedActionModal'
 import RecipientInput from '@renderer/components/pages/transfer/RecipientInput'
+import CountryFlag from '@renderer/components/ui/CountryFlag'
 import { DASH_UNIT } from '@renderer/constants/balance'
 import {
   MASTERNODE_OPERATOR_PAYOUT_RECIPIENT_COPY,
   MASTERNODE_YOUR_ADDRESSES_HEADING,
 } from '@renderer/constants/masternodeAddresses'
+import { OPERATOR_PAYOUT_ADDRESS_LABEL } from '@renderer/constants/masternodeKeys'
 import { REGISTER_MASTERNODE_COPY, UPDATE_SERVICE_COPY } from '@renderer/constants/masternodeNodes'
 import {
   MAINNET_PLATFORM_HTTP_PORT,
@@ -19,6 +21,8 @@ import {
 } from '@renderer/constants/masternodes'
 import { SURFACE_SECTION } from '@renderer/constants/surfaces'
 import { useAuth } from '@renderer/contexts/AuthContext'
+import { refreshAddresses, useWalletAddressSet } from '@renderer/hooks/useAdresses'
+import { useGeoInfo } from '@renderer/hooks/useGeoInfo'
 import { refreshMasternodes } from '@renderer/hooks/useMasternodes'
 import { useWalletAddressOptions } from '@renderer/hooks/useWalletAddressOptions'
 import { refreshBalance } from '@renderer/hooks/useWalletBalance'
@@ -30,8 +34,11 @@ import {
   buildServiceUpdate,
   isPlatformPortInvalid,
   isValidPlatformNodeId,
+  isValidServiceIp,
+  splitIpPortInput,
   validateServiceEndpoint,
 } from '@renderer/utils/masternodeActions'
+import { shouldAssignOperatorPayoutLabel } from '@renderer/utils/masternodeKeyDetection'
 import MasternodeFieldInput from './MasternodeFieldInput'
 
 export default function UpdateServiceModal({
@@ -42,8 +49,10 @@ export default function UpdateServiceModal({
 }: UpdateServiceModalProps): React.JSX.Element {
   const { status } = useAuth()
   const network = status?.network ?? null
+  const walletAddresses = useWalletAddressSet(open ? walletId : undefined)
   const {
     options: addressOptions,
+    labelsByAddress,
     badgeFor,
     loading: addressesLoading,
     err: addressesError,
@@ -62,6 +71,12 @@ export default function UpdateServiceModal({
   )
   const [touched, setTouched] = useState(false)
 
+  const parsedHost = splitIpPortInput(serviceAddress).ip.trim()
+  const geoIp = isValidServiceIp(parsedHost) ? parsedHost : ''
+  const geoAddresses = useMemo(() => (geoIp ? [geoIp] : []), [geoIp])
+  const geoInfo = useGeoInfo(geoAddresses)
+  const serviceCountryCode = geoIp ? geoInfo[geoIp] : null
+
   const { dto, error } = useMemo(
     () => buildServiceUpdate({
       type: node.type,
@@ -77,6 +92,16 @@ export default function UpdateServiceModal({
 
   const run = async (password: string): Promise<MasternodeUpdateResult> => {
     const result = await API.updateMasternodeService(walletId, node.proTxHash, dto!, password)
+    const payoutAddress = dto?.operatorPayoutAddress?.trim() ?? ''
+    if (payoutAddress !== '' && walletAddresses.has(payoutAddress)) {
+      const existingLabel = labelsByAddress.get(payoutAddress) ?? ''
+      if (shouldAssignOperatorPayoutLabel(existingLabel)) {
+        try {
+          await API.setAddressLabel(walletId, payoutAddress, OPERATOR_PAYOUT_ADDRESS_LABEL)
+          await refreshAddresses(walletId)
+        } catch {}
+      }
+    }
     void refreshMasternodes(walletId)
     void refreshBalance(walletId)
     return result
@@ -85,7 +110,17 @@ export default function UpdateServiceModal({
   const editContent = (
     <div className={'mt-4 flex flex-col gap-3'}>
       <div className={'flex flex-col gap-1.5'}>
-        <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{UPDATE_SERVICE_COPY.serviceLabel}</Text>
+        <div className={'flex items-center justify-between gap-2'}>
+          <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{UPDATE_SERVICE_COPY.serviceLabel}</Text>
+          {serviceCountryCode && (
+            <CountryFlag
+              code={serviceCountryCode}
+              size={'sm'}
+              showLabel
+              className={'shrink-0 text-xs font-medium text-dash-primary-dark-blue/70 dark:text-white/70'}
+            />
+          )}
+        </div>
         <MasternodeFieldInput
           value={serviceAddress}
           onChange={value => { setTouched(true); setServiceAddress(value) }}
