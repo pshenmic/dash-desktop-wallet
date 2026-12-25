@@ -65,6 +65,16 @@ describe('dashscanToWalletTransactions', () => {
     expect(result.address).toBe(OURS)
   })
 
+  it('carries the Dashscan transaction type through, including null', () => {
+    const [classic] = dashscanToWalletTransactions([tx()], 'w1', [OURS])
+    const [unlock] = dashscanToWalletTransactions([tx({type: 'ASSET_UNLOCK'})], 'w1', [OURS])
+    const [unknown] = dashscanToWalletTransactions([tx({type: null})], 'w1', [OURS])
+
+    expect(classic.type).toBe('CLASSIC')
+    expect(unlock.type).toBe('ASSET_UNLOCK')
+    expect(unknown.type).toBeNull()
+  })
+
   it('reads an incoming payment from the owned output', () => {
     const [result] = dashscanToWalletTransactions([tx()], 'w1', [THEIRS])
 

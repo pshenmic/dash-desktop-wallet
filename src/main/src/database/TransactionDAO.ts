@@ -11,6 +11,7 @@ import {PendingTx} from '../types/PendingTx'
 import {COINBASE_PREV_TXID} from '../constants/chain'
 import {INSERT_CHUNK_SIZE, SELECT_CHUNK_SIZE} from '../constants/database'
 import {chunk} from '../utils/chunk'
+import {coreTransactionType} from '../utils/transactionType'
 import {Logger} from '../utils/logger'
 
 const log = new Logger('walletSync')
@@ -633,6 +634,7 @@ export class TransactionDAO {
         't.chainlocked as t_chainlocked',
         't.is_local as t_is_local',
         this.knex.raw('length(t.raw) as t_size'),
+        this.knex.raw('substr(t.raw, 1, 4) as t_raw_header'),
         'o.vout as o_vout',
         'o.address as o_address',
         'o.satoshis as o_satoshis',
@@ -700,12 +702,13 @@ async function abandonWithinTrx(trx: Knex.Transaction, walletId: string, txid: s
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function shapeRowsToTransactions(rows: any[], walletId: string): Transaction[] {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const byTxid = new Map<string, {blockHeight: number; blockTime: number; firstSeenAt: number | null; size: number; instantLocked: boolean; chainlocked: boolean; isLocal: boolean; outputs: Map<number, any>; inputs: Map<number, any>}>()
+  const byTxid = new Map<string, {type: string | null; blockHeight: number; blockTime: number; firstSeenAt: number | null; size: number; instantLocked: boolean; chainlocked: boolean; isLocal: boolean; outputs: Map<number, any>; inputs: Map<number, any>}>()
 
   for (const row of rows) {
     let acc = byTxid.get(row.t_txid)
     if (!acc) {
       acc = {
+        type: coreTransactionType(row.t_raw_header),
         blockHeight: row.t_block_height,
         blockTime: row.t_block_time,
         firstSeenAt: row.t_first_seen_at ?? null,
@@ -766,6 +769,7 @@ function shapeRowsToTransactions(rows: any[], walletId: string): Transaction[] {
 
     out.push({
       address: primaryAddress,
+      type: acc.type,
       direction,
       inAmount: ourInputsTotal,
       outAmount: ourOutputsTotal,

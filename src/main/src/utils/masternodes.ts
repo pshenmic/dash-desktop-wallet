@@ -56,7 +56,8 @@ export function networkMasternode(row: DashscanMasternode): NetworkMasternode {
     collateralVout: collateralVout == null ? null : Number(collateralVout),
     collateralAddress: row.collateralAddress === 'UNKNOWN' ? null : row.collateralAddress,
     serviceAddress: row.address,
-    payeeAddress: shared ? null : row.payee,
+    countryCode: row.geoIpInfo?.countryCode ?? null,
+    payeeAddress: row.payee,
     // A shared registration has no top-level owner key.
     ownerAddress: shared ? null : owners[0] ?? null,
     votingAddress: row.votingAddress,
@@ -194,7 +195,11 @@ export function pendingRegistrationConflict(
 
 // Shared registrations the wallet has seen before the network list carries
 // their share table, so their shares can still be matched to wallet keys.
-export function localSharedRegistrations(rawTxs: Uint8Array[], network: Network): NetworkMasternode[] {
+export function localSharedRegistrations(
+  rawTxs: Uint8Array[],
+  network: Network,
+  countryCode: (serviceAddress: string | null) => string | null = () => null,
+): NetworkMasternode[] {
   const registrations: NetworkMasternode[] = []
   const sdkNetwork = sdkUtils.networkValueToEnumValue(network)
   for (const raw of rawTxs) {
@@ -208,6 +213,7 @@ export function localSharedRegistrations(rawTxs: Uint8Array[], network: Network)
       const proTxHash = tx.hash()
       const internal = !payload.hasExternalCollateral()
       const {txId, vOut} = payload.collateralOutpoint
+      const serviceAddress = payload.ipAddress == null ? null : `${payload.ipAddress}:${payload.port}`
       registrations.push({
         proTxHash,
         type: payload.type === MASTERNODE_TYPE_CODE.Evo ? 'Evo' : 'Regular',
@@ -216,7 +222,8 @@ export function localSharedRegistrations(rawTxs: Uint8Array[], network: Network)
         collateralTxid: internal ? proTxHash : txId,
         collateralVout: vOut,
         collateralAddress: internal ? tx.outputs[vOut]?.getAddress(sdkNetwork) ?? null : null,
-        serviceAddress: payload.ipAddress == null ? null : `${payload.ipAddress}:${payload.port}`,
+        serviceAddress,
+        countryCode: countryCode(serviceAddress),
         payeeAddress: null,
         ownerAddress: null,
         votingAddress: payload.getVotingAddress(sdkNetwork),
@@ -396,6 +403,7 @@ export function storedMasternodes(stored: MasternodeCollateral[]): Masternode[] 
     collateralVout: vout,
     collateralAddress: null,
     serviceAddress: null,
+    countryCode: null,
     payeeAddress: null,
     ownerAddress: null,
     votingAddress: '',

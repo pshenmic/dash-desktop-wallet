@@ -1,6 +1,6 @@
 import {
   PlatformExplorerAddressTransition,
-  PlatformExplorerTransfer,
+  PlatformExplorerIdentityTransaction,
   PlatformExplorerTransition,
 } from '../types/PlatformExplorer'
 import {
@@ -58,28 +58,49 @@ export function transitionToHeader(row: PlatformExplorerTransition): TransitionH
   }
 }
 
-export function transferToPlatformTransaction(
-  row: PlatformExplorerTransfer,
+export const identityTransactionsSource = (identifier: string): string => `${identifier}:transactions`
+
+export function identityTransactionToPlatformTransaction(
+  row: PlatformExplorerIdentityTransaction,
   identifier: string,
   walletId: string,
 ): PlatformTransaction {
-  const amount = row.amount == null ? 0n : BigInt(row.amount)
-  const received = row.recipient === identifier ? amount : 0n
-  const sent = row.sender === identifier ? amount : 0n
-
-  return {
+  const owner = row.owner?.identifier ?? null
+  const otherOwner = owner != null && owner !== identifier
+  const type = row.type === 'BATCH' && row.batchType != null ? row.batchType : row.type
+  const base = {
     walletId,
-    hash: row.txHash,
-    type: row.type,
+    hash: row.hash,
+    type,
     date: transitionDate(row.timestamp),
-    blockHeight: null,
-    status: row.status,
+    blockHeight: row.blockHeight,
+    status: transitionStatus(row.status),
     error: row.error,
     gasCredits: BigInt(row.gasUsed ?? 0),
-    netCredits: received - sent,
+  }
+
+  if (row.amount == null) {
+    return {
+      ...base,
+      netCredits: 0n,
+      amountCredits: 0n,
+      sender: [{source: owner ?? identifier, amount: 0n}],
+      recipient: otherOwner ? [{source: identifier, amount: 0n}] : [],
+    }
+  }
+
+  const amount = BigInt(row.amount)
+  const funding = row.type.startsWith('IDENTITY_CREATE') || row.type.startsWith('IDENTITY_TOP_UP')
+  const incoming = otherOwner || (owner === identifier && funding)
+
+  return {
+    ...base,
+    netCredits: incoming ? amount : -amount,
     amountCredits: amount,
-    sender: row.sender == null ? [] : [{source: row.sender, amount}],
-    recipient: row.recipient == null ? [] : [{source: row.recipient, amount}],
+    sender: incoming
+      ? otherOwner ? [{source: owner, amount}] : []
+      : [{source: identifier, amount}],
+    recipient: incoming ? [{source: identifier, amount}] : [],
   }
 }
 

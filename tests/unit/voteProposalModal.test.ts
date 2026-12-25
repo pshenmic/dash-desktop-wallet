@@ -84,6 +84,7 @@ const sampleNode: MasternodeDto = {
   collateralVout: 0,
   collateralAddress: 'Xcollateral',
   serviceAddress: '203.0.113.10:9999',
+  countryCode: null,
   payeeAddress: 'Xpayee',
   ownerAddress: 'Xowner',
   votingAddress: 'Xvoting',

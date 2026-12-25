@@ -132,7 +132,7 @@ beforeEach(() => {
   harness.error.mockReset()
   harness.settings = {
     configuredMode: 'dynamic',
-    activeNodes: [{dapiUrl: firstUrl, proTxHash: null, pingMs: 20, driveVersion: '2.0.0', blockHeight: 123n, error: null}],
+    activeNodes: [{dapiUrl: firstUrl, proTxHash: null, pingMs: 20, driveVersion: '2.0.0', blockHeight: 123n, error: null, countryCode: null}],
     staticNodes: [firstUrl, secondUrl],
     hasStaticNodes: true,
     loading: false,
@@ -180,6 +180,7 @@ describe('Platform node list editing', () => {
         driveVersion: null,
         blockHeight: null,
         error: probeError,
+        countryCode: null,
       }],
     }
     const tree = render()

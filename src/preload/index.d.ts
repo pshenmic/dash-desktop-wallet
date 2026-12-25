@@ -188,6 +188,7 @@ interface NetworkMasternodeDTO {
   collateralVout: number | null
   collateralAddress: string | null
   serviceAddress: string | null
+  countryCode: string | null
   payeeAddress: string | null
   ownerAddress: string | null
   votingAddress: string
@@ -211,6 +212,7 @@ interface MasternodeDTO {
   collateralVout: number | null
   collateralAddress: string | null
   serviceAddress: string | null
+  countryCode: string | null
   payeeAddress: string | null
   ownerAddress: string | null
   votingAddress: string
@@ -228,6 +230,30 @@ interface MasternodeDTO {
   registeredHeight: number | null
   isShared: boolean | null
   shares: OwnedMasternodeShareDTO[] | null
+}
+
+// Mirrors MasternodeStats in src/main/src/types/Masternode.
+interface MasternodeStatsDTO {
+  total: number
+  regular: number
+  evo: number
+  enabled: number
+  banned: number
+  regularApyPercent: number | null
+  evoApyPercent: number | null
+  payoutIntervalBlocks: number | null
+  payoutIntervalSeconds: number | null
+  walletRewardsDuffs: bigint
+  walletRewardCount: number
+  walletLastRewardTime: number | null
+  walletLastRewardBlock: number | null
+}
+
+// Mirrors MasternodeHistory in src/main/src/types/Masternode.
+interface MasternodeHistoryDTO {
+  proTxHash: string
+  payouts: {txid: string; blockHeight: number; time: number; amountDuffs: bigint}[]
+  providerTransactions: {txid: string; type: string; blockHeight: number; time: number}[]
 }
 
 interface PaymentRequestDTO {
@@ -397,6 +423,7 @@ interface TransactionOutputDTO {
 
 interface TransactionDTO {
   address: string
+  type: string | null
   direction: number
   inAmount: bigint
   outAmount: bigint
@@ -468,12 +495,14 @@ declare global {
       getBalance: (address: string | string[], network: Network) => Promise<unknown>
       getIdentities: (walletId: string) => Promise<unknown>
       getMasternodes: (walletId: string) => Promise<MasternodeDTO[] | null>
+      getMasternodeStats: (walletId: string) => Promise<MasternodeStatsDTO | null>
+      getMasternodeHistory: (walletId: string, proTxHash: string) => Promise<MasternodeHistoryDTO | null>
       getMasternodeIdentities: (walletId: string) => Promise<MasternodeIdentityInfoDTO[]>
       getMasternodeCollaterals: (walletId: string) => Promise<MasternodeCollateralDTO[]>
       getImportedMasternodeKeys: (walletId: string) => Promise<ImportedMasternodeKeyDTO[]>
       getUnmatchedImportedMasternodeKeys: (walletId: string) => Promise<ImportedMasternodeKeyDTO[] | null>
-      checkMasternodeKey: (walletId: string, role: MasternodeKeyRole, privateKey: string) => Promise<NetworkMasternodeDTO[] | null>
-      importMasternodeKey: (walletId: string, role: MasternodeKeyRole, privateKey: string, password?: string) => Promise<MasternodeDTO[] | null>
+      checkMasternodeKey: (walletId: string, role: MasternodeKeyRole, key: string) => Promise<NetworkMasternodeDTO[] | null>
+      importMasternodeKey: (walletId: string, role: MasternodeKeyRole, key: string, password?: string) => Promise<MasternodeDTO[] | null>
       removeMasternodeKey: (walletId: string, key: ImportedMasternodeKeyDTO) => Promise<void>
       signAndBroadcastMasternodeRegistration: (walletId: string, unsignedHex: string, password: string) => Promise<MasternodeRegistrationResultDTO>
       previewMasternodeRegistration: (walletId: string, registration: MasternodeRegistrationDTO) => Promise<MasternodeRegistrationPreviewDTO>
@@ -482,6 +511,7 @@ declare global {
       updateMasternodeRegistrar: (walletId: string, proTxHash: string, update: MasternodeRegistrarUpdateDTO, password: string) => Promise<MasternodeUpdateResultDTO>
       updateMasternodeService: (walletId: string, proTxHash: string, update: MasternodeServiceUpdateDTO, password: string) => Promise<MasternodeUpdateResultDTO>
       revokeMasternode: (walletId: string, proTxHash: string, reason: RevocationReasonDTO, password: string) => Promise<MasternodeUpdateResultDTO>
+      dissolveSharedMasternode: (walletId: string, proTxHash: string, password: string) => Promise<MasternodeUpdateResultDTO>
       getGovernanceProposals: (walletId: string) => Promise<ProposalDTO[] | null>
       refreshGovernance: (walletId: string, proposalHash?: string) => Promise<void>
       getProposalTally: (walletId: string, proposalHash: string) => Promise<ProposalTallyDTO | null>
@@ -535,6 +565,7 @@ declare global {
       getCollectMetrics: () => Promise<boolean>
       setCollectMetrics: (collectMetrics: boolean) => Promise<void>
       getConnectedPeers: () => Promise<unknown>
+      getGeoInfo: (addresses: string[]) => Promise<Record<string, string | null>>
       setPeerMode: (mode: 'dynamic' | 'static') => Promise<void>
       pushStaticPeer: (network: Network, peer: string) => Promise<unknown>
       removeStaticPeer: (network: Network, peer: string) => Promise<unknown>

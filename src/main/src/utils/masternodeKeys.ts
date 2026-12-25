@@ -1,12 +1,14 @@
 import {bls12_381} from '@noble/curves/bls12-381.js'
 import {bytesToHex, hexToBytes} from '@noble/hashes/utils.js'
 import {HDKey} from '@scure/bip32'
-import {bls, PrivateKey} from 'dash-core-sdk'
+import {secp256k1} from '@noble/curves/secp256k1.js'
+import {bls, PrivateKey, utils as sdkUtils} from 'dash-core-sdk'
 import {KeyPairController} from 'dash-platform-sdk/src/keyPair/index.js'
 import {
   COIN_TYPE,
   HD_VERSIONS,
   MASTERNODE_FEATURE,
+  MASTERNODE_KEY_CHAINS,
   MASTERNODE_KEY_MAX_INDEX,
   MASTERNODE_KEY_ROLE,
   MASTERNODE_KEY_WINDOW,
@@ -73,6 +75,39 @@ export function masternodeKeyDeriver(keys: MasternodeKeys, network: Network, cha
 export function ownerScanLimit(usedIndexes: number[]): number {
   const highest = usedIndexes.length === 0 ? -1 : Math.max(...usedIndexes)
   return Math.min(MASTERNODE_KEY_MAX_INDEX, Math.max(highest + MASTERNODE_KEY_WINDOW.gapLimit, MASTERNODE_KEY_WINDOW.gapLimit - 1))
+}
+
+// A pasted private key, owner/voting address or public key, or operator BLS
+// public key, resolved to the identifier the list is searched by.
+export function parseMasternodeKey(role: MasternodeKeyChain, input: string, network: Network): {publicKey: string; secret: string | null} {
+  if (!MASTERNODE_KEY_CHAINS.includes(role)) throw new Error(`Unknown masternode key role: ${role}`)
+  const value = input.trim()
+  if (role === 'operator') {
+    if (!/^[0-9a-fA-F]{96}$/.test(value)) return {publicKey: masternodePublicKey(role, value, network), secret: value}
+    try {
+      return {publicKey: bytesToHex(bls.toBasicPublicKey(hexToBytes(value))), secret: null}
+    } catch {
+      return {publicKey: requireBasicOperatorKey(value), secret: null}
+    }
+  }
+
+  let addressHash: Uint8Array | undefined
+  try { addressHash = sdkUtils.addressToPublicKeyHash(value) } catch {}
+  if (addressHash?.byteLength === 20) {
+    if (sdkUtils.publicKeyHashToAddress(addressHash, network) !== value) {
+      throw new Error(`Not a ${network} address: ${value}`)
+    }
+    return {publicKey: value, secret: null}
+  }
+
+  if (/^(?:[0-9a-fA-F]{66}|[0-9a-fA-F]{130})$/.test(value)) {
+    try {
+      const bytes = hexToBytes(value)
+      secp256k1.Point.fromBytes(bytes)
+      return {publicKey: sdkUtils.publicKeyHashToAddress(sdkUtils.SHA256RIPEMD160(bytes), network), secret: null}
+    } catch {}
+  }
+  return {publicKey: masternodePublicKey(role, value, network), secret: value}
 }
 
 // An imported provider key in the form the list is searched by: an owner or

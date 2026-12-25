@@ -330,6 +330,7 @@ export interface NetworkMasternodeDto {
   collateralVout: number | null
   collateralAddress: string | null
   serviceAddress: string | null
+  countryCode: string | null
   payeeAddress: string | null
   ownerAddress: string | null
   votingAddress: string
@@ -361,6 +362,7 @@ export interface MasternodeDto {
   collateralVout: number | null
   collateralAddress: string | null
   serviceAddress: string | null
+  countryCode: string | null
   payeeAddress: string | null
   ownerAddress: string | null
   votingAddress: string
@@ -378,6 +380,30 @@ export interface MasternodeDto {
   registeredHeight: number | null
   isShared: boolean | null
   shares: OwnedMasternodeShareDto[] | null
+}
+
+// getMasternodeStats: null while the provider cannot give the network list.
+export interface MasternodeStatsDto {
+  total: number
+  regular: number
+  evo: number
+  enabled: number
+  banned: number
+  regularApyPercent: number | null
+  evoApyPercent: number | null
+  payoutIntervalBlocks: number | null
+  payoutIntervalSeconds: number | null
+  walletRewardsDuffs: bigint
+  walletRewardCount: number
+  walletLastRewardTime: number | null
+  walletLastRewardBlock: number | null
+}
+
+// getMasternodeHistory: null while the provider cannot give the network list.
+export interface MasternodeHistoryDto {
+  proTxHash: string
+  payouts: {txid: string; blockHeight: number; time: number; amountDuffs: bigint}[]
+  providerTransactions: {txid: string; type: string; blockHeight: number; time: number}[]
 }
 
 export type MasternodeIdentityRole = 'owner' | 'voter'
@@ -698,6 +724,7 @@ export interface PeerInfo {
   port: number
   userAgent: string | null
   pingMs: number | null
+  countryCode: string | null
 }
 
 export interface PeerOverridesJSON {
@@ -729,6 +756,7 @@ export interface DapiUrlStatus {
   driveVersion: string | null
   blockHeight: bigint | null
   error: string | null
+  countryCode: string | null
 }
 
 export interface PreferencesJSON {
@@ -805,6 +833,7 @@ export interface TransactionOutput {
 // getTransactions / getTransactionByHash
 export interface Transaction {
   address: string
+  type: string | null
   // -1 spent from this wallet, 1 received into it
   direction: number
   inAmount: bigint
@@ -839,7 +868,7 @@ export interface PlatformTransaction {
   type: string
   date: Date
   blockHeight: number | null
-  // Null on a row sourced from identity transfers, which report no status.
+  // Null while the block carrying the transition has not been indexed.
   status: 'SUCCESS' | 'FAIL' | null
   error: string | null
   gasCredits: bigint

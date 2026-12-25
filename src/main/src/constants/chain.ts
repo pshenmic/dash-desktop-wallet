@@ -15,8 +15,26 @@ export const MASTERNODE_TYPE_CODE: Record<MasternodeType, number> = {Regular: 0,
 // Core's shared_sign reports this when a registration has no early-exit cost.
 export const SHARED_REGISTRATION_NO_PENALTY_WARNING =
   'This registration has no early-exit penalty: any participant can dissolve without cost beyond the transaction fee.'
+// Dashscan's names for the transaction type field in the high 16 bits of the raw header.
+export const CORE_TRANSACTION_TYPE_NAMES: Record<number, string> = {
+  0: 'CLASSIC',
+  1: 'PROVIDER_REGISTRATION',
+  2: 'PROVIDER_UPDATE_SERVICE',
+  3: 'PROVIDER_UPDATE_REGISTRAR',
+  4: 'PROVIDER_UPDATE_REVOCATION',
+  5: 'COINBASE',
+  6: 'QUORUM_COMMITMENT',
+  7: 'MASTERNODE_HARD_FORK_SIGNAL',
+  8: 'ASSET_LOCK',
+  9: 'ASSET_UNLOCK',
+  10: 'PROVIDER_DISSOLVE',
+  11: 'PROVIDER_UPDATE_SHARE',
+  12: 'PROVIDER_UPDATE_SHARED_REGISTRAR',
+}
 // Basic-scheme BLS. Valid before and after v24; v3 (ExtNetInfo) only after it.
 export const PROTX_VERSION = 2
+export const PRO_DIS_TX_VERSION = 1
+export const EMPTY_COMPACT_SIGNATURE_HEX = '00'.repeat(65)
 // 100%, in the hundredths of a percent ProRegTx carries.
 export const MAX_OPERATOR_REWARD = 10_000
 // Core's mainnet ports. A mainnet masternode serves on exactly these; on any
