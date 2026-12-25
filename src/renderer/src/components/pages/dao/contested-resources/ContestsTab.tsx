@@ -15,12 +15,9 @@ import {
   CONTEST_SEGMENT_EMPTY,
   CONTEST_SEGMENT_LABELS,
   CONTEST_SORT_OPTIONS,
-  CONTEST_TABLE_GRID,
-  CONTEST_TABLE_HEADINGS,
   CONTESTS_TAB_COPY,
   ENDED_CONTEST_SORT_OPTIONS,
 } from '@renderer/constants/nameContests'
-import { SECTION_TABLE_HEADER, SECTION_TABLE_WRAPPER } from '@renderer/constants/sectionTable'
 import { AlertTone } from '@renderer/enums/AlertTone'
 import { ContestSegment, ContestSort } from '@renderer/enums/Masternodes'
 import { NoResultsTone } from '@renderer/enums/NoResultsTone'
@@ -90,7 +87,7 @@ export default function ContestsTab({
           onChange={onQueryChange}
           placeholder={CONTESTS_TAB_COPY.searchPlaceholder}
           ariaLabel={CONTESTS_TAB_COPY.searchLabel}
-          className={'w-full max-w-[22rem]'}
+          className={'w-full min-w-0 max-w-[21.25rem]'}
         />
         <DropdownField
           options={sortOptions}
@@ -110,7 +107,7 @@ export default function ContestsTab({
         className={'self-start flex-wrap'}
       />
       <div className={'flex flex-col gap-4'} aria-busy={showSkeleton}>
-        {showSkeleton && <ListSkeleton rows={6} rowClassName={'h-[3.625rem] rounded-[.875rem]'} />}
+        {showSkeleton && <ListSkeleton rows={6} rowClassName={'h-[3.875rem] rounded-xl'} className={'flex flex-col gap-2'} />}
         {!showSkeleton && filtered.length === 0 && (query.trim() === ''
           ? <NoResults noResults={CONTEST_SEGMENT_EMPTY[segment]} />
           : <NoResults
@@ -119,17 +116,10 @@ export default function ContestsTab({
             />
         )}
         {!showSkeleton && view.items.length > 0 && (
-          <div className={SECTION_TABLE_WRAPPER}>
-            <div className={'min-w-[34rem]'}>
-              <div className={`${SECTION_TABLE_HEADER} ${CONTEST_TABLE_GRID}`}>
-                {CONTEST_TABLE_HEADINGS.map(heading => (
-                  <Text key={heading} size={12} weight={'normal'} color={'brand'} opacity={50}>{heading}</Text>
-                ))}
-              </div>
-              {view.items.map(contest => (
-                <ContestTableRow key={contestKey(contest)} contest={contest} now={now} network={network} onOpen={onOpenContest} />
-              ))}
-            </div>
+          <div className={'flex flex-col gap-2'}>
+            {view.items.map(contest => (
+              <ContestTableRow key={contestKey(contest)} contest={contest} now={now} network={network} onOpen={onOpenContest} />
+            ))}
           </div>
         )}
         {showMoreVisible && <ShowMoreButton ref={sentinelRef} remaining={view.remaining} onClick={onShowMore} />}

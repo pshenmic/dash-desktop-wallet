@@ -6,6 +6,8 @@ import { ADDRESSES_SEARCH_COPY } from '../../src/renderer/src/constants/addresse
 import { SEARCH_CLEAR_LABEL } from '../../src/renderer/src/constants/listToolbar'
 import { ShieldedSyncPhase } from '../../src/renderer/src/enums/ShieldedSyncPhase'
 
+import type { MasternodeAddressRole } from '../../src/renderer/src/utils/masternodeAddressRoles'
+
 const harness = vi.hoisted(() => ({
   stateIndex: 0,
   states: [] as unknown[],
@@ -14,6 +16,7 @@ const harness = vi.hoisted(() => ({
   change: [] as WalletAddressDto[],
   platformAddresses: [] as PlatformAddressDto[],
   labelsByAddress: new Map<string, string>(),
+  mnRolesByAddress: new Map<string, MasternodeAddressRole[]>(),
   shieldedAddresses: null as string[] | null,
   shieldedChecking: false,
 }))
@@ -54,6 +57,10 @@ vi.mock('@renderer/hooks/useReceiveRequests', () => ({
   useReceiveRequests: () => ({ labelsByAddress: harness.labelsByAddress }),
 }))
 
+vi.mock('@renderer/hooks/useMasternodeAddressLabels', () => ({
+  useMasternodeAddressLabels: () => harness.mnRolesByAddress,
+}))
+
 vi.mock('@renderer/hooks/useShieldedAddresses', () => ({
   useShieldedAddresses: () => ({ addresses: harness.shieldedAddresses, loading: harness.shieldedChecking }),
   setShieldedAddresses: vi.fn(),
@@ -92,11 +99,11 @@ vi.mock('@renderer/components/ui/PageTabs', () => ({
     items,
     value,
   }: {
-    items: Array<{ value: string; label: string; content: ReactNode }>
+    items: Array<{ value: string; label: string; count?: number; content: ReactNode }>
     value: string
   }) {
     const active = items.find(item => item.value === value) ?? items[0]
-    return React.createElement('page-tabs', { value }, active?.content)
+    return React.createElement('page-tabs', { value, items }, active?.content)
   },
 }))
 
@@ -222,6 +229,7 @@ beforeEach(() => {
     ['tdash1platalpha', 'Platform Savings'],
     ['utest1shieldedalpha', 'Private Vault'],
   ])
+  harness.mnRolesByAddress = new Map()
   harness.shieldedAddresses = ['utest1shieldedalpha', 'utest1shieldedbeta']
   harness.shieldedChecking = false
 })
@@ -296,6 +304,68 @@ describe('AddressList search filter', () => {
     const lockedPlatformNodes = renderAddressList()
     expect(lockedPlatformNodes.some(node => node.type === 'platform-unlock-tab')).toBe(true)
     expect(lockedPlatformNodes.some(node => node.type === 'search-field')).toBe(false)
+  })
+
+  it('passes tab counts to PageTabs and omits counts for gated core and shielded tabs', () => {
+    const nodes = renderAddressList()
+    const tabs = nodes.find(node => node.type === 'page-tabs')!
+    const items = tabs.props.items as Array<{ value: string; count?: number }>
+    expect(items.find(item => item.value === 'receiving')?.count).toBe(2)
+    expect(items.find(item => item.value === 'change')?.count).toBe(1)
+    expect(items.find(item => item.value === 'platform')?.count).toBe(2)
+    expect(items.find(item => item.value === 'shielded')?.count).toBeUndefined()
+
+    harness.states = []
+    const gatedTabs = renderAddressList({ coreGated: true }).find(node => node.type === 'page-tabs')!
+    const gatedItems = gatedTabs.props.items as Array<{ value: string; count?: number }>
+    expect(gatedItems.find(item => item.value === 'receiving')?.count).toBeUndefined()
+    expect(gatedItems.find(item => item.value === 'change')?.count).toBeUndefined()
+    expect(gatedItems.find(item => item.value === 'platform')?.count).toBe(2)
+  })
+
+  it('displays derived masternode role labels and matches searches for role names', () => {
+    harness.receiving = [
+      coreAddress('yMnCollateral', 'Evonode collateral'),
+      coreAddress('yMnCustom', 'My Node #1'),
+      coreAddress('yMnVoting', null),
+      coreAddress('yMnOwner', null),
+    ]
+    harness.change = [
+      coreAddress('yMnPayout', null, 1),
+    ]
+    harness.mnRolesByAddress = new Map([
+      ['yMnCollateral', ['collateral', 'payout']],
+      ['yMnCustom', ['collateral']],
+      ['yMnVoting', ['voting']],
+      ['yMnOwner', ['owner']],
+      ['yMnPayout', ['payout']],
+    ])
+
+    let nodes = renderAddressList()
+    const cards = nodes.filter(node => node.type === 'address-card')
+    expect(cards.find(node => node.props.address === 'yMnCollateral')?.props.label).toBe('Masternode: Collateral · Payout')
+    expect(cards.find(node => node.props.address === 'yMnCustom')?.props.label).toBe('My Node #1')
+    expect(cards.find(node => node.props.address === 'yMnVoting')?.props.label).toBe('Masternode voting')
+    expect(cards.find(node => node.props.address === 'yMnOwner')?.props.label).toBe('Masternode owner')
+
+    ;(nodes.find(node => node.type === 'search-field')!.props.onChange as (value: string) => void)('voting')
+    nodes = renderAddressList()
+    expect(nodes.filter(node => node.type === 'address-card').map(node => node.props.address)).toEqual(['yMnVoting'])
+
+    ;(nodes.find(node => node.type === 'search-field')!.props.onChange as (value: string) => void)('owner')
+    nodes = renderAddressList()
+    expect(nodes.filter(node => node.type === 'address-card').map(node => node.props.address)).toEqual(['yMnOwner'])
+
+    ;(nodes.find(node => node.type === 'search-field')!.props.onChange as (value: string) => void)('collateral')
+    nodes = renderAddressList()
+    expect(nodes.filter(node => node.type === 'address-card').map(node => node.props.address)).toEqual(['yMnCollateral'])
+
+    harness.states = []
+    harness.searchParams = new URLSearchParams('tab=change')
+    let changeNodes = renderAddressList()
+    ;(changeNodes.find(node => node.type === 'search-field')!.props.onChange as (value: string) => void)('payout')
+    changeNodes = renderAddressList()
+    expect(changeNodes.filter(node => node.type === 'address-card').map(node => node.props.address)).toEqual(['yMnPayout'])
   })
 })
 

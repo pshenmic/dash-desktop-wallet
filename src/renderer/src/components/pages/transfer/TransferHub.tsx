@@ -26,7 +26,10 @@ import { useAdresses } from "@renderer/hooks/useAdresses";
 import { useAddressBook } from "@renderer/hooks/useAddressBook";
 import { useReceiveRequests, refreshReceiveRequests } from "@renderer/hooks/useReceiveRequests";
 import { useSavedShieldedAddresses } from "@renderer/hooks/useSavedShieldedAddresses";
-import { matchingOwnOptions, ownRecipientOptions, recipientAddressBadge, walletAddressLabels } from "@renderer/utils/ownRecipients";
+import { useMasternodeAddressLabels } from "@renderer/hooks/useMasternodeAddressLabels";
+import { matchingOwnOptions, ownRecipientOptions, recipientAddressBadge } from "@renderer/utils/ownRecipients";
+import { mergeMasternodeRoleLabels } from "@renderer/utils/masternodeAddressRoles";
+import { addressLabelsByAddress } from "@renderer/utils/receiveDefaults";
 import { RECIPIENT_AUTOCOMPLETE_MIN_CHARS } from "@renderer/constants/addressField";
 import { isValidDestinationAddress } from "@renderer/utils/destinationAddress";
 import { autocompleteContacts } from "@renderer/utils/matchingContacts";
@@ -229,9 +232,10 @@ function WalletTransferHub(): React.JSX.Element {
   const { identities, loading: identitiesLoading, err: identitiesError } = useIdentities(walletId ?? undefined)
   const shieldedSync = useShieldedSyncState(walletId, true)
   const savedShielded = useSavedShieldedAddresses(toKind === DestinationKind.Shielded, shieldedSync.phase)
+  const mnRolesByAddress = useMasternodeAddressLabels(walletId ?? undefined)
   const walletLabels = useMemo(
-    () => walletAddressLabels(receiveRequests, receiving, change),
-    [receiveRequests, receiving, change],
+    () => mergeMasternodeRoleLabels(addressLabelsByAddress(receiveRequests ?? []), receiving, change, mnRolesByAddress),
+    [receiveRequests, receiving, change, mnRolesByAddress],
   )
   const ownRecipients = useMemo(() => ownRecipientOptions(toKind, {
     receiving,
@@ -316,6 +320,13 @@ function WalletTransferHub(): React.JSX.Element {
       .filter(a => a.balance > 0n)
       .sort((a, b) => compareBigIntsDescending(a.balance, b.balance)),
     [receiving, change],
+  )
+  const coinControlCoreAddresses = useMemo(
+    () => coreAddresses.map(address => ({
+      ...address,
+      label: walletLabels.get(address.address) ?? address.label,
+    })),
+    [coreAddresses, walletLabels],
   )
   const spendableNotes = useMemo(
     () => (shieldedSync.phase === ShieldedSyncPhase.Done ? shieldedSync.notes.filter(n => !n.spent) : [])
@@ -1336,7 +1347,7 @@ function WalletTransferHub(): React.JSX.Element {
         feeFromOutput={subtractFee}
         operation={operation}
         selection={normalizedCoinControl}
-        coreAddresses={coreAddresses}
+        coreAddresses={coinControlCoreAddresses}
         utxos={utxos}
         utxosLoading={utxosLoading}
         utxosLocalSnapshot={utxosLocalSnapshot}

@@ -10,10 +10,10 @@ import { SURFACE_PANEL } from '@renderer/constants/surfaces'
 import { useAuth } from '@renderer/contexts/AuthContext'
 import { DaoTab } from '@renderer/enums/Dao'
 import { ContestSegment, ContestSort, ProposalSegment, ProposalSort } from '@renderer/enums/Masternodes'
-import { refreshContestedResources } from '@renderer/hooks/useContestedResources'
+import { refreshContestedResources, useContestedResources } from '@renderer/hooks/useContestedResources'
 import { refreshDashPay } from '@renderer/hooks/useDashPayRefresh'
 import { useDetailScrollRestore } from '@renderer/hooks/useDetailScrollRestore'
-import { refreshGovernanceProposals } from '@renderer/hooks/useGovernanceProposals'
+import { refreshGovernanceProposals, useGovernanceProposals } from '@renderer/hooks/useGovernanceProposals'
 import { useNow } from '@renderer/hooks/useNow'
 import type { DaoPageProps } from '@renderer/types/Dao'
 import type { MasternodesNavigationState } from '@renderer/types/MasternodeNodes'
@@ -42,6 +42,8 @@ export default function DaoPage({ walletId }: DaoPageProps): React.JSX.Element {
   const detailParam = tab === DaoTab.Proposals ? DAO_PARAMS.proposal : DAO_PARAMS.contest
   const detail = searchParams.get(detailParam)
   const saveListScroll = useDetailScrollRestore(detail)
+  const { proposals } = useGovernanceProposals(walletId)
+  const { contests } = useContestedResources(walletId)
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -84,6 +86,7 @@ export default function DaoPage({ walletId }: DaoPageProps): React.JSX.Element {
     {
       value: DaoTab.Proposals,
       label: DAO_TAB_LABELS[DaoTab.Proposals],
+      count: proposals.length,
       content: (
         <ProposalsTab
           walletId={walletId}
@@ -104,6 +107,7 @@ export default function DaoPage({ walletId }: DaoPageProps): React.JSX.Element {
     {
       value: DaoTab.ContestedResources,
       label: DAO_TAB_LABELS[DaoTab.ContestedResources],
+      count: contests.length,
       content: (
         <ContestsTab
           walletId={walletId}
