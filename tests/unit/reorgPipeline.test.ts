@@ -392,8 +392,8 @@ describe('WalletSyncService incoming mempool tx', () => {
   // stays unconfirmed.
   it('never rebroadcasts a tx that is not ours', async () => {
     transactionDAO.getPendingTxs.mockResolvedValue([
-      {txid: 'aa'.repeat(32), raw: new Uint8Array([1]), firstSeenAt: 0, instantLocked: false, isLocal: false},
-      {txid: 'bb'.repeat(32), raw: new Uint8Array([2]), firstSeenAt: 0, instantLocked: false, isLocal: true},
+      {txid: 'aa'.repeat(32), raw: new Uint8Array([1]), instantLocked: false, isLocal: false},
+      {txid: 'bb'.repeat(32), raw: new Uint8Array([2]), instantLocked: false, isLocal: true},
     ])
     await withChild()
     ;(service as unknown as {lockListenWalletId: string}).lockListenWalletId = WALLET

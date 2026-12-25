@@ -40,20 +40,20 @@ export function pickChangeAddress(grouped: GroupedAddresses, requested?: string)
   throw new Error('Wallet has no change address')
 }
 
-// Kept off the change address so the credit output and the change of the same
+// Kept off the change address so a second output and the change of the same
 // transaction do not land on one address.
-export function pickCreditChangeAddress(
+export function pickSecondOutputAddress(
   grouped: GroupedAddresses,
   changeAddress: string,
 ): {address: string; derivationPath: string} {
   const change = grouped.change
-  const credit = change.find(a => !a.isUsed && a.address !== changeAddress)
+  const second = change.find(a => !a.isUsed && a.address !== changeAddress)
     ?? change.find(a => !a.isUsed)
     ?? change[change.length - 1]
-  if (credit == null) {
-    throw new Error('Wallet has no change address for the asset lock credit output')
+  if (second == null) {
+    throw new Error('Wallet has no change address for a second output')
   }
-  return {address: credit.address, derivationPath: credit.derivationPath}
+  return {address: second.address, derivationPath: second.derivationPath}
 }
 
 // The provider answers for the whole wallet, including indexes discovery has
