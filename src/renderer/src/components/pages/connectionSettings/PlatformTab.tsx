@@ -5,6 +5,7 @@ import {
   CheckmarkIcon,
   CloseIcon,
   DeleteIcon,
+  HighlightedIdentifier,
   InfoTooltip,
   Input,
   Text,
@@ -122,9 +123,9 @@ function NodeRow({
           </Text>
         </div>
         {row.proTxHash && (
-          <Text size={10} weight="medium" color="brand" opacity={50} className="w-full cursor-text select-text break-all font-mono">
+          <HighlightedIdentifier className="w-full min-w-0 cursor-text select-text text-[.625rem]! leading-3.5! [&>div]:leading-3.5! font-medium! break-all text-dash-primary-dark-blue/50 dark:text-white/50">
             {row.proTxHash}
-          </Text>
+          </HighlightedIdentifier>
         )}
         <span title={row.error ?? undefined}>
           <Text

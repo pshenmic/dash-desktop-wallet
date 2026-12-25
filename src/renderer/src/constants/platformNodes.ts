@@ -21,7 +21,7 @@ export const PLATFORM_NODE_TABLE_TABS: PlatformNodeTableTabDefinition[] = [
 ]
 
 export const PLATFORM_NODE_TABLE_GRID_CLASS_NAME =
-  'grid-cols-[minmax(0,1.6fr)_minmax(0,.8fr)_minmax(0,.8fr)_5.5rem]'
+  'grid-cols-[minmax(0,2.2fr)_minmax(5.5rem,.65fr)_minmax(6rem,.65fr)_5.5rem]'
 
 export const PLATFORM_NODE_COLUMN_LABELS = ['Nodes', 'Drive Version', 'Block Height', 'Ping Time'] as const
 

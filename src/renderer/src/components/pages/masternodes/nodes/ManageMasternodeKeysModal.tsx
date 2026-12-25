@@ -817,7 +817,7 @@ export default function ManageMasternodeKeysModal({
                                     ) : (
                                       <ServerIcon size={13} color={'currentColor'} className={'shrink-0 dash-text-primary'} />
                                     )}
-                                    <HighlightedIdentifier className={'min-w-0 flex-1 font-mono! text-[0.6875rem]! font-semibold! break-all'}>
+                                    <HighlightedIdentifier className={'min-w-0 flex-1 font-mono! text-[0.625rem]! leading-3.5! [&>div]:leading-3.5! font-semibold! break-all'}>
                                       {match.node.proTxHash}
                                     </HighlightedIdentifier>
                                   </div>
@@ -1058,7 +1058,7 @@ export default function ManageMasternodeKeysModal({
                                   ) : (
                                     <ServerIcon size={13} color={'currentColor'} className={'shrink-0 dash-text-primary'} />
                                   )}
-                                  <HighlightedIdentifier className={'min-w-0 flex-1 font-mono! text-[0.6875rem]! font-semibold! break-all'}>
+                                  <HighlightedIdentifier className={'min-w-0 flex-1 font-mono! text-[0.625rem]! leading-3.5! [&>div]:leading-3.5! font-semibold! break-all'}>
                                     {node.proTxHash}
                                   </HighlightedIdentifier>
                                 </div>

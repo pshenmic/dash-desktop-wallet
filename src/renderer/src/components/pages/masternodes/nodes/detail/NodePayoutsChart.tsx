@@ -53,8 +53,8 @@ export default function NodePayoutsChart({ history, loading, period }: NodePayou
   const slotWidth = points.length > 0 ? MN_CHART_WIDTH / points.length : MN_CHART_WIDTH
   const barWidth = Math.min(MN_CHART_MAX_BAR_WIDTH, slotWidth * MN_CHART_BAR_FILL_RATIO)
   const tooltipAlignClass = selectedIndex !== null && selectedIndex < points.length / 2
-    ? 'left-0'
-    : 'right-0'
+    ? 'right-2'
+    : 'left-2'
 
   return (
     <section
@@ -190,7 +190,7 @@ export default function NodePayoutsChart({ history, loading, period }: NodePayou
               </svg>
 
               {selected && selectedIndex !== null && (
-                <div className={`${POPOVER} pointer-events-none absolute ${tooltipAlignClass} bottom-[calc(100%+.375rem)] z-10 flex min-w-44 flex-col gap-1 px-3 py-2.5`} role={'status'}>
+                <div className={`${POPOVER} pointer-events-none absolute ${tooltipAlignClass} top-2 z-10 flex min-w-44 flex-col gap-1 px-3 py-2.5`} role={'status'}>
                   <Text size={10} weight={'medium'} color={'brand'} opacity={50} className={'tabular-nums'}>
                     {`${NODE_CHARTS_COPY.blockPrefix}${selected.blockHeight.toLocaleString('en-US')}${MASTERNODE_META_SEPARATOR}${formatTimestamp(selected.date)}`}
                   </Text>

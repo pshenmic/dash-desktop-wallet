@@ -146,7 +146,7 @@ function MasternodesCardContent({ walletId }: { walletId: string }): React.JSX.E
           </div>
         </div>
       ) : (
-        <div className={'relative flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between'}>
+        <div className={'relative flex flex-col gap-3 sm:flex-row! sm:items-center! sm:justify-between!'}>
           <div className={'flex flex-col gap-1'}>
             <Text size={12} weight={'medium'} color={'brand'} opacity={50} className={'leading-[120%]'}>
               {MASTERNODE_DASHBOARD_CARD_COPY.networkApy}

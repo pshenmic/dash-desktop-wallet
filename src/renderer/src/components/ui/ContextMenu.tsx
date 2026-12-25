@@ -77,7 +77,7 @@ export function ContextMenu({
         <div
           ref={menuRef}
           style={{left: position.x, top: position.y}}
-          className={`fixed z-[1000] w-[10.25rem] ${POPOVER} ${className}`}
+          className={`fixed z-[1000] min-w-[10.25rem] w-max ${POPOVER} ${className}`}
         >
           <div className="flex items-center justify-between gap-2 pl-[.625rem] pb-1">
             <Text size={12} weight="medium" color="brand" opacity={50}>
@@ -110,7 +110,7 @@ export function ContextMenu({
                 <span className="flex size-2.5 shrink-0 items-center justify-center" aria-hidden="true">
                   {item.icon}
                 </span>
-                <Text size={12} weight="medium" color="brand" className={item.tone === 'danger' ? '!text-dash-red' : ''}>
+                <Text size={12} weight="medium" color="brand" className={`whitespace-nowrap ${item.tone === 'danger' ? '!text-dash-red' : ''}`.trim()}>
                   {item.label}
                 </Text>
               </button>

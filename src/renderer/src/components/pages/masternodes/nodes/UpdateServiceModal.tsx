@@ -110,7 +110,7 @@ export default function UpdateServiceModal({
   const editContent = (
     <div className={'mt-4 flex flex-col gap-3'}>
       <div className={'flex flex-col gap-1.5'}>
-        <div className={'flex items-center justify-between gap-2'}>
+        <div className={'flex min-h-4 items-center justify-between gap-2'}>
           <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{UPDATE_SERVICE_COPY.serviceLabel}</Text>
           {serviceCountryCode && (
             <CountryFlag

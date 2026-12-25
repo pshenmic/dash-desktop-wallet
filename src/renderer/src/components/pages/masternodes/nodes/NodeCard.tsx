@@ -78,18 +78,18 @@ export default function NodeCard({
           <div className={'flex min-w-0 flex-1 items-center gap-2.5'}>
             <MasternodeTypeIcon type={node.type} size={'md'} />
             <div className={'flex min-w-0 flex-1 flex-col gap-1'}>
-              <div className={'flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs leading-[1.25] tabular-nums break-all dash-text-default'}>
+              <div className={'flex flex-wrap items-baseline text-xs leading-[1.25] tabular-nums dash-text-default'}>
                 {service.assigned ? (
                   <>
-                    {normalizeCountryCode(node.countryCode) !== null && (
-                      <span className={'pointer-events-auto relative z-10 inline-flex shrink-0'}>
-                        <CountryFlag code={node.countryCode} size={'sm'} />
-                      </span>
-                    )}
-                    <span className={'inline-flex flex-wrap items-baseline'}>
+                    <span className={'inline-flex items-center gap-1.5 whitespace-nowrap'}>
+                      {normalizeCountryCode(node.countryCode) !== null && (
+                        <span className={'pointer-events-auto relative z-10 inline-flex shrink-0'}>
+                          <CountryFlag code={node.countryCode} size={'sm'} />
+                        </span>
+                      )}
                       <span className={'font-extrabold'}>{service.host}</span>
-                      {service.port != null && <span className={'font-normal whitespace-nowrap'}>{service.port}</span>}
                     </span>
+                    {service.port != null && <span className={'font-normal whitespace-nowrap'}>{service.port}</span>}
                   </>
                 ) : (
                   <span className={'font-extrabold text-dash-primary-dark-blue/48 dark:text-white/48'}>{service.host}</span>

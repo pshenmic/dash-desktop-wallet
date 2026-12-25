@@ -87,8 +87,8 @@ export default function NodeCumulativeYieldChart({
       : ''
 
   const tooltipAlignClass = selectedIndex !== null && selectedIndex < points.length / 2
-    ? 'left-0'
-    : 'right-0'
+    ? 'right-2'
+    : 'left-2'
   const lastPointIndex = Math.max(0, points.length - 1)
   const lastPointLeft = points.length === 1 ? 50 : (lastPointIndex + 0.5) / points.length * 100
   const lastPointTop = points.length > 0
@@ -237,7 +237,7 @@ export default function NodeCumulativeYieldChart({
                       top: `${(1 - chartPointRatio(selected.cumulativeDuffs, chart.maxDuffs)) * 100}%`,
                     }}
                   />
-                  <div className={`${POPOVER} pointer-events-none absolute ${tooltipAlignClass} bottom-[calc(100%+.375rem)] z-10 flex min-w-48 flex-col gap-1 px-3 py-2.5`} role={'status'}>
+                  <div className={`${POPOVER} pointer-events-none absolute ${tooltipAlignClass} top-2 z-10 flex min-w-48 flex-col gap-1 px-3 py-2.5`} role={'status'}>
                     <Text size={10} weight={'medium'} color={'brand'} opacity={50} className={'tabular-nums'}>
                       {`${NODE_CHARTS_COPY.blockPrefix}${selected.blockHeight.toLocaleString('en-US')}${MASTERNODE_META_SEPARATOR}${formatTimestamp(selected.date)}`}
                     </Text>
