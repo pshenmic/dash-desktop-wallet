@@ -7,7 +7,7 @@ import {
   SECONDS_PER_DAY,
   SECONDS_PER_HOUR,
 } from '@renderer/constants/masternodeStats'
-import type { MasternodeWalletSummary } from '@renderer/types/MasternodeStats'
+import type { ActiveNetworkTooltipRow, MasternodeWalletSummary } from '@renderer/types/MasternodeStats'
 import {
   calculateTabStakeDuffs,
   formatBlockHeight,
@@ -73,6 +73,17 @@ export function formatActiveNetworkCounts(stats: MasternodeStatsDto | null): str
 export function formatActiveNetworkBreakdown(stats: MasternodeStatsDto | null): string | null {
   if (stats === null) return null
   return `${formatCompactCount(stats.regular)} ${MASTERNODE_STATS_OVERVIEW_COPY.regularApyShort}${MASTERNODE_META_SEPARATOR}${formatCompactCount(stats.evo)} ${MASTERNODE_STATS_OVERVIEW_COPY.evoApyShort}`
+}
+
+export function buildActiveNetworkTooltipRows(stats: MasternodeStatsDto | null): ActiveNetworkTooltipRow[] {
+  if (stats === null) return []
+  return [
+    { label: MASTERNODE_STATS_OVERVIEW_COPY.activeNetworkTooltipEnabledLabel, value: formatCompactCount(stats.enabled), tone: 'active' },
+    { label: MASTERNODE_STATS_OVERVIEW_COPY.activeNetworkTooltipBannedLabel, value: formatCompactCount(stats.banned), tone: 'banned' },
+    { label: MASTERNODE_STATS_OVERVIEW_COPY.activeNetworkTooltipTotalLabel, value: formatCompactCount(stats.total), tone: 'total', dividerBefore: true },
+    { label: MASTERNODE_STATS_OVERVIEW_COPY.activeNetworkTooltipRegularLabel, value: formatCompactCount(stats.regular), tone: 'muted' },
+    { label: MASTERNODE_STATS_OVERVIEW_COPY.activeNetworkTooltipEvoLabel, value: formatCompactCount(stats.evo), tone: 'muted' },
+  ]
 }
 
 export function resolveOverviewHeroNodeType(nodes: ReadonlyArray<Pick<MasternodeDto, 'type'>>): 'Regular' | 'Evo' {

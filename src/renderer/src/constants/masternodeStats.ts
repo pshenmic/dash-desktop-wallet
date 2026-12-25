@@ -13,6 +13,8 @@ export const MASTERNODE_OVERVIEW_HERO_FRAME_CLASS = 'max-[1160px]:hidden absolut
 
 export const MASTERNODE_OVERVIEW_HERO_CONTENT_CLASS = 'relative flex min-w-0 flex-col gap-3 min-[1160px]:pr-40'
 
+export const MASTERNODE_OVERVIEW_INFO_TOOLTIP_CLASS = 'size-3.5! text-dash-primary-dark-blue/45 hover:text-dash-brand dark:text-white/45 dark:hover:text-dash-mint [&_svg]:size-3.5'
+
 export const MASTERNODE_STATS_OVERVIEW_COPY = {
   regionLabel: 'Masternodes overview',
   loadingLabel: 'Loading masternode statistics',
@@ -31,6 +33,13 @@ export const MASTERNODE_STATS_OVERVIEW_COPY = {
   estApyLabel: 'Est. APY',
   payoutCadenceLabel: 'Payout cadence',
   activeNetworkLabel: 'Active network',
+  activeNetworkTooltipAria: 'About active network counts',
+  activeNetworkTooltipDescription: 'Enabled nodes currently in the reward queue out of all registered nodes on the network.',
+  activeNetworkTooltipEnabledLabel: 'Enabled (active)',
+  activeNetworkTooltipBannedLabel: 'PoSe-banned',
+  activeNetworkTooltipTotalLabel: 'Total registered',
+  activeNetworkTooltipRegularLabel: 'Regular (1,000 Dash)',
+  activeNetworkTooltipEvoLabel: 'EvoNodes (4,000 Dash)',
   regularApyShort: 'MN',
   evoApyShort: 'Evo',
   regularNodesLabel: 'Masternodes',

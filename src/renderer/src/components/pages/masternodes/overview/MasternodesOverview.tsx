@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
-import { ArrowIcon, Button, Text } from '@renderer/components/dash-ui-kit-extended'
-import { EvoNodeLayersIcon, MasternodeCubeIcon } from '@renderer/components/dash-ui-kit-extended/icons'
+import { ArrowIcon, Button, InfoTooltip, Text } from '@renderer/components/dash-ui-kit-extended'
+import { EvoNodeLayersIcon, InfoBadgeIcon, MasternodeCubeIcon } from '@renderer/components/dash-ui-kit-extended/icons'
 import DashboardHeading from '@renderer/components/pages/dashboard/DashboardHeading'
 import MasternodeTypeIcon from '@renderer/components/pages/masternodes/nodes/MasternodeTypeIcon'
 import SensitiveValue from '@renderer/components/ui/SensitiveValue'
@@ -9,6 +9,7 @@ import {
   MASTERNODE_OVERVIEW_GRID_CLASS,
   MASTERNODE_OVERVIEW_HERO_CONTENT_CLASS,
   MASTERNODE_OVERVIEW_HERO_FRAME_CLASS,
+  MASTERNODE_OVERVIEW_INFO_TOOLTIP_CLASS,
   MASTERNODE_OVERVIEW_SKELETON_CLASS,
   MASTERNODE_STATS_OVERVIEW_COPY,
   MASTERNODE_STATS_PLACEHOLDER,
@@ -22,6 +23,7 @@ import { useMasternodes } from '@renderer/hooks/useMasternodes'
 import { useMasternodeStats } from '@renderer/hooks/useMasternodeStats'
 import { useNow } from '@renderer/hooks/useNow'
 import type {
+  ActiveNetworkTooltipContentProps,
   MasternodesHeroArtProps,
   MasternodesOverviewProps,
   MasternodesSummaryRowProps,
@@ -29,6 +31,7 @@ import type {
 import { formatApproxFiat } from '@renderer/utils/approxFiat'
 import { formatStakeDashLabel } from '@renderer/utils/masternodeNodes'
 import {
+  buildActiveNetworkTooltipRows,
   formatActiveNetworkBreakdown,
   formatActiveNetworkCounts,
   formatApyPercent,
@@ -38,6 +41,40 @@ import {
   resolveOverviewHeroNodeType,
   summarizeWalletMasternodes,
 } from '@renderer/utils/masternodeStatsView'
+
+function ActiveNetworkTooltipContent({ stats }: ActiveNetworkTooltipContentProps): React.JSX.Element {
+  const rows = buildActiveNetworkTooltipRows(stats)
+  return (
+    <div className={'flex flex-col gap-2'}>
+      <p className={'text-[11px] leading-[1.45] text-dash-primary-dark-blue/70 dark:text-white/75'}>
+        {MASTERNODE_STATS_OVERVIEW_COPY.activeNetworkTooltipDescription}
+      </p>
+      {rows.length > 0 && (
+        <dl className={'flex flex-col gap-1 tabular-nums text-[11px]'}>
+          {rows.map((row) => (
+            <div key={row.label}>
+              {row.dividerBefore && <div className={'my-1 h-px bg-dash-primary-dark-blue/10 dark:bg-white/12'} />}
+              <div className={'flex items-center justify-between gap-4'}>
+                <dt className={'flex items-center gap-1.5 text-dash-primary-dark-blue/65 dark:text-white/70'}>
+                  {row.tone === 'active' && (
+                    <span aria-hidden={'true'} className={'size-1.5 shrink-0 rounded-full bg-[#4fc24f] dark:bg-dash-mint'} />
+                  )}
+                  {row.tone === 'banned' && (
+                    <span aria-hidden={'true'} className={'size-1.5 shrink-0 rounded-full bg-dash-orange'} />
+                  )}
+                  {row.label}
+                </dt>
+                <dd className={row.tone === 'muted' ? 'font-medium text-dash-primary-dark-blue/75 dark:text-white/80' : 'font-bold text-dash-primary-dark-blue dark:text-white'}>
+                  {row.value}
+                </dd>
+              </div>
+            </div>
+          ))}
+        </dl>
+      )}
+    </div>
+  )
+}
 
 function HeroArt({ nodeType }: MasternodesHeroArtProps): React.JSX.Element {
   return (
@@ -248,8 +285,16 @@ export default function MasternodesOverview({
         </div>
 
         <div className={'px-2 py-1.5 flex items-center justify-between gap-3 text-xs'}>
-          <span className={'shrink-0 font-medium text-dash-primary-dark-blue/50 dark:text-white/50'}>
-            {MASTERNODE_STATS_OVERVIEW_COPY.activeNetworkLabel}
+          <span className={'inline-flex shrink-0 items-center gap-1 font-medium text-dash-primary-dark-blue/50 dark:text-white/50'}>
+            <span>{MASTERNODE_STATS_OVERVIEW_COPY.activeNetworkLabel}</span>
+            <InfoTooltip
+              side={'top'}
+              ariaLabel={MASTERNODE_STATS_OVERVIEW_COPY.activeNetworkTooltipAria}
+              icon={<InfoBadgeIcon size={14} color={'currentColor'} />}
+              className={MASTERNODE_OVERVIEW_INFO_TOOLTIP_CLASS}
+              tooltipClassName={'w-60'}
+              content={<ActiveNetworkTooltipContent stats={stats} />}
+            />
           </span>
           <span className={'flex flex-wrap items-baseline justify-end gap-x-1.5 text-right tabular-nums'}>
             <span className={'font-bold whitespace-nowrap dash-text-default'}>

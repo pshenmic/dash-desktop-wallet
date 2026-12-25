@@ -1,3 +1,4 @@
+import type { MasternodeStatsDto } from '@renderer/api/types'
 import type { MasternodesTab } from '@renderer/enums/Masternodes'
 import type { NodeCardProps, NodeTableRowProps } from './MasternodeNodes'
 import type { NodesTabProps } from './MasternodeScreens'
@@ -9,6 +10,19 @@ export interface MasternodesOverviewProps {
   onParticipate: () => void
   onImport: () => void
   onSelectTab: (tab: MasternodesTab) => void
+}
+
+export type ActiveNetworkTooltipRowTone = 'active' | 'banned' | 'total' | 'muted'
+
+export interface ActiveNetworkTooltipRow {
+  label: string
+  value: string
+  tone: ActiveNetworkTooltipRowTone
+  dividerBefore?: boolean
+}
+
+export interface ActiveNetworkTooltipContentProps {
+  stats: MasternodeStatsDto | null
 }
 
 export interface MasternodesHeroArtProps {

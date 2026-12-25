@@ -4,6 +4,7 @@ import { DUFFS_PER_DASH } from '@renderer/constants/balance'
 import { REMOVE_IMPORTED_KEYS_COPY } from '@renderer/constants/masternodeNodes'
 import { MASTERNODE_STATS_OVERVIEW_COPY, MASTERNODE_STATS_PLACEHOLDER } from '@renderer/constants/masternodeStats'
 import {
+  buildActiveNetworkTooltipRows,
   formatActiveNetworkBreakdown,
   formatActiveNetworkCounts,
   formatApyPercent,
@@ -226,5 +227,22 @@ describe('masternodeStatsView', () => {
   it('chooses singular or plural remove imported key menu label', () => {
     expect(removeImportedKeysMenuLabel(1)).toBe(REMOVE_IMPORTED_KEYS_COPY.triggerSingle)
     expect(removeImportedKeysMenuLabel(2)).toBe(REMOVE_IMPORTED_KEYS_COPY.triggerPlural)
+  })
+
+  it('builds structured tooltip rows for active network counts', () => {
+    expect(buildActiveNetworkTooltipRows(null)).toEqual([])
+    expect(buildActiveNetworkTooltipRows(makeStats({
+      total: 426,
+      regular: 352,
+      evo: 74,
+      enabled: 125,
+      banned: 301,
+    }))).toEqual([
+      { label: MASTERNODE_STATS_OVERVIEW_COPY.activeNetworkTooltipEnabledLabel, value: '125', tone: 'active' },
+      { label: MASTERNODE_STATS_OVERVIEW_COPY.activeNetworkTooltipBannedLabel, value: '301', tone: 'banned' },
+      { label: MASTERNODE_STATS_OVERVIEW_COPY.activeNetworkTooltipTotalLabel, value: '426', tone: 'total', dividerBefore: true },
+      { label: MASTERNODE_STATS_OVERVIEW_COPY.activeNetworkTooltipRegularLabel, value: '352', tone: 'muted' },
+      { label: MASTERNODE_STATS_OVERVIEW_COPY.activeNetworkTooltipEvoLabel, value: '74', tone: 'muted' },
+    ])
   })
 })
