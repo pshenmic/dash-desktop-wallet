@@ -28,6 +28,7 @@ vi.mock('../../src/main/platform/operations/fee', () => ({
 
 import {usernameSetPrice} from '../../src/main/platform/operations/username/setPrice'
 import {usernameDelist} from '../../src/main/platform/operations/username/delist'
+import {usernameTransfer} from '../../src/main/platform/operations/username/transfer'
 import {usernameBuy} from '../../src/main/platform/operations/username/buy'
 import {OperationContext} from '../../src/main/platform/operations/types'
 
@@ -173,6 +174,41 @@ describe('username marketplace transitions', () => {
     expect(sdk.stateTransitions.broadcast).not.toHaveBeenCalled()
   })
 
+  it('transfers a name to another identity and returns its fresh status', async () => {
+    const sdk = makeSdk(makeDomain(IDENTIFIER, 5_000n))
+    const ctx = makeContext(sdk)
+
+    const result = await usernameTransfer(
+      {seed: SEED, identifier: IDENTIFIER, identityIndex: 2, label: 'alice', recipient: SELLER},
+      ctx,
+    )
+
+    expect(stub.usernameDocumentFee).toHaveBeenCalledWith(ctx, 'usernameTransfer', 'alice', IDENTIFIER, SELLER)
+    expect(stub.signingKey).toHaveBeenCalledWith(sdk, SEED, 'testnet', IDENTIFIER, 2, 'AUTHENTICATION', 'HIGH')
+    const {st, batch} = broadcastTransition(sdk)
+    expect(batch.ownerId.base58()).toBe(IDENTIFIER)
+    const transition = batch.transitions[0]!.toTransition() as DocumentTransitionWASM
+    expect(transition.revision).toBe(3n)
+    expect(transition.transferTransition.recipientId.base58()).toBe(SELLER)
+    expect(stub.applySignature).toHaveBeenCalledWith(st, KEY.privateKey, KEY.publicKey)
+    expect(stub.usernameStatus).toHaveBeenCalledWith({identifier: SELLER, label: 'alice'}, ctx)
+    expect(result).toEqual(REGISTERED)
+  })
+
+  it('refuses a transfer with an invalid recipient, missing or unowned name', async () => {
+    const sdk = makeSdk(makeDomain(IDENTIFIER, 5_000n))
+    const ctx = makeContext(sdk)
+    const transfer = (context: OperationContext, recipient = SELLER) =>
+      usernameTransfer({seed: SEED, identifier: IDENTIFIER, identityIndex: 2, label: 'alice', recipient}, context)
+
+    await expect(transfer(ctx, 'not-an-identifier')).rejects.toThrow('valid identity identifier')
+    await expect(transfer(makeContext(makeSdk(undefined)))).rejects.toThrow('not registered')
+    await expect(transfer(makeContext(makeSdk(makeDomain(SELLER, 5_000n))))).rejects.toThrow('does not own')
+
+    expect(sdk.stateTransitions.broadcast).not.toHaveBeenCalled()
+    expect(stub.usernameDocumentFee).not.toHaveBeenCalled()
+  })
+
   it('buys a listed name for the buyer identity and returns its fresh status', async () => {
     const sdk = makeSdk(makeDomain(SELLER, 5_000_000_000n))
     const ctx = makeContext(sdk)
@@ -217,6 +253,9 @@ describe('username marketplace transitions', () => {
       .rejects.toThrow('cannot afford')
     await expect(usernameDelist({seed: SEED, identifier: IDENTIFIER, identityIndex: 2, label: 'alice'}, ctx))
       .rejects.toThrow('cannot afford')
+    await expect(usernameTransfer(
+      {seed: SEED, identifier: IDENTIFIER, identityIndex: 2, label: 'alice', recipient: SELLER}, ctx,
+    )).rejects.toThrow('cannot afford')
 
     const buySdk = makeSdk(makeDomain(SELLER, 5_000n))
     buySdk.identities.getIdentityBalance = vi.fn().mockResolvedValue(14_999n)

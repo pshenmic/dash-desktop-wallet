@@ -129,6 +129,7 @@ export type TransitionFeeOperation =
   | 'usernameTombstone'
   | 'usernameSetPrice'
   | 'usernameDelist'
+  | 'usernameTransfer'
   | 'usernameBuy'
   | 'dashPayContactRequest'
   | 'identityUpdateKeys'
@@ -150,6 +151,7 @@ export type BuiltTransitionOperation = Exclude<
   | 'usernameTombstone'
   | 'usernameSetPrice'
   | 'usernameDelist'
+  | 'usernameTransfer'
   | 'usernameBuy'
   | 'dashPayContactRequest'
   | 'identityUpdateKeys'
@@ -447,6 +449,10 @@ export interface PlatformOperations {
   usernameDelist: {
     payload: {seed: Uint8Array; identifier: string; identityIndex: number; label: string}
     result: void
+  }
+  usernameTransfer: {
+    payload: {seed: Uint8Array; identifier: string; identityIndex: number; label: string; recipient: string}
+    result: UsernameCheck
   }
   usernameBuy: {
     payload: {seed: Uint8Array; identifier: string; identityIndex: number; label: string}

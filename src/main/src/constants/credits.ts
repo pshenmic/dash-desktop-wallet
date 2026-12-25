@@ -22,6 +22,7 @@ export const TRANSITION_FEE_OPERATIONS = [
   'usernameTombstone',
   'usernameSetPrice',
   'usernameDelist',
+  'usernameTransfer',
   'usernameBuy',
   'dashPayContactRequest',
   'identityUpdateKeys',

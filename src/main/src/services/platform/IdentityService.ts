@@ -325,6 +325,31 @@ export class IdentityService {
       }))
   }
 
+  async transferUsername(walletId: string, identifier: string, label: string, recipient: string, password: string): Promise<void> {
+    const identity = await this.requireIdentity(walletId, identifier)
+    const recipientIdentity = await this.identityDAO.getByIdentifier(walletId, recipient)
+
+    log.info(`${label}: transferring from ${identifier} to ${recipient}`)
+    const check = await withUnlockedWallet(this.walletDAO, walletId, password, ({wallet, seed}) =>
+      this.platform.request('usernameTransfer', wallet.network, {
+        seed, identifier, identityIndex: identity.identityIndex, label, recipient,
+      }))
+
+    const normalizedLabel = convertToHomographSafeChars(label)
+    const cache = this.dashPayCache.wallet(walletId)
+    if (cache.usernames == null) await this.refreshDashPay(walletId).catch(err => log.warn(`${label}: names not refreshed:`, err))
+    const remaining = (cache.usernames ?? []).filter(known =>
+      !(known.identifier === identifier && known.normalizedLabel === normalizedLabel))
+    cache.usernames = recipientIdentity == null
+      ? remaining
+      : [
+        ...remaining.filter(known => !(known.identifier === recipientIdentity.identifier && known.normalizedLabel === normalizedLabel)),
+        {...check, identifier: recipientIdentity.identifier, label, normalizedLabel},
+      ]
+
+    log.info(`${label}: transferred to ${recipient}`)
+  }
+
   async buyUsername(walletId: string, identifier: string, label: string, password: string): Promise<Username> {
     const identity = await this.requireIdentity(walletId, identifier)
 

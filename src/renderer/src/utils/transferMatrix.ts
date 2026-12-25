@@ -78,6 +78,7 @@ const OPERATION_INFO: Record<TransferOperation, OperationInfo> = {
   [TransferOperation.UsernameTombstone]: {title: 'Tombstone username', submitLabel: 'Tombstone', minCredits: null, spendKind: null},
   [TransferOperation.UsernameSetPrice]: {title: 'List username for sale', submitLabel: 'List', minCredits: null, spendKind: null},
   [TransferOperation.UsernameDelist]: {title: 'Remove username from sale', submitLabel: 'Remove', minCredits: null, spendKind: null},
+  [TransferOperation.UsernameTransfer]: {title: 'Transfer username', submitLabel: 'Transfer', minCredits: null, spendKind: null},
   [TransferOperation.UsernameBuy]: {title: 'Buy username', submitLabel: 'Buy', minCredits: null, spendKind: null},
   [TransferOperation.DashPayContactRequest]: {title: 'Send contact request', submitLabel: 'Send', minCredits: null, spendKind: null},
   [TransferOperation.IdentityUpdateKeys]: {title: 'Update identity keys', submitLabel: 'Update', minCredits: null, spendKind: null},

@@ -30,6 +30,7 @@ const FEE_OPERATIONS: Record<FeeOperation, TransferOperation> = {
   usernameTombstone: TransferOperation.UsernameTombstone,
   usernameSetPrice: TransferOperation.UsernameSetPrice,
   usernameDelist: TransferOperation.UsernameDelist,
+  usernameTransfer: TransferOperation.UsernameTransfer,
   usernameBuy: TransferOperation.UsernameBuy,
   dashPayContactRequest: TransferOperation.DashPayContactRequest,
   identityUpdateKeys: TransferOperation.IdentityUpdateKeys,

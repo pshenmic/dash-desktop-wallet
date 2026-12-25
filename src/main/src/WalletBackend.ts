@@ -59,6 +59,7 @@ import { DeleteUsernameHandler } from './api/wallet/deleteUsername'
 import { TombstoneUsernameHandler } from './api/wallet/tombstoneUsername'
 import { SetUsernamePriceHandler } from './api/wallet/setUsernamePrice'
 import { DelistUsernameHandler } from './api/wallet/delistUsername'
+import { TransferUsernameHandler } from './api/wallet/transferUsername'
 import { BuyUsernameHandler } from './api/wallet/buyUsername'
 import { UpdateIdentityKeysHandler } from './api/wallet/updateIdentityKeys'
 import { GetIdentityPrivateKeysHandler } from './api/wallet/getIdentityPrivateKeys'
@@ -275,6 +276,7 @@ export class WalletBackend {
     registerHandler('tombstoneUsername', new TombstoneUsernameHandler(this.identityService).handle)
     registerHandler('setUsernamePrice', new SetUsernamePriceHandler(this.identityService).handle)
     registerHandler('delistUsername', new DelistUsernameHandler(this.identityService).handle)
+    registerHandler('transferUsername', new TransferUsernameHandler(this.identityService).handle)
     registerHandler('buyUsername', new BuyUsernameHandler(this.identityService).handle)
     registerHandler('updateIdentityKeys', new UpdateIdentityKeysHandler(this.identityService).handle)
     registerHandler('getIdentityPrivateKeys', new GetIdentityPrivateKeysHandler(this.identityService).handle)

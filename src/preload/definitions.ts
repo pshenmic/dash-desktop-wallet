@@ -131,6 +131,7 @@ export const apiDefinitions = (ipcRenderer) => ({
   tombstoneUsername: (walletId: string, identifier: string, label: string, password: string) => ipcRenderer.invoke('tombstoneUsername', walletId, identifier, label, password),
   setUsernamePrice: (walletId: string, identifier: string, label: string, price: bigint, password: string) => ipcRenderer.invoke('setUsernamePrice', walletId, identifier, label, price, password),
   delistUsername: (walletId: string, identifier: string, label: string, password: string) => ipcRenderer.invoke('delistUsername', walletId, identifier, label, password),
+  transferUsername: (walletId: string, identifier: string, label: string, recipient: string, password: string) => ipcRenderer.invoke('transferUsername', walletId, identifier, label, recipient, password),
   buyUsername: (walletId: string, identifier: string, label: string, password: string) => ipcRenderer.invoke('buyUsername', walletId, identifier, label, password),
   searchUsernames: (walletId: string, prefix: string) => ipcRenderer.invoke('searchUsernames', walletId, prefix),
   getUsernamesForSale: (walletId: string) => ipcRenderer.invoke('getUsernamesForSale', walletId),

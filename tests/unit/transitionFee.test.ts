@@ -58,6 +58,7 @@ const RECIPIENT: Record<TransitionFeeOperation, string> = {
   usernameTombstone: 'owl352-testnet',
   usernameSetPrice: 'owl352-testnet',
   usernameDelist: 'owl352-testnet',
+  usernameTransfer: 'owl352-testnet',
   usernameBuy: 'owl352-testnet',
   dashPayContactRequest: IDENTITY,
   identityUpdateKeys: '',
@@ -394,7 +395,7 @@ describe('transitionFee', () => {
   it('prices username document operations by their stored documents, above the flat floor', async () => {
     protocol.version = 15
     try {
-      for (const operation of ['usernameDelete', 'usernameTombstone', 'usernameSetPrice', 'usernameDelist', 'usernameBuy'] as TransitionFeeOperation[]) {
+      for (const operation of ['usernameDelete', 'usernameTombstone', 'usernameSetPrice', 'usernameDelist', 'usernameTransfer', 'usernameBuy'] as TransitionFeeOperation[]) {
         const quote = await transitionFee({operation, params: params({recipient: RECIPIENT[operation]})}, ctx)
         expect(quote.feeCredits, operation).toBeGreaterThan(1_000_000n)
         expect(quote.metered, operation).toBe(true)
@@ -403,6 +404,7 @@ describe('transitionFee', () => {
       expect(await feeOf('usernameTombstone')).toBeGreaterThan(deleteFee)
       const setPrice = await feeOf('usernameSetPrice')
       expect(await feeOf('usernameDelist')).toBeGreaterThan(setPrice)
+      expect(await feeOf('usernameTransfer')).toBe(await feeOf('usernameDelist'))
       expect(await feeOf('usernameBuy')).toBeGreaterThan(setPrice)
     } finally {
       protocol.version = 13

@@ -88,7 +88,7 @@ export async function transitionFee(payload: Payload, ctx: OperationContext): Pr
   const {operation, params} = payload
   if (operation === 'usernameRegister') return usernameRegisterFee(ctx, paid(params)[0], params.identityId ?? '')
   if (operation === 'usernameDelete' || operation === 'usernameTombstone' || operation === 'usernameSetPrice'
-    || operation === 'usernameDelist' || operation === 'usernameBuy') {
+    || operation === 'usernameDelist' || operation === 'usernameTransfer' || operation === 'usernameBuy') {
     return usernameDocumentFee(ctx, operation, paid(params)[0], params.identityId ?? '')
   }
   if (operation === 'dashPayContactRequest') return dashPayContactRequestFee(ctx, paid(params)[0], params.identityId ?? '')
@@ -133,6 +133,7 @@ type UsernameDocumentFeeOperation =
   | 'usernameTombstone'
   | 'usernameSetPrice'
   | 'usernameDelist'
+  | 'usernameTransfer'
   | 'usernameBuy'
 
 // Updates to an existing name and the history event the protocol records beside
@@ -143,6 +144,7 @@ export async function usernameDocumentFee(
   operation: UsernameDocumentFeeOperation,
   label: string,
   identityId: string,
+  recipientId: string = identityId,
 ): Promise<Result> {
   const {sdk} = ctx
   const version = await sdk.node.getProtocolVersion()
@@ -152,7 +154,8 @@ export async function usernameDocumentFee(
     sdk.identities.getIdentityContractNonce(identityId, DPNS_DATA_CONTRACT_ID),
   ])
   const owner = new IdentifierWASM(identityId)
-  const priced = operation === 'usernameSetPrice' || operation === 'usernameDelist' || operation === 'usernameBuy'
+  const priced = operation === 'usernameSetPrice' || operation === 'usernameDelist'
+    || operation === 'usernameTransfer' || operation === 'usernameBuy'
   const domain = sdk.documents.create(DPNS_DATA_CONTRACT_ID, 'domain', {
     label,
     normalizedLabel,
@@ -181,7 +184,7 @@ export async function usernameDocumentFee(
 
   const historyType = operation === 'usernameSetPrice'
     ? 'priceUpdate'
-    : operation === 'usernameDelist'
+    : operation === 'usernameDelist' || operation === 'usernameTransfer'
       ? 'transfer'
       : operation === 'usernameBuy'
         ? 'purchase'
@@ -193,7 +196,7 @@ export async function usernameDocumentFee(
       documentTypeName: 'domain',
       documentId: domain.id.bytes(),
       ...(historyType !== 'transfer' ? {price: 0n} : {}),
-      ...(historyType === 'transfer' ? {toIdentityId: owner.bytes()} : {}),
+      ...(historyType === 'transfer' ? {toIdentityId: new IdentifierWASM(recipientId).bytes()} : {}),
       ...(historyType === 'purchase' ? {sellerId: owner.bytes()} : {}),
     }, identityId, 1n, undefined, version)
     event.createdAt = Date.now()
@@ -324,6 +327,7 @@ function protocolFee(
     | 'usernameTombstone'
     | 'usernameSetPrice'
     | 'usernameDelist'
+    | 'usernameTransfer'
     | 'usernameBuy'
     | 'dashPayContactRequest'
     | 'identityUpdateKeys'>,

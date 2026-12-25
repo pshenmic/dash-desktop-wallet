@@ -125,6 +125,7 @@ export function laneFor(request: PlatformRequestMessage): string | null {
     case 'usernameTombstone':
     case 'usernameSetPrice':
     case 'usernameDelist':
+    case 'usernameTransfer':
     case 'usernameBuy':
       return `${request.network}:identity:${request.payload.identifier}`
 

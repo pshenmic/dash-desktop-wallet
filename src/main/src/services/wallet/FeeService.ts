@@ -173,6 +173,7 @@ export class FeeService {
       case 'usernameTombstone':
       case 'usernameSetPrice':
       case 'usernameDelist':
+      case 'usernameTransfer':
       case 'usernameBuy':
       case 'dashPayContactRequest':
       case 'identityUpdateKeys':
@@ -374,6 +375,7 @@ export class FeeService {
       case 'usernameTombstone':
       case 'usernameSetPrice':
       case 'usernameDelist':
+      case 'usernameTransfer':
       case 'usernameBuy':
       case 'dashPayContactRequest':
       case 'identityUpdateKeys':

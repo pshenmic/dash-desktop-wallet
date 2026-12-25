@@ -21,6 +21,7 @@ export enum TransferOperation {
   UsernameTombstone = 'usernameTombstone',
   UsernameSetPrice = 'usernameSetPrice',
   UsernameDelist = 'usernameDelist',
+  UsernameTransfer = 'usernameTransfer',
   UsernameBuy = 'usernameBuy',
   DashPayContactRequest = 'dashPayContactRequest',
   IdentityUpdateKeys = 'identityUpdateKeys',

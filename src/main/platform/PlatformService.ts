@@ -25,6 +25,7 @@ import {usernameDelete} from './operations/username/delete'
 import {usernameTombstone} from './operations/username/tombstone'
 import {usernameSetPrice} from './operations/username/setPrice'
 import {usernameDelist} from './operations/username/delist'
+import {usernameTransfer} from './operations/username/transfer'
 import {usernameBuy} from './operations/username/buy'
 import {usernameSearch} from './operations/username/search'
 import {usernameListings} from './operations/username/listings'
@@ -248,6 +249,7 @@ export class PlatformService {
       case 'usernameTombstone': return usernameTombstone(request.payload, ctx)
       case 'usernameSetPrice': return usernameSetPrice(request.payload, ctx)
       case 'usernameDelist': return usernameDelist(request.payload, ctx)
+      case 'usernameTransfer': return usernameTransfer(request.payload, ctx)
       case 'usernameBuy': return usernameBuy(request.payload, ctx)
       case 'usernameSearch': return usernameSearch(request.payload, ctx)
       case 'usernameListings': return usernameListings(request.payload, ctx)

@@ -21,6 +21,7 @@ export const DEFAULT_PLATFORM_FEE_MULTIPLIER: Record<TransitionFeeOperation, num
   usernameTombstone: 1,
   usernameSetPrice: 1,
   usernameDelist: 1,
+  usernameTransfer: 1,
   usernameBuy: 1,
   dashPayContactRequest: 1,
   identityUpdateKeys: 1,

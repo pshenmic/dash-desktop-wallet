@@ -54,6 +54,7 @@ async function answer(kind: string, _network: string, payload: {identifier: stri
     case 'usernameTombstone':
     case 'usernameSetPrice':
     case 'usernameDelist': return undefined
+    case 'usernameTransfer': return network.status(payload.label)
     case 'usernameBuy': return network.status(payload.label)
     case 'dashPayContactRequestSend': return {stHash: 'hash'}
     case 'dashPayContactKey': return {xpub: network.contactKey}
@@ -223,6 +224,24 @@ describe('listing identities', () => {
     })
     await expect(identities.setUsernamePrice(walletId, IDENTIFIER, 'owl', 1n, 'wrong')).rejects.toThrow('Invalid wallet password')
     await expect(identities.delistUsername(walletId, 'someone-else', 'owl', PASSWORD)).rejects.toThrow('Identity not found')
+  })
+
+  it('transfers a name, unlocking with the password, and moves the cache entry to a local recipient', async () => {
+    await identityDAO.insertIdentities([{
+      walletId, identityIndex: 1, derivationPath: "m/9'/1'/5'/0'/0'/1'", identifier: ALICE,
+    }])
+    network.names.set(IDENTIFIER, ['owl.dash', 'frog.dash'])
+    network.status = () => ({...UNCHECKED, status: 'registered', documentId: 'doc'})
+    await identities.getUsernames(walletId)
+    request.mockClear()
+
+    await identities.transferUsername(walletId, IDENTIFIER, 'owl', ALICE, PASSWORD)
+
+    expect(request).toHaveBeenCalledWith('usernameTransfer', 'testnet', {
+      seed: expect.any(Uint8Array), identifier: IDENTIFIER, identityIndex: 0, label: 'owl', recipient: ALICE,
+    })
+    expect((await identities.getUsernames(walletId)).map(username => `${username.identifier}:${username.label}`))
+      .toEqual([`${IDENTIFIER}:frog`, `${ALICE}:owl`])
   })
 
   it('buys a name, returns it and puts it in the wallet name cache', async () => {
