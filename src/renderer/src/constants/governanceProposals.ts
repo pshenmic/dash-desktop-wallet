@@ -18,8 +18,7 @@ export const PROPOSAL_ENDING_SOON_MS: Record<Network, number> = {
   testnet: 2 * HOUR_MS,
 }
 
-export const PROPOSAL_TABLE_GRID = 'grid-cols-[minmax(0,1.5fr)_minmax(0,0.9fr)_minmax(0,1fr)_7.5rem_1rem]'
-export const PROPOSAL_TABLE_HEADINGS = ['Proposal', 'Amount', 'Window', 'Status'] as const
+export const PROPOSAL_COPY_BUTTON_CLASS = 'size-4! rounded-full! bg-dash-primary-dark-blue/6! hover:bg-dash-primary-dark-blue/12! dark:bg-white/8! dark:hover:bg-white/14!'
 
 export const PROPOSAL_STATUS_PILLS = {
   [ProposalStatus.Active]: { tone: StatusPillTone.Success, label: 'Active' },

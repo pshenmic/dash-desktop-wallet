@@ -8,8 +8,7 @@ import IdentityAvatar from '@renderer/components/ui/IdentityAvatar'
 import SensitiveValue from '@renderer/components/ui/SensitiveValue'
 import { ADDRESS_ROW_FIAT_CLASS, ADDRESS_ROW_ICON_BUTTON_CLASS, ADDRESS_ROW_IDENTIFIER_CLASS } from '@renderer/constants/addressRow'
 import { IDENTITY_ROW_COPY, MASTERNODE_IDENTITIES_COPY } from '@renderer/constants/identities'
-import { SURFACE_ROW } from '@renderer/constants/surfaces'
-import { ROW_OPEN_OVERLAY_CLASS } from '@renderer/constants/listToolbar'
+import { LIST_ROW_CLASS } from '@renderer/constants/listToolbar'
 import { useAuth } from '@renderer/contexts/AuthContext'
 import { IdentityAvatarSize } from '@renderer/enums/IdentityAvatarSize'
 import { useBalanceVisibility } from '@renderer/hooks/useBalanceVisibility'
@@ -72,12 +71,12 @@ export default function IdentityRow({ identity, votingNames, badges, readOnly = 
 
   return (
     <ContextMenu title={IDENTITY_ROW_COPY.menuTitle} items={items}>
-      <li className={`relative grid grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-3 min-h-13 ${SURFACE_ROW} transition-colors hover:dash-block-accent-5`}>
+      <li className={`relative grid grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-3 min-h-[3.875rem] ${LIST_ROW_CLASS}`}>
         <button
           type={'button'}
           onClick={() => onOpen(identity.identifier)}
           aria-label={`${IDENTITY_ROW_COPY.open} ${name ?? votingName ?? identity.identifier}`}
-          className={ROW_OPEN_OVERLAY_CLASS}
+          className={'absolute inset-0 cursor-pointer rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-dash-brand/60 dark:focus-visible:ring-dash-mint/60'}
         />
         <span className={'pointer-events-none flex'}>
           <IdentityAvatar identifier={identity.identifier} size={IdentityAvatarSize.Sm} />

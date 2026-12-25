@@ -8,8 +8,6 @@ import { SURFACE_ROW } from './surfaces'
 
 export const CONTESTS_PAGE_SIZE = 50
 export const ENDING_SOON_MS: Record<Network, number> = { mainnet: DAY_MS, testnet: 15 * MINUTE_MS }
-export const CONTEST_TABLE_GRID = 'grid-cols-[minmax(0,1.2fr)_7rem_minmax(0,1.4fr)_7rem_1rem]'
-export const CONTEST_TABLE_HEADINGS = ['Name', 'Contenders', 'Leading', 'Status'] as const
 
 export const CONTEST_STATUS_PILLS = {
   [ContestStatus.Open]: { tone: StatusPillTone.Accent, label: 'Open' },

@@ -12,13 +12,10 @@ import {
   PROPOSAL_SEGMENT_EMPTY,
   PROPOSAL_SEGMENT_LABELS,
   PROPOSAL_SORT_OPTIONS,
-  PROPOSAL_TABLE_GRID,
-  PROPOSAL_TABLE_HEADINGS,
   PROPOSALS_TAB_COPY,
 } from '@renderer/constants/governanceProposals'
 import { TOOLBAR_DROPDOWN_CLASS } from '@renderer/constants/listToolbar'
 import { CONTEST_LIST_SEPARATOR } from '@renderer/constants/nameContests'
-import { SECTION_TABLE_HEADER, SECTION_TABLE_WRAPPER } from '@renderer/constants/sectionTable'
 import { ProposalSegment, ProposalSort } from '@renderer/enums/Masternodes'
 import { NoResultsTone } from '@renderer/enums/NoResultsTone'
 import { SegmentedControlAppearance } from '@renderer/enums/SegmentedControlAppearance'
@@ -78,7 +75,7 @@ export default function ProposalsTab({
           onChange={onQueryChange}
           placeholder={PROPOSALS_TAB_COPY.searchPlaceholder}
           ariaLabel={PROPOSALS_TAB_COPY.searchLabel}
-          className={'w-full max-w-[22rem]'}
+          className={'w-full min-w-0 max-w-[21.25rem]'}
         />
         <DropdownField
           options={sortOptions}
@@ -98,7 +95,7 @@ export default function ProposalsTab({
         className={'self-start flex-wrap'}
       />
       <div className={'flex flex-col gap-4'} aria-busy={showSkeleton}>
-        {showSkeleton && <ListSkeleton rows={6} rowClassName={'h-[3.625rem] rounded-[.875rem]'} />}
+        {showSkeleton && <ListSkeleton rows={6} rowClassName={'h-[3.875rem] rounded-xl'} className={'flex flex-col gap-2'} />}
         {!showSkeleton && filtered.length === 0 && (query.trim() === ''
           ? <NoResults noResults={PROPOSAL_SEGMENT_EMPTY[segment]} />
           : <NoResults
@@ -107,17 +104,10 @@ export default function ProposalsTab({
             />
         )}
         {!showSkeleton && view.items.length > 0 && (
-          <div className={SECTION_TABLE_WRAPPER}>
-            <div className={'min-w-[34rem]'}>
-              <div className={`${SECTION_TABLE_HEADER} ${PROPOSAL_TABLE_GRID}`}>
-                {PROPOSAL_TABLE_HEADINGS.map(heading => (
-                  <Text key={heading} size={12} weight={'normal'} color={'brand'} opacity={50}>{heading}</Text>
-                ))}
-              </div>
-              {view.items.map(proposal => (
-                <ProposalTableRow key={proposal.hash} proposal={proposal} now={now} network={network} onOpen={onOpenProposal} />
-              ))}
-            </div>
+          <div className={'flex flex-col gap-2'}>
+            {view.items.map(proposal => (
+              <ProposalTableRow key={proposal.hash} proposal={proposal} now={now} network={network} onOpen={onOpenProposal} />
+            ))}
           </div>
         )}
         {showMoreVisible && <ShowMoreButton ref={sentinelRef} remaining={view.remaining} onClick={onShowMore} />}
