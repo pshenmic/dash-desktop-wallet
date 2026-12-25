@@ -1,5 +1,3 @@
-import {PlatformTxStatus} from "./PlatformTransaction";
-
 export interface PlatformExplorerPage<T> {
   resultSet: T[]
   pagination: {
@@ -31,19 +29,26 @@ export interface PlatformExplorerAddressTransition {
   addressesCount: number | null
 }
 
-// The credit movements of one identity. Carries the amount the transition
-// endpoint lacks, and lacks the block height and status it carries.
-export interface PlatformExplorerTransfer {
-  amount: string | null
-  sender: string | null
-  recipient: string | null
-  timestamp: string | null
-  txHash: string
-  type: string
+// One state transition owned by or paid to an identity, including the ones
+// that move no credits. `amount` is null for key updates, document batches and
+// votes.
+export interface PlatformExplorerIdentityTransaction {
+  hash: string
+  index: number | null
   blockHash: string | null
+  blockHeight: number | null
+  type: string
+  batchType: string | null
+  data: string | null
+  timestamp: string | null
   gasUsed: number | null
-  status: PlatformTxStatus | null
+  status: string | null
   error: string | null
+  owner: {identifier: string | null} | null
+  incoming: boolean | null
+  amount: string | null
+  base58Address: string | null
+  bech32mAddress: string | null
 }
 
 export interface PlatformExplorerTransition {

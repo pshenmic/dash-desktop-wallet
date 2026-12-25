@@ -79,6 +79,7 @@ describe('Platform node table rows', () => {
     driveVersion: '2.0.1',
     blockHeight: 9007199254740993n,
     error: null,
+    countryCode: null,
   }
   const noResponse: DapiUrlStatus = {
     dapiUrl: 'https://unavailable.example.org:1443',
@@ -87,6 +88,7 @@ describe('Platform node table rows', () => {
     driveVersion: null,
     blockHeight: null,
     error: 'Request timed out',
+    countryCode: null,
   }
 
   it('displays probe results without equating pool membership with a response', () => {

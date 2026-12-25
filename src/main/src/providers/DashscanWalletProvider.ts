@@ -7,16 +7,20 @@ import {Transaction} from '../types/Transaction'
 import {AddressDAO} from '../database/AddressDAO'
 import {TransactionDAO} from '../database/TransactionDAO'
 import {WalletDAO} from '../database/WalletDAO'
-import {dashscanToWalletTransactions} from '../utils/dashscanTransactions'
+import {dashscanDuffs, dashscanToWalletTransactions} from '../utils/dashscanTransactions'
 import {dedupeTransactions} from '../utils/dedupeTransactions'
 import {networkMasternode} from '../utils/masternodes'
 import {dashscanProposal, isStaleProposal} from '../utils/governance'
 import {Proposal, ProposalTally} from '../types/Governance'
-import {MasternodeKeyFilter, NetworkMasternode} from '../types/Masternode'
+import {MasternodeHistory, MasternodeKeyFilter, MasternodeNetworkSnapshot, NetworkMasternode} from '../types/Masternode'
+import {GeoIPLookup} from '../types/GeoIP'
 import {
   DashscanAddressInfo,
+  DashscanBlockReward,
+  DashscanChainStats,
   DashscanCursorPage,
   DashscanMasternode,
+  DashscanMasternodeStats,
   DashscanPage,
   DashscanProposal,
   DashscanTransaction,
@@ -58,6 +62,7 @@ export class DashscanWalletProvider implements WalletProvider {
     private readonly addressDAO: AddressDAO,
     private readonly walletDAO: WalletDAO,
     private readonly transactionDAO: TransactionDAO,
+    private readonly geoIP: GeoIPLookup = {countryCode: () => null},
   ) {
     this.request = {
       baseUrl: DASHSCAN_BASE_URLS[network],
@@ -151,16 +156,22 @@ export class DashscanWalletProvider implements WalletProvider {
     return collected
   }
 
+  private async pagedTransactions(path: string, maxPages = XPUB_MAX_PAGES): Promise<DashscanTransaction[]> {
+    const collected: DashscanTransaction[] = []
+    for (let page = 1; page <= maxPages; page++) {
+      const {resultSet} = await requestJson<DashscanPage<DashscanTransaction>>(
+        this.request, `${path}?page=${page}&limit=${XPUB_PAGE_LIMIT}&order=desc`)
+      collected.push(...resultSet)
+      if (resultSet.length < XPUB_PAGE_LIMIT) break
+    }
+    return collected
+  }
+
   private async fetchWalletTransactionRows(): Promise<DashscanTransaction[]> {
     const collected = [...await this.xpubTransactionRows()]
     const used = (await this.addressInfo(await this.dashPayAddresses())).filter(info => info.txCount > 0)
     for (const {address} of used) {
-      for (let page = 1; page <= XPUB_MAX_PAGES; page++) {
-        const {resultSet} = await requestJson<DashscanPage<DashscanTransaction>>(
-          this.request, `/address/${address}/transactions?page=${page}&limit=${XPUB_PAGE_LIMIT}&order=desc`)
-        collected.push(...resultSet)
-        if (resultSet.length < XPUB_PAGE_LIMIT) break
-      }
+      collected.push(...await this.pagedTransactions(`/address/${address}/transactions`))
     }
     return collected
   }
@@ -368,12 +379,64 @@ export class DashscanWalletProvider implements WalletProvider {
     return infos.filter(info => info.txCount > 0).map(info => info.address)
   }
 
+  countryCode(serviceAddress: string | null): string | null {
+    return this.geoIP.countryCode(serviceAddress)
+  }
+
   // Without a limit the endpoint answers every match in one page.
   async getMasternodes(filter: MasternodeKeyFilter, values: string[]): Promise<NetworkMasternode[]> {
     const pages = await Promise.all(this.chunkAddresses(values).map(chunk =>
       requestJson<DashscanPage<DashscanMasternode>>(this.request, `/masternodes?${DASHSCAN_MASTERNODE_FILTER[filter]}=${chunk.join(',')}`)
     ))
-    return pages.flatMap(({resultSet}) => resultSet.map(networkMasternode))
+    return pages.flatMap(({resultSet}) => resultSet.map(row => {
+      const node = networkMasternode(row)
+      return {...node, countryCode: node.countryCode ?? this.geoIP.countryCode(node.serviceAddress)}
+    }))
+  }
+
+  async getMasternodeSnapshot(): Promise<MasternodeNetworkSnapshot | null> {
+    const [stats, chain] = await Promise.all([
+      requestJson<DashscanMasternodeStats>(this.request, '/masternodes/stats'),
+      requestJson<DashscanChainStats>(this.request, '/chain/stats'),
+    ])
+    const reward = chain.latestHeight == null
+      ? null
+      : await requestJson<DashscanBlockReward>(this.request, `/blocks/${chain.latestHeight}/reward`)
+    return {
+      total: stats.regular + stats.evo,
+      regular: stats.regular,
+      evo: stats.evo,
+      regularEnabled: stats.regularEnabled,
+      evoEnabled: stats.evoEnabled,
+      blockTimeMs: chain.blockTime,
+      masternodeRewardDuffs: reward?.masternode == null ? null : BigInt(reward.masternode),
+      platformRewardDuffs: reward?.platform == null ? null : BigInt(reward.platform),
+    }
+  }
+
+  async getMasternodeHistory(proTxHash: string, payeeAddress?: string | null): Promise<MasternodeHistory> {
+    const hash = proTxHash.toLowerCase()
+    // Display history: three newest pages avoid walking hundreds of thousands of rows.
+    const rows = await this.pagedTransactions(`/masternode/${hash}/transactions`, 3)
+    const addresses = new Set(payeeAddress?.split(',').map(address => address.trim()).filter(Boolean) ?? [])
+    const payouts: MasternodeHistory['payouts'] = []
+    const providerTransactions: MasternodeHistory['providerTransactions'] = []
+    for (const tx of rows) {
+      const time = tx.timestamp == null ? 0 : Math.floor(Date.parse(tx.timestamp) / 1000)
+      const blockHeight = tx.blockHeight ?? 0
+      if (tx.type === 'COINBASE') {
+        const amountDuffs = (tx.vOut ?? [])
+          .filter(output => output.address != null && addresses.has(output.address))
+          .reduce((sum, output) => sum + dashscanDuffs(output.value), 0n)
+        if (amountDuffs > 0n) payouts.push({txid: tx.hash, blockHeight, time, amountDuffs})
+      } else if (tx.type?.startsWith('PROVIDER_')) {
+        const matches = tx.type === 'PROVIDER_REGISTRATION'
+          ? tx.hash.toLowerCase() === hash
+          : tx.extraPayload?.proTxHash?.toLowerCase() === hash
+        if (matches) providerTransactions.push({txid: tx.hash, type: tx.type, blockHeight, time})
+      }
+    }
+    return {proTxHash: hash, payouts, providerTransactions}
   }
 
   // Each list answer carries the live payout, so there is nothing to follow.

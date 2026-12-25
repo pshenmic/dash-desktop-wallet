@@ -6,6 +6,7 @@ import {ApplicationService} from '../services/app/ApplicationService'
 import {CorePrevOutService} from '../services/core/CorePrevOutService'
 import {WalletSyncService} from '../services/core/WalletSyncService'
 import {CoreSpendSource} from '../types/CoinSelection'
+import {GeoIPLookup} from '../types/GeoIP'
 import {Network} from '../types/Network'
 import {UTXO} from '../types/UTXO'
 import {withoutCollaterals} from '../utils/masternodes'
@@ -23,6 +24,7 @@ export class WalletProviderFactory {
   private walletSyncService: WalletSyncService
   private prevOutService: CorePrevOutService
   private masternodeDAO: MasternodeDAO
+  private geoIP: GeoIPLookup
 
   constructor(
     walletDAO: WalletDAO,
@@ -32,6 +34,7 @@ export class WalletProviderFactory {
     walletSyncService: WalletSyncService,
     prevOutService: CorePrevOutService,
     masternodeDAO: MasternodeDAO,
+    geoIP: GeoIPLookup,
   ) {
     this.walletDAO = walletDAO
     this.addressDAO = addressDAO
@@ -40,11 +43,12 @@ export class WalletProviderFactory {
     this.walletSyncService = walletSyncService
     this.prevOutService = prevOutService
     this.masternodeDAO = masternodeDAO
+    this.geoIP = geoIP
   }
 
   forWallet(walletId: string, network: Network): WalletProvider {
     if (this.applicationService.preferences.general.connectionType === 'p2p') {
-      return new P2PWalletProvider(this.transactionDAO, walletId, this.walletSyncService, this.addressDAO, this.prevOutService, network)
+      return new P2PWalletProvider(this.transactionDAO, walletId, this.walletSyncService, this.addressDAO, this.prevOutService, network, this.geoIP)
     }
     return new DashscanWalletProvider(
       network,
@@ -52,6 +56,7 @@ export class WalletProviderFactory {
       this.addressDAO,
       this.walletDAO,
       this.transactionDAO,
+      this.geoIP,
     )
   }
 

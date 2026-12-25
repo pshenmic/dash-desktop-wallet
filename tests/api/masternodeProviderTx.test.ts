@@ -56,7 +56,7 @@ function node(proTxHash: string, fields: Partial<NetworkMasternode>): NetworkMas
   return {
     proTxHash, type: 'Regular', status: 'ENABLED', posePenaltyScore: 0,
     collateralTxid: 'ee'.repeat(32), collateralVout: 0, collateralAddress: 'ynobody',
-    serviceAddress: '1.2.3.4:19999', payeeAddress: 'ypayee', ownerAddress: 'ynobody', votingAddress: 'ynobody',
+    serviceAddress: '1.2.3.4:19999', countryCode: null, payeeAddress: 'ypayee', ownerAddress: 'ynobody', votingAddress: 'ynobody',
     operatorPublicKey: 'ff'.repeat(48), platformNodeId: null, platformP2PPort: null, platformHttpPort: null,
     lastPaidBlock: 0, lastPaidTime: 0, registeredHeight: null, isShared: false, shares: [], ...fields,
   }
@@ -160,7 +160,8 @@ describe('MasternodeService provider transactions', () => {
       },
     } as unknown as WalletSyncService
     masternodes = new MasternodeService(
-      wired.walletDAO, wired.masternodeKeyDAO, new MasternodeDAO(wired.knex), new MasternodeIdentityDAO(wired.knex), wired.transactionDAO,
+      wired.walletDAO, wired.masternodeKeyDAO, new MasternodeDAO(wired.knex), new MasternodeIdentityDAO(wired.knex),
+      wired.transactionDAO,
       {forWallet: () => provider} as unknown as WalletProviderFactory,
       wired.addressDAO, new CoreTransactionService(), walletSync, Preferences.default(),
     )

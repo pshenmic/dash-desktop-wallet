@@ -30,6 +30,8 @@ import { GetAllWalletsHandler } from './api/wallet/getAllWallets'
 import { GetTransactionsHandler } from './api/wallet/getTransactions'
 import { GetIdentitiesHandler } from './api/wallet/getIdentities'
 import { GetMasternodesHandler } from './api/masternodes/getMasternodes'
+import { GetMasternodeStatsHandler } from './api/masternodes/getMasternodeStats'
+import { GetMasternodeHistoryHandler } from './api/masternodes/getMasternodeHistory'
 import { GetMasternodeCollateralsHandler } from './api/masternodes/getMasternodeCollaterals'
 import { GetImportedMasternodeKeysHandler } from './api/masternodes/getImportedMasternodeKeys'
 import { GetUnmatchedImportedMasternodeKeysHandler } from './api/masternodes/getUnmatchedImportedMasternodeKeys'
@@ -44,6 +46,7 @@ import { GetMasternodeIdentitiesHandler } from './api/masternodes/getMasternodeI
 import { UpdateMasternodeRegistrarHandler } from './api/masternodes/updateMasternodeRegistrar'
 import { UpdateMasternodeServiceHandler } from './api/masternodes/updateMasternodeService'
 import { RevokeMasternodeHandler } from './api/masternodes/revokeMasternode'
+import { DissolveSharedMasternodeHandler } from './api/masternodes/dissolveSharedMasternode'
 import { GetGovernanceProposalsHandler } from './api/governance/getGovernanceProposals'
 import { GetContestedResourcesHandler } from './api/governance/getContestedResources'
 import { VoteContestedResourceHandler } from './api/governance/voteContestedResource'
@@ -104,6 +107,7 @@ import {ResetPreferencesHandler} from "./api/resetPreferences";
 import {GetCollectMetricsHandler} from './api/getCollectMetrics'
 import {SetCollectMetricsHandler} from './api/setCollectMetrics'
 import {GetConnectedPeersHandler} from "./api/getConnectedPeers";
+import {GetGeoInfoHandler} from './api/getGeoInfo'
 import {SetPeerModeHandler} from "./api/setPeerMode";
 import {PushStaticPeerHandler} from "./api/pushStaticPeer";
 import {RemoveStaticPeerHandler} from "./api/removeStaticPeer";
@@ -143,6 +147,8 @@ import {GetShieldedAddressHandler} from './api/shielded/getShieldedAddress'
 import {GetShieldedAddressesHandler} from './api/shielded/getShieldedAddresses'
 import {AddShieldedAddressHandler} from './api/shielded/addShieldedAddress'
 import {RatesService} from './services/app/RatesService'
+import {GeoIPService} from './services/app/GeoIPService'
+import {GEOIP_FOLDER_NAME} from './constants/geoip'
 import {GetExchangeRatesHandler} from './api/getExchangeRates'
 import {ContactService} from './services/app/ContactService'
 import {PaymentRequestService} from './services/wallet/PaymentRequestService'
@@ -195,6 +201,7 @@ export class WalletBackend {
   private applicationService?: ApplicationService
   private walletSyncService?: WalletSyncService
   private ratesService?: RatesService
+  private geoIPService?: GeoIPService
   private contactService?: ContactService
   private paymentRequestService?: PaymentRequestService
   private identityRegistrationService?: IdentityRegistrationService
@@ -217,7 +224,7 @@ export class WalletBackend {
   private beginWalletSession?: () => boolean
 
   private initHandlers(): void {
-    if (!this.walletService || !this.platformAddressService || !this.platformHistoryService || !this.platformTransferService || !this.feeService || !this.applicationService || !this.walletSyncService || !this.ratesService || !this.contactService || !this.shieldedService || !this.assetLockService || !this.addressDAO || !this.walletDAO || !this.identityDAO || !this.identityRegistrationService || !this.coreDiscoveryService || !this.coreLockService || !this.walletCredentialsService || !this.identityService || !this.logService || !this.platformWorkerService || !this.masternodeService || !this.paymentRequestService || !this.governanceService || !this.contestedResourceService) {
+    if (!this.walletService || !this.platformAddressService || !this.platformHistoryService || !this.platformTransferService || !this.feeService || !this.applicationService || !this.walletSyncService || !this.ratesService || !this.geoIPService || !this.contactService || !this.shieldedService || !this.assetLockService || !this.addressDAO || !this.walletDAO || !this.identityDAO || !this.identityRegistrationService || !this.coreDiscoveryService || !this.coreLockService || !this.walletCredentialsService || !this.identityService || !this.logService || !this.platformWorkerService || !this.masternodeService || !this.paymentRequestService || !this.governanceService || !this.contestedResourceService) {
       throw new Error('Services not initialized. Call start() first.')
     }
 
@@ -227,6 +234,7 @@ export class WalletBackend {
     registerHandler('selectWallet', new SelectWallet(
       this.walletService,
       this.coreDiscoveryService,
+      this.masternodeService,
       () => this.beginWalletSession?.() === true,
     ).handle)
     registerHandler('getWalletBalance', new GetWalletBalance(this.walletService).handle)
@@ -239,6 +247,8 @@ export class WalletBackend {
     registerHandler("getTransactionByHash", new GetTransactionByHashHandler(this.walletService).handle)
     registerHandler('getIdentities', new GetIdentitiesHandler(this.identityService).handle)
     registerHandler('getMasternodes', new GetMasternodesHandler(this.masternodeService).handle)
+    registerHandler('getMasternodeStats', new GetMasternodeStatsHandler(this.masternodeService).handle)
+    registerHandler('getMasternodeHistory', new GetMasternodeHistoryHandler(this.masternodeService).handle)
     registerHandler('getMasternodeCollaterals', new GetMasternodeCollateralsHandler(this.masternodeService).handle)
     registerHandler('getImportedMasternodeKeys', new GetImportedMasternodeKeysHandler(this.masternodeService).handle)
     registerHandler('getUnmatchedImportedMasternodeKeys', new GetUnmatchedImportedMasternodeKeysHandler(this.masternodeService).handle)
@@ -253,6 +263,7 @@ export class WalletBackend {
     registerHandler('updateMasternodeRegistrar', new UpdateMasternodeRegistrarHandler(this.masternodeService).handle)
     registerHandler('updateMasternodeService', new UpdateMasternodeServiceHandler(this.masternodeService).handle)
     registerHandler('revokeMasternode', new RevokeMasternodeHandler(this.masternodeService).handle)
+    registerHandler('dissolveSharedMasternode', new DissolveSharedMasternodeHandler(this.masternodeService).handle)
     registerHandler('getGovernanceProposals', new GetGovernanceProposalsHandler(this.governanceService).handle)
     registerHandler('getProposalTally', new GetProposalTallyHandler(this.governanceService).handle)
     registerHandler('voteProposal', new VoteProposalHandler(this.governanceService).handle)
@@ -305,8 +316,9 @@ export class WalletBackend {
     registerHandler('setCoreFeeMultiplier', new SetCoreFeeMultiplierHandler(this.applicationService).handle)
     registerHandler('getCollectMetrics', new GetCollectMetricsHandler(this.applicationService).handle)
     registerHandler('setCollectMetrics', new SetCollectMetricsHandler(this.applicationService).handle)
-    registerHandler('setConnectionType', new SetConnectionTypeHandler(this.applicationService, this.walletService, this.coreDiscoveryService, this.walletSyncService).handle)
-    registerHandler('getConnectedPeers', new GetConnectedPeersHandler(this.walletSyncService).handle)
+    registerHandler('setConnectionType', new SetConnectionTypeHandler(this.applicationService, this.walletService, this.coreDiscoveryService, this.masternodeService, this.walletSyncService).handle)
+    registerHandler('getConnectedPeers', new GetConnectedPeersHandler(this.walletSyncService, this.geoIPService).handle)
+    registerHandler('getGeoInfo', new GetGeoInfoHandler(this.geoIPService).handle)
     registerHandler('setPeerMode', new SetPeerModeHandler(this.applicationService, this.walletSyncService).handle)
     registerHandler('pushStaticPeer', new PushStaticPeerHandler(this.applicationService, this.walletSyncService).handle)
     registerHandler('removeStaticPeer', new RemoveStaticPeerHandler(this.applicationService, this.walletSyncService).handle)
@@ -320,7 +332,7 @@ export class WalletBackend {
     registerHandler('setDapiMode', new SetDapiModeHandler(this.applicationService, this.platformWorkerService).handle)
     registerHandler('setDapiUrls', new SetDapiUrlsHandler(this.applicationService, this.platformWorkerService).handle)
     registerHandler('getDapiUrls', new GetDapiUrlsHandler(this.applicationService).handle)
-    registerHandler('getActiveDapiUrls', new GetActiveDapiUrlsHandler(this.platformWorkerService).handle)
+    registerHandler('getActiveDapiUrls', new GetActiveDapiUrlsHandler(this.platformWorkerService, this.geoIPService).handle)
     registerHandler('resetPreferences', new ResetPreferencesHandler(this.applicationService).handle)
     registerHandler('startWalletSync', new StartWalletSyncHandler(this.walletService).handle)
     registerHandler('stopWalletSync', new StopWalletSyncHandler(this.walletSyncService).handle)
@@ -383,6 +395,8 @@ export class WalletBackend {
     this.applicationService = new ApplicationService(preferences)
     this.walletSyncService = new WalletSyncService(walletDAO, addressDAO, transactionDAO, preferences, paymentRequestDAO)
     this.ratesService = new RatesService()
+    this.geoIPService = new GeoIPService(dataPath(GEOIP_FOLDER_NAME))
+    this.geoIPService.start()
     this.contactService = new ContactService(contactDAO)
     this.logService = new LogService(dataPath(LogsFolderName))
     const shieldedAddressDAO = new ShieldedAddressDAO(knex)
@@ -399,7 +413,7 @@ export class WalletBackend {
     const prevOuts = new CorePrevOutService(walletDAO, transactionDAO)
     const masternodeDAO = new MasternodeDAO(knex)
     const masternodeIdentityDAO = new MasternodeIdentityDAO(knex)
-    const providers = new WalletProviderFactory(walletDAO, addressDAO, transactionDAO, this.applicationService, this.walletSyncService, prevOuts, masternodeDAO)
+    const providers = new WalletProviderFactory(walletDAO, addressDAO, transactionDAO, this.applicationService, this.walletSyncService, prevOuts, masternodeDAO, this.geoIPService)
     const coreTransactionService = new CoreTransactionService()
     this.coreDiscoveryService = new CoreDiscoveryService(walletDAO, addressDAO, identityDAO, dashPayCache, transactionDAO, this.walletSyncService, providers)
     this.coreLockService = new CoreLockService(walletDAO, addressDAO, this.walletSyncService, coreTransactionService, providers, preferences)
@@ -472,6 +486,8 @@ export class WalletBackend {
       discovery.discoverCoreAddresses(walletId).catch(err =>
         discoveryLog.error('post-sync address discovery failed:', err))
       resolvePrevOuts(walletId)
+      masternodeService.rediscover(walletId).catch(err =>
+        discoveryLog.error('post-sync masternode discovery failed:', err))
     }
     // A p2p list arrives on its own schedule, with the block that changed a node, so it is matched at once.
     const rediscoverMasternodes = (network: Network): void => {
@@ -484,9 +500,16 @@ export class WalletBackend {
     this.walletSyncService.onListedMasternodes = rediscoverMasternodes
     // The scan is stopped until this answers, so it must not join a discovery
     // run that started before the block that exhausted the gap was persisted.
-    this.walletSyncService.onGapExhausted = (gap) => {
-      discovery.rediscoverCoreAddresses(gap.walletId).catch(err =>
-        discoveryLog.error('gap-exhausted address discovery failed:', err))
+    const rediscoverAfterGap = async (walletId: string): Promise<void> => {
+      try {
+        await discovery.rediscoverCoreAddresses(walletId)
+        await masternodeService.rediscover(walletId)
+      } catch (err) {
+        discoveryLog.error('gap-exhausted discovery failed:', err)
+      }
+    }
+    this.walletSyncService.onGapExhausted = gap => {
+      void rediscoverAfterGap(gap.walletId)
     }
 
     const shieldedService = this.shieldedService
@@ -558,6 +581,7 @@ export class WalletBackend {
   }
 
   async shutdown(): Promise<void> {
+    this.geoIPService?.shutdown()
     await this.walletSyncService?.shutdown()
     await this.platformWorkerService?.shutdown()
     // An in-flight sqlite3 query finishing during Node environment teardown

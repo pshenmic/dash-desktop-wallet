@@ -18,7 +18,8 @@ describe('selectWallet session startup', () => {
       order.push('session')
       return true
     })
-    const handler = new SelectWallet(walletService as never, discovery as never, startWalletSession)
+    const masternodes = {rediscover: vi.fn().mockResolvedValue(undefined)}
+    const handler = new SelectWallet(walletService as never, discovery as never, masternodes as never, startWalletSession)
 
     await handler.handle(null as never, 'wallet-1')
 
@@ -30,7 +31,8 @@ describe('selectWallet session startup', () => {
   it('discovers the newly selected wallet when the session is already running', async () => {
     const walletService = {setSelectedWallet: vi.fn().mockResolvedValue(undefined)}
     const discovery = {discoverCoreAddresses: vi.fn().mockResolvedValue(undefined)}
-    const handler = new SelectWallet(walletService as never, discovery as never, () => false)
+    const masternodes = {rediscover: vi.fn().mockResolvedValue(undefined)}
+    const handler = new SelectWallet(walletService as never, discovery as never, masternodes as never, () => false)
 
     await handler.handle(null as never, 'wallet-2')
 

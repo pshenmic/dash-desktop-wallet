@@ -41,6 +41,7 @@ can see your **IP address** and the requests it receives.
 | **Dash network peers** (independent nodes) | Always, for broadcasting and InstantSend/ChainLock updates; also block sync in "P2P" mode | Transactions you broadcast. In P2P mode the app downloads block headers and compact filters and matches them **on your device**, so peers do not receive your address list.                  |
 | **Dash Platform nodes (DAPI)** (independent masternodes) | When you use Platform features (identities, credits, platform or shielded addresses) | The identity IDs, platform addresses and state transitions the app queries or submits. Shielded notes are decrypted on your device.                                                          |
 | **CoinGecko** (`api.coingecko.com`) and **CryptoCompare** (`min-api.cryptocompare.com`) | To show fiat values | A request for the DASH price. No wallet information is sent.                                                                                                                                 |
+| **GitHub** (`api.github.com`, `github.com`) | To download and periodically update the GeoIP database used for masternode countries | A request for the GeoIP database release. No wallet information is sent.                                                                                                                     |
 
 Transactions on the Dash blockchain and Dash Platform are **public and
 permanent** by design. Anyone can see them, and we cannot change or delete
@@ -49,8 +50,9 @@ them.
 To limit what the Dashscan API sees, switch to **P2P** connection mode in
 Settings.
 
-**Third-party services** (independent Dash nodes, CoinGecko, CryptoCompare)
-follow their own privacy policies. We do not control them.
+**Third-party services** (independent Dash nodes, CoinGecko, CryptoCompare,
+GitHub) follow their own privacy policies. We do not control them. Masternode
+countries use the DB-IP database (CC BY 4.0).
 
 ## 3. How we handle data on our Dashscan server
 
