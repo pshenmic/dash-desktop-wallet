@@ -1,7 +1,8 @@
 import { useDeferredValue, useEffect, useMemo, useState } from 'react'
-import { Button, CloseIcon, SearchIcon } from '@renderer/components/dash-ui-kit-extended'
+import { Button } from '@renderer/components/dash-ui-kit-extended'
 import NoResults from '@renderer/components/ui/NoResults'
 import RetryButton from '@renderer/components/ui/RetryButton'
+import SearchField from '@renderer/components/ui/SearchField'
 import ShowMoreButton from '@renderer/components/ui/ShowMoreButton'
 import ListSkeleton from '@renderer/components/ui/Skeleton'
 import {
@@ -19,7 +20,7 @@ import { useNow } from '@renderer/hooks/useNow'
 import { useReceiveRequests } from '@renderer/hooks/useReceiveRequests'
 import { useScrollEndSentinel } from '@renderer/hooks/useScrollEndSentinel'
 import type { MasternodeTypeFilter } from '@renderer/types/MasternodeNodes'
-import type { SharedTabProps } from '@renderer/types/SharedRegistration'
+import type { MasternodesSharedTabProps } from '@renderer/types/MasternodeStats'
 import { windowList } from '@renderer/utils/listWindow'
 import { emptySharedNodesDescription, filterNodes, sharedMasternodes } from '@renderer/utils/masternodeNodes'
 import MasternodesEmptyState from '../nodes/MasternodesEmptyState'
@@ -37,7 +38,8 @@ export default function SharedTab({
   onOpenNode,
   onImport,
   onPrimaryAction,
-}: SharedTabProps): React.JSX.Element {
+  onRemoveImportedKeys,
+}: MasternodesSharedTabProps): React.JSX.Element {
   const { desired } = useConnectionModeContext()
   const { nodes, discovered, loading, err } = useMasternodes(walletId)
   const [viewMode, setViewMode] = useMasternodeViewMode()
@@ -109,7 +111,7 @@ export default function SharedTab({
     body = (
       <div className={MASTERNODE_CARDS_GRID}>
         {view.items.map(node => (
-          <NodeCard key={node.proTxHash} node={node} labelsByAddress={labelsByAddress} walletAddresses={walletAddresses} now={now} onOpen={onOpenNode} />
+          <NodeCard key={node.proTxHash} node={node} labelsByAddress={labelsByAddress} walletAddresses={walletAddresses} now={now} onOpen={onOpenNode} onRemoveImportedKeys={onRemoveImportedKeys} />
         ))}
       </div>
     )
@@ -117,7 +119,7 @@ export default function SharedTab({
     body = (
       <div className={'flex flex-col gap-2'}>
         {view.items.map(node => (
-          <NodeTableRow key={node.proTxHash} node={node} labelsByAddress={labelsByAddress} walletAddresses={walletAddresses} now={now} onOpen={onOpenNode} />
+          <NodeTableRow key={node.proTxHash} node={node} labelsByAddress={labelsByAddress} walletAddresses={walletAddresses} now={now} onOpen={onOpenNode} onRemoveImportedKeys={onRemoveImportedKeys} />
         ))}
       </div>
     )
@@ -126,27 +128,13 @@ export default function SharedTab({
   return (
     <div className={'flex flex-col gap-5'}>
       <div className={'flex flex-wrap items-center justify-between gap-3'}>
-        <div className={'flex h-8 min-w-0 flex-1 max-w-[21.25rem] items-center gap-2 rounded-xl bg-dash-primary-dark-blue/4 px-3 focus-within:ring-1 focus-within:ring-dash-brand/40 dark:bg-white/6 dark:focus-within:ring-dash-mint/40'}>
-          <input
-            type={'text'}
-            value={query}
-            onChange={event => onQueryChange(event.target.value)}
-            placeholder={MASTERNODE_LIST_COPY.searchPlaceholder}
-            aria-label={SHARED_TAB_COPY.searchLabel}
-            className={'min-w-0 flex-1 bg-transparent text-xs font-medium outline-none dash-text-default placeholder:text-dash-primary-dark-blue/48 dark:placeholder:text-white/48'}
-          />
-          {query !== '' && (
-            <button
-              type={'button'}
-              aria-label={MASTERNODE_LIST_COPY.clearSearchLabel}
-              onClick={() => onQueryChange('')}
-              className={'flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-full text-dash-primary-dark-blue/48 hover:text-dash-primary-dark-blue dark:text-white/48 dark:hover:text-white'}
-            >
-              <CloseIcon size={9} color={'currentColor'} />
-            </button>
-          )}
-          <SearchIcon size={16} color={'currentColor'} className={'shrink-0 text-dash-primary-dark-blue/48 dark:text-white/48'} />
-        </div>
+        <SearchField
+          value={query}
+          onChange={onQueryChange}
+          placeholder={MASTERNODE_LIST_COPY.searchPlaceholder}
+          ariaLabel={SHARED_TAB_COPY.searchLabel}
+          className={'flex-1 max-w-[21.25rem]'}
+        />
 
         <div className={'flex shrink-0 items-center gap-3'}>
           <MasternodesFilter

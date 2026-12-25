@@ -1,7 +1,8 @@
-import { HighlightedIdentifier } from '@renderer/components/dash-ui-kit-extended'
+import { DeleteIcon, HighlightedIdentifier } from '@renderer/components/dash-ui-kit-extended'
 import { CopyIcon2, ExternalLinkIcon } from '@renderer/components/dash-ui-kit-extended/icons'
 import ContextMenu from '@renderer/components/ui/ContextMenu'
 import CopyButton from '@renderer/components/ui/CopyButton'
+import CountryFlag from '@renderer/components/ui/CountryFlag'
 import {
   MASTERNODE_LIST_COPY,
   MASTERNODE_META_SEPARATOR,
@@ -9,7 +10,7 @@ import {
   NODE_ROW_COPY,
 } from '@renderer/constants/masternodeNodes'
 import { ENABLED_MASTERNODE_STATUS } from '@renderer/constants/masternodes'
-import type { NodeCardProps } from '@renderer/types/MasternodeNodes'
+import type { MasternodesNodeCardProps } from '@renderer/types/MasternodeStats'
 import {
   isSharedNode,
   masternodeStatus,
@@ -19,9 +20,16 @@ import {
   nodeStakeDisplay,
   splitServiceDisplay,
 } from '@renderer/utils/masternodeNodes'
+import { removeImportedKeysMenuLabel } from '@renderer/utils/masternodeStatsView'
 import MasternodeTypeIcon from './MasternodeTypeIcon'
 
-export default function NodeCard({ node, labelsByAddress, walletAddresses, onOpen }: NodeCardProps): React.JSX.Element {
+export default function NodeCard({
+  node,
+  labelsByAddress,
+  walletAddresses,
+  onOpen,
+  onRemoveImportedKeys,
+}: MasternodesNodeCardProps): React.JSX.Element {
   const status = masternodeStatus(node.status)
   const typeBadge = masternodeType(node.type)
   const isEnabled = node.status === ENABLED_MASTERNODE_STATUS
@@ -48,6 +56,13 @@ export default function NodeCard({ node, labelsByAddress, walletAddresses, onOpe
           icon: <CopyIcon2 size={10} color={'currentColor'} />,
           onSelect: () => { void navigator.clipboard.writeText(node.proTxHash) },
         },
+        ...(onRemoveImportedKeys != null && node.importedRoles.length > 0 ? [{
+          id: 'remove-imported-keys',
+          label: removeImportedKeysMenuLabel(node.importedRoles.length),
+          icon: <DeleteIcon size={10} color={'currentColor'} />,
+          tone: 'danger' as const,
+          onSelect: () => onRemoveImportedKeys(node.proTxHash),
+        }] : []),
       ]}
     >
       <div className={'relative flex cursor-pointer flex-col justify-between gap-4 rounded-[1.25rem] bg-dash-primary-dark-blue/4 px-[0.9375rem] py-3 text-left transition-colors hover:bg-dash-primary-dark-blue/8 dark:bg-white/6 dark:hover:bg-white/10'}>
@@ -62,11 +77,16 @@ export default function NodeCard({ node, labelsByAddress, walletAddresses, onOpe
           <div className={'flex min-w-0 flex-1 items-center gap-2.5'}>
             <MasternodeTypeIcon type={node.type} size={'md'} />
             <div className={'flex min-w-0 flex-1 flex-col gap-1'}>
-              <div className={'flex flex-wrap items-baseline text-xs leading-[1.25] tabular-nums break-all dash-text-default'}>
+              <div className={'flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs leading-[1.25] tabular-nums break-all dash-text-default'}>
                 {service.assigned ? (
                   <>
-                    <span className={'font-extrabold'}>{service.host}</span>
-                    {service.port != null && <span className={'font-normal whitespace-nowrap'}>{service.port}</span>}
+                    <span className={'pointer-events-auto relative z-10 inline-flex shrink-0'}>
+                      <CountryFlag code={node.countryCode} size={'sm'} />
+                    </span>
+                    <span className={'inline-flex flex-wrap items-baseline'}>
+                      <span className={'font-extrabold'}>{service.host}</span>
+                      {service.port != null && <span className={'font-normal whitespace-nowrap'}>{service.port}</span>}
+                    </span>
                   </>
                 ) : (
                   <span className={'font-extrabold text-dash-primary-dark-blue/48 dark:text-white/48'}>{service.host}</span>

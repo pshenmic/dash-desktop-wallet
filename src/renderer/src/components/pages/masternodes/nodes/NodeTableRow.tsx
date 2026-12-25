@@ -1,10 +1,11 @@
-import { HighlightedIdentifier } from '@renderer/components/dash-ui-kit-extended'
+import { DeleteIcon, HighlightedIdentifier } from '@renderer/components/dash-ui-kit-extended'
 import { CopyIcon2, ExternalLinkIcon } from '@renderer/components/dash-ui-kit-extended/icons'
 import ContextMenu from '@renderer/components/ui/ContextMenu'
 import CopyButton from '@renderer/components/ui/CopyButton'
+import CountryFlag from '@renderer/components/ui/CountryFlag'
 import { MASTERNODE_LIST_COPY, MASTERNODE_ROW_REGULAR_ICON_SURFACE, NODE_ROW_COPY } from '@renderer/constants/masternodeNodes'
 import { ENABLED_MASTERNODE_STATUS, EVO_MASTERNODE_TYPE } from '@renderer/constants/masternodes'
-import type { NodeTableRowProps } from '@renderer/types/MasternodeNodes'
+import type { MasternodesNodeRowProps } from '@renderer/types/MasternodeStats'
 import {
   masternodeStatus,
   masternodeStatusPillClass,
@@ -14,9 +15,16 @@ import {
   nodeStakeDisplay,
   splitServiceDisplay,
 } from '@renderer/utils/masternodeNodes'
+import { removeImportedKeysMenuLabel } from '@renderer/utils/masternodeStatsView'
 import MasternodeTypeIcon from './MasternodeTypeIcon'
 
-export default function NodeTableRow({ node, labelsByAddress, walletAddresses, onOpen }: NodeTableRowProps): React.JSX.Element {
+export default function NodeTableRow({
+  node,
+  labelsByAddress,
+  walletAddresses,
+  onOpen,
+  onRemoveImportedKeys,
+}: MasternodesNodeRowProps): React.JSX.Element {
   const status = masternodeStatus(node.status)
   const typeBadge = masternodeType(node.type)
   const isEvo = node.type === EVO_MASTERNODE_TYPE
@@ -42,6 +50,13 @@ export default function NodeTableRow({ node, labelsByAddress, walletAddresses, o
           icon: <CopyIcon2 size={10} color={'currentColor'} />,
           onSelect: () => { void navigator.clipboard.writeText(node.proTxHash) },
         },
+        ...(onRemoveImportedKeys != null && node.importedRoles.length > 0 ? [{
+          id: 'remove-imported-keys',
+          label: removeImportedKeysMenuLabel(node.importedRoles.length),
+          icon: <DeleteIcon size={10} color={'currentColor'} />,
+          tone: 'danger' as const,
+          onSelect: () => onRemoveImportedKeys(node.proTxHash),
+        }] : []),
       ]}
     >
       <div className={'relative flex cursor-pointer items-center justify-between gap-3 rounded-xl bg-dash-primary-dark-blue/4 px-[0.9375rem] py-2.5 transition-colors hover:bg-dash-primary-dark-blue/8 dark:bg-white/6 dark:hover:bg-white/10'}>
@@ -60,9 +75,12 @@ export default function NodeTableRow({ node, labelsByAddress, walletAddresses, o
           />
           <div className={'flex min-w-0 flex-1 flex-col gap-1'}>
             <div className={'flex flex-wrap items-center gap-2'}>
-              <span className={'text-xs leading-none tabular-nums'}>
+              <span className={'inline-flex items-center gap-1.5 text-xs leading-none tabular-nums'}>
                 {service.assigned ? (
                   <>
+                    <span className={'pointer-events-auto relative z-10 inline-flex shrink-0'}>
+                      <CountryFlag code={node.countryCode} size={'sm'} />
+                    </span>
                     <span className={'font-extrabold dash-text-default'}>{service.host}</span>
                     {service.port != null && (
                       <span className={'font-medium text-dash-primary-dark-blue/64 dark:text-white/48'}>{service.port}</span>

@@ -10,6 +10,7 @@ import {
   Text,
 } from '@renderer/components/dash-ui-kit-extended'
 import ContextMenu from '@renderer/components/ui/ContextMenu'
+import CountryFlag from '@renderer/components/ui/CountryFlag'
 import DropdownField from '@renderer/components/ui/DropdownField'
 import RetryButton from '@renderer/components/ui/RetryButton'
 import SegmentedControl from '@renderer/components/ui/SegmentedControl'
@@ -40,7 +41,7 @@ import type {
   PlatformNodeRowProps,
   PlatformNodeTableTab,
 } from '@renderer/types/platformNodes'
-import {buildPlatformNodeRows, getPlatformNodeEmptyLabel} from '@renderer/utils/platformNodes'
+import {buildPlatformNodeRows, getPlatformNodeEmptyLabel, platformNodeIdentity} from '@renderer/utils/platformNodes'
 import {getErrorMessage} from '@renderer/utils/error'
 import {SectionTitle, SettingsRow, SwitchControl} from './SettingsControls'
 
@@ -98,7 +99,13 @@ function AddNodeForm({disabled, onClose, onSubmit}: AddPlatformNodeFormProps): R
   )
 }
 
-function NodeRow({row, removable, disabled, onRemove}: PlatformNodeRowProps): React.JSX.Element {
+function NodeRow({
+  row,
+  countryCode,
+  removable,
+  disabled,
+  onRemove,
+}: PlatformNodeRowProps & {countryCode?: string | null}): React.JSX.Element {
   const content = (
     <div
       tabIndex={removable && !disabled ? 0 : undefined}
@@ -108,9 +115,12 @@ function NodeRow({row, removable, disabled, onRemove}: PlatformNodeRowProps): Re
         : ''}`}
     >
       <div className="flex min-w-0 flex-col items-start gap-1">
-        <Text size={14} weight="medium" color="brand" className="w-full cursor-text select-text break-all">
-          {row.url}
-        </Text>
+        <div className="flex w-full min-w-0 items-center gap-2">
+          <CountryFlag code={countryCode} size="sm" />
+          <Text size={14} weight="medium" color="brand" className="min-w-0 cursor-text select-text break-all">
+            {row.url}
+          </Text>
+        </div>
         {row.proTxHash && (
           <Text size={10} weight="medium" color="brand" opacity={50} className="w-full cursor-text select-text break-all font-mono">
             {row.proTxHash}
@@ -168,6 +178,13 @@ export default function PlatformTab(): React.JSX.Element {
     nodeSettings.staticNodes,
     nodeSettings.configuredMode,
   )[nodeTab], [nodeSettings.activeNodes, nodeSettings.staticNodes, nodeSettings.configuredMode, nodeTab])
+  const countryCodeByNode = useMemo(() => {
+    const map = new Map<string, string | null>()
+    for (const node of nodeSettings.activeNodes) {
+      map.set(platformNodeIdentity(node.dapiUrl), node.countryCode)
+    }
+    return map
+  }, [nodeSettings.activeNodes])
 
   useEffect(() => {
     setAddNodeOpen(false)
@@ -307,6 +324,7 @@ export default function PlatformTab(): React.JSX.Element {
               <NodeRow
                 key={row.id}
                 row={row}
+                countryCode={countryCodeByNode.get(platformNodeIdentity(row.url))}
                 removable={nodeTab === 'static'}
                 disabled={!nodeSettings.settingsReady || mutationPending}
                 onRemove={url => void handleRemoveNode(url)}
