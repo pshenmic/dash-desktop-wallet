@@ -3,6 +3,7 @@ import { CopyIcon2, ExternalLinkIcon } from '@renderer/components/dash-ui-kit-ex
 import ContextMenu from '@renderer/components/ui/ContextMenu'
 import CopyButton from '@renderer/components/ui/CopyButton'
 import CountryFlag from '@renderer/components/ui/CountryFlag'
+import { normalizeCountryCode } from '@renderer/utils/countryFlag'
 import {
   MASTERNODE_LIST_COPY,
   MASTERNODE_META_SEPARATOR,
@@ -80,9 +81,11 @@ export default function NodeCard({
               <div className={'flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs leading-[1.25] tabular-nums break-all dash-text-default'}>
                 {service.assigned ? (
                   <>
-                    <span className={'pointer-events-auto relative z-10 inline-flex shrink-0'}>
-                      <CountryFlag code={node.countryCode} size={'sm'} />
-                    </span>
+                    {normalizeCountryCode(node.countryCode) !== null && (
+                      <span className={'pointer-events-auto relative z-10 inline-flex shrink-0'}>
+                        <CountryFlag code={node.countryCode} size={'sm'} />
+                      </span>
+                    )}
                     <span className={'inline-flex flex-wrap items-baseline'}>
                       <span className={'font-extrabold'}>{service.host}</span>
                       {service.port != null && <span className={'font-normal whitespace-nowrap'}>{service.port}</span>}

@@ -3,6 +3,7 @@ import { CopyIcon2, ExternalLinkIcon } from '@renderer/components/dash-ui-kit-ex
 import ContextMenu from '@renderer/components/ui/ContextMenu'
 import CopyButton from '@renderer/components/ui/CopyButton'
 import CountryFlag from '@renderer/components/ui/CountryFlag'
+import { normalizeCountryCode } from '@renderer/utils/countryFlag'
 import { MASTERNODE_LIST_COPY, MASTERNODE_ROW_REGULAR_ICON_SURFACE, NODE_ROW_COPY } from '@renderer/constants/masternodeNodes'
 import { ENABLED_MASTERNODE_STATUS, EVO_MASTERNODE_TYPE } from '@renderer/constants/masternodes'
 import type { MasternodesNodeRowProps } from '@renderer/types/MasternodeStats'
@@ -78,9 +79,11 @@ export default function NodeTableRow({
               <span className={'inline-flex items-center gap-1.5 text-xs leading-none tabular-nums'}>
                 {service.assigned ? (
                   <>
-                    <span className={'pointer-events-auto relative z-10 inline-flex shrink-0'}>
-                      <CountryFlag code={node.countryCode} size={'sm'} />
-                    </span>
+                    {normalizeCountryCode(node.countryCode) !== null && (
+                      <span className={'pointer-events-auto relative z-10 inline-flex shrink-0'}>
+                        <CountryFlag code={node.countryCode} size={'sm'} />
+                      </span>
+                    )}
                     <span className={'font-extrabold dash-text-default'}>{service.host}</span>
                     {service.port != null && (
                       <span className={'font-medium text-dash-primary-dark-blue/64 dark:text-white/48'}>{service.port}</span>
