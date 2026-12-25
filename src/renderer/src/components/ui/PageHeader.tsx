@@ -18,7 +18,7 @@ export default function PageHeader({
   return (
     <header className={`mb-7 flex items-start justify-between gap-6 ${sub ? '' : 'pt-2'} ${className}`}>
       <div className={`flex min-w-0 flex-col ${sub ? 'gap-2' : 'gap-3'}`}>
-        <div className={`flex items-center ${sub ? 'gap-4' : 'gap-3'}`}>
+        <div className={`flex items-center ${sub ? 'min-h-8 gap-4' : 'min-h-10 gap-3'}`}>
           {sub && (
             <button
               type={"button"}

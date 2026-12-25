@@ -26,13 +26,18 @@ export const MASTERNODES_HEADER_COPY = {
 
 export const MASTERNODES_PAGE_SIZE = 50
 export const MASTERNODE_CACHE_NAMESPACE = 'masternodes'
+export const MASTERNODE_STATS_NAMESPACE = 'masternode-stats'
+export const MASTERNODE_HISTORY_NAMESPACE = 'masternode-history'
 export const MASTERNODE_IMPORTED_KEYS_NAMESPACE = 'masternode-imported-keys'
 export const MASTERNODE_UNMATCHED_KEYS_NAMESPACE = 'masternode-unmatched-keys'
 export const MASTERNODE_COLLATERALS_NAMESPACE = 'masternode-collaterals'
 export const MASTERNODE_LOAD_ERROR = 'Failed to load masternodes'
+export const MASTERNODE_STATS_LOAD_ERROR = 'Failed to load masternode stats'
+export const MASTERNODE_HISTORY_LOAD_ERROR = 'Failed to load masternode history'
 export const MASTERNODE_IMPORTED_KEYS_ERROR = 'Failed to load imported masternode keys'
 export const MASTERNODE_UNMATCHED_KEYS_ERROR = 'Failed to load unmatched imported masternode keys'
 export const MASTERNODE_REFRESH_MS = 15_000
+export const MASTERNODE_STATS_REFRESH_MS = 60_000
 export const UNIX_SECOND_MS = 1_000
 
 export const ENABLED_MASTERNODE_STATUS = 'ENABLED'

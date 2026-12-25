@@ -42,6 +42,7 @@ function makeSharedNode(overrides: Partial<MasternodeDto> = {}): MasternodeDto {
     collateralVout: 0,
     collateralAddress: null,
     serviceAddress: '198.51.100.10:19999',
+    countryCode: null,
     payeeAddress: null,
     ownerAddress: null,
     votingAddress: 'yVotingAddress1',
