@@ -20,6 +20,7 @@ import {
   UNMATCHED_IMPORTED_KEYS_COPY,
 } from '@renderer/constants/masternodeNodes'
 import {
+  DISSOLVED_MASTERNODE_STATUS,
   DISSOLVING_MASTERNODE_STATUS,
   ENABLED_MASTERNODE_STATUS,
   EVO_MASTERNODE_TYPE,
@@ -356,6 +357,7 @@ export function isBannedMasternode(node: Pick<MasternodeDto, 'status'>): boolean
   return node.status !== ENABLED_MASTERNODE_STATUS
     && node.status !== REGISTERING_MASTERNODE_STATUS
     && node.status !== DISSOLVING_MASTERNODE_STATUS
+    && node.status !== DISSOLVED_MASTERNODE_STATUS
     && node.status !== UNKNOWN_MASTERNODE_STATUS
 }
 
@@ -402,6 +404,7 @@ export function masternodeStatusPillClass(status: string): string {
     case POSE_BANNED_MASTERNODE_STATUS: return MASTERNODE_STATUS_PILL_CLASSES[POSE_BANNED_MASTERNODE_STATUS]
     case REGISTERING_MASTERNODE_STATUS: return MASTERNODE_STATUS_PILL_CLASSES[REGISTERING_MASTERNODE_STATUS]
     case DISSOLVING_MASTERNODE_STATUS: return MASTERNODE_STATUS_PILL_CLASSES[DISSOLVING_MASTERNODE_STATUS]
+    case DISSOLVED_MASTERNODE_STATUS: return MASTERNODE_STATUS_PILL_CLASSES[DISSOLVED_MASTERNODE_STATUS]
     default: return MASTERNODE_STATUS_PILL_CLASSES.default
   }
 }
@@ -463,7 +466,14 @@ export function importedKeyStatusMessage(matched: MasternodeDto[] | null, connec
 }
 
 export function canUpdateNodeRegistrar(node: MasternodeDto, walletAddresses?: ReadonlySet<string>): boolean {
-  if (isSharedNode(node) || node.status === REGISTERING_MASTERNODE_STATUS) return false
+  if (
+    isSharedNode(node)
+    || node.status === REGISTERING_MASTERNODE_STATUS
+    || node.status === DISSOLVING_MASTERNODE_STATUS
+    || node.status === DISSOLVED_MASTERNODE_STATUS
+  ) {
+    return false
+  }
   return node.ownerKeyIndex != null
     || node.importedSigningRoles.includes('owner')
     || (node.ownerAddress != null && (walletAddresses?.has(node.ownerAddress) ?? false))
@@ -471,27 +481,33 @@ export function canUpdateNodeRegistrar(node: MasternodeDto, walletAddresses?: Re
 
 export function updateRegistrarDisabledReason(node: MasternodeDto, walletAddresses?: ReadonlySet<string>): string | undefined {
   if (canUpdateNodeRegistrar(node, walletAddresses)) return undefined
+  if (node.status === DISSOLVED_MASTERNODE_STATUS) return NODE_DETAIL_COPY.dissolvedDisabledReason
+  if (node.status === DISSOLVING_MASTERNODE_STATUS) return NODE_DETAIL_COPY.pendingDissolutionSecondary
   if (isSharedNode(node)) return NODE_DETAIL_COPY.sharedUpdateRegistrarUnsupported
   if (node.status === REGISTERING_MASTERNODE_STATUS) return NODE_DETAIL_COPY.pendingRegistrationSecondary
   return NODE_DETAIL_COPY.ownerKeyRequired
 }
 
 export function canUpdateNodeService(node: MasternodeDto): boolean {
-  if (node.status === DISSOLVING_MASTERNODE_STATUS) return false
+  if (node.status === DISSOLVING_MASTERNODE_STATUS || node.status === DISSOLVED_MASTERNODE_STATUS) return false
   return node.operatorKeyIndex != null || node.importedSigningRoles.includes('operator')
 }
 
 export function updateServiceDisabledReason(node: MasternodeDto): string | undefined {
+  if (node.status === DISSOLVED_MASTERNODE_STATUS) return NODE_DETAIL_COPY.dissolvedDisabledReason
   if (node.status === DISSOLVING_MASTERNODE_STATUS) return NODE_DETAIL_COPY.pendingDissolutionSecondary
   return canUpdateNodeService(node) ? undefined : NODE_DETAIL_COPY.operatorKeyRequired
 }
 
 export function canRevokeNode(node: MasternodeDto): boolean {
+  if (node.status === DISSOLVING_MASTERNODE_STATUS || node.status === DISSOLVED_MASTERNODE_STATUS) return false
   return !isSharedNode(node) && (node.operatorKeyIndex != null || node.importedSigningRoles.includes('operator'))
 }
 
 export function revokeNodeDisabledReason(node: MasternodeDto): string | undefined {
   if (canRevokeNode(node)) return undefined
+  if (node.status === DISSOLVED_MASTERNODE_STATUS) return NODE_DETAIL_COPY.dissolvedDisabledReason
+  if (node.status === DISSOLVING_MASTERNODE_STATUS) return NODE_DETAIL_COPY.pendingDissolutionSecondary
   return isSharedNode(node) ? NODE_DETAIL_COPY.sharedRevokeUnsupported : NODE_DETAIL_COPY.operatorKeyRequired
 }
 

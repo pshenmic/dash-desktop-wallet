@@ -1,6 +1,7 @@
-import type { MasternodeDto } from '@renderer/api/types'
+import type { MasternodeDto, MasternodeHistoryDto, Transaction } from '@renderer/api/types'
 import { NODE_DETAIL_COPY } from '@renderer/constants/masternodeNodes'
 import {
+  DISSOLVED_MASTERNODE_STATUS,
   DISSOLVING_MASTERNODE_STATUS,
   PENDING_DISSOLVES_STORAGE_PREFIX,
   PENDING_DISSOLVE_TTL_MS,
@@ -154,6 +155,26 @@ export function resolveActingShare(
   return signableShareActors(node, walletAddresses)[0] ?? null
 }
 
+export function isHistoryDissolved(history: MasternodeHistoryDto | null | undefined): boolean {
+  if (history == null) return false
+  return history.providerTransactions.some(tx => tx.type.trim().toUpperCase() === 'PROVIDER_DISSOLVE')
+}
+
+export function isCollateralSpentInTransactions(
+  node: Pick<MasternodeDto, 'collateralTxid' | 'collateralVout'>,
+  coreTxs: ReadonlyArray<Pick<Transaction, 'vin' | 'type'>>,
+): boolean {
+  const collateralTxid = node.collateralTxid?.trim().toLowerCase() ?? ''
+  if (collateralTxid === '' || node.collateralVout == null) return false
+  return coreTxs.some(tx =>
+    Array.isArray(tx.vin) && tx.vin.some(input =>
+      typeof input.prevTxId === 'string'
+      && input.prevTxId.trim().toLowerCase() === collateralTxid
+      && input.prevVout === node.collateralVout,
+    ),
+  )
+}
+
 export function canDissolveSharedNode(
   node: MasternodeDto,
   walletAddresses?: ReadonlySet<string>,
@@ -162,6 +183,7 @@ export function canDissolveSharedNode(
     !isSharedNode(node)
     || node.status === REGISTERING_MASTERNODE_STATUS
     || node.status === DISSOLVING_MASTERNODE_STATUS
+    || node.status === DISSOLVED_MASTERNODE_STATUS
   ) {
     return false
   }
@@ -174,6 +196,7 @@ export function dissolveSharedNodeDisabledReason(
   walletAddresses?: ReadonlySet<string>,
 ): string | undefined {
   if (!isSharedNode(node) || canDissolveSharedNode(node, walletAddresses)) return undefined
+  if (node.status === DISSOLVED_MASTERNODE_STATUS) return NODE_DETAIL_COPY.dissolvedDisabledReason
   if (node.status === REGISTERING_MASTERNODE_STATUS) return NODE_DETAIL_COPY.pendingRegistrationSecondary
   if (node.status === DISSOLVING_MASTERNODE_STATUS) return DISSOLVE_SHARED_COPY.pendingDissolutionReason
   return DISSOLVE_SHARED_COPY.shareOwnerKeyRequired

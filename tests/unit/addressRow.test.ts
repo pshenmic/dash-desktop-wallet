@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as React from 'react'
 import { isValidElement, type ReactElement, type ReactNode } from 'react'
 import { ADDRESS_ROW_ADD_LABEL, ADDRESS_ROW_EDIT_LABEL, ADDRESS_ROW_LABEL_LOCKED_TOOLTIP } from '../../src/renderer/src/constants/addressRow'
+import { LIST_ROW_CLASS } from '../../src/renderer/src/constants/listToolbar'
 
 const rowHarness = vi.hoisted(() => ({
   index: 0,
@@ -63,6 +64,7 @@ afterEach(() => vi.unstubAllGlobals())
 describe('AddressRow label editing', () => {
   it('renders Receive and address labels identically via CustomBadge and locks editing for Receive labels', () => {
     const lockedTree = renderRow({ label: 'Invoice #1', labelLocked: true })
+    expect(String((lockedTree as ReactElement<Record<string, unknown>>).props.className)).toContain(LIST_ROW_CLASS)
     const lockedNodes = elements(lockedTree)
     expect(lockedNodes.find(node => node.type === CustomBadge)?.props.text).toBe('Invoice #1')
     const tooltip = lockedNodes.find(node => node.type === 'tooltip')!

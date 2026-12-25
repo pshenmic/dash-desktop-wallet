@@ -2,7 +2,14 @@ import { describe, expect, it } from 'vitest'
 import type { UsernameDto } from '@renderer/api/types'
 import { UsernameStatus, UsernameVoteOutcome } from '@renderer/enums/DashPay'
 import { ContestSegment, ContestStatus } from '@renderer/enums/Masternodes'
-import { contestLeader, contestStatus, filterContests, walletNameContests } from '@renderer/utils/nameContests'
+import {
+  contestLeader,
+  contestRowMetaLabel,
+  contestRowSecondary,
+  contestStatus,
+  filterContests,
+  walletNameContests,
+} from '@renderer/utils/nameContests'
 
 const votingName: UsernameDto = {
   identifier: 'first',
@@ -45,5 +52,22 @@ describe('Wallet contested resources', () => {
     expect(contestStatus(pending, 100)).toEqual({ status: ContestStatus.Open, waitingForOutcome: true })
     expect(contestStatus(ended, 100)).toEqual({ status: ContestStatus.Locked, waitingForOutcome: false })
     expect(filterContests([pending, ended], { query: '', segment: ContestSegment.Ended, now: 100, network: 'testnet' })).toEqual([ended])
+  })
+
+  it('resolves full copyable contender identifiers and meta labels for compact rows', () => {
+    const [contest] = walletNameContests([votingName])
+    const leader = contestLeader(contest)
+    expect(contestRowSecondary(contest, leader)).toEqual({ text: 'first', copyable: true })
+    expect(contestRowMetaLabel(contest, 100)).toBe('30 votes')
+    expect(contestRowMetaLabel({ ...contest, voteEndsAt: 3_700_000 }, 100_000)).toBe('30 votes · Ends in 1h 00m')
+
+    const tied = { ...contest, contenders: [{ identifier: 'first', votes: 10 }, { identifier: 'second', votes: 10 }], votesLock: 0, votesAbstain: 0 }
+    expect(contestRowSecondary(tied, contestLeader(tied))).toEqual({ text: 'Tie', copyable: false })
+
+    const zeroVotes = { ...contest, contenders: [{ identifier: 'sole-id', votes: 0 }], votesLock: 0, votesAbstain: 0 }
+    expect(contestRowSecondary(zeroVotes, contestLeader(zeroVotes))).toEqual({ text: 'sole-id', copyable: true })
+
+    const empty = { ...contest, contenders: [], votesLock: 0, votesAbstain: 0 }
+    expect(contestRowSecondary(empty, contestLeader(empty))).toEqual({ text: '—', copyable: false })
   })
 })

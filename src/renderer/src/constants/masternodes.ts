@@ -44,6 +44,7 @@ export const ENABLED_MASTERNODE_STATUS = 'ENABLED'
 export const POSE_BANNED_MASTERNODE_STATUS = 'POSE_BANNED'
 export const REGISTERING_MASTERNODE_STATUS = 'REGISTERING'
 export const DISSOLVING_MASTERNODE_STATUS = 'DISSOLVING'
+export const DISSOLVED_MASTERNODE_STATUS = 'DISSOLVED'
 export const UNKNOWN_MASTERNODE_STATUS = 'Unknown'
 
 export const MASTERNODE_STATUS_PILLS = new Map([
@@ -51,6 +52,7 @@ export const MASTERNODE_STATUS_PILLS = new Map([
   [POSE_BANNED_MASTERNODE_STATUS, { tone: StatusPillTone.Danger, label: 'PoSe Ban' }],
   [REGISTERING_MASTERNODE_STATUS, { tone: StatusPillTone.Warning, label: 'Registering' }],
   [DISSOLVING_MASTERNODE_STATUS, { tone: StatusPillTone.Warning, label: 'Dissolving' }],
+  [DISSOLVED_MASTERNODE_STATUS, { tone: StatusPillTone.Inactive, label: 'Dissolved' }],
 ])
 
 export const MASTERNODE_STATUS_PILL_CLASSES = {
@@ -58,6 +60,7 @@ export const MASTERNODE_STATUS_PILL_CLASSES = {
   [POSE_BANNED_MASTERNODE_STATUS]: 'bg-[#cd2e00]/12 text-[#cd2e00] dark:bg-[#ff6c47]/12 dark:text-[#ff6c47]',
   [REGISTERING_MASTERNODE_STATUS]: 'bg-dash-orange/12 text-dash-orange',
   [DISSOLVING_MASTERNODE_STATUS]: 'bg-dash-orange/12 text-dash-orange',
+  [DISSOLVED_MASTERNODE_STATUS]: 'bg-[#cd2e00]/12 text-[#cd2e00] dark:bg-[#ff6c47]/12 dark:text-[#ff6c47]',
   default: 'bg-dash-primary-dark-blue/8 text-dash-primary-dark-blue/65 dark:bg-white/10 dark:text-white/65',
 } as const
 export const PENDING_MASTERNODES_STORAGE_PREFIX = 'masternodes.pending'

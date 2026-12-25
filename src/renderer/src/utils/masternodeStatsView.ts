@@ -1,6 +1,6 @@
 import type { MasternodeDto, MasternodeStatsDto } from '@renderer/api/types'
 import { MASTERNODE_META_SEPARATOR, REMOVE_IMPORTED_KEYS_COPY } from '@renderer/constants/masternodeNodes'
-import { UNIX_SECOND_MS } from '@renderer/constants/masternodes'
+import { EVO_MASTERNODE_TYPE, REGULAR_MASTERNODE_TYPE, UNIX_SECOND_MS } from '@renderer/constants/masternodes'
 import {
   MASTERNODE_STATS_OVERVIEW_COPY,
   MASTERNODE_STATS_PLACEHOLDER,
@@ -63,6 +63,20 @@ export function formatNetworkNodesSubtitle(stats: MasternodeStatsDto | null): st
     `${formatCompactCount(stats.evo)} ${MASTERNODE_STATS_OVERVIEW_COPY.evoNodesLabel}`,
     `${formatCompactCount(stats.banned)} ${MASTERNODE_STATS_OVERVIEW_COPY.bannedSuffix}`,
   ].join(MASTERNODE_META_SEPARATOR)
+}
+
+export function formatActiveNetworkCounts(stats: MasternodeStatsDto | null): string {
+  if (stats === null) return MASTERNODE_STATS_PLACEHOLDER
+  return `${formatCompactCount(stats.enabled)} / ${formatCompactCount(stats.total)}`
+}
+
+export function formatActiveNetworkBreakdown(stats: MasternodeStatsDto | null): string | null {
+  if (stats === null) return null
+  return `${formatCompactCount(stats.regular)} ${MASTERNODE_STATS_OVERVIEW_COPY.regularApyShort}${MASTERNODE_META_SEPARATOR}${formatCompactCount(stats.evo)} ${MASTERNODE_STATS_OVERVIEW_COPY.evoApyShort}`
+}
+
+export function resolveOverviewHeroNodeType(nodes: ReadonlyArray<Pick<MasternodeDto, 'type'>>): 'Regular' | 'Evo' {
+  return nodes.some(node => node.type === EVO_MASTERNODE_TYPE) ? EVO_MASTERNODE_TYPE : REGULAR_MASTERNODE_TYPE
 }
 
 export function formatLastRewardSubtitle(stats: MasternodeStatsDto | null, now: number): string {

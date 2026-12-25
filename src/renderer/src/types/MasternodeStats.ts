@@ -1,9 +1,25 @@
+import type { MasternodesTab } from '@renderer/enums/Masternodes'
 import type { NodeCardProps, NodeTableRowProps } from './MasternodeNodes'
 import type { NodesTabProps } from './MasternodeScreens'
 import type { SharedTabProps } from './SharedRegistration'
 
 export interface MasternodesOverviewProps {
   walletId: string
+  onRegister: () => void
+  onParticipate: () => void
+  onImport: () => void
+  onSelectTab: (tab: MasternodesTab) => void
+}
+
+export interface MasternodesHeroArtProps {
+  nodeType: 'Regular' | 'Evo'
+}
+
+export interface MasternodesSummaryRowProps {
+  label: string
+  count: number
+  dotClassName: string
+  onClick: () => void
 }
 
 export interface MasternodeWalletSummary {

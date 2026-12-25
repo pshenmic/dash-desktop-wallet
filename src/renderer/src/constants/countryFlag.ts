@@ -8,3 +8,5 @@ export const COUNTRY_FLAG_SIZE_CLASSES: Record<CountryFlagSize, string> = {
 }
 
 export const GEO_INFO_DEBOUNCE_MS = 100
+
+export const GEO_INFO_NULL_RETRY_MS = 5_000

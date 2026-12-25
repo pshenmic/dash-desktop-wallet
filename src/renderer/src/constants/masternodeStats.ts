@@ -1,21 +1,36 @@
+import { OVERVIEW_ROW_CLASS, OVERVIEW_SKELETON_CLASS } from './dashPayOverview'
+
 export const MASTERNODE_STATS_PLACEHOLDER = '—'
 
 export const SECONDS_PER_HOUR = 3_600
 export const SECONDS_PER_DAY = 86_400
 
-export const MASTERNODE_OVERVIEW_GRID_CLASS = 'grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4 mb-4'
+export const MASTERNODE_OVERVIEW_GRID_CLASS = OVERVIEW_ROW_CLASS
 
-export const MASTERNODE_OVERVIEW_CARD_CLASS = 'relative flex min-w-0 flex-col justify-between gap-2 rounded-2xl p-4 dash-card-base shadow-[0_0_24px_0_rgba(12,28,51,0.06)]'
+export const MASTERNODE_OVERVIEW_SKELETON_CLASS = OVERVIEW_SKELETON_CLASS
 
-export const MASTERNODE_OVERVIEW_SKELETON_CLASS = 'h-[6.5rem] rounded-2xl animate-pulse bg-dash-primary-dark-blue/8 dark:bg-white/8'
+export const MASTERNODE_OVERVIEW_HERO_FRAME_CLASS = 'max-[1160px]:hidden absolute right-6 top-1/2 -translate-y-1/2 size-36 pointer-events-none'
+
+export const MASTERNODE_OVERVIEW_HERO_CONTENT_CLASS = 'relative flex min-w-0 flex-col gap-3 min-[1160px]:pr-40'
 
 export const MASTERNODE_STATS_OVERVIEW_COPY = {
   regionLabel: 'Masternodes overview',
   loadingLabel: 'Loading masternode statistics',
-  stakeTitle: 'Your Stake & Nodes',
-  rewardsTitle: 'Wallet Rewards',
-  apyTitle: 'Est. APY & Cadence',
-  networkTitle: 'Network Nodes',
+  populatedEyebrow: 'Your masternodes',
+  emptyEyebrow: 'Masternodes & EvoNodes',
+  emptyTitle: 'Put your Dash to work.',
+  emptyBody: 'Register a Regular masternode or EvoNode, join a shared masternode pool, or monitor nodes with watch-only keys.',
+  totalStakeLabel: 'Total stake',
+  walletRewardsLabel: 'Wallet rewards',
+  registerAction: 'Register masternode',
+  participateAction: 'Participate',
+  importAction: 'Import keys',
+  summaryHeading: 'Network & Nodes',
+  regularRowLabel: 'Regular',
+  sharedRowLabel: 'Shared',
+  estApyLabel: 'Est. APY',
+  payoutCadenceLabel: 'Payout cadence',
+  activeNetworkLabel: 'Active network',
   regularApyShort: 'MN',
   evoApyShort: 'Evo',
   regularNodesLabel: 'Masternodes',

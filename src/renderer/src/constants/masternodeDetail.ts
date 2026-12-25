@@ -34,6 +34,7 @@ export const PROVIDER_TX_TYPE_LABELS: Readonly<Record<string, string>> = {
   PROVIDER_UPDATE_REGISTRAR: 'ProUpRegTx',
   PROVIDER_UPDATE_SERVICE: 'ProUpServTx',
   PROVIDER_UPDATE_REVOKE: 'ProUpRevTx',
+  PROVIDER_DISSOLVE: 'ProDisTx',
 }
 
 export const NODE_HISTORY_BADGE_CLASSES = {
@@ -42,6 +43,7 @@ export const NODE_HISTORY_BADGE_CLASSES = {
   PROVIDER_UPDATE_REGISTRAR: 'bg-dash-primary-dark-blue/8 text-dash-primary-dark-blue dark:bg-white/12 dark:text-white',
   PROVIDER_UPDATE_SERVICE: 'bg-dash-orange/12 text-amber-700 dark:bg-dash-orange/15 dark:text-dash-orange',
   PROVIDER_UPDATE_REVOKE: 'bg-[#cd2e00]/12 text-[#cd2e00] dark:bg-[#ff6c47]/12 dark:text-[#ff6c47]',
+  PROVIDER_DISSOLVE: 'bg-[#cd2e00]/12 text-[#cd2e00] dark:bg-[#ff6c47]/12 dark:text-[#ff6c47]',
   default: 'bg-dash-primary-dark-blue/8 text-dash-primary-dark-blue/70 dark:bg-white/10 dark:text-white/70',
 } as const
 

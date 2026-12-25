@@ -205,6 +205,9 @@ export const NODE_DETAIL_COPY = {
   pendingDissolutionNoticeTitle: 'Dissolution transaction broadcast',
   pendingDissolutionNoticeDescription: 'Waiting for 1 block confirmation. This masternode will be removed from your list and shares refunded once confirmed on-chain.',
   viewDissolutionTx: 'View transaction',
+  dissolvedNoticeTitle: 'Masternode dissolved',
+  dissolvedNoticeDescription: 'This shared masternode was dissolved on-chain and is no longer active.',
+  dissolvedDisabledReason: 'Masternode was dissolved on-chain',
 } as const
 
 export const NODE_DETAIL_ROW_CLASS = 'flex min-w-0 items-center gap-[.625rem]'

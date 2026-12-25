@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { MasternodeDto } from '@renderer/api/types'
+import type { MasternodeDto, MasternodeHistoryDto, Transaction } from '@renderer/api/types'
 import { NODE_DETAIL_COPY } from '@renderer/constants/masternodeNodes'
 import {
+  DISSOLVED_MASTERNODE_STATUS,
   DISSOLVING_MASTERNODE_STATUS,
   MASTERNODE_STATUS_PILL_CLASSES,
   PENDING_DISSOLVE_TTL_MS,
@@ -9,11 +10,15 @@ import {
 } from '@renderer/constants/masternodes'
 import { DISSOLVE_SHARED_COPY } from '@renderer/constants/sharedDissolve'
 import {
+  canRevokeNode,
+  canUpdateNodeRegistrar,
   canUpdateNodeService,
   isActiveMasternode,
   isBannedMasternode,
   masternodeStatus,
   masternodeStatusPillClass,
+  revokeNodeDisabledReason,
+  updateRegistrarDisabledReason,
   updateServiceDisabledReason,
 } from '@renderer/utils/masternodeNodes'
 import {
@@ -21,6 +26,8 @@ import {
   canDissolveSharedNode,
   dissolveSharedNodeDisabledReason,
   findPendingDissolve,
+  isCollateralSpentInTransactions,
+  isHistoryDissolved,
   prunePendingDissolves,
   readPendingDissolves,
   recordPendingDissolve,
@@ -162,10 +169,66 @@ describe('shared masternode dissolve helpers', () => {
     expect(readPendingDissolves(WALLET_ID, now + PENDING_DISSOLVE_TTL_MS)).toEqual([])
   })
 
-  it('classifies Dissolving status pill without treating it as Active or Banned', () => {
+  it('classifies Dissolving and Dissolved status pills without treating them as Active or Banned', () => {
     expect(masternodeStatus(DISSOLVING_MASTERNODE_STATUS).label).toBe('Dissolving')
     expect(masternodeStatusPillClass(DISSOLVING_MASTERNODE_STATUS)).toBe(MASTERNODE_STATUS_PILL_CLASSES[DISSOLVING_MASTERNODE_STATUS])
     expect(isActiveMasternode({ status: DISSOLVING_MASTERNODE_STATUS })).toBe(false)
     expect(isBannedMasternode({ status: DISSOLVING_MASTERNODE_STATUS })).toBe(false)
+
+    expect(masternodeStatus(DISSOLVED_MASTERNODE_STATUS).label).toBe('Dissolved')
+    expect(masternodeStatusPillClass(DISSOLVED_MASTERNODE_STATUS)).toBe(MASTERNODE_STATUS_PILL_CLASSES[DISSOLVED_MASTERNODE_STATUS])
+    expect(isActiveMasternode({ status: DISSOLVED_MASTERNODE_STATUS })).toBe(false)
+    expect(isBannedMasternode({ status: DISSOLVED_MASTERNODE_STATUS })).toBe(false)
+
+    const dissolvedNode = makeSharedNode({ status: DISSOLVED_MASTERNODE_STATUS })
+    expect(canDissolveSharedNode(dissolvedNode)).toBe(false)
+    expect(dissolveSharedNodeDisabledReason(dissolvedNode)).toBe(NODE_DETAIL_COPY.dissolvedDisabledReason)
+    expect(canUpdateNodeRegistrar(dissolvedNode)).toBe(false)
+    expect(updateRegistrarDisabledReason(dissolvedNode)).toBe(NODE_DETAIL_COPY.dissolvedDisabledReason)
+    expect(canUpdateNodeService(dissolvedNode)).toBe(false)
+    expect(updateServiceDisabledReason(dissolvedNode)).toBe(NODE_DETAIL_COPY.dissolvedDisabledReason)
+    const dissolvedSolo = makeSharedNode({ isShared: false, shares: null, status: DISSOLVED_MASTERNODE_STATUS })
+    expect(canRevokeNode(dissolvedSolo)).toBe(false)
+    expect(revokeNodeDisabledReason(dissolvedSolo)).toBe(NODE_DETAIL_COPY.dissolvedDisabledReason)
+  })
+
+  it('detects confirmed dissolution from PROVIDER_DISSOLVE history or spent collateral inputs', () => {
+    expect(isHistoryDissolved(null)).toBe(false)
+    expect(isHistoryDissolved(undefined)).toBe(false)
+    const activeHistory: MasternodeHistoryDto = {
+      proTxHash: PRO_TX_HASH,
+      payouts: [],
+      providerTransactions: [{ txid: 'reg1', type: 'PROVIDER_REGISTRATION', blockHeight: 900, time: 1_700_000_000 }],
+    }
+    expect(isHistoryDissolved(activeHistory)).toBe(false)
+
+    const dissolvedHistory: MasternodeHistoryDto = {
+      proTxHash: PRO_TX_HASH,
+      payouts: [],
+      providerTransactions: [
+        { txid: 'reg1', type: 'PROVIDER_REGISTRATION', blockHeight: 900, time: 1_700_000_000 },
+        { txid: 'dis1', type: ' provider_dissolve ', blockHeight: 950, time: 1_700_001_000 },
+      ],
+    }
+    expect(isHistoryDissolved(dissolvedHistory)).toBe(true)
+
+    const node = makeSharedNode({ collateralTxid: 'AA'.repeat(32), collateralVout: 2 })
+    const unrelatedTxs: Array<Pick<Transaction, 'vin' | 'type'>> = [
+      {
+        type: 'standard',
+        vin: [{ value: '10', n: 0, addr: 'yA', prevTxId: 'aa'.repeat(32), prevVout: 0, sequence: 0xffffffff }],
+      },
+    ]
+    expect(isCollateralSpentInTransactions(node, unrelatedTxs)).toBe(false)
+
+    const spendTxs: Array<Pick<Transaction, 'vin' | 'type'>> = [
+      {
+        type: 'provider_dissolve',
+        vin: [{ value: '1000', n: 0, addr: 'yCol', prevTxId: 'aa'.repeat(32), prevVout: 2, sequence: 0xffffffff }],
+      },
+    ]
+    expect(isCollateralSpentInTransactions(node, spendTxs)).toBe(true)
+    expect(isCollateralSpentInTransactions({ collateralTxid: null, collateralVout: 0 }, spendTxs)).toBe(false)
+    expect(isCollateralSpentInTransactions({ collateralTxid: 'aa'.repeat(32), collateralVout: null }, spendTxs)).toBe(false)
   })
 })

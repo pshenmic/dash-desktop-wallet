@@ -37,6 +37,7 @@ import {
   NODE_HISTORY_PERIOD_OPTIONS,
 } from '@renderer/constants/masternodeDetail'
 import {
+  DISSOLVED_MASTERNODE_STATUS,
   DISSOLVING_MASTERNODE_STATUS,
   EVO_MASTERNODE_TYPE,
   REGISTERING_MASTERNODE_STATUS,
@@ -95,6 +96,7 @@ import {
   canDissolveSharedNode,
   dissolveSharedNodeDisabledReason,
   findPendingDissolve,
+  isHistoryDissolved,
 } from '@renderer/utils/sharedDissolve'
 import { formatAgo } from '@renderer/utils/timeLeft'
 import DissolveSharedMasternodeModal from '../shared/DissolveSharedMasternodeModal'
@@ -111,7 +113,7 @@ import UpdateServiceModal from './UpdateServiceModal'
 
 export default function NodeDetail({ walletId, proTxHash, onBack }: NodeDetailProps): React.JSX.Element {
   const network = useAuth().status?.network
-  const { nodes, discovered, loading, err } = useMasternodes(walletId)
+  const { nodes, allNodes, discovered, loading, err } = useMasternodes(walletId)
   const { importedKeys } = useImportedMasternodeKeys(walletId)
   const { history, loading: historyLoading } = useMasternodeHistory(walletId, proTxHash)
   const { stats, loading: statsLoading } = useMasternodeStats(walletId)
@@ -121,7 +123,19 @@ export default function NodeDetail({ walletId, proTxHash, onBack }: NodeDetailPr
   const [activeModal, setActiveModal] = useState<MasternodeDetailModal | null>(null)
   const [removeKeyRole, setRemoveKeyRole] = useState<MasternodeKeyRole | null>(null)
   const [chartPeriod, setChartPeriod] = useState<NodeHistoryPeriod>(DEFAULT_NODE_HISTORY_PERIOD)
-  const node = nodes.find(candidate => candidate.proTxHash === proTxHash) ?? null
+  const visibleNode = nodes.find(candidate => candidate.proTxHash === proTxHash) ?? null
+  const rawNode = visibleNode ?? allNodes.find(candidate => candidate.proTxHash === proTxHash) ?? null
+  const dissolved = rawNode !== null && (
+    rawNode.status === DISSOLVED_MASTERNODE_STATUS
+    || isHistoryDissolved(history)
+    || visibleNode === null
+  )
+  const node = useMemo(
+    () => (rawNode !== null && dissolved && rawNode.status !== DISSOLVED_MASTERNODE_STATUS
+      ? { ...rawNode, status: DISSOLVED_MASTERNODE_STATUS }
+      : rawNode),
+    [rawNode, dissolved],
+  )
   const matchedImportedKeys = useMemo(
     () => (node == null ? [] : nodeImportedKeys(node, importedKeys)),
     [node, importedKeys],
@@ -340,6 +354,14 @@ export default function NodeDetail({ walletId, proTxHash, onBack }: NodeDetailPr
       />
 
       <div className={'flex flex-col gap-4'}>
+        {dissolved && (
+          <Alert
+            tone={AlertTone.Warning}
+            icon={<InfoCircleIcon size={16} color={'currentColor'} />}
+            title={NODE_DETAIL_COPY.dissolvedNoticeTitle}
+            description={NODE_DETAIL_COPY.dissolvedNoticeDescription}
+          />
+        )}
         {pendingRegistration && (
           <Alert
             tone={AlertTone.Info}

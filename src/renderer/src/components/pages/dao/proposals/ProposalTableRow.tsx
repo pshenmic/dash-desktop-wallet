@@ -1,21 +1,22 @@
-import { ChevronIcon, HighlightedIdentifier, Text } from '@renderer/components/dash-ui-kit-extended'
+import { DocumentIcon, HighlightedIdentifier } from '@renderer/components/dash-ui-kit-extended'
 import { CopyIcon2, ExternalLinkIcon, WebIcon } from '@renderer/components/dash-ui-kit-extended/icons'
 import ContextMenu from '@renderer/components/ui/ContextMenu'
 import CopyButton from '@renderer/components/ui/CopyButton'
-import StatusPill from '@renderer/components/ui/StatusPill'
-import { DASH_UNIT } from '@renderer/constants/balance'
+import {
+  DAO_ROW_ICON_CIRCLE_CLASS,
+  DAO_ROW_IDENTIFIER_CLASS,
+  DAO_ROW_PILL_BASE_CLASS,
+} from '@renderer/constants/dao'
 import {
   PROPOSAL_COPY_BUTTON_CLASS,
+  PROPOSAL_STATUS_PILL_CLASSES,
   PROPOSAL_STATUS_PILLS,
   PROPOSALS_TAB_COPY,
 } from '@renderer/constants/governanceProposals'
 import { LIST_ROW_CLASS } from '@renderer/constants/listToolbar'
-import { CONTEST_ROW_CHEVRON_CLASS } from '@renderer/constants/nameContests'
 import { ProposalStatus } from '@renderer/enums/Masternodes'
-import { StatusPillTone } from '@renderer/enums/StatusPillTone'
-import type { ProposalTableRowProps } from '@renderer/types/GovernanceProposals'
 import type { ContextMenuItem } from '@renderer/types/ContextMenu'
-import { davToDash } from '@renderer/utils/balance'
+import type { ProposalTableRowProps } from '@renderer/types/GovernanceProposals'
 import { formatTimestamp } from '@renderer/utils/date'
 import {
   isProposalEndingSoon,
@@ -24,12 +25,14 @@ import {
   proposalStatus,
   safeExternalProposalUrl,
 } from '@renderer/utils/governanceProposals'
+import { formatStakeDashLabel } from '@renderer/utils/masternodeNodes'
 import { formatTimeLeft } from '@renderer/utils/timeLeft'
 
 export default function ProposalTableRow({ proposal, now, network, onOpen }: ProposalTableRowProps): React.JSX.Element {
   const status = proposalStatus(proposal, now)
   const pill = PROPOSAL_STATUS_PILLS[status]
   const endingSoon = isProposalEndingSoon(proposal, now, network)
+  const pillClass = endingSoon ? PROPOSAL_STATUS_PILL_CLASSES.endingSoon : PROPOSAL_STATUS_PILL_CLASSES[status]
   const startMs = proposalStartMs(proposal)
   const endMs = proposalEndMs(proposal)
   const safeUrl = safeExternalProposalUrl(proposal.url)
@@ -76,34 +79,47 @@ export default function ProposalTableRow({ proposal, now, network, onOpen }: Pro
           aria-label={`${PROPOSALS_TAB_COPY.open} ${proposal.name}`}
           className={'absolute inset-0 cursor-pointer rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-dash-brand/60 dark:focus-visible:ring-dash-mint/60'}
         />
-        <div className={'pointer-events-none flex min-w-0 flex-1 flex-col gap-1'}>
-          <div className={'flex min-w-0 flex-wrap items-center gap-2'}>
-            <Text size={14} weight={'medium'} color={'brand'} className={'min-w-0 truncate'}>{proposal.name}</Text>
-            <StatusPill tone={endingSoon ? StatusPillTone.Warning : pill.tone}>
-              {endingSoon ? formatTimeLeft(endMs, now) : pill.label}
-            </StatusPill>
-            <Text size={12} weight={'medium'} color={'brand'} opacity={50} className={'shrink-0 whitespace-nowrap tabular-nums'}>
-              {windowLabel}
-            </Text>
-          </div>
-          <div className={'flex min-w-0 items-center gap-1.5'}>
-            <HighlightedIdentifier className={'min-w-0 text-[.625rem]! leading-3.5! [&>div]:leading-3.5! font-medium! break-all text-dash-primary-dark-blue/70 dark:text-white/70'}>
-              {proposal.hash}
-            </HighlightedIdentifier>
-            <span className={'pointer-events-auto relative z-10 inline-flex shrink-0'}>
-              <CopyButton
-                text={proposal.hash}
-                label={PROPOSALS_TAB_COPY.copyHash}
-                className={PROPOSAL_COPY_BUTTON_CLASS}
-              />
-            </span>
+
+        <div className={'pointer-events-none flex min-w-0 flex-1 items-center gap-2'}>
+          <span aria-hidden={'true'} className={DAO_ROW_ICON_CIRCLE_CLASS}>
+            <DocumentIcon size={15} color={'currentColor'} />
+          </span>
+
+          <div className={'flex min-w-0 flex-1 flex-col gap-1'}>
+            <div className={'flex min-w-0 flex-wrap items-center gap-2'}>
+              <span className={'min-w-0 truncate text-xs font-extrabold leading-[1.2] dash-text-default'}>
+                {proposal.name}
+              </span>
+              <span className={`${DAO_ROW_PILL_BASE_CLASS} ${pillClass}`}>
+                {status === ProposalStatus.Active && !endingSoon && (
+                  <span aria-hidden={'true'} className={'size-1 shrink-0 rounded-full bg-current'} />
+                )}
+                <span>{endingSoon ? PROPOSALS_TAB_COPY.endingSoon : pill.label}</span>
+              </span>
+              <span className={'shrink-0 text-[0.625rem] font-medium leading-[1.2] whitespace-nowrap tabular-nums text-dash-primary-dark-blue/64 dark:text-white/48'}>
+                {windowLabel}
+              </span>
+            </div>
+
+            <div className={'flex min-w-0 items-center gap-1.5'}>
+              <HighlightedIdentifier className={DAO_ROW_IDENTIFIER_CLASS}>
+                {proposal.hash}
+              </HighlightedIdentifier>
+              <span className={'pointer-events-auto relative z-10 inline-flex shrink-0'}>
+                <CopyButton
+                  text={proposal.hash}
+                  label={PROPOSALS_TAB_COPY.copyHash}
+                  className={PROPOSAL_COPY_BUTTON_CLASS}
+                />
+              </span>
+            </div>
           </div>
         </div>
-        <div className={'pointer-events-none flex shrink-0 items-center gap-3'}>
-          <Text size={14} weight={'bold'} color={'brand'} className={'whitespace-nowrap tabular-nums'}>
-            {`${davToDash(proposal.paymentDuffs)} ${DASH_UNIT}`}
-          </Text>
-          <ChevronIcon size={12} color={'currentColor'} className={CONTEST_ROW_CHEVRON_CLASS} />
+
+        <div className={'pointer-events-none flex shrink-0 items-center justify-end'}>
+          <span className={'text-sm font-extrabold leading-[1.2] whitespace-nowrap tabular-nums dash-text-default'}>
+            {formatStakeDashLabel(proposal.paymentDuffs)}
+          </span>
         </div>
       </div>
     </ContextMenu>

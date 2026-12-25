@@ -65,8 +65,14 @@ export default function DaoPage({ walletId }: DaoPageProps): React.JSX.Element {
     }), { replace: true })
   }
 
-  const selectProposals = (next: ProposalSegment): void => selectTab(DaoTab.Proposals, next)
-  const selectContests = (next: ContestSegment): void => selectTab(DaoTab.ContestedResources, next)
+  const selectProposals = (next: ProposalSegment): void => selectTab(
+    DaoTab.Proposals,
+    next === ProposalSegment.Active ? null : next,
+  )
+  const selectContests = (next: ContestSegment): void => selectTab(
+    DaoTab.ContestedResources,
+    next === ContestSegment.Open ? null : next,
+  )
 
   const openDetail = (value: string): void => {
     saveListScroll()

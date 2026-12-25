@@ -6,3 +6,8 @@ export interface CountryFlagProps {
   size?: CountryFlagSize
   showLabel?: boolean
 }
+
+export interface GeoInfoCacheEntry {
+  code: string | null
+  retryAt: number
+}

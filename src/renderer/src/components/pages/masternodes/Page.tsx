@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Button, KeyIcon, PlusIcon } from '@renderer/components/dash-ui-kit-extended'
 import Alert from '@renderer/components/ui/Alert'
@@ -16,6 +16,7 @@ import {
   PAGE_HEADER_SECONDARY_BUTTON_CLASS,
   PAGE_HEADERS,
 } from '@renderer/constants/pageHeaders'
+import { SCROLL_CONTAINER_ID } from '@renderer/constants/scrollIndicator'
 import { SURFACE_PANEL } from '@renderer/constants/surfaces'
 import { useAuth } from '@renderer/contexts/AuthContext'
 import { AlertTone } from '@renderer/enums/AlertTone'
@@ -60,6 +61,7 @@ export default function MasternodesPage({ walletId }: MasternodesPageProps): Rea
   const [keysOpen, setKeysOpen] = useState(false)
   const [unmatchedOpen, setUnmatchedOpen] = useState(false)
   const [removeKeysProTxHash, setRemoveKeysProTxHash] = useState<string | null>(null)
+  const listPanelRef = useRef<HTMLDivElement>(null)
   const { nodes } = useMasternodes(walletId)
   const { importedKeys } = useImportedMasternodeKeys(walletId)
   const walletAddresses = useWalletAddressSet(walletId)
@@ -119,6 +121,15 @@ export default function MasternodesPage({ walletId }: MasternodesPageProps): Rea
       [MASTERNODE_PARAMS.register]: null,
       [MASTERNODE_PARAMS.participate]: null,
     }), { replace: true })
+  }
+
+  const selectTabFromOverview = (next: MasternodesTab): void => {
+    selectTab(next)
+    const panel = listPanelRef.current
+    const container = document.getElementById(SCROLL_CONTAINER_ID)
+    if (panel != null && container != null && panel.getBoundingClientRect().top < container.getBoundingClientRect().top) {
+      panel.scrollIntoView({ block: 'start' })
+    }
   }
 
   const openDetail = (value: string): void => {
@@ -292,8 +303,16 @@ export default function MasternodesPage({ walletId }: MasternodesPageProps): Rea
                 )}
               />
             )}
-            <MasternodesOverview walletId={walletId} />
-            <div className={`relative flex flex-col gap-5 p-4 sm:p-[0.9375rem]! ${SURFACE_PANEL}`}>
+            <div className={`mb-4 ${SURFACE_PANEL}`}>
+              <MasternodesOverview
+                walletId={walletId}
+                onRegister={openRegister}
+                onParticipate={openParticipate}
+                onImport={() => setKeysOpen(true)}
+                onSelectTab={selectTabFromOverview}
+              />
+            </div>
+            <div ref={listPanelRef} className={`relative ${SURFACE_PANEL}`}>
               <PageTabs
                 items={tabItems}
                 value={tab}

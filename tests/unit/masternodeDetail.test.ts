@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { MasternodeDto, MasternodeHistoryDto, MasternodeStatsDto, OwnedMasternodeShareDto } from '@renderer/api/types'
 import { DUFFS_PER_DASH } from '@renderer/constants/balance'
-import { SECONDS_PER_DAY } from '@renderer/constants/masternodeDetail'
+import { NODE_HISTORY_BADGE_CLASSES, SECONDS_PER_DAY } from '@renderer/constants/masternodeDetail'
 import {
   buildCumulativeYieldData,
   buildPayoutChartData,
@@ -15,6 +15,7 @@ import {
   importedKeysForRole,
   inlineRemoveKeyTooltip,
   nodeCollateralBasisDuffs,
+  nodeHistoryBadgeClass,
   nodeHistoryFilterCounts,
   providerTxTypeLabel,
   resolveLastPayout,
@@ -110,7 +111,10 @@ describe('providerTxTypeLabel', () => {
     expect(providerTxTypeLabel('PROVIDER_UPDATE_REGISTRAR')).toBe('ProUpRegTx')
     expect(providerTxTypeLabel('PROVIDER_UPDATE_SERVICE')).toBe('ProUpServTx')
     expect(providerTxTypeLabel('PROVIDER_UPDATE_REVOKE')).toBe('ProUpRevTx')
+    expect(providerTxTypeLabel('PROVIDER_DISSOLVE')).toBe('ProDisTx')
+    expect(providerTxTypeLabel(' provider_dissolve ')).toBe('ProDisTx')
     expect(providerTxTypeLabel(' provider_update_service ')).toBe('ProUpServTx')
+    expect(nodeHistoryBadgeClass({ kind: 'lifecycle', type: 'PROVIDER_DISSOLVE' })).toBe(NODE_HISTORY_BADGE_CLASSES.PROVIDER_DISSOLVE)
   })
 
   it('falls back to raw type for unknown values', () => {

@@ -26,6 +26,13 @@ export const PROPOSAL_STATUS_PILLS = {
   [ProposalStatus.Ended]: { tone: StatusPillTone.Inactive, label: 'Ended' },
 } as const
 
+export const PROPOSAL_STATUS_PILL_CLASSES = {
+  [ProposalStatus.Active]: 'bg-[#4fc24f]/12 text-[#4fc24f] dark:bg-dash-mint/12 dark:text-dash-mint',
+  endingSoon: 'bg-dash-orange/12 text-dash-orange',
+  [ProposalStatus.Upcoming]: 'bg-dash-brand/8 text-dash-brand dark:bg-dash-mint/12 dark:text-dash-mint',
+  [ProposalStatus.Ended]: 'bg-dash-primary-dark-blue/8 text-dash-primary-dark-blue/65 dark:bg-white/10 dark:text-white/65',
+} as const
+
 export const PROPOSAL_SEGMENT_LABELS: Record<ProposalSegment, string> = {
   [ProposalSegment.Active]: 'Active',
   [ProposalSegment.EndingSoon]: 'Ending soon',
@@ -60,6 +67,7 @@ export const PROPOSALS_TAB_COPY = {
   endsIn: 'Ends in',
   startsIn: 'Starts in',
   ended: 'Ended',
+  endingSoon: 'Ending soon',
 } as const
 
 export const PROPOSAL_SEGMENT_EMPTY: Record<ProposalSegment, string> = {

@@ -1,12 +1,12 @@
 import { useDeferredValue, useMemo } from 'react'
-import { Button, Text } from '@renderer/components/dash-ui-kit-extended'
-import DropdownField from '@renderer/components/ui/DropdownField'
+import { Button } from '@renderer/components/dash-ui-kit-extended'
+import DaoFilter from '@renderer/components/pages/dao/DaoFilter'
 import NoResults from '@renderer/components/ui/NoResults'
 import RetryButton from '@renderer/components/ui/RetryButton'
 import SearchField from '@renderer/components/ui/SearchField'
-import SegmentedControl from '@renderer/components/ui/SegmentedControl'
 import ShowMoreButton from '@renderer/components/ui/ShowMoreButton'
 import ListSkeleton from '@renderer/components/ui/Skeleton'
+import { DAO_FILTER_COPY } from '@renderer/constants/dao'
 import {
   ENDED_PROPOSAL_SORT_OPTIONS,
   PROPOSAL_SEGMENT_EMPTY,
@@ -14,17 +14,14 @@ import {
   PROPOSAL_SORT_OPTIONS,
   PROPOSALS_TAB_COPY,
 } from '@renderer/constants/governanceProposals'
-import { TOOLBAR_DROPDOWN_CLASS } from '@renderer/constants/listToolbar'
 import { CONTEST_LIST_SEPARATOR } from '@renderer/constants/nameContests'
 import { ProposalSegment, ProposalSort } from '@renderer/enums/Masternodes'
 import { NoResultsTone } from '@renderer/enums/NoResultsTone'
-import { SegmentedControlAppearance } from '@renderer/enums/SegmentedControlAppearance'
 import { useGovernanceProposals } from '@renderer/hooks/useGovernanceProposals'
 import { useScrollEndSentinel } from '@renderer/hooks/useScrollEndSentinel'
 import type { ProposalsTabProps } from '@renderer/types/MasternodeScreens'
 import { filterProposals, sortProposals } from '@renderer/utils/governanceProposals'
 import { windowList } from '@renderer/utils/listWindow'
-import { enumParam } from '@renderer/utils/searchParams'
 import ProposalTableRow from './ProposalTableRow'
 
 export default function ProposalsTab({
@@ -61,15 +58,26 @@ export default function ProposalsTab({
   const showMoreVisible = view.hasMore && !showSkeleton
   const sentinelRef = useScrollEndSentinel(showMoreVisible, onShowMore, visibleCount)
   const sortOptions = segment === ProposalSegment.Ended ? ENDED_PROPOSAL_SORT_OPTIONS : PROPOSAL_SORT_OPTIONS
+  const hasActiveFilter = segment !== ProposalSegment.Active || sort !== ProposalSort.EndingSoon
+  const trimmedQuery = query.trim()
+
+  const clearFilters = (): void => {
+    onSegmentChange(ProposalSegment.Active)
+    onSortChange(ProposalSort.EndingSoon)
+  }
+
+  const clearAll = (): void => {
+    onQueryChange('')
+    clearFilters()
+  }
 
   if (err != null && proposals.length === 0 && !loading) {
     return <NoResults tone={NoResultsTone.Error} noResults={err} action={<RetryButton onRetry={retry} />} />
   }
 
   return (
-    <div className={'flex flex-col gap-4 pt-2'}>
-      <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{PROPOSALS_TAB_COPY.description}</Text>
-      <div className={'flex flex-wrap items-center gap-3'}>
+    <div className={'flex flex-col gap-5'}>
+      <div className={'flex flex-wrap items-center justify-between gap-3'}>
         <SearchField
           value={query}
           onChange={onQueryChange}
@@ -77,31 +85,30 @@ export default function ProposalsTab({
           ariaLabel={PROPOSALS_TAB_COPY.searchLabel}
           className={'w-full min-w-0 max-w-[21.25rem]'}
         />
-        <DropdownField
-          options={sortOptions}
-          value={sort}
-          onChange={value => onSortChange(enumParam(ProposalSort, value, ProposalSort.EndingSoon))}
-          ariaLabel={PROPOSALS_TAB_COPY.sortLabel}
-          triggerClassName={TOOLBAR_DROPDOWN_CLASS}
-          textSize={12}
+        <DaoFilter
+          segmentOptions={options}
+          segment={segment}
+          defaultSegment={ProposalSegment.Active}
+          onSegmentChange={onSegmentChange}
+          sortOptions={sortOptions}
+          sort={sort}
+          defaultSort={ProposalSort.EndingSoon}
+          onSortChange={onSortChange}
+          onClear={clearFilters}
         />
       </div>
-      <SegmentedControl
-        appearance={SegmentedControlAppearance.Pill}
-        ariaLabel={PROPOSALS_TAB_COPY.segmentsLabel}
-        options={options}
-        value={segment}
-        onChange={onSegmentChange}
-        className={'self-start flex-wrap'}
-      />
+
       <div className={'flex flex-col gap-4'} aria-busy={showSkeleton}>
         {showSkeleton && <ListSkeleton rows={6} rowClassName={'h-[3.875rem] rounded-xl'} className={'flex flex-col gap-2'} />}
-        {!showSkeleton && filtered.length === 0 && (query.trim() === ''
-          ? <NoResults noResults={PROPOSAL_SEGMENT_EMPTY[segment]} />
-          : <NoResults
-              noResults={`${PROPOSALS_TAB_COPY.noMatch} “${query.trim()}”`}
-              action={<Button type={'button'} size={'compact'} colorScheme={'primary-light'} onClick={() => onQueryChange('')}>{PROPOSALS_TAB_COPY.clearSearch}</Button>}
-            />
+        {!showSkeleton && filtered.length === 0 && (
+          <NoResults
+            noResults={trimmedQuery === '' ? PROPOSAL_SEGMENT_EMPTY[segment] : `${PROPOSALS_TAB_COPY.noMatch} “${trimmedQuery}”`}
+            action={(trimmedQuery !== '' || hasActiveFilter) ? (
+              <Button type={'button'} size={'compact'} colorScheme={'primary-light'} onClick={clearAll}>
+                {DAO_FILTER_COPY.clearAllFilters}
+              </Button>
+            ) : undefined}
+          />
         )}
         {!showSkeleton && view.items.length > 0 && (
           <div className={'flex flex-col gap-2'}>

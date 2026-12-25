@@ -4,6 +4,8 @@ import { DUFFS_PER_DASH } from '@renderer/constants/balance'
 import { REMOVE_IMPORTED_KEYS_COPY } from '@renderer/constants/masternodeNodes'
 import { MASTERNODE_STATS_OVERVIEW_COPY, MASTERNODE_STATS_PLACEHOLDER } from '@renderer/constants/masternodeStats'
 import {
+  formatActiveNetworkBreakdown,
+  formatActiveNetworkCounts,
   formatApyPercent,
   formatCompactCount,
   formatDashboardNodeCountsSubtitle,
@@ -15,6 +17,7 @@ import {
   formatWalletNodeCountsSubtitle,
   isWatchOnlyNode,
   removeImportedKeysMenuLabel,
+  resolveOverviewHeroNodeType,
   summarizeWalletMasternodes,
 } from '@renderer/utils/masternodeStatsView'
 
@@ -102,6 +105,16 @@ describe('masternodeStatsView', () => {
     expect(formatNetworkApySummary(makeStats({ evoApyPercent: null }))).toBe('MN 7.46% · Evo —')
     expect(formatNetworkNodesSubtitle(null)).toBe(MASTERNODE_STATS_PLACEHOLDER)
     expect(formatNetworkNodesSubtitle(makeStats())).toBe('3,800 Masternodes · 400 EvoNodes · 100 Banned')
+    expect(formatActiveNetworkCounts(null)).toBe(MASTERNODE_STATS_PLACEHOLDER)
+    expect(formatActiveNetworkCounts(makeStats())).toBe('4,100 / 4,200')
+    expect(formatActiveNetworkBreakdown(null)).toBeNull()
+    expect(formatActiveNetworkBreakdown(makeStats())).toBe('3,800 MN · 400 Evo')
+  })
+
+  it('chooses Evo hero art when wallet holds at least one EvoNode and Regular otherwise', () => {
+    expect(resolveOverviewHeroNodeType([])).toBe('Regular')
+    expect(resolveOverviewHeroNodeType([makeNode({ type: 'Regular' })])).toBe('Regular')
+    expect(resolveOverviewHeroNodeType([makeNode({ type: 'Regular' }), makeNode({ type: 'Evo' })])).toBe('Evo')
   })
 
   it('formats last reward subtitle across null, empty, timestamp, and block-only states', () => {
