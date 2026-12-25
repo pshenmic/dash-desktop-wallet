@@ -149,12 +149,34 @@ describe('resolveLastPayout', () => {
     })
   })
 
-  it('fills missing node time from newest history payout when node only has block', () => {
-    const node = makeNode({ lastPaidBlock: 300, lastPaidTime: null })
-    const result = resolveLastPayout(node, makeHistory())
-    expect(result).toEqual({
+  it('fills missing node time from newest history payout only when block height matches', () => {
+    const matching = makeNode({ lastPaidBlock: 300, lastPaidTime: null })
+    expect(resolveLastPayout(matching, makeHistory())).toEqual({
       time: 1_750_000_000,
       blockHeight: 300,
+      source: 'node',
+    })
+
+    const mismatched = makeNode({ lastPaidBlock: 350, lastPaidTime: null })
+    expect(resolveLastPayout(mismatched, makeHistory())).toEqual({
+      time: null,
+      blockHeight: 350,
+      source: 'node',
+    })
+  })
+
+  it('fills missing node block from newest history payout only when time matches', () => {
+    const matching = makeNode({ lastPaidBlock: null, lastPaidTime: 1_750_000_000 })
+    expect(resolveLastPayout(matching, makeHistory())).toEqual({
+      time: 1_750_000_000,
+      blockHeight: 300,
+      source: 'node',
+    })
+
+    const mismatched = makeNode({ lastPaidBlock: null, lastPaidTime: 1_760_000_000 })
+    expect(resolveLastPayout(mismatched, makeHistory())).toEqual({
+      time: 1_760_000_000,
+      blockHeight: null,
       source: 'node',
     })
   })

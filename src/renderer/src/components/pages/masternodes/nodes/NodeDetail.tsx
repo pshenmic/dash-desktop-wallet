@@ -31,6 +31,7 @@ import type { MasternodeKeyRole } from '@renderer/api/types'
 import { ADDRESS_ROW_EXPLORER_LABEL, ADDRESS_ROW_ICON_BUTTON_CLASS } from '@renderer/constants/addressRow'
 import {
   DEFAULT_NODE_HISTORY_PERIOD,
+  KEY_ROW_ROLES,
   NODE_CHARTS_COPY,
   NODE_DETAIL_INLINE_REMOVE_BUTTON_CLASS,
   NODE_HISTORY_PERIOD_OPTIONS,
@@ -107,12 +108,6 @@ import RemoveImportedKeysModal from './RemoveImportedKeysModal'
 import RevokeMasternodeModal from './RevokeMasternodeModal'
 import UpdateRegistrarModal from './UpdateRegistrarModal'
 import UpdateServiceModal from './UpdateServiceModal'
-
-const KEY_ROW_ROLES: Readonly<Partial<Record<string, MasternodeKeyRole>>> = {
-  owner: 'owner',
-  voting: 'voting',
-  operator: 'operator',
-}
 
 export default function NodeDetail({ walletId, proTxHash, onBack }: NodeDetailProps): React.JSX.Element {
   const network = useAuth().status?.network

@@ -1,5 +1,12 @@
+import type { MasternodeKeyRole } from '@renderer/api/types'
 import type { NodeHistoryFilter, NodeHistoryPeriod } from '@renderer/types/MasternodeDetail'
 import type { SegmentOption } from '@renderer/types/SegmentedControl'
+
+export const KEY_ROW_ROLES: Readonly<Partial<Record<string, MasternodeKeyRole>>> = {
+  owner: 'owner',
+  voting: 'voting',
+  operator: 'operator',
+}
 
 export const DEFAULT_NODE_HISTORY_PERIOD: NodeHistoryPeriod = '30d'
 

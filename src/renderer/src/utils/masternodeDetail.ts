@@ -68,8 +68,12 @@ export function resolveLastPayout(
   const hasNodeBlock = node.lastPaidBlock != null && Number.isFinite(node.lastPaidBlock) && node.lastPaidBlock > 0
   const hasNodeTime = node.lastPaidTime != null && Number.isFinite(node.lastPaidTime) && node.lastPaidTime > 0
   if (hasNodeBlock || hasNodeTime) {
-    const historyTime = newest != null && Number.isFinite(newest.time) && newest.time > 0 ? newest.time : null
-    const historyBlock = newest != null && Number.isFinite(newest.blockHeight) && newest.blockHeight > 0
+    const canBackfillTime = !hasNodeBlock || newest?.blockHeight === node.lastPaidBlock
+    const canBackfillBlock = !hasNodeTime || newest?.time === node.lastPaidTime
+    const historyTime = canBackfillTime && newest != null && Number.isFinite(newest.time) && newest.time > 0
+      ? newest.time
+      : null
+    const historyBlock = canBackfillBlock && newest != null && Number.isFinite(newest.blockHeight) && newest.blockHeight > 0
       ? newest.blockHeight
       : null
     return {
