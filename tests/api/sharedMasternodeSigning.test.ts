@@ -61,7 +61,7 @@ function node(proTxHash: string, fields: Partial<NetworkMasternode>): NetworkMas
   return {
     proTxHash, type: 'Regular', status: 'ENABLED', posePenaltyScore: null,
     collateralTxid: 'ee'.repeat(32), collateralVout: 0, collateralAddress: 'Xnobody',
-    serviceAddress: '1.2.3.4:19999', payeeAddress: 'Xpayee', ownerAddress: 'Xnobody', votingAddress: 'Xvoting',
+    serviceAddress: '1.2.3.4:19999', countryCode: null, payeeAddress: 'Xpayee', ownerAddress: 'Xnobody', votingAddress: 'Xvoting',
     operatorPublicKey: 'ff'.repeat(48), platformNodeId: null, platformP2PPort: null, platformHttpPort: null,
     lastPaidBlock: null, lastPaidTime: null, registeredHeight: 100, isShared: false, shares: [], ...fields,
   }

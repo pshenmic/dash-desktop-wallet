@@ -88,7 +88,7 @@ function sharedNode(proTxHash: string, ownerAddress: string): NetworkMasternode 
   return {
     proTxHash, type: 'Regular', status: 'ENABLED', posePenaltyScore: 0,
     collateralTxid: proTxHash, collateralVout: 0, collateralAddress: null,
-    serviceAddress: '198.51.100.10:19999', payeeAddress: null, ownerAddress: null, votingAddress: voting,
+    serviceAddress: '198.51.100.10:19999', countryCode: null, payeeAddress: null, ownerAddress: null, votingAddress: voting,
     operatorPublicKey: 'ab'.repeat(48), platformNodeId: null, platformP2PPort: null, platformHttpPort: null,
     lastPaidBlock: 1000, lastPaidTime: 1700000000, registeredHeight: REGISTERED_HEIGHT, isShared: true,
     shares: [

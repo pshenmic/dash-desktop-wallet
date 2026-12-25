@@ -141,6 +141,7 @@ const regularNode: MasternodeDto = {
   collateralVout: 0,
   collateralAddress: 'Xcollateral',
   serviceAddress: '127.0.0.1:9999',
+  countryCode: null,
   payeeAddress: 'Xpayee',
   ownerAddress: 'Xowner',
   votingAddress: 'Xvoting',

@@ -31,6 +31,7 @@ const unconfirmedInput = (n: number): UnconfirmedInputOutpoint => ({txid: txidAt
 const block = (
   txs: Array<{
     txid: string
+    type?: number
     inputs?: Array<{txId: string; vOut: number}>
     outputs?: Array<{address: string | null; satoshis: number}>
   }>,
@@ -39,6 +40,7 @@ const block = (
   blockHeader: {time: 1_760_000_000},
   txs: txs.map(tx => ({
     hash: () => tx.txid,
+    type: tx.type ?? TransactionType.TRANSACTION_NORMAL,
     bytes: () => new Uint8Array([1, 2, 3]),
     inputs: (tx.inputs ?? []).map(i => ({txId: i.txId, vOut: i.vOut, sequence: 0xffffffff})),
     outputs: (tx.outputs ?? []).map(o => ({
@@ -255,5 +257,22 @@ describe('WatchSet watched masternodes', () => {
       txs: [], spends: [], payouts: [{proTxHash: PRO_TX, payoutAddress: 'yeRZBWYfeNE4yVUHV4ZLs83Ppn9aMRH57A', height: 900}],
     })
     expect(set.applyBlock(payoutChange('cd'.repeat(32)), 901)).toBeNull()
+  })
+
+  it('records a coinbase paying a watched payout address without claiming it', () => {
+    const payout = addressAt(5)
+    const set = new WatchSet('testnet', GAP_LIMIT, [])
+
+    expect(set.watchProviders([PRO_TX], [payout])).toBe(2)
+    const match = set.applyBlock(block([{
+      txid: txidAt(1),
+      type: TransactionType.TRANSACTION_COINBASE,
+      outputs: [{address: payout, satoshis: 500}],
+    }]), 100)
+
+    expect(match?.txs).toHaveLength(1)
+    expect(match!.txs[0]!.outputs).toEqual([{vout: 0, address: payout, satoshis: '500', isMine: false}])
+    expect(set.utxoCount).toBe(0)
+    expect(set.totalSatoshis()).toBe(0n)
   })
 })

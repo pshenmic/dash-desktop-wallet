@@ -38,6 +38,7 @@ function makeNetworkNode(overrides: Partial<NetworkMasternodeDto> = {}): Network
     collateralVout: 0,
     collateralAddress: 'yCollateralAddr',
     serviceAddress: '203.0.113.10:19999',
+    countryCode: null,
     payeeAddress: 'yPayeeAddr',
     ownerAddress: 'yOwnerAddr',
     votingAddress: 'yVotingAddr',

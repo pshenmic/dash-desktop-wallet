@@ -5,6 +5,7 @@ import { Transaction } from '../../src/main/src/types/Transaction'
 function tx(overrides: Partial<Transaction>): Transaction {
   return {
     address: 'X',
+    type: null,
     direction: -1,
     inAmount: 0n,
     outAmount: 0n,

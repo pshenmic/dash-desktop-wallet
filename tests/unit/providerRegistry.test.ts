@@ -112,11 +112,11 @@ describe('provider registry', () => {
     store.registrations.set(shared, {
       height: REGISTERED - 100, isEvo: false, collateralTxid: shared, collateralVout: 3,
       collateralAddress: null, ownerAddress: null, platformP2PPort: null,
-      payouts: [{height: REGISTERED - 100, address: null}],
+      payouts: [{height: REGISTERED - 100, address: 'yreward1, yreward2'}],
       shares: [{ownerAddress: 'yfirst', amountDuffs: 45000000000}, {ownerAddress: 'ysecond', amountDuffs: 55000000000}],
     })
     await registry.offer(store as never, REGISTERED, [entry(shared, '11'.repeat(32)), entry(EVO, '00'.repeat(32))])
-    expect(lists[0]?.[0]).toMatchObject({proTxHash: shared, isShared: true, shares: [
+    expect(lists[0]?.[0]).toMatchObject({proTxHash: shared, isShared: true, payeeAddress: 'yreward1, yreward2', shares: [
       {ownerAddress: 'yfirst', amountDuffs: 45000000000n}, {ownerAddress: 'ysecond', amountDuffs: 55000000000n},
     ]})
     registry.onBlock(peer as never, {block: registrationBlock()} as never)
@@ -254,6 +254,18 @@ describe('provider registry', () => {
   it('reads again a registration from before the share table was kept', async () => {
     store.registrations.set(EVO, {...{} as ProviderRegistration, height: REGISTERED, payouts: [{height: REGISTERED, address: null}]})
     await registry.offer(store as never, TIP, [entry(EVO, CONFIRMED_HASH)])
+    registry.onBlock(peer as never, {block: registrationBlock()} as never)
+    await vi.waitFor(() => expect(lists).toHaveLength(1))
+    expect(store.registrations.get(EVO)!.shares).toEqual([])
+  })
+
+  it('reads again a shared registration from before shared payouts were kept', async () => {
+    store.registrations.set(EVO, {
+      ...{} as ProviderRegistration, height: REGISTERED, payouts: [{height: REGISTERED, address: null}],
+      shares: [{ownerAddress: 'yfirst', amountDuffs: 50000000000}],
+    })
+    await registry.offer(store as never, TIP, [entry(EVO, CONFIRMED_HASH)])
+    expect(peer.sent).toHaveLength(1)
     registry.onBlock(peer as never, {block: registrationBlock()} as never)
     await vi.waitFor(() => expect(lists).toHaveLength(1))
     expect(store.registrations.get(EVO)!.shares).toEqual([])

@@ -120,6 +120,7 @@ export default function NodeDetail({ walletId, proTxHash, onBack }: NodeDetailPr
   }
 
   const shared = isSharedNode(node)
+  const payeeAddress = shared ? null : node.payeeAddress
   const summary = shared ? calculateShareSummary(node.shares, walletAddresses) : null
   const pendingRegistration = node.status === REGISTERING_MASTERNODE_STATUS
   const pendingDissolution = node.status === DISSOLVING_MASTERNODE_STATUS
@@ -154,8 +155,8 @@ export default function NodeDetail({ walletId, proTxHash, onBack }: NodeDetailPr
       key: 'payout',
       icon: <WalletIcon size={14} color={'currentColor'} />,
       label: NODE_DETAIL_COPY.payoutAddress,
-      value: node.payeeAddress,
-      explorerUrl: network && node.payeeAddress ? addressUrl(node.payeeAddress, network) : undefined,
+      value: payeeAddress,
+      explorerUrl: network && payeeAddress ? addressUrl(payeeAddress, network) : undefined,
       fallback: shared ? NODE_DETAIL_COPY.sharedPayoutValue : NODE_DETAIL_COPY.pendingIndex,
     },
     ...(collateralDisplay.kind !== 'outpoint' ? [{
