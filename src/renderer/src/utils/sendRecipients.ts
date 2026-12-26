@@ -5,6 +5,7 @@ import { TransferOperation } from '../enums/TransferOperation'
 import { CORE_RECIPIENT_MIN_DUFFS, PLATFORM_ADDRESS_TYPE_BYTES, PLATFORM_RECIPIENT_MIN_CREDITS, SEND_AMOUNT_PATTERN } from '../constants/sendRecipients'
 import type { SendRecipientDraft } from '../types/SendDraft'
 import type { SendRecipientError, SendRecipientValidation } from '../types/SendRecipients'
+import { formatCreditsDashWithFiat, formatDashAmountWithFiat } from './amountInput'
 import { dashToDuffs, davToDash, duffsToCredits } from './balance'
 import { isValidDashAddress } from './address'
 import { isValidPlatformAddress } from './platformAddress'
@@ -54,7 +55,7 @@ export function recipientPercent(amount: bigint, budget: bigint | null, round = 
 }
 
 export function validateSendRecipients(params: SendRecipientValidation): SendRecipientError[] {
-  const {recipients, operation, destination, network, fundingAddresses, feeRecipientId, feeCredits} = params
+  const {recipients, operation, destination, network, fundingAddresses, feeRecipientId, feeCredits, fiatHint} = params
   const platform = destination === DestinationKind.PlatformAddress
   const addresses = recipients.map(recipient => platform ? recipient.address.trim().toLowerCase() : recipient.address.trim())
   return recipients.map((recipient, index) => {
@@ -76,10 +77,10 @@ export function validateSendRecipients(params: SendRecipientValidation): SendRec
     const duffs = dashToDuffs(recipient.amount)
     let amountError: string | null = null
     if (!SEND_AMOUNT_PATTERN.test(recipient.amount) || duffs <= 0n) amountError = 'Enter an amount greater than zero (up to 8 decimals).'
-    else if (operation === TransferOperation.CoreSend && duffs < CORE_RECIPIENT_MIN_DUFFS) amountError = `Minimum per recipient is ${davToDash(CORE_RECIPIENT_MIN_DUFFS)} Dash.`
+    else if (operation === TransferOperation.CoreSend && duffs < CORE_RECIPIENT_MIN_DUFFS) amountError = `Minimum per recipient is ${formatDashAmountWithFiat(CORE_RECIPIENT_MIN_DUFFS, fiatHint)}.`
     else if (operation !== TransferOperation.CoreSend) {
       const net = duffsToCredits(duffs) - (recipient.id === feeRecipientId ? feeCredits ?? 0n : 0n)
-      if (net < PLATFORM_RECIPIENT_MIN_CREDITS) amountError = 'Recipient must receive at least 0.000005 Dash after fees.'
+      if (net < PLATFORM_RECIPIENT_MIN_CREDITS) amountError = `Recipient must receive at least ${formatCreditsDashWithFiat(PLATFORM_RECIPIENT_MIN_CREDITS, fiatHint)} after fees.`
     }
     return {address: addressError, amount: amountError}
   })

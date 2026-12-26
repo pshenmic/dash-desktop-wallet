@@ -9,6 +9,7 @@ import type {
   MasternodeWithdrawalValidationInput,
 } from '@renderer/types/Identities'
 import { isValidDashAddress } from './address'
+import { formatCreditsDashWithFiat, formatDashAmountWithFiat } from './amountInput'
 import { creditsToDash, creditsToDuffs, dashToDuffs, duffsToCredits } from './balance'
 import { matchesIdentityQuery } from './dpnsLabel'
 import { identityHref, isIdentityKeyActive } from './identities'
@@ -108,6 +109,7 @@ export function validateMasternodeWithdrawal({
   feeErr,
   network,
   minCredits = MASTERNODE_MIN_WITHDRAWAL_CREDITS,
+  fiatHint = null,
 }: MasternodeWithdrawalValidationInput): MasternodeWithdrawalValidation {
   const trimmedTo = toAddress.trim()
   const destinationValid = trimmedTo !== '' && isValidDashAddress(trimmedTo, network ?? undefined)
@@ -142,11 +144,18 @@ export function validateMasternodeWithdrawal({
 
   if (amountError == null && trimmedAmount !== '') {
     if (amountCredits < minCredits) {
-      amountError = MASTERNODE_WITHDRAWAL_COPY.belowMinAmountError.replace('{min}', creditsToDash(minCredits))
+      const base = MASTERNODE_WITHDRAWAL_COPY.belowMinAmountError.replace('{min}', creditsToDash(minCredits))
+      amountError = fiatHint != null ? `${base} (${fiatHint(creditsToDuffs(minCredits))})` : base
     } else if (feeCredits != null && amountCredits + feeCredits > balanceCredits) {
-      amountError = MASTERNODE_WITHDRAWAL_COPY.exceedsBalanceError
+      const base = MASTERNODE_WITHDRAWAL_COPY.exceedsBalanceError
+      amountError = fiatHint != null
+        ? `${base} — ${MASTERNODE_WITHDRAWAL_COPY.exceedsBalanceMaxHint.replace('{max}', formatDashAmountWithFiat(maxWithdrawableDuffs, fiatHint))}`
+        : base
     } else if (feeCredits == null && amountCredits > balanceCredits) {
-      amountError = MASTERNODE_WITHDRAWAL_COPY.exceedsBalanceError
+      const base = MASTERNODE_WITHDRAWAL_COPY.exceedsBalanceError
+      amountError = fiatHint != null
+        ? `${base} — ${MASTERNODE_WITHDRAWAL_COPY.exceedsBalanceMaxHint.replace('{max}', formatCreditsDashWithFiat(balanceCredits, fiatHint))}`
+        : base
     }
   }
 
