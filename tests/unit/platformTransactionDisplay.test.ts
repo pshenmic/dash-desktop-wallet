@@ -103,6 +103,39 @@ describe('Platform transaction display', () => {
     expect(platformTransactionTitle('FUTURE_OPERATION')).toBe('Future Operation')
     expect(platformTransactionTitle('')).toBe('Unknown operation')
   })
+
+  it.each<[string, string]>([
+    ['IDENTITY_UPDATE', 'Identity Update'],
+    ['DOCUMENT_CREATE', 'Document Create'],
+    ['DOCUMENT_TRANSFER', 'Document Transfer'],
+    ['MASTERNODE_VOTE', 'Masternode Vote'],
+  ])('maps zero-credit %s transition as neutral without internal transfer classification', (type, title) => {
+    const raw = transaction({
+      type,
+      netCredits: 0n,
+      amountCredits: 0n,
+      gasCredits: 12_345n,
+      sender: [{ source: 'ownIdentity', amount: 0n }],
+      recipient: [],
+    })
+    const card = mapPlatformTransaction(raw)
+    expect(card).toMatchObject({
+      kind: 'platform',
+      title,
+      direction: 'neutral',
+      amount: 0n,
+      subtitleLabel: 'From',
+      labelValue: 'ownIdentity',
+    })
+    expect(card.internalTransfer).toBeUndefined()
+    expect(platformInternalTransferFee(raw, {
+      walletId: 'wallet',
+      core: new Set(),
+      platform: new Set(),
+      identities: new Set(['ownIdentity']),
+      shielded: new Set(),
+    })).toBeNull()
+  })
 })
 
 describe('Platform internal transfers', () => {

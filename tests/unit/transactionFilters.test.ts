@@ -9,12 +9,10 @@ import {
   filterTransactions,
   matchesTxFilter,
   transactionTypeOptions,
-  txType,
 } from '../../src/renderer/src/utils/transactionFilters'
 import { groupWalletHistoryByDay, mergeWalletTransactions } from '../../src/renderer/src/utils/walletTransactions'
 import { creditsToDash, duffsToCredits } from '../../src/renderer/src/utils/balance'
 import { TxBalanceChangeFilter } from '../../src/renderer/src/enums/TxBalanceChangeFilter'
-import { TxTypeFilter } from '../../src/renderer/src/enums/TxTypeFilter'
 
 function output(address: string): TransactionOutput {
   return { address, value: '1.0', n: 0, spentTxId: '', spentIndex: 0, spentHeight: 0 }
@@ -26,6 +24,8 @@ function coreTransaction(overrides: Partial<WalletTxItem> = {}): WalletTxItem {
     direction: 'in',
     status: 'success',
     kind: 'core',
+    txType: 'CLASSIC',
+    typeLabel: 'Classic',
     amount: 100_000_000n,
     date: new Date(2026, 8, 20, 12),
     title: 'Receive',
@@ -115,24 +115,62 @@ describe('merged wallet transaction history', () => {
 })
 
 describe('transaction type filters', () => {
-  it('preserves Core transfer and asset-lock classification', () => {
-    expect(txType(coreTransaction())).toBe(TxTypeFilter.Transfer)
-    expect(txType(coreTransaction({ vout: [output(''), output('Xchange')] }))).toBe(TxTypeFilter.AssetLock)
+  it('uses backend Core types instead of inferring them from addressless outputs', () => {
+    const core = [
+      coreTransaction({ id: 'classic-with-op-return', txType: 'CLASSIC', typeLabel: 'Classic', vout: [output(''), output('Xchange')] }),
+      coreTransaction({ id: 'asset-lock', txType: 'ASSET_LOCK', typeLabel: 'Asset Lock' }),
+      coreTransaction({ id: 'coinbase', txType: 'COINBASE', typeLabel: 'Coinbase' }),
+      coreTransaction({ id: 'provider-reg', txType: 'PROVIDER_REGISTRATION', typeLabel: 'Provider Registration' }),
+      coreTransaction({ id: 'untyped', txType: null, typeLabel: undefined }),
+    ]
+    const platform = [
+      platformTransaction({ hash: 'doc-create', type: 'DOCUMENT_CREATE' }),
+      platformTransaction({ hash: 'id-update', type: 'IDENTITY_UPDATE' }),
+      platformTransaction({ hash: 'mn-vote', type: 'MASTERNODE_VOTE' }),
+      platformTransaction({ hash: 'future-op', type: 'FUTURE_OPERATION' }),
+      platformTransaction({ hash: 'doc-create-2', type: 'DOCUMENT_CREATE' }),
+    ]
+    const history = mergeWalletTransactions(core, platform)
+    expect(history.find((tx) => tx.id === 'classic-with-op-return')?.type).toBe('core:CLASSIC')
+    expect(history.find((tx) => tx.id === 'untyped')?.type).toBeNull()
+    expect(filterTransactions(history, { ...DEFAULT_TX_FILTER, type: 'core:CLASSIC' }).map((tx) => tx.id)).toEqual(['classic-with-op-return'])
+    expect(filterTransactions(history, { ...DEFAULT_TX_FILTER, type: 'core:ASSET_LOCK' }).map((tx) => tx.id)).toEqual(['asset-lock'])
+    expect(filterTransactions(history, { ...DEFAULT_TX_FILTER, type: 'core:COINBASE' }).map((tx) => tx.id)).toEqual(['coinbase'])
+    expect(filterTransactions(history, { ...DEFAULT_TX_FILTER, type: 'core:PROVIDER_REGISTRATION' }).map((tx) => tx.id)).toEqual(['provider-reg'])
+    expect(filterTransactions(history, { ...DEFAULT_TX_FILTER, type: 'platform:DOCUMENT_CREATE' }).map((tx) => tx.id)).toEqual(['doc-create', 'doc-create-2'])
+    expect(filterTransactions(history, { ...DEFAULT_TX_FILTER, type: 'platform:IDENTITY_UPDATE' }).map((tx) => tx.id)).toEqual(['id-update'])
+    expect(filterTransactions(history, { ...DEFAULT_TX_FILTER, type: 'platform:MASTERNODE_VOTE' }).map((tx) => tx.id)).toEqual(['mn-vote'])
+    expect(filterTransactions(history, { ...DEFAULT_TX_FILTER, type: 'platform:FUTURE_OPERATION' }).map((tx) => tx.id)).toEqual(['future-op'])
   })
 
-  it('namespaces Core and Platform types, deduplicates options and supports future Platform operations', () => {
-    const platform = [platformTransaction({ type: 'transfer' }), platformTransaction({ type: 'FUTURE_OPERATION' }), platformTransaction({ type: 'transfer' })]
-    expect(transactionTypeOptions(platform)).toEqual([
+  it('namespaces Core and Platform types, deduplicates options and skips blank types', () => {
+    const core = [
+      coreTransaction({ txType: 'CLASSIC' }),
+      coreTransaction({ txType: ' asset_lock ' }),
+      coreTransaction({ txType: 'ASSET_LOCK' }),
+      coreTransaction({ txType: 'COINBASE' }),
+      coreTransaction({ txType: 'PROVIDER_REGISTRATION' }),
+      coreTransaction({ txType: null }),
+    ]
+    const platform = [
+      platformTransaction({ type: 'DOCUMENT_CREATE' }),
+      platformTransaction({ type: 'IDENTITY_UPDATE' }),
+      platformTransaction({ type: 'MASTERNODE_VOTE' }),
+      platformTransaction({ type: 'FUTURE_OPERATION' }),
+      platformTransaction({ type: 'DOCUMENT_CREATE' }),
+      platformTransaction({ type: '   ' }),
+    ]
+    expect(transactionTypeOptions(core, platform)).toEqual([
       { value: 'all', label: 'All' },
-      { value: 'core:transfer', label: 'Core: Transfers' },
-      { value: 'core:assetLock', label: 'Core: Asset locks' },
+      { value: 'core:ASSET_LOCK', label: 'Core: Asset Lock' },
+      { value: 'core:CLASSIC', label: 'Core: Classic' },
+      { value: 'core:COINBASE', label: 'Core: Coinbase' },
+      { value: 'core:PROVIDER_REGISTRATION', label: 'Core: Provider Registration' },
+      { value: 'platform:DOCUMENT_CREATE', label: 'Evo: Document Create' },
       { value: 'platform:FUTURE_OPERATION', label: 'Evo: Future Operation' },
-      { value: 'platform:transfer', label: 'Evo: Transfer' },
+      { value: 'platform:IDENTITY_UPDATE', label: 'Evo: Identity Update' },
+      { value: 'platform:MASTERNODE_VOTE', label: 'Evo: Masternode Vote' },
     ])
-    const history = mergeWalletTransactions([coreTransaction(), coreTransaction({ id: 'lock', vout: [output('')] })], platform)
-    expect(filterTransactions(history, { ...DEFAULT_TX_FILTER, type: 'core:transfer' }).map((tx) => tx.kind)).toEqual(['core'])
-    expect(filterTransactions(history, { ...DEFAULT_TX_FILTER, type: 'core:assetLock' }).map((tx) => tx.id)).toEqual(['lock'])
-    expect(filterTransactions(history, { ...DEFAULT_TX_FILTER, type: 'platform:transfer' }).map((tx) => tx.kind)).toEqual(['platform', 'platform'])
   })
 })
 
@@ -189,7 +227,7 @@ describe('shared transaction filters', () => {
     const filter: TxFilter = { source: 'platform', balanceChange: TxBalanceChangeFilter.Decrease, type: 'platform:ADDRESS_FUNDS_TRANSFER', status: 'failed', search: ' PLATFORM-OUT ' }
     expect(filterTransactions(history, filter).map((tx) => tx.id)).toEqual(['platform-out'])
     expect(filterTransactions(history, { ...filter, status: 'success' })).toEqual([])
-    expect(filterTransactions(history, { ...filter, type: 'core:transfer' })).toEqual([])
+    expect(filterTransactions(history, { ...filter, type: 'core:CLASSIC' })).toEqual([])
     expect(filterTransactions(history, { ...filter, balanceChange: TxBalanceChangeFilter.Increase })).toEqual([])
     expect(filterTransactions(history, { ...filter, source: 'core' })).toEqual([])
     expect(groupWalletHistoryByDay(filterTransactions(history, { ...filter, search: 'missing' }))).toEqual([])
@@ -228,6 +266,15 @@ describe('shared transaction filters', () => {
     expect(filterTransactions(history, { ...DEFAULT_TX_FILTER, source: 'core', search: 'alice' })).toEqual([])
     expect(filterTransactions(history, { ...DEFAULT_TX_FILTER, search: '@' })).toEqual(history)
     expect(filterTransactions(history, { ...DEFAULT_TX_FILTER, source: 'platform', search: ' @.dash ' })).toEqual([platform])
+  })
+
+  it('searches transactions by raw and formatted Core and Evo type names', () => {
+    const [core] = mergeWalletTransactions([coreTransaction({ txType: 'ASSET_LOCK', typeLabel: 'Asset Lock' })], [])
+    const [platform] = mergeWalletTransactions([], [platformTransaction({ type: 'DOCUMENT_CREATE' })])
+    expect(matchesTxFilter(core, { ...DEFAULT_TX_FILTER, search: 'asset_lock' })).toBe(true)
+    expect(matchesTxFilter(core, { ...DEFAULT_TX_FILTER, search: 'Asset Lock' })).toBe(true)
+    expect(matchesTxFilter(platform, { ...DEFAULT_TX_FILTER, search: 'document_create' })).toBe(true)
+    expect(matchesTxFilter(platform, { ...DEFAULT_TX_FILTER, search: 'Document Create' })).toBe(true)
   })
 })
 
@@ -271,24 +318,30 @@ describe('combined transaction totals', () => {
 })
 
 describe('transaction filter controls', () => {
-  it('offers the existing types for the selected source', () => {
+  it('offers the observed types for the selected source', () => {
+    const core = [
+      coreTransaction({ txType: 'CLASSIC' }),
+      coreTransaction({ txType: 'ASSET_LOCK' }),
+      coreTransaction({ txType: null }),
+    ]
     const platform = [platformTransaction(), platformTransaction({ type: 'FUTURE_OPERATION' })]
-    expect(transactionTypeOptions(platform, 'core')).toEqual([
+    expect(transactionTypeOptions(core, platform, 'core')).toEqual([
       { value: 'all', label: 'All' },
-      { value: 'core:transfer', label: 'Core: Transfers' },
-      { value: 'core:assetLock', label: 'Core: Asset locks' },
+      { value: 'core:ASSET_LOCK', label: 'Core: Asset Lock' },
+      { value: 'core:CLASSIC', label: 'Core: Classic' },
     ])
-    expect(transactionTypeOptions(platform, 'platform')).toEqual([
+    expect(transactionTypeOptions(core, platform, 'platform')).toEqual([
       { value: 'all', label: 'All' },
       { value: 'platform:ADDRESS_FUNDS_TRANSFER', label: 'Evo: Address Funds Transfer' },
       { value: 'platform:FUTURE_OPERATION', label: 'Evo: Future Operation' },
     ])
-    expect(transactionTypeOptions([], 'platform')).toEqual([{ value: 'all', label: 'All' }])
+    expect(transactionTypeOptions([], [], 'platform')).toEqual([{ value: 'all', label: 'All' }])
+    expect(transactionTypeOptions([], [], 'core')).toEqual([{ value: 'all', label: 'All' }])
   })
 
   it('clears an incompatible type when switching source and preserves other conditions', () => {
     const filter: TxFilter = {
-      ...DEFAULT_TX_FILTER, source: 'core', type: 'core:transfer',
+      ...DEFAULT_TX_FILTER, source: 'core', type: 'core:CLASSIC',
       balanceChange: TxBalanceChangeFilter.Decrease, search: 'hash', status: 'success',
     }
     expect(changeTxFilterSource(filter, 'platform')).toEqual({ ...filter, source: 'platform', type: 'all' })
@@ -308,8 +361,8 @@ describe('transaction filter controls', () => {
       { field: 'type', label: 'Type: Evo: Future Operation' },
       { field: 'status', label: 'Status: Failed' },
     ])
-    expect(activeTxFilterChips({ ...DEFAULT_TX_FILTER, type: 'core:transfer' }))
-      .toEqual([{ field: 'type', label: 'Type: Core: Transfers' }])
+    expect(activeTxFilterChips({ ...DEFAULT_TX_FILTER, type: 'core:ASSET_LOCK' }))
+      .toEqual([{ field: 'type', label: 'Type: Core: Asset Lock' }])
     expect(activeTxFilterChips({ ...DEFAULT_TX_FILTER, search: 'hash' })).toEqual([])
   })
 })
