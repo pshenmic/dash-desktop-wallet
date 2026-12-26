@@ -67,6 +67,8 @@ function makePreview(overrides: Partial<MasternodeRegistrationPreviewDto> = {}):
   return {
     type: 'Regular',
     collateral: { txid: 'a'.repeat(64), vout: 0 },
+    internalCollateral: false,
+    collateralAddress: null,
     ownerAddress: makeDashAddress(140, 10),
     votingAddress: makeDashAddress(140, 11),
     operatorPublicKey: 'ab'.repeat(48),
@@ -2244,7 +2246,7 @@ describe('Collateral locking hooks in PrepareCollateralSection and RegisterMaste
       if (dto.platformNodeId == null && walletKeysExhausted) return Promise.reject(new Error(keyError))
       return Promise.resolve(makePreview({
         type: 'Evo',
-        collateral: dto.collateral,
+        collateral: dto.collateral!,
         ownerAddress: makeDashAddress(140, 102),
         platformNodeId: dto.platformNodeId ?? derivedNodeId,
         platformP2PPort: 36656,
@@ -2331,7 +2333,7 @@ describe('Collateral locking hooks in PrepareCollateralSection and RegisterMaste
     const spareKey = `${spareCoin.txid}:0`
     const setUtxoLocked = vi.fn().mockResolvedValue(undefined)
     const previewMasternodeRegistration = vi.fn().mockImplementation((_walletId: string, dto: MasternodeRegistrationDto) =>
-      Promise.resolve(makePreview({ type: dto.type, collateral: dto.collateral, platformNodeId: dto.type === 'Evo' ? 'ef'.repeat(20) : null })),
+      Promise.resolve(makePreview({ type: dto.type, collateral: dto.collateral!, platformNodeId: dto.type === 'Evo' ? 'ef'.repeat(20) : null })),
     )
     mockWizardModules({ utxos: [evoCoin, spareCoin], previewMasternodeRegistration, setUtxoLocked })
 
@@ -2422,7 +2424,7 @@ describe('Collateral locking hooks in PrepareCollateralSection and RegisterMaste
     let currentUtxos = [coinA, coinB]
 
     const previewMasternodeRegistration = vi.fn().mockImplementation((_walletId: string, dto: MasternodeRegistrationDto) =>
-      Promise.resolve(makePreview({ type: dto.type, collateral: dto.collateral })),
+      Promise.resolve(makePreview({ type: dto.type, collateral: dto.collateral! })),
     )
     mockWizardModules({
       utxos: () => currentUtxos,
@@ -2547,7 +2549,7 @@ describe('Collateral locking hooks in PrepareCollateralSection and RegisterMaste
     let currentUtxos: SelectableUtxo[] = [coinB]
 
     const previewMasternodeRegistration = vi.fn().mockImplementation((_walletId: string, dto: MasternodeRegistrationDto) =>
-      Promise.resolve(makePreview({ type: dto.type, collateral: dto.collateral })),
+      Promise.resolve(makePreview({ type: dto.type, collateral: dto.collateral! })),
     )
     mockWizardModules({
       utxos: () => currentUtxos,
@@ -2634,7 +2636,7 @@ describe('Collateral locking hooks in PrepareCollateralSection and RegisterMaste
       if (dto.platformNodeId == null && walletKeysExhausted) return Promise.reject(new Error(keyError))
       return Promise.resolve(makePreview({
         type: 'Evo',
-        collateral: dto.collateral,
+        collateral: dto.collateral!,
         ownerAddress: makeDashAddress(140, 132),
         platformNodeId: dto.platformNodeId ?? derivedNodeId,
         platformP2PPort: 36656,
@@ -2943,7 +2945,7 @@ describe('Collateral locking hooks in PrepareCollateralSection and RegisterMaste
     let walletDataRevision = 1
     const setUtxoLocked = vi.fn().mockResolvedValue(undefined)
     const previewMasternodeRegistration = vi.fn().mockImplementation((_walletId: string, dto: MasternodeRegistrationDto) =>
-      Promise.resolve(makePreview({ type: dto.type, collateral: dto.collateral })),
+      Promise.resolve(makePreview({ type: dto.type, collateral: dto.collateral! })),
     )
 
     mockWizardModules({

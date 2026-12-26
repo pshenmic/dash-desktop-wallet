@@ -35,8 +35,7 @@ export class PoolService extends EventEmitter {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const pool = this.pool as any
     const addrs = pool._addrs as AddrInfo[]
-    const spare = addrs.filter(addr =>
-      !(addr.hash! in pool._connectedPeers) && addr.retryTime == null)
+    const spare = this.spareAddrs()
 
     const taken = spare.slice(0, Math.max(0, spare.length - reserve))
     if (taken.length === 0) return []
@@ -44,6 +43,22 @@ export class PoolService extends EventEmitter {
     const gone = new Set(taken.map(addr => addr.hash))
     pool._addrs = addrs.filter((addr: AddrInfo) => !gone.has(addr.hash))
     return taken
+  }
+
+  get knownAddresses(): number {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    return ((this.pool as any)._addrs as AddrInfo[]).length
+  }
+
+  get spareAddresses(): number {
+    return this.spareAddrs().length
+  }
+
+  private spareAddrs(): AddrInfo[] {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const pool = this.pool as any
+    return (pool._addrs as AddrInfo[]).filter(addr =>
+      !(addr.hash! in pool._connectedPeers) && addr.retryTime == null)
   }
 
   // Ready peers only: a socket still shaking hands has no user agent to report

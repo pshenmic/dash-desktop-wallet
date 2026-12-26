@@ -1,6 +1,7 @@
 import type {Transaction} from 'dash-core-sdk'
 import type {ProRegTX} from 'dash-core-sdk/src/types/ExtraPayload/ProRegTX.js'
 import type {WalletProvider} from '../providers/WalletProvider'
+import type {CoreSpendSource} from './CoinSelection'
 import type {ProviderPayload, ProviderTxSigner} from './CoreTransaction'
 import type {GroupedAddresses} from './GroupedAddresses'
 import type {Network} from './Network'
@@ -24,11 +25,16 @@ export interface MasternodePlatformFields {
 
 // operatorReward is in hundredths of a percent, as ProRegTx carries it. A null
 // serviceAddress registers without one, left to the operator's ProUpServTx.
-// A null owner, voting or operator key takes the wallet's next unused key; owner
-// and voting are P2PKH addresses, operator is a BLS basic public key.
+// A null collateral is one this registration creates itself, as an output; the
+// caller does not name an outpoint. A null owner, voting or operator key takes
+// the wallet's next unused key; owner and voting are P2PKH addresses, operator
+// is a BLS basic public key.
 export interface MasternodeRegistration extends MasternodePlatformFields {
   type: MasternodeType
-  collateral: {txid: string; vout: number}
+  collateral: {txid: string; vout: number} | null
+  // Which coins the preview may draw on: an address narrows the pool, an
+  // outpoint list is the set itself. Null lets the wallet choose.
+  fundingSource?: CoreSpendSource | null
   serviceAddress: string | null
   payoutAddress: string
   operatorReward: number
@@ -75,19 +81,26 @@ export interface ProviderTxContext {
   grouped: GroupedAddresses
   utxos: UTXO[]
   collaterals: MasternodeCollateral[]
+  // Locally broadcast registrations still claiming the mempool. Their keys,
+  // service, platform id and collateral are already taken there.
+  pending: PendingMasternodeRegistration[]
 }
 
 // spendable is what the fee may come from, before the stored collaterals are taken out.
+// collateralDuffs is what the inputs must also cover when the transaction pays its
+// own collateral; 0n or undefined when it does not.
 export interface ProviderTxPlan {
   payload: ProviderPayload
   signer: ProviderTxSigner
   spendable: UTXO[]
+  collateralDuffs?: bigint
 }
 
 // A registration plan plus the keys it resolved: null indexes are keys the
 // caller supplied rather than ones the wallet derives.
 export interface MasternodeRegistrationPlan extends ProviderTxPlan {
   payload: ProRegTX
+  collateralDuffs: bigint
   ownerAddress: string
   votingAddress: string
   operatorPublicKey: string
@@ -118,13 +131,33 @@ export interface MasternodeRegistrationResult {
 
 // A registration read back from a ProRegTx: the payload always carries all three
 // keys, unlike the caller's request where a null one means "the wallet's next".
-export interface ParsedMasternodeRegistration extends MasternodeRegistration {
+// An internal collateral carries a zero txid and the output index; the pending
+// parser fills in the signed transaction's hash as the final outpoint.
+export interface ParsedMasternodeRegistration extends Omit<MasternodeRegistration, 'collateral' | 'fundingSource'> {
+  collateral: {txid: string; vout: number}
+  internalCollateral: boolean
   ownerAddress: string
   votingAddress: string
   operatorPublicKey: string
 }
 
+// A registration read back from the wallet's own unconfirmed broadcast.
+export interface PendingMasternodeRegistration extends ParsedMasternodeRegistration {
+  proTxHash: string
+}
+
+// The fields Core treats as unique to one registration; voting and payout are not.
+// A null collateral is one this registration creates, so it claims no outpoint yet.
+export type MasternodeRegistrationClaim = Pick<
+  ParsedMasternodeRegistration,
+  'serviceAddress' | 'platformNodeId' | 'ownerAddress' | 'operatorPublicKey'
+> & {
+  collateral: {txid: string; vout: number} | null
+}
+
 export interface MasternodeRegistrationPreview extends ParsedMasternodeRegistration {
+  // The wallet address the registration itself pays the collateral to, if any.
+  collateralAddress: string | null
   ownerKeyIndex: number | null
   votingKeyIndex: number | null
   operatorKeyIndex: number | null
@@ -146,6 +179,7 @@ export interface NetworkMasternode {
   collateralVout: number | null
   collateralAddress: string | null
   serviceAddress: string | null
+  countryCode: string | null
   payeeAddress: string | null
   ownerAddress: string | null
   votingAddress: string
@@ -167,6 +201,12 @@ export interface MasternodeShare {
   amountDuffs: bigint
 }
 
+// The fields a key-chain search reads from a listed node or a parsed registration.
+export type MasternodeKeyFields = Pick<NetworkMasternode, 'ownerAddress' | 'votingAddress' | 'operatorPublicKey'> & {
+  collateralAddress?: string | null
+  shares?: MasternodeShare[] | null
+}
+
 // A share with the wallet's marks: keyIndex is the owner-chain index holding it,
 // null when the seed does not derive it; imported is an imported owner key, and
 // canSign says its secret is stored, so it can consent and fund.
@@ -186,6 +226,42 @@ export interface Masternode extends NetworkMasternode {
   importedRoles: MasternodeKeyChain[]
   importedSigningRoles: MasternodeKeyChain[]
   shares: OwnedMasternodeShare[] | null
+}
+
+export interface MasternodeChainStats {
+  blockTimeMs: number | null
+  masternodeRewardDuffs: bigint | null
+  platformRewardDuffs: bigint | null
+}
+
+export interface MasternodeNetworkSnapshot extends MasternodeChainStats {
+  total: number
+  regular: number
+  evo: number
+  regularEnabled: number
+  evoEnabled: number
+}
+
+export interface MasternodeStats {
+  total: number
+  regular: number
+  evo: number
+  enabled: number
+  banned: number
+  regularApyPercent: number | null
+  evoApyPercent: number | null
+  payoutIntervalBlocks: number | null
+  payoutIntervalSeconds: number | null
+  walletRewardsDuffs: bigint
+  walletRewardCount: number
+  walletLastRewardTime: number | null
+  walletLastRewardBlock: number | null
+}
+
+export interface MasternodeHistory {
+  proTxHash: string
+  payouts: {txid: string; blockHeight: number; time: number; amountDuffs: bigint}[]
+  providerTransactions: {txid: string; type: string; blockHeight: number; time: number}[]
 }
 
 // publicKey is what the list carries for the role: the address for owner and

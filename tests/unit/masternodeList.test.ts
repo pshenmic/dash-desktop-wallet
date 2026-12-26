@@ -117,7 +117,8 @@ describe('provider registrations', () => {
       height: 1588042, isEvo: false,
       collateralTxid: tx.hash(), collateralVout: 3, collateralAddress: null,
       ownerAddress: null,
-      payouts: [{height: 1588042, address: null}], platformP2PPort: null,
+      payouts: [{height: 1588042, address: 'yYapzbNoi1B31DzyzfJ1ohfg8UdxdtfN6c, yZheHbNWvrtM4PwQT8HNaKASAJ2F7eEmHN, yMps9CG9hHbRu95X47SqGg82czpFLwHjGt'}],
+      platformP2PPort: null,
       shares: [
         {ownerAddress: 'yj5Z2cy5bGCva2DorKb8f4pJG7FoFSpBwk', amountDuffs: 50000000000},
         {ownerAddress: 'yT5ywnmTkPeUQG9fQ1BgKFFMo395YT9zCf', amountDuffs: 30000000000},
@@ -156,7 +157,8 @@ describe('provider registrations', () => {
     const listed = listedMasternode({...entry(1, MnType.Regular, true, '0.0.0.0'), nVersion: 3, address: null},
       providerRegistration(tx, tx.hash(), 1588042, 'testnet')!, 'testnet')
     expect(listed).toMatchObject({
-      isShared: true, ownerAddress: null, payeeAddress: null,
+      isShared: true, ownerAddress: null,
+      payeeAddress: 'yYapzbNoi1B31DzyzfJ1ohfg8UdxdtfN6c, yZheHbNWvrtM4PwQT8HNaKASAJ2F7eEmHN, yMps9CG9hHbRu95X47SqGg82czpFLwHjGt',
       shares: [
         {ownerAddress: 'yj5Z2cy5bGCva2DorKb8f4pJG7FoFSpBwk', amountDuffs: 50000000000n},
         {ownerAddress: 'yT5ywnmTkPeUQG9fQ1BgKFFMo395YT9zCf', amountDuffs: 30000000000n},

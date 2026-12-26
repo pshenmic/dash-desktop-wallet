@@ -192,6 +192,14 @@ export class PlatformTransactionDAO {
     return rows.map(row => row.hash as string)
   }
 
+  countTransactions = async (walletId: string, source: string): Promise<number> => {
+    const row = await this.knex('platform_transactions')
+      .where({wallet_id: walletId, source})
+      .count({count: '*'})
+      .first()
+    return Number(row?.count ?? 0)
+  }
+
   // Per source, because a hash one walk has reported says nothing about
   // whether the other has reached it yet.
   getKnownHashes = async (walletId: string, source: string): Promise<Set<string>> => {

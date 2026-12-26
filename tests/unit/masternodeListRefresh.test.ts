@@ -93,7 +93,10 @@ describe('following the tip', () => {
     first = peer('1.1.1.1')
     second = peer('2.2.2.2')
     readyPeers = new Set([first])
-    const pool = {network: 'testnet', readyPeers, messages: {GetMnListDiff: (args: unknown) => args}}
+    const pool = {
+      network: 'testnet', readyPeers,
+      messages: {GetMnListDiff: (args: unknown) => args, GetData: (items: unknown) => ({command: 'getdata', items})},
+    }
     list = new MasternodeList({
       pool: () => pool as never,
       chain: () => store as never,
