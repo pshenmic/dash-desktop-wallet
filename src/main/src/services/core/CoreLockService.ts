@@ -4,7 +4,7 @@ import {WalletProviderFactory} from '../../providers/WalletProviderFactory'
 import {AssetLockFunder, BuiltAssetLock} from '../../types/AssetLock'
 import {Network} from '../../types/Network'
 import {TxLockStatus} from '../../types/TxLockStatus'
-import {pickCreditChangeAddress, selectTransferInputs} from '../../utils/transferInputs'
+import {pickSecondOutputAddress, selectTransferInputs} from '../../utils/transferInputs'
 import {ASSET_LOCK_PAYLOAD_BYTES} from '../../constants/chain'
 import {CoreSpendSource} from '../../types/CoinSelection'
 import {coreFeeDuffsFor} from '../../utils/coreFeeRate'
@@ -66,7 +66,7 @@ export class CoreLockService implements AssetLockFunder {
         source,
       )
 
-    const creditTarget = credit ?? pickCreditChangeAddress(grouped, changeAddress)
+    const creditTarget = credit ?? pickSecondOutputAddress(grouped, changeAddress)
 
     const tx = await this.coreTransactionService.buildSignedAssetLock({
       inputs: transferInputs,

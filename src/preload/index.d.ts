@@ -271,7 +271,8 @@ interface PaymentRequestDTO {
 // src/main/src/types/Masternode.
 interface MasternodeRegistrationDTO {
   type: 'Regular' | 'Evo'
-  collateral: { txid: string; vout: number }
+  collateral: { txid: string; vout: number } | null
+  fundingSource?: CoreSpendSource | null
   serviceAddress: string | null
   payoutAddress: string
   operatorReward: number
@@ -293,6 +294,8 @@ interface MasternodeRegistrationResultDTO {
 interface MasternodeRegistrationPreviewDTO {
   type: 'Regular' | 'Evo'
   collateral: { txid: string; vout: number }
+  internalCollateral: boolean
+  collateralAddress: string | null
   ownerAddress: string
   votingAddress: string
   operatorPublicKey: string

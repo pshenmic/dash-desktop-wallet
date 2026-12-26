@@ -76,6 +76,8 @@ function makeBasePreview(addrs: ReturnType<typeof testAddresses>, defaultFeeCoin
   return {
     type: 'Regular',
     collateral: { txid: COLLATERAL_TXID, vout: 0 },
+    internalCollateral: false,
+    collateralAddress: null,
     serviceAddress: '45.67.89.10:19999',
     payoutAddress: addrs.payout,
     operatorReward: 500,

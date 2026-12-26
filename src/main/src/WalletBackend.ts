@@ -308,7 +308,7 @@ export class WalletBackend {
     registerHandler('setCoreFeeMultiplier', new SetCoreFeeMultiplierHandler(this.applicationService).handle)
     registerHandler('getCollectMetrics', new GetCollectMetricsHandler(this.applicationService).handle)
     registerHandler('setCollectMetrics', new SetCollectMetricsHandler(this.applicationService).handle)
-    registerHandler('setConnectionType', new SetConnectionTypeHandler(this.applicationService, this.walletService, this.coreDiscoveryService, this.masternodeService).handle)
+    registerHandler('setConnectionType', new SetConnectionTypeHandler(this.applicationService, this.walletService, this.coreDiscoveryService, this.masternodeService, this.walletSyncService).handle)
     registerHandler('getConnectedPeers', new GetConnectedPeersHandler(this.walletSyncService, this.geoIPService).handle)
     registerHandler('getGeoInfo', new GetGeoInfoHandler(this.geoIPService).handle)
     registerHandler('setPeerMode', new SetPeerModeHandler(this.applicationService, this.walletSyncService).handle)
