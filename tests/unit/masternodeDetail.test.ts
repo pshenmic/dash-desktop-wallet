@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { MasternodeDto, MasternodeHistoryDto, MasternodeStatsDto, OwnedMasternodeShareDto } from '@renderer/api/types'
 import { DUFFS_PER_DASH } from '@renderer/constants/balance'
-import { NODE_HISTORY_BADGE_CLASSES, SECONDS_PER_DAY } from '@renderer/constants/masternodeDetail'
+import { NODE_HISTORY_BADGE_CLASSES, NODE_KPI_COPY, SECONDS_PER_DAY } from '@renderer/constants/masternodeDetail'
 import {
   buildCumulativeYieldData,
   buildPayoutChartData,
@@ -347,11 +347,14 @@ describe('KPI and key helpers', () => {
   })
 
   it('formats payout cadence', () => {
+    expect(NODE_KPI_COPY.cadencePrefix).toBe('Payout every')
     expect(formatPayoutCadence(null)).toBeNull()
     expect(formatPayoutCadence(0)).toBeNull()
     expect(formatPayoutCadence(604_800)).toBe('~7.0 days')
     expect(formatPayoutCadence(18_000)).toBe('~5.0 hrs')
     expect(formatPayoutCadence(900)).toBe('~15 min')
+    expect(`${NODE_KPI_COPY.cadencePrefix} ${formatPayoutCadence(604_800)}`).toBe('Payout every ~7.0 days')
+    expect(`${NODE_KPI_COPY.cadencePrefix} ${formatPayoutCadence(18_000)}`).toBe('Payout every ~5.0 hrs')
   })
 
   it('filters imported keys by role and builds tooltip text', () => {

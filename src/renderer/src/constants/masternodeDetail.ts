@@ -71,7 +71,7 @@ export const NODE_KPI_COPY = {
   payoutPlural: 'payouts',
   neverPaid: 'Never',
   unavailable: '—',
-  cadencePrefix: 'Est. every',
+  cadencePrefix: 'Payout every',
   cadenceUnavailable: 'Payout cadence unavailable',
   historyUnavailable: 'Syncing network list',
   amountHiddenLabel: 'Total earned hidden',
