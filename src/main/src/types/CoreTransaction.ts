@@ -69,10 +69,13 @@ export type ProviderPayload = ProRegTX | ProUpRegTx | ProUpServTx | ProUpRevTx
 
 // The key a payload is signed with: a wallet address's — the collateral's for a
 // ProRegTx, the owner's for a ProUpRegTx — or the operator BLS key at an index.
+// A ProRegTx that creates its own collateral proves it with its inputs, not a
+// payload signature, so it names no signer.
 export type ProviderTxSigner =
   | {kind: 'address'; derivationPath: string; address: string}
   | {kind: 'operator'; index: number}
   | {kind: 'operatorSecret'; secretKey: Uint8Array}
+  | {kind: 'none'}
 
 // Only the inputs hash depends on the chosen inputs, which is what lets one
 // build answer both a preview and a send.
@@ -82,10 +85,21 @@ export interface BuildProviderTxParams {
   changeAddress: string
   inputTotal: bigint
   feeDuffs: bigint
+  // The collateral output a ProRegTx pays itself, always its first output.
+  collateral?: {address: string; duffs: bigint}
 }
 
 export interface BuildSignedProviderTxParams extends BuildProviderTxParams {
   signer: ProviderTxSigner
   seed: Uint8Array
+  network: Network
+}
+
+export interface BuildDissolveTxParams {
+  proTxHash: string
+  collateralVout: number
+  actorIndex: number
+  sigs: string[]
+  outputs: CoreRecipient[]
   network: Network
 }

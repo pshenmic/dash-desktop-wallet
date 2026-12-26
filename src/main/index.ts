@@ -94,7 +94,7 @@ const createWindow = (): void => {
   const initialOverlay = nativeTheme.shouldUseDarkColors
     ? TITLE_BAR_OVERLAY_COLORS.dark
     : TITLE_BAR_OVERLAY_COLORS.light
-  mainWindow = new BrowserWindow({
+  const window = new BrowserWindow({
     width: saved?.width ?? defaultSize.width,
     height: saved?.height ?? defaultSize.height,
     ...(saved ? { x: saved.x, y: saved.y } : {}),
@@ -120,35 +120,37 @@ const createWindow = (): void => {
       sandbox: false
     }
   })
+  mainWindow = window
 
-  mainWindow.on('ready-to-show', () => {
+  window.on('ready-to-show', () => {
     if (saved?.maximized) {
-      mainWindow?.maximize()
+      window.maximize()
     }
-    mainWindow?.show()
-    if (mainWindow) {
-      saveWindowState(mainWindow)
-    }
+    window.show()
+    saveWindowState(window)
   })
 
   const persistWindowState = (): void => {
-    if (mainWindow) {
-      saveWindowState(mainWindow)
-    }
+    saveWindowState(window)
   }
-  mainWindow.on('moved', persistWindowState)
-  mainWindow.on('resized', persistWindowState)
-  mainWindow.on('maximize', persistWindowState)
-  mainWindow.on('unmaximize', persistWindowState)
-  mainWindow.on('close', persistWindowState)
-  mainWindow.on('session-end', persistWindowState)
+  window.on('moved', persistWindowState)
+  window.on('resized', persistWindowState)
+  window.on('maximize', persistWindowState)
+  window.on('unmaximize', persistWindowState)
+  window.on('close', persistWindowState)
+  window.on('session-end', persistWindowState)
+  window.on('closed', () => {
+    if (mainWindow === window) {
+      mainWindow = null
+    }
+  })
 
-  mainWindow.webContents.setWindowOpenHandler((details) => {
+  window.webContents.setWindowOpenHandler((details) => {
     shell.openExternal(details.url)
     return { action: 'deny' }
   })
 
-  mainWindow.webContents.on('context-menu', (_event, params) => {
+  window.webContents.on('context-menu', (_event, params) => {
     if (params.isEditable) {
       Menu.buildFromTemplate([
         { role: 'cut', enabled: params.editFlags.canCut },
@@ -165,13 +167,13 @@ const createWindow = (): void => {
   })
 
   if (is.dev) {
-    mainWindow.webContents.openDevTools({ mode: 'right' })
+    window.webContents.openDevTools({ mode: 'right' })
   }
 
   if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
-    mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL'])
+    window.loadURL(process.env['ELECTRON_RENDERER_URL'])
   } else {
-    mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
+    window.loadFile(join(__dirname, '../renderer/index.html'))
   }
 }
 
@@ -250,7 +252,8 @@ app.whenReady().then(() => {
     optimizer.watchWindowShortcuts(window, { zoom: true })
   })
 
-  backend.start()
+  const backendReady = backend.start()
+  backendReady
     .then(createWindow)
     .catch((err) => {
       log.error(err)
@@ -259,12 +262,7 @@ app.whenReady().then(() => {
 
   app.on('activate', () => {
     if (mainWindow === null) {
-      backend.start()
-        .then(createWindow)
-        .catch((err) => {
-          log.error(err)
-          dialog.showErrorBox('Startup failed', String(err))
-        })
+      backendReady.then(createWindow, () => {})
     }
   })
 })

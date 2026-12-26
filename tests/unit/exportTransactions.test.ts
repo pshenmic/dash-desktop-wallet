@@ -11,6 +11,7 @@ describe('exportTransactions helpers', () => {
     const core = [
       {
         address: 'yExampleAddress1',
+        type: null,
         direction: 1,
         inAmount: 100000000n,
         outAmount: 0n,
@@ -31,6 +32,7 @@ describe('exportTransactions helpers', () => {
       },
       {
         address: 'yExampleAddress2',
+        type: null,
         direction: -1,
         inAmount: 0n,
         outAmount: 50000000n,

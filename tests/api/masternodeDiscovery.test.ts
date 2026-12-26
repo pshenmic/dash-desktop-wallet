@@ -1,6 +1,8 @@
 import {beforeEach, describe, expect, it, vi} from 'vitest'
 import {HDKey} from '@scure/bip32'
-import {PrivateKey, Script} from 'dash-core-sdk'
+import {bls, CollateralShare, ExtNetInfo, Input, OutPoint, Output, PrivateKey, Script, Transaction as SDKTransaction, TransactionType} from 'dash-core-sdk'
+import {bytesToHex} from '@noble/hashes/utils.js'
+import {ProRegTX} from 'dash-core-sdk/src/types/ExtraPayload/ProRegTX.js'
 import {KeyPairController} from 'dash-platform-sdk/src/keyPair/index.js'
 import {MasternodeDAO} from '../../src/main/src/database/MasternodeDAO'
 import {MasternodeIdentityDAO} from '../../src/main/src/database/MasternodeIdentityDAO'
@@ -10,9 +12,10 @@ import {WalletProviderFactory} from '../../src/main/src/providers/WalletProvider
 import {CoreTransactionService} from '../../src/main/src/services/core/CoreTransactionService'
 import {MasternodeService} from '../../src/main/src/services/core/MasternodeService'
 import {WalletSyncService} from '../../src/main/src/services/core/WalletSyncService'
-import {ListedMasternodes, Masternode, MasternodeKeyFilter, MasternodeKeys, NetworkMasternode} from '../../src/main/src/types/Masternode'
+import {ListedMasternodes, Masternode, MasternodeKeyFilter, MasternodeKeys, MasternodeNetworkSnapshot, NetworkMasternode} from '../../src/main/src/types/Masternode'
 import {derivePath256} from '../../src/main/src/utils/dashPayKeys'
 import {UTXO} from '../../src/main/src/types/UTXO'
+import type {Transaction} from '../../src/main/src/types/Transaction'
 import {masternodeAccountPath, masternodeKeyDeriver} from '../../src/main/src/utils/masternodeKeys'
 import {decryptImportedKey} from '../../src/main/src/utils/importedKeyEncryption'
 import {withUnlockedWallet} from '../../src/main/src/utils/walletSeed'
@@ -24,7 +27,7 @@ function node(proTxHash: string, fields: Partial<NetworkMasternode> = {}): Netwo
   return {
     proTxHash, type: 'Regular', status: 'ENABLED', posePenaltyScore: 0,
     collateralTxid: proTxHash.repeat(64).slice(0, 64), collateralVout: 0, collateralAddress: 'Xnobody',
-    serviceAddress: '1.2.3.4:9999', payeeAddress: 'Xpayee', ownerAddress: 'Xnobody', votingAddress: 'Xnobody',
+    serviceAddress: '1.2.3.4:9999', countryCode: null, payeeAddress: 'Xpayee', ownerAddress: 'Xnobody', votingAddress: 'Xnobody',
     operatorPublicKey: 'ff'.repeat(48), platformNodeId: null, platformP2PPort: null, platformHttpPort: null,
     lastPaidBlock: 0, lastPaidTime: 0, registeredHeight: null, isShared: false, shares: [], ...fields,
   }
@@ -32,13 +35,26 @@ function node(proTxHash: string, fields: Partial<NetworkMasternode> = {}): Netwo
 
 // Each watchMasternodes call, as [owned, fresh] proTxHashes.
 let watched: string[][][] = []
+let historyCalls: Array<[string, string | null]> = []
 
 // A masternode list answering the same OR-of-values search the Dashscan filters run.
 // `follows` is a source that rescans a fresh node from its registration (p2p),
 // rather than reading payouts live (rpc).
-function source(list: NetworkMasternode[] | null | Error, utxos: UTXO[] = [], follows = true): WalletProviderFactory {
+function source(
+  list: NetworkMasternode[] | null | Error,
+  utxos: UTXO[] = [],
+  follows = true,
+  transactions: Transaction[] = [],
+  snapshot: MasternodeNetworkSnapshot | null = null,
+): WalletProviderFactory {
   const provider = {
     getWalletUtxos: async () => utxos,
+    getWalletTransactions: async () => transactions,
+    getMasternodeSnapshot: async () => snapshot,
+    getMasternodeHistory: async (proTxHash: string, payeeAddress?: string | null) => {
+      historyCalls.push([proTxHash, payeeAddress ?? null])
+      return null
+    },
     getMasternodes: async (filter: MasternodeKeyFilter, values: string[]) => {
       if (list instanceof Error) throw list
       return list?.filter(entry => nodeKeyValues(filter, entry).some(key => values.includes(key))) ?? null
@@ -82,13 +98,15 @@ describe('MasternodeService.discover', () => {
     masternodes = newService()
     masternodeIdentities = new MasternodeIdentityDAO(wired.knex)
     watched = []
+    historyCalls = []
   })
 
   // A service that shares the database but none of the previous run's memory.
   function newService(): MasternodeService {
     const walletSync = {getListedMasternodes: () => network, refreshListedMasternodes: refreshes} as unknown as WalletSyncService
     return new MasternodeService(
-      wired.walletDAO, wired.masternodeKeyDAO, new MasternodeDAO(wired.knex), new MasternodeIdentityDAO(wired.knex), providers,
+      wired.walletDAO, wired.masternodeKeyDAO, new MasternodeDAO(wired.knex), new MasternodeIdentityDAO(wired.knex),
+      wired.transactionDAO, providers,
       wired.addressDAO, new CoreTransactionService(), walletSync, Preferences.default(),
     )
   }
@@ -318,6 +336,63 @@ describe('MasternodeService.discover', () => {
     expect(await masternodes.getImportedKeys(walletId)).toEqual([])
   })
 
+  it('answers network and wallet masternode statistics', async () => {
+    const reward = {
+      type: 'COINBASE', direction: 1, transferAmount: 5n * 100_000_000n, date: new Date(), blockHeight: 2_593_600,
+    } as Transaction
+    current = source([], [], true, [reward], {
+      total: 5, regular: 3, evo: 2, regularEnabled: 2, evoEnabled: 1,
+      blockTimeMs: 156_105,
+      masternodeRewardDuffs: 123_548_343n,
+      platformRewardDuffs: 46_231_323n,
+    })
+
+    const stats = await masternodes.getStats(walletId)
+
+    expect(stats).toMatchObject({
+      total: 5, regular: 3, evo: 2, enabled: 3, banned: 2,
+      walletRewardsDuffs: 5n * 100_000_000n,
+      walletRewardCount: 1,
+    })
+  })
+
+  it('answers null statistics while the provider has no list', async () => {
+    current = source(null)
+    await expect(masternodes.getStats(walletId)).resolves.toBeNull()
+  })
+
+  it('passes the discovered node payee to the history provider', async () => {
+    const hash = 'ab'.repeat(32)
+    current = source([node(hash, {ownerAddress: key('owner', 0), payeeAddress: 'Xpayee'})])
+
+    await masternodes.getHistory(walletId, hash.toUpperCase())
+
+    expect(historyCalls).toEqual([[hash.toUpperCase(), 'Xpayee']])
+  })
+
+  it('checks and imports public addresses and operator keys watch-only without a password', async () => {
+    const votingAddress = PrivateKey.fromBytes(new Uint8Array(32).fill(12), 'mainnet').getAddress()
+    const operatorPublicKey = bytesToHex(bls.blsPublicKey(new Uint8Array(32).fill(5)))
+    current = source([node('w'.repeat(64), {votingAddress, operatorPublicKey})])
+
+    for (const [role, key, importedRoles] of [
+      ['voting', votingAddress, ['voting']],
+      ['operator', operatorPublicKey.toUpperCase(), ['voting', 'operator']],
+    ] as const) {
+      expect((await masternodes.checkKey(walletId, role, key))!.map(({proTxHash}) => proTxHash))
+        .toEqual(['w'.repeat(64)])
+      expect(await masternodes.importKey(walletId, role, key))
+        .toMatchObject([{proTxHash: 'w'.repeat(64), importedRoles, importedSigningRoles: []}])
+    }
+
+    expect(await masternodes.getImportedKeys(walletId)).toEqual(expect.arrayContaining([
+      {role: 'voting', publicKey: votingAddress, hasPrivateKey: false},
+      {role: 'operator', publicKey: operatorPublicKey, hasPrivateKey: false},
+    ]))
+    expect((await wired.knex('masternode_imported_keys').where('wallet_id', walletId))
+      .map(row => row.encrypted_private_key)).toEqual([null, null])
+  })
+
   // A node the p2p index has not read the ProRegTx of yet has no outpoint to keep.
   it('lists a node whose collateral is not known yet without storing one', async () => {
     await discover(source([node('g', {votingAddress: key('voting', 0), collateralTxid: null, collateralVout: null})]))
@@ -369,6 +444,26 @@ describe('MasternodeService.discover', () => {
     expect(await storedCollaterals()).toEqual(['s:ss:3'])
   })
 
+  it('discovers ordinary wallet addresses used as share owner, solo owner or voter', async () => {
+    const {receiving, change} = await wired.addressDAO.getAddressesByWalletId(walletId)
+    const address = receiving[0].address
+    await discover(source([
+      node('s', {ownerAddress: null, isShared: true, shares: [
+        {ownerAddress: 'Xother', amountDuffs: 80000000000n},
+        {ownerAddress: address, amountDuffs: 20000000000n},
+      ]}),
+      node('a', {ownerAddress: change[0].address}),
+      node('v', {votingAddress: address}),
+      node('p', {payeeAddress: address}),
+    ]))
+
+    expect(await listed()).toEqual(['a', 's', 'v'])
+    const shared = (await owned()).find(entry => entry.proTxHash === 's')!
+    expect(shared).toMatchObject({ownerKeyIndex: null, importedRoles: []})
+    expect(shared.shares?.map(({keyIndex, imported, canSign}) => [keyIndex, imported, canSign]))
+      .toEqual([[null, false, false], [null, false, true]])
+  })
+
   it('widens the owner walk past a key held as a share', async () => {
     await discover(source([
       node('t', {ownerAddress: null, isShared: true, shares: [
@@ -391,6 +486,35 @@ describe('MasternodeService.discover', () => {
     const [found] = await owned()
     expect(found).toMatchObject({proTxHash: 's', ownerKeyIndex: null, votingKeyIndex: 0})
     expect(found.shares!.map(({keyIndex, imported}) => [keyIndex, imported])).toEqual([[null, false], [null, false]])
+  })
+
+  it('finds a locally seen shared registration by an imported share owner key before the list indexes it', async () => {
+    const owner = PrivateKey.fromBytes(new Uint8Array(32).fill(9), 'mainnet')
+    const p2pkh = (hash: string): Script => Script.fromHex(`76a914${hash}88ac`)
+    const shares = [
+      new CollateralShare(60_000_000_000n, p2pkh('f5e39ebf4b0ede3685a8de904d71bea7c71a5f9d'), new Script(), owner.getPublicKey().getPublicKeyHash()),
+      new CollateralShare(40_000_000_000n, p2pkh('92cc55887af36a89aa15f3b4b9b10511d2fe557d'), new Script(), '4a3d03d232aa03e67ec79a8325c61645602d2c16'),
+    ]
+    const payload = new ProRegTX(3, 0, 0, new OutPoint('00'.repeat(32), 0), undefined, undefined,
+      '00'.repeat(20), 'b1861e7cebdb77ae860788edf2d8b80fda62bcd4647a4cee6841b753b7c438b4c084554b2d71703891092b6d9e509f05',
+      '40660b7a7c0ef6cd15a5cb8912cc86326661e19b', 500, new Script(), '00'.repeat(32),
+      undefined, undefined, undefined, '',
+      {netInfo: new ExtNetInfo(), payouts: [], shares, joinSigs: shares.map(() => '00'.repeat(65)), earlyPeriodBlocks: 17280, earlyPenalty: 500_000_000n})
+    const tx = new SDKTransaction([new Input('aa'.repeat(32), 0, new Script(), 0xffffffff)],
+      [new Output(100_000_000_000n, Script.sharedCollateral())], 0, 3,
+      TransactionType.TRANSACTION_PROVIDER_REGISTER, payload)
+    await wired.transactionDAO.recordPendingTx(walletId, {
+      txid: tx.hash(), raw: tx.bytes(), inputs: [], outputs: [],
+    }, false)
+    current = source([])
+
+    const found = await masternodes.importKey(walletId, 'owner', owner.toWIF(), PASSWORD)
+
+    expect(found?.map(node => [node.proTxHash, node.status, node.isShared])).toEqual([[tx.hash(), 'REGISTERING', true]])
+    expect(found?.[0].shares?.map(({ownerAddress, amountDuffs}) => [ownerAddress, amountDuffs])).toEqual([
+      [owner.getAddress(), 60_000_000_000n],
+      [Script.fromHex('76a9144a3d03d232aa03e67ec79a8325c61645602d2c1688ac').getAddress('mainnet'), 40_000_000_000n],
+    ])
   })
 
   it('finds a shared node by an imported share owner key', async () => {

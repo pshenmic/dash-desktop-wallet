@@ -41,6 +41,7 @@ export function pendingMasternodeToDto(entry: PendingMasternodeEntry): Masternod
     collateralVout: entry.collateralVout,
     collateralAddress: entry.collateralAddress,
     serviceAddress: entry.serviceAddress,
+    countryCode: null,
     payeeAddress: entry.payeeAddress,
     ownerAddress: entry.ownerAddress,
     votingAddress: entry.votingAddress ?? '',

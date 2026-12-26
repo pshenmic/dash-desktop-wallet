@@ -58,17 +58,21 @@ class TestWindow extends EventEmitter {
   }
 }
 
+let electronAppMock: EventEmitter
+
 const launch = async (): Promise<TestWindow> => {
   vi.resetModules()
+  const mockApp = Object.assign(new EventEmitter(), {
+    whenReady: async () => {},
+    quit: vi.fn(),
+    getVersion: () => '0.0.0',
+    getLocale: () => 'en-US',
+    getGPUInfo: async () => ({}),
+    commandLine: { hasSwitch: () => false },
+  })
+  electronAppMock = mockApp
   vi.doMock('electron', () => ({
-    app: Object.assign(new EventEmitter(), {
-      whenReady: async () => {},
-      quit: vi.fn(),
-      getVersion: () => '0.0.0',
-      getLocale: () => 'en-US',
-      getGPUInfo: async () => ({}),
-      commandLine: { hasSwitch: () => false },
-    }),
+    app: mockApp,
     BrowserWindow: TestWindow,
     ipcMain: { handle: vi.fn() },
     nativeTheme: new EventEmitter(),
@@ -139,5 +143,15 @@ describe('window persistence', () => {
     window.emit(event)
 
     expect(readState()).toEqual({ ...window.bounds, maximized: false })
+  })
+
+  it('recreates the window on activate after it was closed', async () => {
+    const window = await launch()
+    window.emit('close')
+    window.emit('closed')
+    electronAppMock.emit('activate')
+    await Promise.resolve()
+
+    expect(TestWindow.latest).not.toBe(window)
   })
 })

@@ -56,9 +56,8 @@ export interface DashscanTransaction {
   chainLocked: boolean
   coinjoin: boolean
   multisig: boolean
-  // The decoded special-transaction payload. Only a ProRegTx's platform node id
-  // is read here; a regular transaction carries null.
-  extraPayload?: { platformNodeID?: string } | null
+  // The decoded special-transaction payload; a regular transaction carries null.
+  extraPayload?: { platformNodeID?: string; proTxHash?: string } | null
 }
 
 export interface DashscanUTXO {
@@ -122,8 +121,53 @@ export interface DashscanMasternode {
   platformNodeId: string | null
   platformP2PPort: number | null
   platformHTTPPort: number | null
+  geoIpInfo?: {countryCode: string | null} | null
   // Absent until the shared-masternode index is deployed; empty for a regular node.
   shares?: DashscanMasternodeShare[] | null
+}
+
+// /chain/deployments, the fields rpc mode reads.
+export interface DashscanDeployment {
+  id: string | null
+  active: boolean | null
+  status: string | null
+}
+
+export interface DashscanDeployments {
+  deployments: DashscanDeployment[]
+}
+
+export interface DashscanBroadcastResponse {
+  txid: string
+}
+
+export interface DashscanVoteBody {
+  collateralTxId: string
+  collateralIndex: number
+  outcome: 'yes' | 'no' | 'abstain'
+  time: number
+  signature: string
+}
+
+export interface DashscanVoteResponse {
+  result: unknown
+}
+
+export interface DashscanMasternodeStats {
+  evo: number
+  regular: number
+  evoEnabled: number
+  regularEnabled: number
+}
+
+export interface DashscanChainStats {
+  latestHeight: number | null
+  blockTime: number | null
+}
+
+export interface DashscanBlockReward {
+  masternode: number | null
+  platform: number | null
 }
 
 // /governance/proposals, every governance object Core holds, unpaged. Counts are

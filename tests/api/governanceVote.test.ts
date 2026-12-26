@@ -23,7 +23,7 @@ const proposal: Proposal = {
 function node(proTxHash: string, fields: Partial<Masternode> = {}): Masternode {
   return {
     proTxHash, type: 'Regular', status: 'ENABLED', posePenaltyScore: 0, collateralTxid: proTxHash, collateralVout: 1,
-    collateralAddress: null, serviceAddress: null, payeeAddress: null, ownerAddress: null, votingAddress: 'Xvoting',
+    collateralAddress: null, serviceAddress: null, countryCode: null, payeeAddress: null, ownerAddress: null, votingAddress: 'Xvoting',
     operatorPublicKey: 'ff'.repeat(48), platformNodeId: null, platformP2PPort: null, platformHttpPort: null,
     lastPaidBlock: null, lastPaidTime: null, registeredHeight: null, isShared: false, shares: [],
     ownerKeyIndex: null, votingKeyIndex: 2, operatorKeyIndex: null, importedRoles: [], importedSigningRoles: [], ...fields,

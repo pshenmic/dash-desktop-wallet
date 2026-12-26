@@ -9,11 +9,14 @@ import {
   masternodeKeys,
   masternodePublicKey,
   ownerScanLimit,
+  parseMasternodeKey,
 } from '../../src/main/src/utils/masternodeKeys'
 
 // BIP39 seed of "abandon … about"; expected bytes are the dashbls and SLIP-10
 // reference vectors pinned in rust-dashcore key-wallet.
 const SEED = hexToBytes('5eb00bbddcf069084889a8ab9155568165f5c453ccb85e70811aaed6f6da5fc19a5ac40b389cd370d086206dec8aa6c43daea6690f20ad3d8d48b2d2ce9e38e4')
+const testnet = masternodeKeys(SEED, 'testnet')
+const ownerSecret = HDKey.fromMasterSeed(SEED, HD_VERSIONS.testnet).derive(`${masternodeAccountPath('testnet', 'owner')}/0`).privateKey!
 
 describe('masternodeKeys', () => {
   const mainnet = masternodeKeys(SEED, 'mainnet')
@@ -41,7 +44,6 @@ describe('masternodeKeys', () => {
   })
 
   it('derives the testnet operator key on coin type 1', () => {
-    const testnet = masternodeKeys(SEED, 'testnet')
     expect(masternodeKeyDeriver(testnet, 'testnet', 'operator').derive(0).address)
       .toBe('89d8beabae708de1638487f1aff44b38e8c07d9b09f22d76329d6c8ec01e2ad4d030b660bca40ddbd222373a72c5bcef')
   })
@@ -68,9 +70,6 @@ describe('masternodeKeys', () => {
 })
 
 describe('masternodePublicKey', () => {
-  const testnet = masternodeKeys(SEED, 'testnet')
-  const ownerSecret = HDKey.fromMasterSeed(SEED, HD_VERSIONS.testnet).derive(`${masternodeAccountPath('testnet', 'owner')}/0`).privateKey!
-
   it('lists an owner WIF by the address the seed derives for it', () => {
     const wif = PrivateKey.fromBytes(ownerSecret, 'testnet').toWIF()
     expect(masternodePublicKey('owner', wif, 'testnet')).toBe(masternodeKeyDeriver(testnet, 'testnet', 'owner').derive(0).address)
@@ -91,6 +90,32 @@ describe('masternodePublicKey', () => {
       expect(() => masternodePublicKey('operator', secret, 'mainnet')).toThrow('outside the scalar field')
     }
     expect(() => masternodePublicKey('operator', '01'.repeat(31), 'mainnet')).toThrow('must be 32 bytes')
+  })
+})
+
+describe('parseMasternodeKey', () => {
+  const ownerAddress = masternodeKeyDeriver(testnet, 'testnet', 'owner').derive(0).address
+  const operatorSecret = `${'00'.repeat(31)}01`
+  const operatorKey = masternodePublicKey('operator', operatorSecret, 'mainnet')
+
+  it('reads public addresses, public keys and operator keys without a secret', () => {
+    const publicKey = PrivateKey.fromBytes(ownerSecret, 'testnet', true).getPublicKey().hex()
+    expect(parseMasternodeKey('owner', ownerAddress, 'testnet')).toEqual({publicKey: ownerAddress, secret: null})
+    expect(parseMasternodeKey('voting', ` ${ownerAddress}\n`, 'testnet')).toEqual({publicKey: ownerAddress, secret: null})
+    expect(parseMasternodeKey('owner', publicKey, 'testnet')).toEqual({publicKey: ownerAddress, secret: null})
+    expect(parseMasternodeKey('operator', operatorKey.toUpperCase(), 'mainnet')).toEqual({publicKey: operatorKey, secret: null})
+    const legacy = bytesToHex(bls.basicToLegacyPublicKey(hexToBytes(operatorKey)))
+    expect(parseMasternodeKey('operator', legacy, 'mainnet')).toEqual({publicKey: operatorKey, secret: null})
+  })
+
+  it('keeps private secrets and rejects another network address', () => {
+    const wif = PrivateKey.fromBytes(ownerSecret, 'testnet').toWIF()
+    expect(parseMasternodeKey('owner', wif, 'testnet')).toEqual({publicKey: ownerAddress, secret: wif})
+    expect(parseMasternodeKey('operator', operatorSecret, 'testnet')).toEqual({
+      publicKey: masternodePublicKey('operator', operatorSecret, 'testnet'), secret: operatorSecret,
+    })
+    const mainnetAddress = masternodeKeyDeriver(masternodeKeys(SEED, 'mainnet'), 'mainnet', 'owner').derive(0).address
+    expect(() => parseMasternodeKey('owner', mainnetAddress, 'testnet')).toThrow('Not a testnet address')
   })
 })
 

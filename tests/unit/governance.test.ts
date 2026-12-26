@@ -19,7 +19,7 @@ const ZERO = '0'.repeat(32)
 function node(collateralTxid: string, collateralVout: number, votingAddress: string, type = 'Regular'): NetworkMasternode {
   return {
     proTxHash: collateralTxid, type, status: 'ENABLED', posePenaltyScore: 0, collateralTxid, collateralVout,
-    collateralAddress: null, serviceAddress: null, payeeAddress: null, ownerAddress: null, votingAddress,
+    collateralAddress: null, serviceAddress: null, countryCode: null, payeeAddress: null, ownerAddress: null, votingAddress,
     operatorPublicKey: 'ff'.repeat(48), platformNodeId: null, platformP2PPort: null, platformHttpPort: null,
     lastPaidBlock: null, lastPaidTime: null, registeredHeight: null, isShared: false, shares: [],
   }

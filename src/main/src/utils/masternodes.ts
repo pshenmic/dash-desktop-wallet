@@ -1,9 +1,17 @@
 import {bytesToHex, hexToBytes} from '@noble/hashes/utils.js'
-import {bls} from 'dash-core-sdk'
+import {bls, Transaction, TransactionType, utils as sdkUtils} from 'dash-core-sdk'
+import {ProRegTX} from 'dash-core-sdk/src/types/ExtraPayload/ProRegTX.js'
 import {MASTERNODE_KEY_CHAINS} from '../constants/addresses'
-import {DUFFS_PER_DASH, MASTERNODE_COLLATERAL_DUFFS, UNKNOWN_MASTERNODE_STATUS, UNKNOWN_MASTERNODE_TYPE} from '../constants/chain'
+import {
+  DUFFS_PER_DASH,
+  MASTERNODE_COLLATERAL_DUFFS,
+  MASTERNODE_TYPE_CODE,
+  REGISTERING_MASTERNODE_STATUS,
+  UNKNOWN_MASTERNODE_STATUS,
+  UNKNOWN_MASTERNODE_TYPE,
+} from '../constants/chain'
 import {DerivedAddress} from '../types/AddressWindow'
-import {DashscanMasternode} from '../types/Dashscan'
+import {DashscanDeployment, DashscanMasternode} from '../types/Dashscan'
 import {CoreSpendSource, ListedUtxo, SelectableUtxo} from '../types/CoinSelection'
 import {
   ImportedMasternodeKey,
@@ -12,13 +20,19 @@ import {
   MasternodeCollateral,
   MasternodeKeyChain,
   MasternodeKeyFilter,
+  MasternodeKeyFields,
   MasternodeRegistration,
+  MasternodeRegistrationClaim,
   MasternodeShare,
   NetworkMasternode,
   OwnedCollateral,
   OwnedMasternodeShare,
+  ParsedMasternodeRegistration,
+  PendingMasternodeRegistration,
 } from '../types/Masternode'
+import {Network} from '../types/Network'
 import {UTXO} from '../types/UTXO'
+import {requireBasicOperatorKey} from './masternodeKeys'
 
 export function networkMasternode(row: DashscanMasternode): NetworkMasternode {
   const [collateralTxid, collateralVout] = row.outpoint?.split('-') ?? []
@@ -26,9 +40,12 @@ export function networkMasternode(row: DashscanMasternode): NetworkMasternode {
     : typeof row.ownerAddress === 'string'
       ? row.ownerAddress.split(',').map(owner => owner.trim()).filter(Boolean)
       : row.ownerAddress
-  const shares = row.shares?.map(({ownerAddress, amountDuffs}) => ({ownerAddress, amountDuffs: BigInt(amountDuffs)})) ?? null
+  const indexedShares = row.shares?.map(({ownerAddress, amountDuffs}) => ({ownerAddress, amountDuffs: BigInt(amountDuffs)})) ?? null
   // An indexer without the share table serves a shared node's owners
-  // comma-joined, which still tells a shared node from a regular one.
+  // comma-joined; keep them as zero-amount shares so key matching still works.
+  const shares = indexedShares != null && (indexedShares.length > 0 || owners.length <= 1)
+    ? indexedShares
+    : owners.length > 1 ? owners.map(ownerAddress => ({ownerAddress, amountDuffs: 0n})) : null
   const shared = owners.length > 1 || (shares?.length ?? 0) > 0
   return {
     proTxHash: row.proTxHash,
@@ -37,9 +54,10 @@ export function networkMasternode(row: DashscanMasternode): NetworkMasternode {
     posePenaltyScore: row.posPenaltyScore,
     collateralTxid: collateralTxid ?? null,
     collateralVout: collateralVout == null ? null : Number(collateralVout),
-    collateralAddress: row.collateralAddress,
+    collateralAddress: row.collateralAddress === 'UNKNOWN' ? null : row.collateralAddress,
     serviceAddress: row.address,
-    payeeAddress: shared ? null : row.payee,
+    countryCode: row.geoIpInfo?.countryCode ?? null,
+    payeeAddress: row.payee,
     // A shared registration has no top-level owner key.
     ownerAddress: shared ? null : owners[0] ?? null,
     votingAddress: row.votingAddress,
@@ -63,7 +81,7 @@ export function masternodeFilterValues(chain: MasternodeKeyFilter, address: stri
 
 // The values a filter searches the node by. The owner chain also searches the
 // share table: a shared registration has no top-level owner key.
-export function nodeKeyValues(filter: MasternodeKeyFilter, node: NetworkMasternode): string[] {
+export function nodeKeyValues(filter: MasternodeKeyFilter, node: MasternodeKeyFields): string[] {
   switch (filter) {
     case 'owner':
       return [node.ownerAddress, ...(node.shares ?? []).map(({ownerAddress}) => ownerAddress)]
@@ -92,6 +110,141 @@ export function matchMasternodeKeys(chain: MasternodeKeyFilter, derived: Derived
     }
   }
   return matches
+}
+
+// A registration read back from a ProRegTx, whether it is about to be signed or
+// already broadcast but unconfirmed.
+export function registrationFromPayload(payload: ProRegTX, network: Network): ParsedMasternodeRegistration {
+  const payoutAddress = payload.getPayoutAddress(network)
+  if (payoutAddress == null) throw new Error('The registration has no payout address')
+  return {
+    type: payload.type === MASTERNODE_TYPE_CODE.Evo ? 'Evo' : 'Regular',
+    collateral: {txid: payload.collateralOutpoint.txId, vout: payload.collateralOutpoint.vOut},
+    internalCollateral: !payload.hasExternalCollateral(),
+    serviceAddress: payload.ipAddress == null ? null : `${payload.ipAddress}:${payload.port}`,
+    payoutAddress,
+    operatorReward: payload.operatorReward,
+    ownerAddress: payload.getOwnerAddress(network),
+    votingAddress: payload.getVotingAddress(network),
+    operatorPublicKey: requireBasicOperatorKey(payload.pubKeyOperator),
+    platformNodeId: payload.platformNodeID ?? null,
+    platformP2PPort: payload.platformP2PPort ?? null,
+    platformHttpPort: payload.platformHTTPPort ?? null,
+  }
+}
+
+// Locally broadcast registrations that have not confirmed yet, with the rows
+// that could not be read counted rather than silently dropped.
+export function pendingRegistrations(
+  rawTxs: Uint8Array[],
+  network: Network,
+): {registrations: PendingMasternodeRegistration[]; skipped: number} {
+  const registrations: PendingMasternodeRegistration[] = []
+  let skipped = 0
+  for (const raw of rawTxs) {
+    try {
+      const tx = Transaction.fromBytes(new Uint8Array(raw))
+      if (tx.type !== TransactionType.TRANSACTION_PROVIDER_REGISTER) continue
+      const payload = tx.extraPayload
+      if (!(payload instanceof ProRegTX)) {
+        skipped++
+        continue
+      }
+      const txid = tx.hash()
+      const registration = registrationFromPayload(payload, network)
+      // The payload names its own output with a zero txid; the final outpoint is
+      // the hash of the signed transaction that carries it.
+      registrations.push({
+        proTxHash: txid,
+        ...registration,
+        collateral: registration.internalCollateral
+          ? {txid, vout: registration.collateral.vout}
+          : registration.collateral,
+      })
+    } catch {
+      skipped++
+    }
+  }
+  return {registrations, skipped}
+}
+
+// What Core's mempool calls `protx-dup`: a value another pending registration
+// already claims. Voting and payout keys are not unique and are left out.
+export function pendingRegistrationConflict(
+  registration: MasternodeRegistrationClaim,
+  pending: ParsedMasternodeRegistration[],
+): 'collateral' | 'service address' | 'platform node id' | 'owner key' | 'operator key' | null {
+  const operator = masternodeFilterValues('operator', registration.operatorPublicKey)
+  const platformNodeId = registration.platformNodeId?.toLowerCase() ?? null
+  for (const node of pending) {
+    if (registration.collateral != null &&
+        node.collateral.txid === registration.collateral.txid && node.collateral.vout === registration.collateral.vout) {
+      return 'collateral'
+    }
+    if (registration.serviceAddress != null && node.serviceAddress === registration.serviceAddress) {
+      return 'service address'
+    }
+    if (platformNodeId != null && node.platformNodeId?.toLowerCase() === platformNodeId) {
+      return 'platform node id'
+    }
+    if (node.ownerAddress === registration.ownerAddress) return 'owner key'
+    if (nodeKeyValues('operator', node).some(value => operator.includes(value))) return 'operator key'
+  }
+  return null
+}
+
+// Shared registrations the wallet has seen before the network list carries
+// their share table, so their shares can still be matched to wallet keys.
+export function localSharedRegistrations(
+  rawTxs: Uint8Array[],
+  network: Network,
+  countryCode: (serviceAddress: string | null) => string | null = () => null,
+): NetworkMasternode[] {
+  const registrations: NetworkMasternode[] = []
+  const sdkNetwork = sdkUtils.networkValueToEnumValue(network)
+  for (const raw of rawTxs) {
+    try {
+      const tx = Transaction.fromBytes(new Uint8Array(raw))
+      if (tx.type !== TransactionType.TRANSACTION_PROVIDER_REGISTER) continue
+      const payload = tx.extraPayload
+      if (!(payload instanceof ProRegTX)) continue
+      const shares = payload.shares ?? []
+      if (shares.length === 0) continue
+      const proTxHash = tx.hash()
+      const internal = !payload.hasExternalCollateral()
+      const {txId, vOut} = payload.collateralOutpoint
+      const serviceAddress = payload.ipAddress == null ? null : `${payload.ipAddress}:${payload.port}`
+      registrations.push({
+        proTxHash,
+        type: payload.type === MASTERNODE_TYPE_CODE.Evo ? 'Evo' : 'Regular',
+        status: REGISTERING_MASTERNODE_STATUS,
+        posePenaltyScore: null,
+        collateralTxid: internal ? proTxHash : txId,
+        collateralVout: vOut,
+        collateralAddress: internal ? tx.outputs[vOut]?.getAddress(sdkNetwork) ?? null : null,
+        serviceAddress,
+        countryCode: countryCode(serviceAddress),
+        payeeAddress: null,
+        ownerAddress: null,
+        votingAddress: payload.getVotingAddress(sdkNetwork),
+        operatorPublicKey: requireBasicOperatorKey(payload.pubKeyOperator),
+        platformNodeId: payload.platformNodeID ?? null,
+        platformP2PPort: payload.platformP2PPort ?? null,
+        platformHttpPort: payload.platformHTTPPort ?? null,
+        lastPaidBlock: null,
+        lastPaidTime: null,
+        registeredHeight: null,
+        isShared: true,
+        shares: shares.map(share => ({
+          ownerAddress: share.getOwnerAddress(sdkNetwork),
+          amountDuffs: share.amount,
+        })),
+      })
+    } catch {
+      // Unreadable rows are skipped.
+    }
+  }
+  return registrations
 }
 
 // The iOS wallet's rule: the lowest index no listed node carries on any of `chains`.
@@ -123,7 +276,7 @@ export function existingMasternodes(
 export function requireCollateral(
   utxos: UTXO[],
   collaterals: MasternodeCollateral[],
-  {type, collateral: {txid, vout}}: Pick<MasternodeRegistration, 'type' | 'collateral'>,
+  {type, collateral: {txid, vout}}: {type: MasternodeRegistration['type']; collateral: {txid: string; vout: number}},
 ): UTXO {
   const coin = utxos.find(({txId, vOut}) => txId === txid && vOut === vout)
   if (coin == null) throw new Error('The collateral is not an unspent coin of this wallet')
@@ -250,6 +403,7 @@ export function storedMasternodes(stored: MasternodeCollateral[]): Masternode[] 
     collateralVout: vout,
     collateralAddress: null,
     serviceAddress: null,
+    countryCode: null,
     payeeAddress: null,
     ownerAddress: null,
     votingAddress: '',
@@ -297,6 +451,7 @@ export function ownedMasternodes(
   imported: ImportedMasternodeKey[],
   collateral: UTXO[],
   ownerIndexes: Map<string, number>,
+  ownedAddresses: ReadonlyMap<string, string> = new Map(),
 ): Masternode[] {
   const outpoints = new Set(collateral.map(({txId, vOut}) => `${txId}:${vOut}`))
   const matched = new Set(Object.values(matches).flatMap(byNode => [...byNode.keys()]))
@@ -307,7 +462,8 @@ export function ownedMasternodes(
   const ownedShare = (share: MasternodeShare): OwnedMasternodeShare => {
     const keyIndex = ownerIndexes.get(share.ownerAddress) ?? null
     const importedKey = importedOwners.get(share.ownerAddress)
-    return {...share, keyIndex, imported: importedKey != null, canSign: keyIndex != null || importedKey?.hasPrivateKey === true}
+    const canSign = keyIndex != null || importedKey?.hasPrivateKey === true || ownedAddresses.has(share.ownerAddress)
+    return {...share, keyIndex, imported: importedKey != null, canSign}
   }
 
   const unique = new Map(nodes.map(node => [node.proTxHash, node]))
@@ -325,6 +481,37 @@ export function ownedMasternodes(
       }
     })
     .filter(node => outpoints.has(`${node.collateralTxid}:${node.collateralVout}`)
+      || nodeKeyValues('owner', node).some(address => ownedAddresses.has(address))
+      || ownedAddresses.has(node.votingAddress)
       || node.importedRoles.length > 0
       || matched.has(node.proTxHash))
+}
+
+// The evonode DAPI urls rpc mode gets from the indexer, which carries no list
+// the wallet can prove against its own chain.
+export function dashscanEvonodeDapiUrls(rows: DashscanMasternode[]): string[] {
+  const urls = rows.flatMap(row => {
+    if ((row.type ?? '').toLowerCase() !== 'evo' || row.status !== 'ENABLED' || row.platformHTTPPort == null) return []
+    const host = row.address == null ? null : serviceHost(row.address)
+    return host == null ? [] : [`https://${host.includes(':') ? `[${host}]` : host}:${row.platformHTTPPort}`]
+  })
+  return [...new Set(urls)].sort()
+}
+
+export function dashscanV24Active(deployments: DashscanDeployment[]): boolean {
+  const v24 = deployments.find(({id}) => id === 'v24')
+  if (v24?.active != null) return v24.active
+  return v24?.status === 'active'
+}
+
+// Core reports a service address as host:port, a bracketed IPv6 host included.
+function serviceHost(address: string): string | null {
+  const value = address.trim()
+  if (value === '' || value === '[::]:0') return null
+  if (value.startsWith('[')) {
+    const end = value.indexOf(']')
+    return end > 1 ? value.slice(1, end) : null
+  }
+  const colon = value.lastIndexOf(':')
+  return colon > 0 ? value.slice(0, colon) : value
 }

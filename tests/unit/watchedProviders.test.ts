@@ -48,4 +48,36 @@ describe('WalletSyncService.watchProviders', () => {
 
     expect(posted).toHaveLength(2)
   })
+
+  it('rewinds to the older of the registration and payout windows', async () => {
+    const {walletSync, posted} = service()
+    let resetTo: number | undefined
+    ;(walletSync as unknown as {transactionDAO: {getCursor: () => Promise<number | null>; resetCursor: (walletId: string, height: number) => Promise<void>}}).transactionDAO = {
+      getCursor: async () => 1000,
+      resetCursor: async (_walletId: string, height: number) => { resetTo = height },
+    }
+
+    await walletSync.watchProviders('w1', ['a'], 100, ['ypayout'], 500)
+
+    expect(posted).toEqual([{
+      type: 'watchProviders', walletId: 'w1', proTxHashes: ['a'],
+      payoutAddresses: ['ypayout'], rewindToHeight: 100,
+    }])
+    expect(resetTo).toBe(100)
+  })
+
+  it('resolves a history waiter when the list arrives or sync stops', async () => {
+    const {walletSync} = service()
+    const list = [{proTxHash: 'p'}] as never
+    const handle = (event: unknown): void =>
+      (walletSync as unknown as {handleP2PEvent: (e: unknown) => void}).handleP2PEvent(event)
+
+    const pending = walletSync.waitForMasternodeList('testnet')
+    handle({type: 'masternodeList', network: 'testnet', masternodes: list})
+    await expect(pending).resolves.toEqual(list)
+
+    const stopped = walletSync.waitForMasternodeList('mainnet')
+    walletSync.stopSync()
+    await expect(stopped).resolves.toBeNull()
+  })
 })

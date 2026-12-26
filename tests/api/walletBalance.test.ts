@@ -24,6 +24,8 @@ const providerStub = (walletBalance: bigint): WalletProvider => ({
   getTxLockStatus: async () => ({instantLocked: false, chainlocked: false, confirmed: false}),
   nextUnusedAddress: async () => '',
   getMasternodes: async () => null,
+  getMasternodeSnapshot: async () => null,
+  getMasternodeHistory: async () => null,
   getRegisteredPlatformNodeIds: async () => null,
   watchMasternodes: async () => [],
   getProposals: async () => null,
