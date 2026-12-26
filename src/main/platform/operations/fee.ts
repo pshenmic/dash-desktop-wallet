@@ -22,6 +22,7 @@ import {
 import {coreAddressToScript} from '../../src/utils/coreScript'
 import {
   CONTEST_FUND_CREDITS,
+  DOCUMENT_HISTORY_CONTRACT_ID,
   DPNS_PARENT_DOMAIN,
   FEE_QUOTE_PUBLIC_KEY,
   FUNDING_REMAINDER_STAND_IN,
@@ -42,10 +43,12 @@ import {
   CONTRACT_NONCE_BYTES,
   DASHPAY_CONTACT_REQUEST_BYTES,
   DOCUMENT_FEE_MARGIN_PERCENT,
+  DOCUMENT_HISTORY_BYTES,
   DPNS_CONTESTED_DOMAIN_BYTES,
   DPNS_DOMAIN_BYTES,
   DPNS_IDENTITY_SUBTREE_BYTES,
   DPNS_PREORDER_BYTES,
+  DPNS_TOMBSTONE_BYTES,
   SHIELD_FUNDING_ACTIONS,
   IDENTITY_CONTRACT_BOUNDS_BYTES,
   IDENTITY_DISABLE_KEY_CREDITS,
@@ -84,6 +87,10 @@ export async function spendFeeCurve(payload: CurvePayload, ctx: OperationContext
 export async function transitionFee(payload: Payload, ctx: OperationContext): Promise<Result> {
   const {operation, params} = payload
   if (operation === 'usernameRegister') return usernameRegisterFee(ctx, paid(params)[0], params.identityId ?? '')
+  if (operation === 'usernameDelete' || operation === 'usernameTombstone' || operation === 'usernameSetPrice'
+    || operation === 'usernameDelist' || operation === 'usernameTransfer' || operation === 'usernameBuy') {
+    return usernameDocumentFee(ctx, operation, paid(params)[0], params.identityId ?? '')
+  }
   if (operation === 'dashPayContactRequest') return dashPayContactRequestFee(ctx, paid(params)[0], params.identityId ?? '')
   if (operation === 'identityUpdateKeys') {
     const update = {add: params.keys ?? [], disable: params.keyIds ?? []}
@@ -119,6 +126,85 @@ function indexValueBytes(document: DocumentWASM, field: string): number {
   if (typeof value === 'string') return new TextEncoder().encode(value).length
   if (value instanceof Uint8Array) return value.length
   return value == null ? 0 : 8
+}
+
+type UsernameDocumentFeeOperation =
+  | 'usernameDelete'
+  | 'usernameTombstone'
+  | 'usernameSetPrice'
+  | 'usernameDelist'
+  | 'usernameTransfer'
+  | 'usernameBuy'
+
+// Updates to an existing name and the history event the protocol records beside
+// it. A delete removes the domain without writing another document; a tombstone
+// writes its own.
+export async function usernameDocumentFee(
+  ctx: OperationContext,
+  operation: UsernameDocumentFeeOperation,
+  label: string,
+  identityId: string,
+  recipientId: string = identityId,
+): Promise<Result> {
+  const {sdk} = ctx
+  const version = await sdk.node.getProtocolVersion()
+  const normalizedLabel = sdk.names.normalizeLabel(label)
+  const [contract, contractNonce] = await Promise.all([
+    sdk.dataContracts.getDataContractByIdentifier(DPNS_DATA_CONTRACT_ID),
+    sdk.identities.getIdentityContractNonce(identityId, DPNS_DATA_CONTRACT_ID),
+  ])
+  const owner = new IdentifierWASM(identityId)
+  const priced = operation === 'usernameSetPrice' || operation === 'usernameDelist'
+    || operation === 'usernameTransfer' || operation === 'usernameBuy'
+  const domain = sdk.documents.create(DPNS_DATA_CONTRACT_ID, 'domain', {
+    label,
+    normalizedLabel,
+    parentDomainName: DPNS_PARENT_DOMAIN,
+    normalizedParentDomainName: DPNS_PARENT_DOMAIN,
+    records: {identity: owner.bytes()},
+    subdomainRules: {allowSubdomains: false},
+    ...(priced ? {'$price': 0n} : {}),
+  }, identityId, 1n, undefined, version)
+  // DPNS requires them on a domain; their width never varies.
+  domain.createdAt = domain.updatedAt = domain.transferredAt = Date.now()
+
+  let feeCredits = documentsFee(contract, [{
+    document: domain,
+    overheadBytes: DPNS_DOMAIN_BYTES + (contractNonce === 0n ? CONTRACT_NONCE_BYTES : 0n),
+  }])
+
+  if (operation === 'usernameTombstone') {
+    const tombstone = sdk.documents.create(DPNS_DATA_CONTRACT_ID, 'tombstone', {
+      normalizedLabel,
+      normalizedParentDomainName: DPNS_PARENT_DOMAIN,
+    }, identityId, 1n, undefined, version)
+    tombstone.createdAt = Date.now()
+    feeCredits += documentsFee(contract, [{document: tombstone, overheadBytes: DPNS_TOMBSTONE_BYTES}])
+  }
+
+  const historyType = operation === 'usernameSetPrice'
+    ? 'priceUpdate'
+    : operation === 'usernameDelist' || operation === 'usernameTransfer'
+      ? 'transfer'
+      : operation === 'usernameBuy'
+        ? 'purchase'
+        : null
+  if (historyType != null) {
+    const historyContract = await sdk.dataContracts.getDataContractByIdentifier(DOCUMENT_HISTORY_CONTRACT_ID)
+    const event = sdk.documents.create(DOCUMENT_HISTORY_CONTRACT_ID, historyType, {
+      dataContractId: new IdentifierWASM(DPNS_DATA_CONTRACT_ID).bytes(),
+      documentTypeName: 'domain',
+      documentId: domain.id.bytes(),
+      ...(historyType !== 'transfer' ? {price: 0n} : {}),
+      ...(historyType === 'transfer' ? {toIdentityId: new IdentifierWASM(recipientId).bytes()} : {}),
+      ...(historyType === 'purchase' ? {sellerId: owner.bytes()} : {}),
+    }, identityId, 1n, undefined, version)
+    event.createdAt = Date.now()
+    event.createdAtBlockHeight = 0n
+    feeCredits += documentsFee(historyContract, [{document: event, overheadBytes: DOCUMENT_HISTORY_BYTES}])
+  }
+
+  return {feeCredits, metered: true}
 }
 
 export async function usernameRegisterFee(ctx: OperationContext, label: string, identityId: string): Promise<Result> {
@@ -235,7 +321,16 @@ export function shieldPoolFee(version: PlatformVersionWASM): bigint {
 }
 
 function protocolFee(
-  operation: Exclude<TransitionFeeOperation, 'usernameRegister' | 'dashPayContactRequest' | 'identityUpdateKeys'>,
+  operation: Exclude<TransitionFeeOperation,
+    | 'usernameRegister'
+    | 'usernameDelete'
+    | 'usernameTombstone'
+    | 'usernameSetPrice'
+    | 'usernameDelist'
+    | 'usernameTransfer'
+    | 'usernameBuy'
+    | 'dashPayContactRequest'
+    | 'identityUpdateKeys'>,
   params: FeeQuoteParams,
   ctx: OperationContext,
   version: PlatformVersionWASM,

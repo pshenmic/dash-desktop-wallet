@@ -1,5 +1,5 @@
 import {NodeStatus} from 'dash-platform-sdk/types.js'
-import {UsernameCheck, UsernameSearchResult} from '../../src/types/Username'
+import {UsernameCheck, UsernameListing, UsernameSearchResult} from '../../src/types/Username'
 import {CoreSpendSource} from '../../src/types/CoinSelection'
 import {DashPayContactRequest} from '../../src/types/DashPay'
 import {ContestedResource, ContestedResourceVoteChoice, ContestedResourceVoteRequest} from '../../src/types/Governance'
@@ -120,11 +120,17 @@ export type IdentityFeeOperation =
   | 'identityToIdentity'
   | 'identityWithdrawal'
 
-// For usernameRegister the recipient is the label being registered, for
-// dashPayContactRequest the identity asked; identityId is the identity paying.
+// For username operations the recipient is the label being registered or
+// changed, and identityId is the identity paying.
 export type TransitionFeeOperation =
   | 'shield'
   | 'usernameRegister'
+  | 'usernameDelete'
+  | 'usernameTombstone'
+  | 'usernameSetPrice'
+  | 'usernameDelist'
+  | 'usernameTransfer'
+  | 'usernameBuy'
   | 'dashPayContactRequest'
   | 'identityUpdateKeys'
   | IdentityFeeOperation
@@ -136,7 +142,19 @@ export type TransitionFeeOperation =
 // estimated, only built.
 export type BuiltTransitionOperation = Exclude<
   TransitionFeeOperation,
-  'addressFundsTransfer' | 'addressWithdrawal' | 'shield' | 'assetLockShield' | 'usernameRegister' | 'dashPayContactRequest' | 'identityUpdateKeys'
+  | 'addressFundsTransfer'
+  | 'addressWithdrawal'
+  | 'shield'
+  | 'assetLockShield'
+  | 'usernameRegister'
+  | 'usernameDelete'
+  | 'usernameTombstone'
+  | 'usernameSetPrice'
+  | 'usernameDelist'
+  | 'usernameTransfer'
+  | 'usernameBuy'
+  | 'dashPayContactRequest'
+  | 'identityUpdateKeys'
 >
 
 // Funded by platform addresses, so the fee scales with the inputs the selection
@@ -404,8 +422,39 @@ export interface PlatformOperations {
     payload: {prefix: string}
     result: {results: UsernameSearchResult[]}
   }
+  // Every DPNS name currently listed for sale, cheapest first. The history
+  // contract finds candidates; current domain documents decide what is listed.
+  usernameListings: {
+    payload: Record<string, never>
+    result: {listings: UsernameListing[]}
+  }
   // registerName returns once the domain is in a block, so this answers with the name's state.
   usernameRegister: {
+    payload: {seed: Uint8Array; identifier: string; identityIndex: number; label: string}
+    result: UsernameCheck
+  }
+  // DPNS v3 gives a name up either way: delete frees it, tombstone blocks it for good.
+  usernameDelete: {
+    payload: {seed: Uint8Array; identifier: string; identityIndex: number; label: string}
+    result: void
+  }
+  usernameTombstone: {
+    payload: {seed: Uint8Array; identifier: string; identityIndex: number; label: string}
+    result: void
+  }
+  usernameSetPrice: {
+    payload: {seed: Uint8Array; identifier: string; identityIndex: number; label: string; price: bigint}
+    result: void
+  }
+  usernameDelist: {
+    payload: {seed: Uint8Array; identifier: string; identityIndex: number; label: string}
+    result: void
+  }
+  usernameTransfer: {
+    payload: {seed: Uint8Array; identifier: string; identityIndex: number; label: string; recipient: string}
+    result: UsernameCheck
+  }
+  usernameBuy: {
     payload: {seed: Uint8Array; identifier: string; identityIndex: number; label: string}
     result: UsernameCheck
   }

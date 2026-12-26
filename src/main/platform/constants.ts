@@ -25,6 +25,8 @@ export const ERROR_CODES: readonly string[] =
 
 // Trailing base64 blob of a serialized consensus error.
 export const CONSENSUS_DATA = /data:\s*([A-Za-z0-9+/=]+)\s*$/
+// DAPI sometimes puts the base64 payload itself into the gRPC error message.
+export const BASE64_ERROR_PAYLOAD = /^[A-Za-z0-9+/]{16,}={0,2}$/
 
 // What dash-platform-sdk's gRPC pool throws once it has banned every node.
 export const ALL_NODES_BANNED = /DAPI nodes are temporarily banned/
@@ -34,6 +36,11 @@ export const IDENTITY_NOT_FOUND = /not found/i
 
 export const DPNS_PARENT_DOMAIN = 'dash'
 export const DPNS_CONTESTED_INDEX = 'parentNameAndLabel'
+
+// The system contract recording document purchases, transfers and price updates
+// for contracts that opt in. DPNS enables pricing history, not an index on price.
+export const DOCUMENT_HISTORY_CONTRACT_ID = '6voHRaoiPcfmMhbqCA9dixH98xcgPQ9UEcuaXjpVu3LD'
+export const DOCUMENT_HISTORY_PRICE_UPDATE = 'priceUpdate'
 
 // dash-sdk's DashPay key rules: requests already on chain may name these purposes.
 export const DASHPAY_RECEIVED_RECIPIENT_KEY_PURPOSES = ['DECRYPTION', 'ENCRYPTION', 'AUTHENTICATION', 'TRANSFER']
@@ -114,6 +121,12 @@ export function laneFor(request: PlatformRequestMessage): string | null {
     case 'identityUpdateKeys':
     case 'dashPayContactRequestSend':
     case 'usernameRegister':
+    case 'usernameDelete':
+    case 'usernameTombstone':
+    case 'usernameSetPrice':
+    case 'usernameDelist':
+    case 'usernameTransfer':
+    case 'usernameBuy':
       return `${request.network}:identity:${request.payload.identifier}`
 
     // A voter identity has one nonce, so votes for one node must not interleave.
@@ -131,6 +144,7 @@ export function laneFor(request: PlatformRequestMessage): string | null {
     case 'identityPrivateKeys':
     case 'usernameStatus':
     case 'usernameSearch':
+    case 'usernameListings':
     case 'usernameContests':
     case 'contestedResources':
     case 'dashPayContactRequests':

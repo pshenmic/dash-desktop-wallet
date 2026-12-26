@@ -17,6 +17,12 @@ export enum TransferOperation {
   ShieldedWithdrawal = 'shieldedWithdrawal',
   IdentityCreateFromShielded = 'identityCreateFromShielded',
   UsernameRegister = 'usernameRegister',
+  UsernameDelete = 'usernameDelete',
+  UsernameTombstone = 'usernameTombstone',
+  UsernameSetPrice = 'usernameSetPrice',
+  UsernameDelist = 'usernameDelist',
+  UsernameTransfer = 'usernameTransfer',
+  UsernameBuy = 'usernameBuy',
   DashPayContactRequest = 'dashPayContactRequest',
   IdentityUpdateKeys = 'identityUpdateKeys',
 }

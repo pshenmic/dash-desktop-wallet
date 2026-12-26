@@ -393,6 +393,16 @@ type ContestedResourceVoteChoiceDTO =
 
 type VoteOutcomeDTO = 'yes' | 'no' | 'abstain'
 
+// Mirrors UsernameListing in src/main/src/types/Username.
+interface UsernameListingDTO {
+  identifier: string
+  documentId: string
+  name: string
+  label: string
+  normalizedLabel: string
+  price: bigint
+}
+
 interface VoteResultDTO {
   proTxHash: string
   peers: number
@@ -521,9 +531,16 @@ declare global {
       getUsernames: (walletId: string) => Promise<unknown>
       refreshDashPay: (walletId: string) => Promise<void>
       registerUsername: (walletId: string, identifier: string, label: string, password: string) => Promise<unknown>
+      deleteUsername: (walletId: string, identifier: string, label: string, password: string) => Promise<void>
+      tombstoneUsername: (walletId: string, identifier: string, label: string, password: string) => Promise<void>
+      setUsernamePrice: (walletId: string, identifier: string, label: string, price: bigint, password: string) => Promise<void>
+      delistUsername: (walletId: string, identifier: string, label: string, password: string) => Promise<void>
+      transferUsername: (walletId: string, identifier: string, label: string, recipient: string, password: string) => Promise<void>
+      buyUsername: (walletId: string, identifier: string, label: string, password: string) => Promise<unknown>
       updateIdentityKeys: (walletId: string, identifier: string, update: IdentityKeysUpdate, password: string) => Promise<string>
       getIdentityPrivateKeys: (walletId: string, identifier: string, password: string) => Promise<unknown>
       searchUsernames: (walletId: string, prefix: string) => Promise<unknown>
+      getUsernamesForSale: (walletId: string) => Promise<UsernameListingDTO[]>
       getDashPayContacts: (walletId: string) => Promise<unknown>
       sendDashPayContactRequest: (walletId: string, identifier: string, recipient: string, password: string) => Promise<unknown>
       sendDashPayPayment: (walletId: string, identifier: string, contactId: string, amountDuffs: bigint, password: string) => Promise<unknown>

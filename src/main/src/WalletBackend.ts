@@ -55,9 +55,16 @@ import { RefreshGovernanceHandler } from './api/governance/refreshGovernance'
 import { GetUsernamesHandler } from './api/wallet/getUsernames'
 import { RefreshDashPayHandler } from './api/wallet/refreshDashPay'
 import { RegisterUsernameHandler } from './api/wallet/registerUsername'
+import { DeleteUsernameHandler } from './api/wallet/deleteUsername'
+import { TombstoneUsernameHandler } from './api/wallet/tombstoneUsername'
+import { SetUsernamePriceHandler } from './api/wallet/setUsernamePrice'
+import { DelistUsernameHandler } from './api/wallet/delistUsername'
+import { TransferUsernameHandler } from './api/wallet/transferUsername'
+import { BuyUsernameHandler } from './api/wallet/buyUsername'
 import { UpdateIdentityKeysHandler } from './api/wallet/updateIdentityKeys'
 import { GetIdentityPrivateKeysHandler } from './api/wallet/getIdentityPrivateKeys'
 import { SearchUsernamesHandler } from './api/wallet/searchUsernames'
+import { GetUsernamesForSaleHandler } from './api/wallet/getUsernamesForSale'
 import { GetDashPayContactsHandler } from './api/wallet/getDashPayContacts'
 import { SendDashPayContactRequestHandler } from './api/wallet/sendDashPayContactRequest'
 import { SendDashPayPaymentHandler } from './api/wallet/sendDashPayPayment'
@@ -265,9 +272,16 @@ export class WalletBackend {
     registerHandler('getUsernames', new GetUsernamesHandler(this.identityService).handle)
     registerHandler('refreshDashPay', new RefreshDashPayHandler(this.walletService).handle)
     registerHandler('registerUsername', new RegisterUsernameHandler(this.identityService).handle)
+    registerHandler('deleteUsername', new DeleteUsernameHandler(this.identityService).handle)
+    registerHandler('tombstoneUsername', new TombstoneUsernameHandler(this.identityService).handle)
+    registerHandler('setUsernamePrice', new SetUsernamePriceHandler(this.identityService).handle)
+    registerHandler('delistUsername', new DelistUsernameHandler(this.identityService).handle)
+    registerHandler('transferUsername', new TransferUsernameHandler(this.identityService).handle)
+    registerHandler('buyUsername', new BuyUsernameHandler(this.identityService).handle)
     registerHandler('updateIdentityKeys', new UpdateIdentityKeysHandler(this.identityService).handle)
     registerHandler('getIdentityPrivateKeys', new GetIdentityPrivateKeysHandler(this.identityService).handle)
     registerHandler('searchUsernames', new SearchUsernamesHandler(this.identityService).handle)
+    registerHandler('getUsernamesForSale', new GetUsernamesForSaleHandler(this.identityService).handle)
     registerHandler('getDashPayContacts', new GetDashPayContactsHandler(this.identityService).handle)
     registerHandler('sendDashPayContactRequest', new SendDashPayContactRequestHandler(this.identityService).handle)
     registerHandler('sendDashPayPayment', new SendDashPayPaymentHandler(this.walletService).handle)

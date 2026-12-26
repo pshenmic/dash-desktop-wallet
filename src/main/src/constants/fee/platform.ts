@@ -17,6 +17,12 @@ export const DEFAULT_PLATFORM_FEE_MULTIPLIER: Record<TransitionFeeOperation, num
   identityCreate: 10,
   identityToIdentity: 70,
   usernameRegister: 1,
+  usernameDelete: 1,
+  usernameTombstone: 1,
+  usernameSetPrice: 1,
+  usernameDelist: 1,
+  usernameTransfer: 1,
+  usernameBuy: 1,
   dashPayContactRequest: 1,
   identityUpdateKeys: 1,
 }
@@ -36,6 +42,11 @@ export const DPNS_DOMAIN_BYTES = 944n
 export const DPNS_CONTESTED_DOMAIN_BYTES = 2_750n
 // A domain whose records.identity has none yet opens that value's index subtree.
 export const DPNS_IDENTITY_SUBTREE_BYTES = 283n
+// A document-history write indexes its source document and sits under the
+// system contract's trees, roughly the footprint of a DPNS preorder.
+export const DOCUMENT_HISTORY_BYTES = 695n
+// A tombstone is a single small document under a countable index.
+export const DPNS_TOMBSTONE_BYTES = 695n
 
 // The same for a DashPay contactRequest, the larger of two testnet measurements.
 export const DASHPAY_CONTACT_REQUEST_BYTES = 2_860n

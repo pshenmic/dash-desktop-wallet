@@ -6,7 +6,7 @@ import {DashPayCache} from '../../database/DashPayCache'
 import {IdentityDAO} from '../../database/IdentityDAO'
 import {MasternodeIdentityDAO} from '../../database/MasternodeIdentityDAO'
 import {WalletDAO} from '../../database/WalletDAO'
-import {Username, UsernameSearchResult} from '../../types/Username'
+import {Username, UsernameListing, UsernameSearchResult} from '../../types/Username'
 import {DashPayContact} from '../../types/DashPay'
 import {Identity, IdentityInfo, PlatformIdentityInfo} from '../../types/Identity'
 import {MasternodeIdentityInfo} from '../../types/MasternodeIdentity'
@@ -261,6 +261,12 @@ export class IdentityService {
     return results
   }
 
+  async getUsernamesForSale(walletId: string): Promise<UsernameListing[]> {
+    const wallet = await requireWallet(this.walletDAO, walletId)
+    const {listings} = await this.platform.request('usernameListings', wallet.network, {})
+    return listings
+  }
+
   async registerUsername(walletId: string, identifier: string, label: string, password: string): Promise<Username> {
     const identity = await this.requireIdentity(walletId, identifier)
 
@@ -277,6 +283,100 @@ export class IdentityService {
 
     log.info(`${label}: ${username.status}`)
     return username
+  }
+
+  async deleteUsername(walletId: string, identifier: string, label: string, password: string): Promise<void> {
+    const identity = await this.requireIdentity(walletId, identifier)
+
+    log.info(`${label}: deleting for ${identifier}`)
+    await withUnlockedWallet(this.walletDAO, walletId, password, ({wallet, seed}) =>
+      this.platform.request('usernameDelete', wallet.network, {seed, identifier, identityIndex: identity.identityIndex, label}))
+
+    this.forgetUsername(walletId, identifier, label)
+  }
+
+  async tombstoneUsername(walletId: string, identifier: string, label: string, password: string): Promise<void> {
+    const identity = await this.requireIdentity(walletId, identifier)
+
+    log.info(`${label}: tombstoning for ${identifier}`)
+    await withUnlockedWallet(this.walletDAO, walletId, password, ({wallet, seed}) =>
+      this.platform.request('usernameTombstone', wallet.network, {seed, identifier, identityIndex: identity.identityIndex, label}))
+
+    this.forgetUsername(walletId, identifier, label)
+  }
+
+  async setUsernamePrice(walletId: string, identifier: string, label: string, price: bigint, password: string): Promise<void> {
+    const identity = await this.requireIdentity(walletId, identifier)
+
+    log.info(`${label}: listing for ${identifier} at ${price} credits`)
+    await withUnlockedWallet(this.walletDAO, walletId, password, ({wallet, seed}) =>
+      this.platform.request('usernameSetPrice', wallet.network, {
+        seed, identifier, identityIndex: identity.identityIndex, label, price,
+      }))
+  }
+
+  async delistUsername(walletId: string, identifier: string, label: string, password: string): Promise<void> {
+    const identity = await this.requireIdentity(walletId, identifier)
+
+    log.info(`${label}: removing from sale for ${identifier}`)
+    await withUnlockedWallet(this.walletDAO, walletId, password, ({wallet, seed}) =>
+      this.platform.request('usernameDelist', wallet.network, {
+        seed, identifier, identityIndex: identity.identityIndex, label,
+      }))
+  }
+
+  async transferUsername(walletId: string, identifier: string, label: string, recipient: string, password: string): Promise<void> {
+    const identity = await this.requireIdentity(walletId, identifier)
+    const recipientIdentity = await this.identityDAO.getByIdentifier(walletId, recipient)
+
+    log.info(`${label}: transferring from ${identifier} to ${recipient}`)
+    const check = await withUnlockedWallet(this.walletDAO, walletId, password, ({wallet, seed}) =>
+      this.platform.request('usernameTransfer', wallet.network, {
+        seed, identifier, identityIndex: identity.identityIndex, label, recipient,
+      }))
+
+    const normalizedLabel = convertToHomographSafeChars(label)
+    const cache = this.dashPayCache.wallet(walletId)
+    if (cache.usernames == null) await this.refreshDashPay(walletId).catch(err => log.warn(`${label}: names not refreshed:`, err))
+    const remaining = (cache.usernames ?? []).filter(known =>
+      !(known.identifier === identifier && known.normalizedLabel === normalizedLabel))
+    cache.usernames = recipientIdentity == null
+      ? remaining
+      : [
+        ...remaining.filter(known => !(known.identifier === recipientIdentity.identifier && known.normalizedLabel === normalizedLabel)),
+        {...check, identifier: recipientIdentity.identifier, label, normalizedLabel},
+      ]
+
+    log.info(`${label}: transferred to ${recipient}`)
+  }
+
+  async buyUsername(walletId: string, identifier: string, label: string, password: string): Promise<Username> {
+    const identity = await this.requireIdentity(walletId, identifier)
+
+    log.info(`${label}: buying for ${identifier}`)
+    const check = await withUnlockedWallet(this.walletDAO, walletId, password, ({wallet, seed}) =>
+      this.platform.request('usernameBuy', wallet.network, {
+        seed, identifier, identityIndex: identity.identityIndex, label,
+      }))
+
+    const username: Username = {...check, identifier, label, normalizedLabel: convertToHomographSafeChars(label)}
+
+    // Paid for by now, so a failed refresh must not report the purchase as not made.
+    const cache = this.dashPayCache.wallet(walletId)
+    if (cache.usernames == null) await this.refreshDashPay(walletId).catch(err => log.warn(`${label}: names not refreshed:`, err))
+    cache.usernames = [
+      ...(cache.usernames ?? []).filter(known => known.normalizedLabel !== username.normalizedLabel),
+      username,
+    ]
+
+    log.info(`${label}: bought, ${username.status}`)
+    return username
+  }
+
+  private forgetUsername(walletId: string, identifier: string, label: string): void {
+    const normalizedLabel = convertToHomographSafeChars(label)
+    const cache = this.dashPayCache.wallet(walletId)
+    cache.usernames = cache.usernames?.filter(username => username.identifier !== identifier || username.normalizedLabel !== normalizedLabel) ?? null
   }
 
   async getIdentityPrivateKeys(walletId: string, identifier: string, password: string): Promise<IdentityPrivateKey[]> {
