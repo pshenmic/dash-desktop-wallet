@@ -157,6 +157,7 @@ describe('list row typography (14px primary / 12px secondary)', () => {
   it('NodeTableRow uses 14px service host, 12px ProTxHash, always shows payout, and hides PoSe 0', () => {
     const healthy = NodeTableRow({ node: makeNode({ posePenaltyScore: 0 }), now, onOpen: vi.fn() })
     const healthyNodes = elements(healthy)
+    expect(healthyNodes.some(node => node.type === 'masternode-type-icon')).toBe(false)
     expect(healthyNodes.some(node => String(node.props.className).includes('text-sm leading-[1.25] tabular-nums'))).toBe(true)
     const id = healthyNodes.find(node => node.type === 'highlighted-identifier')!
     expect(String(id.props.className)).toContain('text-xs!')
@@ -174,6 +175,7 @@ describe('list row typography (14px primary / 12px secondary)', () => {
   it('NodeCard uses 14px host, 12px ProTxHash, payout row, and conditional PoSe pill', () => {
     const healthy = NodeCard({ node: makeNode({ posePenaltyScore: 0 }), now, onOpen: vi.fn() })
     const healthyNodes = elements(healthy)
+    expect(healthyNodes.some(node => node.type === 'masternode-type-icon')).toBe(true)
     expect(healthyNodes.some(node => String(node.props.className).includes('text-sm leading-[1.25]'))).toBe(true)
     const id = healthyNodes.find(node => node.type === 'highlighted-identifier')!
     expect(String(id.props.className)).toContain('text-xs!')

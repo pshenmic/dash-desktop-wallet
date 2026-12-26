@@ -6,11 +6,10 @@ import CountryFlag from '@renderer/components/ui/CountryFlag'
 import { normalizeCountryCode } from '@renderer/utils/countryFlag'
 import {
   MASTERNODE_LIST_COPY,
-  MASTERNODE_ROW_REGULAR_ICON_SURFACE,
   NODE_POSE_PENALTY_PILL_CLASS,
   NODE_ROW_COPY,
 } from '@renderer/constants/masternodeNodes'
-import { ENABLED_MASTERNODE_STATUS, EVO_MASTERNODE_TYPE } from '@renderer/constants/masternodes'
+import { ENABLED_MASTERNODE_STATUS } from '@renderer/constants/masternodes'
 import type { MasternodesNodeRowProps } from '@renderer/types/MasternodeStats'
 import {
   masternodeStatus,
@@ -24,7 +23,6 @@ import {
   splitServiceDisplay,
 } from '@renderer/utils/masternodeNodes'
 import { removeImportedKeysMenuLabel } from '@renderer/utils/masternodeStatsView'
-import MasternodeTypeIcon from './MasternodeTypeIcon'
 
 export default function NodeTableRow({
   node,
@@ -36,7 +34,6 @@ export default function NodeTableRow({
 }: MasternodesNodeRowProps): React.JSX.Element {
   const status = masternodeStatus(node.status)
   const typeBadge = masternodeType(node.type)
-  const isEvo = node.type === EVO_MASTERNODE_TYPE
   const isEnabled = node.status === ENABLED_MASTERNODE_STATUS
   const service = splitServiceDisplay(node.serviceAddress)
   const customLabel = nodeCustomLabel(node, labelsByAddress, walletAddresses)
@@ -78,66 +75,59 @@ export default function NodeTableRow({
           className={'absolute inset-0 cursor-pointer rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-dash-brand/60 dark:focus-visible:ring-dash-mint/60'}
         />
 
-        <div className={'pointer-events-none flex min-w-0 flex-1 items-center gap-2'}>
-          <MasternodeTypeIcon
-            type={node.type}
-            size={'row'}
-            className={isEvo ? undefined : MASTERNODE_ROW_REGULAR_ICON_SURFACE}
-          />
-          <div className={'flex min-w-0 flex-1 flex-col gap-1'}>
-            <div className={'flex flex-wrap items-center gap-2'}>
-              <span className={'inline-flex items-center gap-1.5 text-sm leading-[1.25] tabular-nums'}>
-                {service.assigned ? (
-                  <>
-                    {normalizeCountryCode(node.countryCode) !== null && (
-                      <span className={'pointer-events-auto relative z-10 inline-flex shrink-0'}>
-                        <CountryFlag code={node.countryCode} size={'sm'} />
-                      </span>
-                    )}
-                    <span className={'font-extrabold dash-text-default'}>{service.host}</span>
-                    {service.port != null && (
-                      <span className={'font-medium text-dash-primary-dark-blue/64 dark:text-white/48'}>{service.port}</span>
-                    )}
-                  </>
-                ) : (
-                  <span className={'font-extrabold text-dash-primary-dark-blue/48 dark:text-white/48'}>{service.host}</span>
-                )}
-              </span>
-
-              <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-2 py-1 text-[0.625rem] font-medium leading-[1.2] whitespace-nowrap ${masternodeStatusPillClass(node.status)}`}>
-                {isEnabled && <span aria-hidden={'true'} className={'size-1 shrink-0 rounded-full bg-current'} />}
-                <span>{status.label}</span>
-              </span>
-
-              <span className={`inline-flex shrink-0 items-center justify-center rounded-xl px-2 py-1 text-[0.625rem] font-medium leading-[1.2] whitespace-nowrap ${masternodeTypePillClass(node.type)}`}>
-                {typeBadge.text}
-              </span>
-
-              {posePenalty != null && (
-                <span className={`inline-flex shrink-0 items-center rounded-xl px-2 py-0.5 text-[0.625rem] font-medium leading-[1.2] whitespace-nowrap tabular-nums ${NODE_POSE_PENALTY_PILL_CLASS}`}>
-                  {posePenalty}
-                </span>
+        <div className={'pointer-events-none flex min-w-0 flex-1 flex-col gap-1'}>
+          <div className={'flex flex-wrap items-center gap-2'}>
+            <span className={'inline-flex items-center gap-1.5 text-sm leading-[1.25] tabular-nums'}>
+              {service.assigned ? (
+                <>
+                  {normalizeCountryCode(node.countryCode) !== null && (
+                    <span className={'pointer-events-auto relative z-10 inline-flex shrink-0'}>
+                      <CountryFlag code={node.countryCode} size={'sm'} />
+                    </span>
+                  )}
+                  <span className={'font-extrabold dash-text-default'}>{service.host}</span>
+                  {service.port != null && (
+                    <span className={'font-medium text-dash-primary-dark-blue/64 dark:text-white/48'}>{service.port}</span>
+                  )}
+                </>
+              ) : (
+                <span className={'font-extrabold text-dash-primary-dark-blue/48 dark:text-white/48'}>{service.host}</span>
               )}
+            </span>
 
-              {customLabel != null && (
-                <span className={'max-w-[12rem] truncate text-xs font-medium leading-[1.2] text-dash-primary-dark-blue/64 dark:text-white/48'}>
-                  {customLabel}
-                </span>
-              )}
-            </div>
+            <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-2 py-1 text-[0.625rem] font-medium leading-[1.2] whitespace-nowrap ${masternodeStatusPillClass(node.status)}`}>
+              {isEnabled && <span aria-hidden={'true'} className={'size-1 shrink-0 rounded-full bg-current'} />}
+              <span>{status.label}</span>
+            </span>
 
-            <div className={'flex min-w-0 items-center gap-1.5'}>
-              <HighlightedIdentifier className={'min-w-0 text-xs! leading-4! [&>div]:leading-4! font-medium! break-all text-dash-primary-dark-blue dark:text-white'}>
-                {node.proTxHash}
-              </HighlightedIdentifier>
-              <span className={'pointer-events-auto relative z-10 inline-flex shrink-0'}>
-                <CopyButton
-                  text={node.proTxHash}
-                  label={NODE_ROW_COPY.copy}
-                  className={MASTERNODE_LIST_COPY.copyButtonClass}
-                />
+            <span className={`inline-flex shrink-0 items-center justify-center rounded-xl px-2 py-1 text-[0.625rem] font-medium leading-[1.2] whitespace-nowrap ${masternodeTypePillClass(node.type)}`}>
+              {typeBadge.text}
+            </span>
+
+            {posePenalty != null && (
+              <span className={`inline-flex shrink-0 items-center rounded-xl px-2 py-0.5 text-[0.625rem] font-medium leading-[1.2] whitespace-nowrap tabular-nums ${NODE_POSE_PENALTY_PILL_CLASS}`}>
+                {posePenalty}
               </span>
-            </div>
+            )}
+
+            {customLabel != null && (
+              <span className={'max-w-[12rem] truncate text-xs font-medium leading-[1.2] text-dash-primary-dark-blue/64 dark:text-white/48'}>
+                {customLabel}
+              </span>
+            )}
+          </div>
+
+          <div className={'flex min-w-0 items-center gap-1.5'}>
+            <HighlightedIdentifier className={'min-w-0 text-xs! leading-4! [&>div]:leading-4! font-medium! break-all text-dash-primary-dark-blue dark:text-white'}>
+              {node.proTxHash}
+            </HighlightedIdentifier>
+            <span className={'pointer-events-auto relative z-10 inline-flex shrink-0'}>
+              <CopyButton
+                text={node.proTxHash}
+                label={NODE_ROW_COPY.copy}
+                className={MASTERNODE_LIST_COPY.copyButtonClass}
+              />
+            </span>
           </div>
         </div>
 

@@ -107,7 +107,6 @@ export const MASTERNODE_TYPE_ICON_SIZES: Record<MasternodeTypeIconSize, { contai
   xl: { containerClass: 'size-16 rounded-full', iconSize: 26 },
 }
 
-export const MASTERNODE_ROW_REGULAR_ICON_SURFACE = 'bg-white! dark:bg-white/10!'
 
 export const MASTERNODE_TYPE_ICON_TONES = {
   evo: 'bg-dash-brand/12 text-dash-brand dark:bg-dash-mint/12 dark:text-dash-mint',
