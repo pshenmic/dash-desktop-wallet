@@ -43,7 +43,9 @@ import {
   validateRegistrationWizard,
 } from '@renderer/utils/masternodeActions'
 import {
+  analyzeRegistrationLockedCoins,
   lockCollateralOutpoint,
+  requiredCollateralDuffs,
   unlockCollateralOutpoint,
 } from '@renderer/utils/masternodeCollateralPrep'
 import {
@@ -66,6 +68,7 @@ import {
   RegisterStepReview,
   RegisterWizardDone,
 } from './RegisterWizardSteps'
+import UnlockRegistrationCoinsModal from './UnlockRegistrationCoinsModal'
 
 export default function RegisterMasternodeWizard({
   walletId,
@@ -116,6 +119,7 @@ export default function RegisterMasternodeWizard({
   const [previewNonce, setPreviewNonce] = useState(0)
   const [coreFeeMultiplier, setCoreFeeMultiplier] = useState(1)
   const [prepUtxoSnapshot, setPrepUtxoSnapshot] = useState<SelectableUtxo[] | null>(null)
+  const [unlockModalOpen, setUnlockModalOpen] = useState(false)
   const prevNetworkRef = useRef(network)
   const portsEditedRef = useRef(false)
   const autoLockedOutpointRef = useRef<{ txid: string; vout: number } | null>(null)
@@ -260,6 +264,15 @@ export default function RegisterMasternodeWizard({
     if (keyPreview == null || !keyPreview.internalCollateral) return null
     return keyPreview.feeDuffs
   }, [resolvedCollateralSource, keyPreview])
+
+  const lockedCoinsSummary = useMemo(
+    () => analyzeRegistrationLockedCoins(
+      effectiveUtxos,
+      requiredCollateralDuffs(draft.type),
+      liveSingleTxFeeEstimate ?? 0n,
+    ),
+    [effectiveUtxos, draft.type, liveSingleTxFeeEstimate],
+  )
 
   const validation = useMemo(
     () => validateRegistrationWizard(
@@ -713,6 +726,7 @@ export default function RegisterMasternodeWizard({
           preparedOutpoint={preparedOutpoint}
           onRetryUtxos={retryUtxos}
           onSelectManualMode={handleSelectManualMode}
+          onOpenUnlockModal={() => setUnlockModalOpen(true)}
           prepareSection={(
             <PrepareCollateralSection
               walletId={walletId}
@@ -912,6 +926,16 @@ export default function RegisterMasternodeWizard({
           onSubmit={() => { void handleBroadcast() }}
         />
       )}
+
+      <UnlockRegistrationCoinsModal
+        open={unlockModalOpen}
+        walletId={walletId}
+        utxos={effectiveUtxos}
+        shortfallDuffs={lockedCoinsSummary.shortfallDuffs}
+        badgeFor={badgeFor}
+        onClose={() => setUnlockModalOpen(false)}
+        onUnlocked={retryUtxos}
+      />
     </div>
   )
 }

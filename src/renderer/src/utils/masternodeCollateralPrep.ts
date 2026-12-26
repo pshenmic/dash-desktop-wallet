@@ -1,9 +1,11 @@
 import { API } from '@renderer/api'
 import type { SelectableUtxo, WalletAddressDto } from '@renderer/api/types'
+import { DASH_UNIT } from '@renderer/constants/balance'
 import {
   COLLATERAL_PREP_FEE_BUFFER_DUFFS,
   MASTERNODE_COLLATERAL_PREP_COPY,
 } from '@renderer/constants/masternodeCollateralPrep'
+import { UNLOCK_REGISTRATION_COINS_COPY } from '@renderer/constants/masternodeRegistration'
 import { EVO_MASTERNODE_TYPE, MASTERNODE_COLLATERAL_DUFFS } from '@renderer/constants/masternodes'
 import { invalidateAsyncCache } from '@renderer/hooks/useAsyncWithCache'
 import type {
@@ -11,8 +13,15 @@ import type {
   CollateralPrepCoinMode,
   CollateralPrepSummary,
 } from '@renderer/types/MasternodeCollateralPrep'
-import type { FeeSelectableUtxo, MasternodeType } from '@renderer/types/MasternodeRegistrationWizard'
+import type {
+  FeeSelectableUtxo,
+  MasternodeType,
+  RegistrationCoinsUnlockResult,
+  RegistrationLockedCoinsSummary,
+} from '@renderer/types/MasternodeRegistrationWizard'
 import type { ReceiveRequestDto } from '@renderer/types/ReceiveRequest'
+import { davToDash } from '@renderer/utils/balance'
+import { getErrorMessage } from '@renderer/utils/error'
 import { isConfirmingUtxo } from '@renderer/utils/masternodeActions'
 import { receiveCoreAddresses } from '@renderer/utils/receiveDefaults'
 
@@ -328,4 +337,124 @@ export function displayedCollateralCoinsSelection(
     count: summary.selectedCount,
     totalDuffs: summary.selectedTotal,
   }
+}
+
+export function orderRegistrationLockedUtxos(
+  utxos: readonly FeeSelectableUtxo[],
+): FeeSelectableUtxo[] {
+  return utxos
+    .filter(utxo => utxo.isLocked)
+    .sort((a, b) => {
+      const collatDiff = (a.collateral === true ? 1 : 0) - (b.collateral === true ? 1 : 0)
+      if (collatDiff !== 0) return collatDiff
+      const confDiff = (!isConfirmingUtxo(b) ? 1 : 0) - (!isConfirmingUtxo(a) ? 1 : 0)
+      if (confDiff !== 0) return confDiff
+      return a.satoshis < b.satoshis ? 1 : a.satoshis > b.satoshis ? -1 : 0
+    })
+}
+
+export function analyzeRegistrationLockedCoins(
+  utxos: readonly FeeSelectableUtxo[],
+  requiredDuffs: bigint,
+  feeExtraDuffs: bigint = 0n,
+): RegistrationLockedCoinsSummary {
+  const unlockedSpendableDuffs = utxos
+    .filter(utxo => !utxo.isLocked && utxo.collateral !== true)
+    .reduce((sum, utxo) => sum + utxo.satoshis, 0n)
+  const lockedUtxos = orderRegistrationLockedUtxos(utxos)
+  const lockedNonCollateralUtxos = lockedUtxos.filter(utxo => utxo.collateral !== true)
+  const lockedCollateralUtxos = lockedUtxos.filter(utxo => utxo.collateral === true)
+  const lockedNonCollateralDuffs = lockedNonCollateralUtxos.reduce((sum, utxo) => sum + utxo.satoshis, 0n)
+  const lockedCollateralDuffs = lockedCollateralUtxos.reduce((sum, utxo) => sum + utxo.satoshis, 0n)
+  const totalLockedDuffs = lockedNonCollateralDuffs + lockedCollateralDuffs
+  const targetDuffs = requiredDuffs + feeExtraDuffs
+  const shortfallDuffs = unlockedSpendableDuffs < targetDuffs ? targetDuffs - unlockedSpendableDuffs : 0n
+  const nonCollateralCoversShortfall = shortfallDuffs > 0n && lockedNonCollateralDuffs >= shortfallDuffs
+  const totalLockedCoversShortfall = shortfallDuffs > 0n && totalLockedDuffs >= shortfallDuffs
+
+  return {
+    unlockedSpendableDuffs,
+    lockedNonCollateralDuffs,
+    lockedCollateralDuffs,
+    totalLockedDuffs,
+    requiredDuffs,
+    shortfallDuffs,
+    lockedUtxos,
+    lockedNonCollateralUtxos,
+    lockedCollateralUtxos,
+    nonCollateralCoversShortfall,
+    totalLockedCoversShortfall,
+    shouldShowNotice: shortfallDuffs > 0n && lockedUtxos.length > 0,
+  }
+}
+
+export function formatRegistrationLockedCoinsNotice(
+  summary: Pick<
+    RegistrationLockedCoinsSummary,
+    'totalLockedDuffs' | 'shortfallDuffs' | 'nonCollateralCoversShortfall' | 'totalLockedCoversShortfall'
+  >,
+): string {
+  const lockedText = `${davToDash(summary.totalLockedDuffs)} ${DASH_UNIT}`
+  if (summary.nonCollateralCoversShortfall) {
+    return `${lockedText} ${UNLOCK_REGISTRATION_COINS_COPY.coversSuffix}`
+  }
+  if (summary.totalLockedCoversShortfall) {
+    return `${lockedText} ${UNLOCK_REGISTRATION_COINS_COPY.coversWithActiveCollateralSuffix}`
+  }
+  return `${lockedText} ${UNLOCK_REGISTRATION_COINS_COPY.partialMiddle} ${davToDash(summary.shortfallDuffs)} ${DASH_UNIT} ${UNLOCK_REGISTRATION_COINS_COPY.partialSuffix}`
+}
+
+export function preselectRegistrationLockedCoins(
+  utxos: readonly FeeSelectableUtxo[],
+  shortfallDuffs: bigint,
+): string[] {
+  if (shortfallDuffs <= 0n) return []
+  const nonCollateralLocked = orderRegistrationLockedUtxos(utxos).filter(utxo => utxo.collateral !== true)
+  const keys: string[] = []
+  let total = 0n
+  for (const utxo of nonCollateralLocked) {
+    keys.push(prepOutpointKey(utxo))
+    total += utxo.satoshis
+    if (total >= shortfallDuffs) break
+  }
+  return keys
+}
+
+export function calculateSelectedUnlockTotal(
+  utxos: readonly FeeSelectableUtxo[],
+  selectedKeys: ReadonlySet<string>,
+): { count: number; totalDuffs: bigint; hasActiveCollateral: boolean; selectedCoins: FeeSelectableUtxo[] } {
+  const selectedCoins = orderRegistrationLockedUtxos(utxos).filter(utxo => selectedKeys.has(prepOutpointKey(utxo)))
+  const totalDuffs = selectedCoins.reduce((sum, utxo) => sum + utxo.satoshis, 0n)
+  const hasActiveCollateral = selectedCoins.some(utxo => utxo.collateral === true)
+  return {
+    count: selectedCoins.length,
+    totalDuffs,
+    hasActiveCollateral,
+    selectedCoins,
+  }
+}
+
+export async function unlockSelectedRegistrationCoins(
+  walletId: string,
+  coins: readonly FeeSelectableUtxo[],
+): Promise<RegistrationCoinsUnlockResult> {
+  const unlockedCoins: FeeSelectableUtxo[] = []
+  const failed: Array<{ coin: FeeSelectableUtxo; error: string }> = []
+
+  for (const coin of coins) {
+    try {
+      await API.setUtxoLocked(walletId, coin.txid, coin.vout, false)
+      unlockedCoins.push(coin)
+    } catch (err) {
+      failed.push({ coin, error: getErrorMessage(err) })
+    }
+  }
+
+  if (unlockedCoins.length > 0) {
+    invalidateAsyncCache('receiveAddress', walletId)
+  }
+
+  const unlockedDuffs = unlockedCoins.reduce((sum, coin) => sum + coin.satoshis, 0n)
+  return { unlockedCoins, unlockedDuffs, failed }
 }

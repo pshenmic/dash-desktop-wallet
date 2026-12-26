@@ -71,6 +71,7 @@ import {
   REGISTER_WIZARD_PANEL_CLASSES,
   REGISTER_WIZARD_TOOLTIPS,
   TIER_SPEC_LABELS,
+  UNLOCK_REGISTRATION_COINS_COPY,
   WIZARD_SECTION_ICON_CHIP,
 } from '@renderer/constants/masternodeRegistration'
 import {
@@ -114,6 +115,8 @@ import {
   splitIpPortInput,
 } from '@renderer/utils/masternodeActions'
 import {
+  analyzeRegistrationLockedCoins,
+  formatRegistrationLockedCoinsNotice,
   isSufficientPrepCoin,
   prepOutpointKey,
   spendablePrepTotal,
@@ -450,6 +453,7 @@ export function RegisterStepCollateral({
   prepareSection,
   onRetryUtxos,
   onSelectManualMode,
+  onOpenUnlockModal,
   badgeFor,
 }: RegisterStepCollateralProps): React.JSX.Element {
   const isEvo = draft.type === EVO_MASTERNODE_TYPE
@@ -460,6 +464,10 @@ export function RegisterStepCollateral({
   const autoShortfall = validation.autoCollateralShortfallDuffs ?? 0n
   const liveSingleTxPreview = keyPreview != null && keyPreview.internalCollateral ? keyPreview : null
   const liveFeeDuffs = liveSingleTxPreview?.feeDuffs ?? null
+  const lockedCoinsSummary = useMemo(
+    () => analyzeRegistrationLockedCoins(walletUtxos, requiredDuffs, liveFeeDuffs ?? 0n),
+    [walletUtxos, requiredDuffs, liveFeeDuffs],
+  )
   const liveChangeDuffs = liveSingleTxPreview != null
     ? liveSingleTxPreview.outputs
       .filter(entry => entry.role === 'change')
@@ -589,6 +597,24 @@ export function RegisterStepCollateral({
             </span>
           </button>
         </div>
+
+        {!utxosLoading && utxosError == null && lockedCoinsSummary.shouldShowNotice && (
+          <Alert
+            tone={AlertTone.Warning}
+            icon={<LockIcon size={14} color={'currentColor'} />}
+            title={formatRegistrationLockedCoinsNotice(lockedCoinsSummary)}
+            actions={(
+              <Button
+                type={'button'}
+                size={'compact'}
+                colorScheme={'primary-light'}
+                onClick={() => onOpenUnlockModal?.()}
+              >
+                {UNLOCK_REGISTRATION_COINS_COPY.noticeButton}
+              </Button>
+            )}
+          />
+        )}
 
         {isAuto ? (
           utxosError != null ? (

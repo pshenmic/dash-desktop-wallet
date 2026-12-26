@@ -263,6 +263,45 @@ export const REGISTER_WIZARD_COPY = {
   apyDisclaimer: 'Estimated APY is an indicative placeholder and varies with active masternode count and network activity.',
 } as const
 
+export const UNLOCK_REGISTRATION_COINS_COPY = {
+  noticeButton: 'Unlock coins',
+  coversSuffix: 'is locked in Coin Control — unlocking covers the amount needed.',
+  coversWithActiveCollateralSuffix: 'is locked in Coin Control (including active masternode collateral) — unlocking covers the amount needed.',
+  partialMiddle: 'is locked in Coin Control — unlocking partially covers the',
+  partialSuffix: 'needed.',
+  modalTitle: 'Unlock coins for registration',
+  modalDescription: 'Choose locked wallet UTXOs to unlock in Coin Control so they can fund this masternode registration.',
+  lockedCoinsHeading: 'Locked wallet coins',
+  selectSafeButton: 'Select non-collateral',
+  clearButton: 'Clear',
+  emptyLockedLabel: 'No locked coins remain in this wallet.',
+  activeCollateralBadge: 'Active masternode collateral',
+  activeCollateralWarning: 'Unlocking and spending this coin will permanently dissolve its masternode.',
+  activeCollateralSelectedAlert: 'You selected an active masternode collateral coin. Unlocking and spending it will permanently dissolve its masternode.',
+  pendingConfirmationsLabel: '0 confirmations (Pending)',
+  singleConfirmationSuffix: 'confirmation',
+  pluralConfirmationsSuffix: 'confirmations',
+  selectedToUnlockLabel: 'Selected to unlock',
+  shortfallNeededLabel: 'Shortfall needed',
+  coversShortfallBadge: 'Covers shortfall',
+  cancelButton: 'Cancel',
+  unlockButtonPrefix: 'Unlock selected',
+  unlockingButton: 'Unlocking coins…',
+  toastUnlockedPrefix: 'Unlocked',
+  partialErrorPrefix: 'Unlocked',
+  partialErrorMiddle: 'failed to unlock',
+} as const
+
+export const UNLOCK_REGISTRATION_COINS_CLASSES = {
+  listArea: 'max-h-[22rem] overflow-y-auto scrollbar-hide',
+  rowBase: 'flex items-start gap-3 rounded-2xl p-3.5 transition-colors cursor-pointer',
+  rowDefault: 'bg-dash-primary-dark-blue/4 hover:bg-dash-primary-dark-blue/7 dark:bg-white/6 dark:hover:bg-white/10',
+  rowSelected: 'border border-dash-brand/35 bg-dash-brand/8 dark:border-dash-mint/35 dark:bg-dash-mint/10',
+  rowActiveCollateral: 'border border-dash-orange/45 bg-dash-orange/8 hover:bg-dash-orange/12 dark:border-dash-orange/45 dark:bg-dash-orange/12 dark:hover:bg-dash-orange/16',
+  rowActiveCollateralSelected: 'border border-dash-red/50 bg-dash-red/10 dark:border-dash-red/55 dark:bg-dash-red/15',
+  activeCollateralWarningText: 'text-[0.6875rem] font-semibold leading-[1.3] text-amber-800 dark:text-dash-orange',
+} as const
+
 export const MASTERNODE_TYPE_CARDS: ReadonlyArray<MasternodeTypeCardMeta> = [
   {
     type: REGULAR_MASTERNODE_TYPE as MasternodeType,

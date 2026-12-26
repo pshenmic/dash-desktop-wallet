@@ -186,6 +186,38 @@ export interface RegisterStepCollateralProps extends RegisterStepSharedProps {
   prepareSection: ReactNode
   onRetryUtxos: () => void
   onSelectManualMode?: () => void
+  onOpenUnlockModal?: () => void
+}
+
+export interface RegistrationLockedCoinsSummary {
+  unlockedSpendableDuffs: bigint
+  lockedNonCollateralDuffs: bigint
+  lockedCollateralDuffs: bigint
+  totalLockedDuffs: bigint
+  requiredDuffs: bigint
+  shortfallDuffs: bigint
+  lockedUtxos: FeeSelectableUtxo[]
+  lockedNonCollateralUtxos: FeeSelectableUtxo[]
+  lockedCollateralUtxos: FeeSelectableUtxo[]
+  nonCollateralCoversShortfall: boolean
+  totalLockedCoversShortfall: boolean
+  shouldShowNotice: boolean
+}
+
+export interface RegistrationCoinsUnlockResult {
+  unlockedCoins: FeeSelectableUtxo[]
+  unlockedDuffs: bigint
+  failed: Array<{ coin: FeeSelectableUtxo; error: string }>
+}
+
+export interface UnlockRegistrationCoinsModalProps {
+  open: boolean
+  walletId: string
+  utxos: readonly FeeSelectableUtxo[]
+  shortfallDuffs: bigint
+  badgeFor: (address: string) => string | undefined
+  onClose: () => void
+  onUnlocked: () => void
 }
 
 export interface CustomFeeProRegPreviewResult {
