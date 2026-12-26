@@ -43,7 +43,7 @@ export const SHARED_WIZARD_COPY = {
   previewLoading: 'Decoding and verifying shared registration…',
   invalidTxHexHint: 'Enter a valid hexadecimal transaction payload.',
   summarySection: 'Registration summary',
-  consentHashLabel: 'Consent digest',
+  consentHashLabel: 'Consent hash',
   collateralLabel: 'Total collateral',
   nodeTypeLabel: 'Node type',
   collateralOutpointLabel: 'Collateral outpoint',

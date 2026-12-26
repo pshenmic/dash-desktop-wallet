@@ -1124,16 +1124,12 @@ export function formatHoldingTenure(
   if (totalMonths >= MONTHS_PER_YEAR) {
     const years = Math.floor(totalMonths / MONTHS_PER_YEAR)
     const months = totalMonths % MONTHS_PER_YEAR
-    primary = months > 0
-      ? `${PORTFOLIO_INSIGHTS_COPY.tenureActivePrefix} ${years}y ${months}m`
-      : `${PORTFOLIO_INSIGHTS_COPY.tenureActivePrefix} ${years}y`
+    primary = months > 0 ? `${years}y ${months}m` : `${years}y`
   } else if (totalMonths >= 1) {
-    primary = `${PORTFOLIO_INSIGHTS_COPY.tenureActivePrefix} ${totalMonths}m`
+    primary = `${totalMonths}m`
   } else {
     const days = Math.floor((nowMs - clampedSinceMs) / DAY_MS)
-    primary = days >= 1
-      ? `${PORTFOLIO_INSIGHTS_COPY.tenureActivePrefix} ${days}d`
-      : PORTFOLIO_INSIGHTS_COPY.tenureUnderDay
+    primary = days >= 1 ? `${days}d` : PORTFOLIO_INSIGHTS_COPY.tenureUnderDay
   }
 
   const sinceMonthYear = sinceDate.toLocaleDateString('en-US', {

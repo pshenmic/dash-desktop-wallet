@@ -11,8 +11,8 @@ export const DISSOLVE_SHARED_COPY = {
   shareOwnerKeyRequired: 'This wallet does not hold a signable share owner key for this masternode',
   confirm: 'Dissolve',
   pending: 'Dissolving masternode…',
-  doneHeadline: 'Dissolution broadcast',
+  doneHeadline: 'Dissolve transaction sent',
   doneNote: 'Marked as Dissolving — this node will disappear from your list after 1 block confirmation.',
-  pendingDissolutionReason: 'Awaiting dissolution confirmation',
+  pendingDissolutionReason: 'Waiting for dissolve confirmation',
   txidLabel: 'Transaction ID',
 } as const

@@ -404,8 +404,8 @@ describe('masternodeOverview', () => {
       const aug2025Ms = new Date('2025-08-15T12:00:00Z').getTime()
 
       expect(formatHoldingTenure(aug2025Ms, nowMs)).toEqual({
-        primary: 'Active 1y 4m',
-        secondary: 'since Aug 2025',
+        primary: '1y 4m',
+        secondary: 'Since Aug 2025',
       })
 
       const p2pNode = makeNode({ registeredHeight: 1_900_000 })
@@ -419,8 +419,8 @@ describe('masternodeOverview', () => {
         nowMs,
       })
       expect(p2pTenure.status).toBe('ready')
-      expect(p2pTenure.primary).toBe('Active 1y 4m')
-      expect(p2pTenure.secondary).toBe('since Aug 2025 · #1,900,000')
+      expect(p2pTenure.primary).toBe('1y 4m')
+      expect(p2pTenure.secondary).toBe('Since Aug 2025 · #1,900,000')
 
       const rpcNode = makeNode({ registeredHeight: null, lastPaidBlock: null })
       const rpcHistoryMap = new Map<string, MasternodeHistoryDto>([
@@ -444,7 +444,7 @@ describe('masternodeOverview', () => {
         historiesByProTxHash: rpcHistoryMap,
       })
       expect(historyTenure.status).toBe('ready')
-      expect(historyTenure.primary).toBe('Active 1y 4m')
+      expect(historyTenure.primary).toBe('1y 4m')
 
       const rpcFallbackTenure = resolvePortfolioTenure({
         nodes: [rpcNode],
@@ -455,24 +455,41 @@ describe('masternodeOverview', () => {
         fallbackRegistrationMs: aug2025Ms,
       })
       expect(rpcFallbackTenure.status).toBe('ready')
-      expect(rpcFallbackTenure.primary).toBe('Active 1y 4m')
-      expect(rpcFallbackTenure.secondary).toBe('since Aug 2025')
+      expect(rpcFallbackTenure.primary).toBe('1y 4m')
+      expect(rpcFallbackTenure.secondary).toBe('Since Aug 2025')
     })
   })
 
   describe('source guards', () => {
-    it('replaces Payout cadence copy and avoids identifier truncation in overview files', () => {
+    it('replaces jargon copy and avoids identifier truncation in masternode files', () => {
       const files = [
         'src/renderer/src/constants/masternodeStats.ts',
+        'src/renderer/src/constants/masternodeRegistration.ts',
+        'src/renderer/src/constants/masternodeDetail.ts',
+        'src/renderer/src/constants/masternodeNodes.ts',
+        'src/renderer/src/constants/regularDissolve.ts',
+        'src/renderer/src/constants/sharedDissolve.ts',
+        'src/renderer/src/constants/sharedRegistration.ts',
         'src/renderer/src/components/pages/masternodes/overview/MasternodesOverview.tsx',
         'src/renderer/src/components/pages/masternodes/overview/PortfolioInsightsCard.tsx',
         'src/renderer/src/components/pages/masternodes/overview/PortfolioRewardsChart.tsx',
         'src/renderer/src/components/pages/masternodes/overview/YieldMixCard.tsx',
         'src/renderer/src/components/pages/dashboard/MasternodesCard.tsx',
       ]
+      const forbidden = [
+        'Payout cadence',
+        'Holding tenure',
+        'Resolving tenure',
+        'Yield mix',
+        'Select up collateral',
+        'Shortfall needed',
+        'Covers shortfall',
+      ]
       for (const relativePath of files) {
         const content = readFileSync(resolve(process.cwd(), relativePath), 'utf8')
-        expect(content).not.toContain('Payout cadence')
+        for (const phrase of forbidden) {
+          expect(content).not.toContain(phrase)
+        }
         expect(content).not.toMatch(/\.slice\s*\(/)
       }
 
