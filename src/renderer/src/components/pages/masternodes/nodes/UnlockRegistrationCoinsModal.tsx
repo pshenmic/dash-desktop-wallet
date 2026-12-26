@@ -239,7 +239,7 @@ export default function UnlockRegistrationCoinsModal({
                               size={'xs'}
                               icon={<ExclamationIcon size={10} color={'currentColor'} />}
                               text={UNLOCK_REGISTRATION_COINS_COPY.activeCollateralBadge}
-                              className={'shrink-0 font-bold'}
+                              className={UNLOCK_REGISTRATION_COINS_CLASSES.activeCollateralBadge}
                             />
                           )}
                         </div>

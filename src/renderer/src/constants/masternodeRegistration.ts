@@ -299,6 +299,7 @@ export const UNLOCK_REGISTRATION_COINS_CLASSES = {
   rowSelected: 'border border-dash-brand/35 bg-dash-brand/8 dark:border-dash-mint/35 dark:bg-dash-mint/10',
   rowActiveCollateral: 'border border-dash-orange/45 bg-dash-orange/8 hover:bg-dash-orange/12 dark:border-dash-orange/45 dark:bg-dash-orange/12 dark:hover:bg-dash-orange/16',
   rowActiveCollateralSelected: 'border border-dash-red/50 bg-dash-red/10 dark:border-dash-red/55 dark:bg-dash-red/15',
+  activeCollateralBadge: 'shrink-0 font-bold bg-red-500/15! text-red-700! dark:bg-red-500/25! dark:text-red-200!',
   activeCollateralWarningText: 'text-[0.6875rem] font-semibold leading-[1.3] text-amber-800 dark:text-dash-orange',
 } as const
 

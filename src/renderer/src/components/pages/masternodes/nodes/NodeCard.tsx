@@ -102,23 +102,23 @@ export default function NodeCard({
                   <span className={'font-extrabold text-dash-primary-dark-blue/48 dark:text-white/48'}>{service.host}</span>
                 )}
               </div>
-              <div className={'flex min-w-0 items-center gap-1.5'}>
-                <span className={'truncate text-xs font-medium leading-[1.2] text-dash-primary-dark-blue/48 dark:text-white/48'}>
-                  {subtitle}
-                </span>
-                {posePenalty != null && (
-                  <span className={`inline-flex shrink-0 items-center rounded-xl px-2 py-0.5 text-[0.625rem] font-medium leading-[1.2] whitespace-nowrap tabular-nums ${NODE_POSE_PENALTY_PILL_CLASS}`}>
-                    {posePenalty}
-                  </span>
-                )}
-              </div>
+              <span className={'truncate text-xs font-medium leading-[1.2] text-dash-primary-dark-blue/48 dark:text-white/48'}>
+                {subtitle}
+              </span>
             </div>
           </div>
 
-          <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-2 py-1 text-[0.625rem] font-medium leading-[1.2] whitespace-nowrap ${masternodeStatusPillClass(node.status)}`}>
-            {isEnabled && <span aria-hidden={'true'} className={'size-1 shrink-0 rounded-full bg-current'} />}
-            <span>{status.label}</span>
-          </span>
+          <div className={'flex shrink-0 flex-col items-end gap-1'}>
+            <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-2 py-1 text-[0.625rem] font-medium leading-[1.2] whitespace-nowrap ${masternodeStatusPillClass(node.status)}`}>
+              {isEnabled && <span aria-hidden={'true'} className={'size-1 shrink-0 rounded-full bg-current'} />}
+              <span>{status.label}</span>
+            </span>
+            {posePenalty != null && (
+              <span className={`inline-flex shrink-0 items-center rounded-xl px-2 py-0.5 text-[0.625rem] font-medium leading-[1.2] whitespace-nowrap tabular-nums ${NODE_POSE_PENALTY_PILL_CLASS}`}>
+                {posePenalty}
+              </span>
+            )}
+          </div>
         </div>
 
         <div className={'pointer-events-none flex flex-col gap-2'}>
