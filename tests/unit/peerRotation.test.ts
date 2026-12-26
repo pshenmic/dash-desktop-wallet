@@ -39,6 +39,14 @@ describe('PeerRotation', () => {
     expect(over(a, b, c).pick(2)).toEqual([a, b])
   })
 
+  it('rotates distributed picks so consecutive batches do not stack on the same peers', () => {
+    const r = over(a, b, c)
+
+    expect(r.pickDistributed(2)).toEqual([a, b])
+    expect(r.pickDistributed(2)).toEqual([b, c])
+    expect(r.pickDistributed(2)).toEqual([c, a])
+  })
+
   it('clears the silent mark when a peer answers', () => {
     const r = over(a, b)
     r.markSilent([a])

@@ -49,6 +49,7 @@ import {
   FILTER_TYPE,
   MAX_INFLIGHT_BATCHES,
   MAX_INFLIGHT_CFHEADERS,
+  REORG_MAX_DEPTH,
   SCAN_TIP_DEPTH,
 } from '../../constants'
 import {Worker} from './Worker'
@@ -108,6 +109,11 @@ export class CFilterSyncWorker extends Worker {
   private readonly heightToFilterHeader: HashIndex
   private readonly checkpoints: CheckpointAnchors
   private anchorHeight = -1
+  // Lowest height whose cached hash/filter-header range has been loaded.
+  private cacheFloor = 0
+  private rangeLoadRunning = false
+  private queuedCacheFloor: number | null = null
+  private queuedCacheUpper: number | null = null
 
   // ── watch set (cfilter inputs) ──────────────────────────────────────────
   private readonly watchSet: WatchSet
@@ -195,19 +201,18 @@ export class CFilterSyncWorker extends Worker {
       ? Math.max(this.birthdayHeight, this.initialCfilterCursor + 1)
       : this.birthdayHeight
 
-    await this.buildChainIndex()
+    // Only the range the walk/scan can reach is loaded at start; a rewind below
+    // it pulls the missing lower range from chain.db before resuming.
+    this.cacheFloor = this.cacheFloorFor(this.cfilter.cursor)
+    await this.loadCacheRange(this.cacheFloor, this.chainTipHeight)
 
     // HeaderSync starts WITH genesis as its tip and persists only what follows,
     // so height 1 is never in chain.db.
     this.setHashIndex(1, displayHexToWire(GENESIS[this.network].hash))
 
-    // Streamed for the same reason as forEachHashInRange.
-    const loadedFilterHeaders = await this.chainStore.forEachFilterHeaderInRange(
-      0, this.chainTipHeight,
-      (height, header) => this.heightToFilterHeader.set(height, header),
-    )
-    if (loadedFilterHeaders > 0) {
-      log.info(`loaded ${loadedFilterHeaders} filter headers from cache`)
+    // Tip not in chain.db (HeaderSync starts WITH it, persists only after).
+    if (!this.blockHashIndex.has(this.chainTipHeight)) {
+      this.setHashIndex(this.chainTipHeight, this.chainTipWire)
     }
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -268,6 +273,7 @@ export class CFilterSyncWorker extends Worker {
     this.cfilter.cursor = Math.min(this.cfilter.cursor, forkHeight + 1)
     this.cfHeaders.walkStart = Math.min(this.cfHeaders.walkStart, forkHeight + 1)
     this.awaitingReseed = true
+    this.requestCacheRows(this.cacheFloorFor(this.cfilter.cursor), forkHeight)
 
     this.emit('cursorReset', {walletId: this.walletId, height: forkHeight})
   }
@@ -300,8 +306,13 @@ export class CFilterSyncWorker extends Worker {
       }
       const resumeAt = this.gapPausedAt + 1
       this.gapPausedAt = null
-      log.info(`gap extended (+${added}, total ${this.watchSet.size}) — resuming scan at h=${resumeAt}`)
+      if (rewindToHeight != null && rewindToHeight < resumeAt) {
+        this.rewindCursor(rewindToHeight, `addWatchAddresses +${added} (total ${this.watchSet.size})`)
+      } else {
+        log.info(`gap extended (+${added}, total ${this.watchSet.size}) — resuming scan at h=${resumeAt}`)
+      }
       this.emitStatus('cfilters')
+      this.walkCFHeadersNext()
       this.pumpCFilters()
       return
     }
@@ -337,10 +348,12 @@ export class CFilterSyncWorker extends Worker {
       this.anchorWalk(target)
       log.info(`cursor is below the filter headers held; walking them again from h=${this.cfHeaders.walkStart}`)
     }
+    this.requestCacheRows(this.cacheFloorFor(this.cfilter.cursor))
     this.emit('cursorReset', {walletId: this.walletId, height: target})
   }
 
   private resumeScan(): void {
+    if (this.rangeLoadRunning) return
     if (this.phase === 'cfheaders' || this.phase === 'cfcheckpt' || this.phase === 'connecting') return
     if (this.heightToFilterHeader.size === 0) {
       this.requestCheckpoints()
@@ -387,54 +400,105 @@ export class CFilterSyncWorker extends Worker {
 
   // ── chain index ───────────────────────────────────────────────────────────
 
-  private async buildChainIndex(): Promise<void> {
-    // Full chain, not a narrow resume window: that would break cfcheckpt's
-    // stop-hash lookup and addWatchAddresses' re-scan from birthday. Genesis is
-    // excluded because HeaderSync starts WITH it and never writes it — counting
-    // it as expected leaves the cache one short forever, so every launch takes
-    // the rehash path and materialises the whole header set to find nothing.
-    const from = 2
-    const to = this.chainTipHeight
-    const expected = to - from + 1
-    log.info(`building chain index ${from}..${to}`)
+  // Covers the cfheaders walk chunk containing the cursor, the cfilter scan
+  // from the cursor, checkpoint stop hashes near the tip, and a reorg window.
+  private cacheFloorFor(cursor: number): number {
+    const start = Math.max(this.birthdayHeight, cursor)
+    const anchor = Math.floor((start - 1) / 1000) * 1000
+    const floor = Math.max(0, Math.min(anchor + 1, start) - REORG_MAX_DEPTH)
+    return Math.min(floor, this.chainTipHeight)
+  }
+
+  private async loadCacheRange(from: number, to: number): Promise<void> {
+    const filterFrom = Math.max(0, from)
+    let loadedFilterHeaders = 0
+    const filterTask = to < filterFrom
+      ? Promise.resolve()
+      : this.chainStore.forEachFilterHeaderInRange(
+        filterFrom, to,
+        (height, header) => this.heightToFilterHeader.set(height, header),
+      ).then(count => { loadedFilterHeaders = count })
 
     // Streamed, because the array form spikes hundreds of MB of transient
-    // objects that V8 keeps resident afterward.
+    // objects that V8 keeps resident afterward. Genesis is excluded because
+    // HeaderSync starts WITH it and never writes it — counting it as expected
+    // leaves the cache one short forever, so every launch takes the rehash path.
+    const hashFrom = Math.max(2, from)
+    const hashTask = hashFrom > to ? Promise.resolve() : this.loadHashRange(hashFrom, to)
+    await Promise.all([filterTask, hashTask])
+    if (loadedFilterHeaders > 0) {
+      log.info(`loaded ${loadedFilterHeaders} filter headers from cache`)
+    }
+  }
+
+  private async loadHashRange(from: number, to: number): Promise<void> {
+    const expected = to - from + 1
+    if (expected <= 0) return
+    log.info(`building chain index ${from}..${to}`)
     const cachedCount = await this.chainStore.forEachHashInRange(
       from, to, (height, wire) => this.setHashIndex(height, wire),
     )
     if (cachedCount === expected) {
       log.info(`chain index loaded from cache (${cachedCount} entries)`)
-    } else {
-      // One-time cost on chain.db predating the n: keyspace.
-      log.info(`no hash cache (${cachedCount}/${expected}); hashing + backfilling`)
-      const headers = await this.chainStore.iterateHeadersInRange(from, to)
-      let processed = 0
-      let backfill: Array<{height: number; wire: Uint8Array}> = []
-      for (const {height, raw} of headers) {
-        if (!this.blockHashIndex.has(height)) {
-          const wire = x11Wire(raw)
-          this.setHashIndex(height, wire)
-          backfill.push({height, wire})
-        }
-        processed++
-        if (processed % 50_000 === 0) {
-          log.debug(`chain index ${processed}/${headers.length}`)
-          if (backfill.length > 0) {
-            await this.chainStore.writeBackfillHashes(backfill)
-            backfill = []
-          }
-          await new Promise(resolve => setImmediate(resolve))
-        }
+      return
+    }
+    // One-time cost on chain.db predating the n: keyspace.
+    log.info(`no hash cache (${cachedCount}/${expected}); hashing + backfilling`)
+    const headers = await this.chainStore.iterateHeadersInRange(from, to)
+    let processed = 0
+    let backfill: Array<{height: number; wire: Uint8Array}> = []
+    for (const {height, raw} of headers) {
+      if (!this.blockHashIndex.has(height)) {
+        const wire = x11Wire(raw)
+        this.setHashIndex(height, wire)
+        backfill.push({height, wire})
       }
-      if (backfill.length > 0) await this.chainStore.writeBackfillHashes(backfill)
-      log.info(`chain index built (${processed} entries, hashes cached)`)
+      processed++
+      if (processed % 50_000 === 0) {
+        log.debug(`chain index ${processed}/${headers.length}`)
+        if (backfill.length > 0) {
+          await this.chainStore.writeBackfillHashes(backfill)
+          backfill = []
+        }
+        await new Promise(resolve => setImmediate(resolve))
+      }
     }
+    if (backfill.length > 0) await this.chainStore.writeBackfillHashes(backfill)
+    log.info(`chain index built (${processed} entries, hashes cached)`)
+  }
 
-    // Tip not in chain.db (HeaderSync starts WITH it, persists only after).
-    if (!this.blockHashIndex.has(this.chainTipHeight)) {
-      this.setHashIndex(this.chainTipHeight, this.chainTipWire)
+  private requestCacheRows(floor: number, upper = this.chainTipHeight): void {
+    const target = Math.min(Math.max(0, floor), this.chainTipHeight)
+    if (target >= this.cacheFloor) return
+    const boundedUpper = Math.min(upper, this.chainTipHeight)
+    if (this.rangeLoadRunning) {
+      this.queuedCacheFloor = Math.min(this.queuedCacheFloor ?? target, target)
+      this.queuedCacheUpper = Math.min(this.queuedCacheUpper ?? boundedUpper, boundedUpper)
+      return
     }
+    const to = Math.min(this.cacheFloor - 1, boundedUpper)
+    if (target > to) return
+    const previousFloor = this.cacheFloor
+    this.cacheFloor = target
+    this.rangeLoadRunning = true
+    this.loadCacheRange(target, to).then(() => {
+      this.dropDivergentFilterHeaders()
+    }).catch(err => {
+      log.error('failed to load cached chain range:', err)
+      this.reportError(formatChainDbError(err), false)
+      this.cacheFloor = previousFloor
+    }).finally(() => {
+      this.rangeLoadRunning = false
+      const nextFloor = this.queuedCacheFloor
+      const nextUpper = this.queuedCacheUpper ?? this.chainTipHeight
+      this.queuedCacheFloor = null
+      this.queuedCacheUpper = null
+      if (nextFloor != null && nextFloor < this.cacheFloor) {
+        this.requestCacheRows(nextFloor, nextUpper)
+      } else {
+        this.resumeScan()
+      }
+    })
   }
 
   // ── peer event handlers ───────────────────────────────────────────────────
@@ -533,6 +597,14 @@ export class CFilterSyncWorker extends Worker {
     this.leader = fromPeer
 
     // Cross-validate cached filter headers against checkpoints.
+    this.dropDivergentFilterHeaders()
+
+    this.anchorWalk(Math.max(this.birthdayHeight, this.cfilter.cursor))
+    log.info(`received ${headers.length} checkpoints; anchor at h=${this.anchorHeight}; cached headers=${this.heightToFilterHeader.size}`)
+    this.walkCFHeadersNext()
+  }
+
+  private dropDivergentFilterHeaders(): void {
     let firstBadCheckpoint = Infinity
     for (const [ckptHeight, ckptHeader] of this.checkpoints.entries()) {
       const cached = this.heightToFilterHeader.get(ckptHeight)
@@ -540,18 +612,13 @@ export class CFilterSyncWorker extends Worker {
         firstBadCheckpoint = Math.min(firstBadCheckpoint, ckptHeight)
       }
     }
-    if (firstBadCheckpoint !== Infinity) {
-      log.warn(`cached filter headers diverge from checkpoint at h=${firstBadCheckpoint} — dropping cache from there`)
-      this.heightToFilterHeader.deleteFrom(firstBadCheckpoint)
-      this.chainStore.deleteFilterHeadersFrom(firstBadCheckpoint).catch(err => {
-        log.error('failed to drop stale filter headers:', err)
-        this.reportError(formatChainDbError(err), false)
-      })
-    }
-
-    this.anchorWalk(Math.max(this.birthdayHeight, this.cfilter.cursor))
-    log.info(`received ${headers.length} checkpoints; anchor at h=${this.anchorHeight}; cached headers=${this.heightToFilterHeader.size}`)
-    this.walkCFHeadersNext()
+    if (firstBadCheckpoint === Infinity) return
+    log.warn(`cached filter headers diverge from checkpoint at h=${firstBadCheckpoint} — dropping cache from there`)
+    this.heightToFilterHeader.deleteFrom(firstBadCheckpoint)
+    this.chainStore.deleteFilterHeadersFrom(firstBadCheckpoint).catch(err => {
+      log.error('failed to drop stale filter headers:', err)
+      this.reportError(formatChainDbError(err), false)
+    })
   }
 
   // Starts the filter-header walk at the checkpoint below `start`, the lowest
@@ -573,7 +640,7 @@ export class CFilterSyncWorker extends Worker {
     if (this.stopped) return
     // A rewind drops filter headers above the fork through a write we have not
     // awaited, so headers derived now could be persisted and then deleted.
-    if (this.awaitingReseed) return
+    if (this.awaitingReseed || this.rangeLoadRunning) return
     // Past the initial walk this runs on every tip extension, where the scan
     // owns the phase and the completion branch has already fired.
     const followingTip = this.phase === 'cfilters' || this.phase === 'synced'
@@ -633,7 +700,7 @@ export class CFilterSyncWorker extends Worker {
   private dispatchCFHeaders(entry: PendingCFHeaders): void {
     const stopHashWire = this.blockHashIndex.get(entry.stopHeight)
     if (!stopHashWire) return
-    const picks = this.rotation.pick(CFHEADERS_RACE_PEERS, entry.triedPeers)
+    const picks = this.rotation.pickDistributed(CFHEADERS_RACE_PEERS, entry.triedPeers)
     const msg = this.M.GetCFHeaders({filterType: FILTER_TYPE, startHeight: entry.startHeight, stopHash: stopHashWire})
     entry.inflightPeers.clear()
     for (const p of picks) {
@@ -748,7 +815,13 @@ export class CFilterSyncWorker extends Worker {
 
   // False when there was nobody to ask: with no +CF peer the request is never sent.
   private dispatchCFilterBatch(batch: CFilterBatch): boolean {
-    const picks = this.rotation.pick(CFILTER_BATCH_PEERS, batch.triedPeers)
+    const picks = this.rotation.pickDistributed(CFILTER_BATCH_PEERS, batch.triedPeers)
+    const leader = this.leader
+    if (leader != null && this.peerPool.filterCapablePeers.has(leader) &&
+      !batch.triedPeers.has(leader) && !picks.includes(leader)) {
+      if (picks.length >= CFILTER_BATCH_PEERS) picks[picks.length - 1] = leader
+      else picks.push(leader)
+    }
     if (picks.length === 0) return false
     // Rebuilt rather than carried: a height the chain index gained since the
     // batch was built is only resolvable once its hash is registered, and a
@@ -833,7 +906,7 @@ export class CFilterSyncWorker extends Worker {
   }
 
   private pumpCFilters(): void {
-    if (this.stopped || this.gapPausedAt != null || this.awaitingReseed) return
+    if (this.stopped || this.gapPausedAt != null || this.awaitingReseed || this.rangeLoadRunning) return
     const effectiveTip = this.effectiveScanTipHeight()
     while (this.cfilter.cursor <= effectiveTip && this.cfilter.inflightBatches.size < MAX_INFLIGHT_BATCHES) {
       const startHeight = this.cfilter.cursor
@@ -929,7 +1002,7 @@ export class CFilterSyncWorker extends Worker {
   }
 
   private maybeDrainAndFinish(): void {
-    if (this.phase !== 'cfilters') return
+    if (this.phase !== 'cfilters' || this.rangeLoadRunning) return
 
     try {
       if (!this.drainMatched()) return
@@ -1007,6 +1080,7 @@ export class CFilterSyncWorker extends Worker {
     owner.hashToHeight.delete(hashKey)
     owner.stalls = 0
     this.rotation.markResponsive(fromPeer)
+    this.leader = fromPeer
 
     if (this.filterMatcher().matchBlock(filter, blockHashWire)) {
       log.debug(`match h=${height} block=${wireToDisplayHex(blockHashWire).slice(0, 16)}…`)

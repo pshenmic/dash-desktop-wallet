@@ -7,15 +7,28 @@ import {Logger} from '../../utils/logger'
 const log = new Logger('discovery')
 
 export class SelectWallet {
+  private walletService: WalletService
+  private discovery: CoreDiscoveryService
+  private masternodes: MasternodeService
+  private startWalletSession?: () => boolean
+
   constructor(
-    private readonly walletService: WalletService,
-    private readonly discovery: CoreDiscoveryService,
-    private readonly masternodes: MasternodeService,
-  ) {}
+    walletService: WalletService,
+    discovery: CoreDiscoveryService,
+    masternodes: MasternodeService,
+    startWalletSession?: () => boolean,
+  ) {
+    this.walletService = walletService
+    this.discovery = discovery
+    this.masternodes = masternodes
+    this.startWalletSession = startWalletSession
+  }
 
   handle = async (_event: IpcMainInvokeEvent, walletId: string): Promise<void> => {
     await this.walletService.setSelectedWallet(walletId)
 
+    // A newly started session runs discovery itself, after DashPay requests.
+    if (this.startWalletSession?.() === true) return
     void this.rediscover(walletId)
   }
 
