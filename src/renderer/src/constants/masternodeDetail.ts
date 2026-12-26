@@ -21,6 +21,8 @@ export const NODE_HISTORY_PERIOD_OPTIONS: SegmentOption<NodeHistoryPeriod>[] = [
   { value: 'all', label: 'All' },
 ]
 
+export const NODE_HISTORY_PAGE_SIZE = 20
+
 export const NODE_HISTORY_FILTERS: readonly NodeHistoryFilter[] = ['all', 'payouts', 'lifecycle']
 
 export const NODE_HISTORY_FILTER_LABELS: Record<NodeHistoryFilter, string> = {

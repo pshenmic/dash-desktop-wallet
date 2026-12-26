@@ -1,7 +1,18 @@
-import { describe, expect, it } from 'vitest'
+import { ThemeProvider } from 'dash-ui-kit/react'
+import React from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it, vi } from 'vitest'
 import type { MasternodeDto, MasternodeHistoryDto, MasternodeStatsDto, OwnedMasternodeShareDto } from '@renderer/api/types'
 import { DUFFS_PER_DASH } from '@renderer/constants/balance'
-import { NODE_HISTORY_BADGE_CLASSES, NODE_KPI_COPY, SECONDS_PER_DAY } from '@renderer/constants/masternodeDetail'
+import { NODE_HISTORY_BADGE_CLASSES, NODE_HISTORY_PAGE_SIZE, NODE_KPI_COPY, SECONDS_PER_DAY } from '@renderer/constants/masternodeDetail'
+import { windowList } from '@renderer/utils/listWindow'
+
+vi.mock('@renderer/hooks/useBalanceVisibility', () => ({
+  useBalanceVisibility: () => ({ isBalanceVisible: true }),
+}))
+vi.stubGlobal('React', React)
+
+import NodeHistorySection from '@renderer/components/pages/masternodes/nodes/detail/NodeHistorySection'
 import {
   buildCumulativeYieldData,
   buildPayoutChartData,
@@ -371,5 +382,70 @@ describe('KPI and key helpers', () => {
     expect(scale.min).toBe(0n)
     expect(scale.max).toBe(DUFFS_PER_DASH)
     expect(scale.ticks.at(-1)).toBe(0n)
+  })
+})
+
+describe('NodeHistorySection progressive loading', () => {
+  const makeLargeHistory = (count: number): MasternodeHistoryDto => ({
+    proTxHash: 'a'.repeat(64),
+    payouts: Array.from({ length: count }, (_, idx) => {
+      const hexIndex = idx.toString(16).padStart(4, '0')
+      return {
+        txid: `${hexIndex}${'e'.repeat(60)}`,
+        blockHeight: 1000 + idx,
+        time: 1_750_000_000 + idx * 600,
+        amountDuffs: dash(1),
+      }
+    }),
+    providerTransactions: [
+      {
+        txid: `${'f'.repeat(60)}0001`,
+        type: 'PROVIDER_REGISTRATION',
+        blockHeight: 900,
+        time: 1_749_900_000,
+      },
+    ],
+  })
+
+  it('windows combined history items using NODE_HISTORY_PAGE_SIZE', () => {
+    const history = makeLargeHistory(NODE_HISTORY_PAGE_SIZE + 5)
+    const combined = combineNodeHistoryItems(history)
+    expect(NODE_HISTORY_PAGE_SIZE).toBe(20)
+    expect(combined).toHaveLength(NODE_HISTORY_PAGE_SIZE + 6)
+
+    const page1 = windowList(combined, NODE_HISTORY_PAGE_SIZE)
+    expect(page1.items).toHaveLength(NODE_HISTORY_PAGE_SIZE)
+    expect(page1.hasMore).toBe(true)
+    expect(page1.remaining).toBe(6)
+
+    const page2 = windowList(combined, NODE_HISTORY_PAGE_SIZE * 2)
+    expect(page2.items).toHaveLength(NODE_HISTORY_PAGE_SIZE + 6)
+    expect(page2.hasMore).toBe(false)
+    expect(page2.remaining).toBe(0)
+
+    const filteredLifecycle = filterNodeHistoryItems(combined, 'lifecycle')
+    const lifecycleWindow = windowList(filteredLifecycle, NODE_HISTORY_PAGE_SIZE)
+    expect(lifecycleWindow.items).toHaveLength(1)
+    expect(lifecycleWindow.hasMore).toBe(false)
+  })
+
+  it('renders only the first NODE_HISTORY_PAGE_SIZE rows, Show more button, and full untruncated txids', () => {
+    const history = makeLargeHistory(NODE_HISTORY_PAGE_SIZE + 5)
+    const combined = combineNodeHistoryItems(history)
+    const markup = renderToStaticMarkup(
+      React.createElement(ThemeProvider, {
+        initialTheme: 'dark',
+        children: React.createElement(NodeHistorySection, {
+          history,
+          loading: false,
+          network: 'testnet',
+        }),
+      }),
+    )
+
+    expect(markup).toContain(combined[0].txid)
+    expect(markup).toContain(combined[NODE_HISTORY_PAGE_SIZE - 1].txid)
+    expect(markup).not.toContain(combined[NODE_HISTORY_PAGE_SIZE].txid)
+    expect(markup).toContain('Show more · 6')
   })
 })

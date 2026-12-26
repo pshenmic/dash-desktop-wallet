@@ -550,7 +550,7 @@ export default function NodeDetail({ walletId, proTxHash, onBack }: NodeDetailPr
           </div>
         </div>
         {shared && <NodeSharesCard node={node} walletAddresses={walletAddresses} />}
-        <NodeHistorySection history={history} loading={historyLoading} network={network ?? undefined} />
+        <NodeHistorySection key={node.proTxHash} history={history} loading={historyLoading} network={network ?? undefined} />
       </div>
 
       {activeModal === MasternodeDetailModal.UpdateRegistrar && (

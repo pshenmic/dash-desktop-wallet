@@ -6,21 +6,24 @@ import CopyButton from '@renderer/components/ui/CopyButton'
 import DashBigNumber from '@renderer/components/ui/DashBigNumber'
 import SegmentedControl from '@renderer/components/ui/SegmentedControl'
 import SensitiveValue from '@renderer/components/ui/SensitiveValue'
+import ShowMoreButton from '@renderer/components/ui/ShowMoreButton'
 import ListSkeleton from '@renderer/components/ui/Skeleton'
 import { ADDRESS_ROW_EXPLORER_LABEL, ADDRESS_ROW_ICON_BUTTON_CLASS } from '@renderer/constants/addressRow'
 import { DASH_UNIT } from '@renderer/constants/balance'
 import { ANALYTICS_PLACEHOLDER } from '@renderer/constants/dashboardAnalytics'
 import { LIST_ROW_CLASS } from '@renderer/constants/listToolbar'
-import { NODE_HISTORY_COPY } from '@renderer/constants/masternodeDetail'
+import { NODE_HISTORY_COPY, NODE_HISTORY_PAGE_SIZE } from '@renderer/constants/masternodeDetail'
 import { MASTERNODE_LIST_COPY, MASTERNODE_META_SEPARATOR } from '@renderer/constants/masternodeNodes'
 import { UNIX_SECOND_MS } from '@renderer/constants/masternodes'
 import { ICON_CHIP, SURFACE_PANEL } from '@renderer/constants/surfaces'
 import { SegmentedControlAppearance } from '@renderer/enums/SegmentedControlAppearance'
 import { useBalanceVisibility } from '@renderer/hooks/useBalanceVisibility'
+import { useScrollEndSentinel } from '@renderer/hooks/useScrollEndSentinel'
 import type { NodeHistoryFilter, NodeHistorySectionProps } from '@renderer/types/MasternodeDetail'
 import { davToDash } from '@renderer/utils/balance'
 import { formatTimestamp } from '@renderer/utils/date'
 import { openExternal, transactionUrl } from '@renderer/utils/explorer'
+import { windowList } from '@renderer/utils/listWindow'
 import {
   combineNodeHistoryItems,
   filterNodeHistoryItems,
@@ -33,10 +36,20 @@ export default function NodeHistorySection({ history, loading, network }: NodeHi
   const { isBalanceVisible } = useBalanceVisibility()
   const hidden = !isBalanceVisible
   const [filter, setFilter] = useState<NodeHistoryFilter>('all')
+  const [visibleCount, setVisibleCount] = useState(NODE_HISTORY_PAGE_SIZE)
 
   const combined = useMemo(() => combineNodeHistoryItems(history), [history])
   const filterOptions = useMemo(() => nodeHistoryFilterOptions(combined), [combined])
-  const visibleItems = useMemo(() => filterNodeHistoryItems(combined, filter), [combined, filter])
+  const filteredItems = useMemo(() => filterNodeHistoryItems(combined, filter), [combined, filter])
+  const view = useMemo(() => windowList(filteredItems, visibleCount), [filteredItems, visibleCount])
+  const showMore = (): void => setVisibleCount(count => count + NODE_HISTORY_PAGE_SIZE)
+  const showMoreVisible = history !== null && view.hasMore
+  const sentinelRef = useScrollEndSentinel(showMoreVisible, showMore, visibleCount)
+
+  const changeFilter = (next: NodeHistoryFilter): void => {
+    setFilter(next)
+    setVisibleCount(NODE_HISTORY_PAGE_SIZE)
+  }
 
   const emptyMessage = filter === 'payouts'
     ? NODE_HISTORY_COPY.emptyPayouts
@@ -57,7 +70,7 @@ export default function NodeHistorySection({ history, loading, network }: NodeHi
           <SegmentedControl
             options={filterOptions}
             value={filter}
-            onChange={setFilter}
+            onChange={changeFilter}
             appearance={SegmentedControlAppearance.Boxed}
             ariaLabel={NODE_HISTORY_COPY.filterAriaLabel}
           />
@@ -72,7 +85,7 @@ export default function NodeHistorySection({ history, loading, network }: NodeHi
             {NODE_HISTORY_COPY.historyUnavailable}
           </Text>
         </div>
-      ) : visibleItems.length === 0 ? (
+      ) : filteredItems.length === 0 ? (
         <div className={`${ANALYTICS_PLACEHOLDER} py-8`}>
           <Text size={12} weight={'medium'} color={'brand'} opacity={50}>
             {emptyMessage}
@@ -80,7 +93,7 @@ export default function NodeHistorySection({ history, loading, network }: NodeHi
         </div>
       ) : (
         <div className={'flex flex-col gap-1.5'}>
-          {visibleItems.map((item) => {
+          {view.items.map((item) => {
             const date = item.time > 0 ? new Date(item.time * UNIX_SECOND_MS) : null
             const meta = [
               date != null ? formatTimestamp(date) : null,
@@ -139,6 +152,9 @@ export default function NodeHistorySection({ history, loading, network }: NodeHi
             )
           })}
         </div>
+      )}
+      {showMoreVisible && (
+        <ShowMoreButton ref={sentinelRef} remaining={view.remaining} onClick={showMore} />
       )}
     </section>
   )
