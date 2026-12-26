@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { Button, KeyIcon } from '@renderer/components/dash-ui-kit-extended'
+import { Button, KeyIcon, PlusIcon } from '@renderer/components/dash-ui-kit-extended'
 import Alert from '@renderer/components/ui/Alert'
 import PageHeader from '@renderer/components/ui/PageHeader'
 import PageTabs from '@renderer/components/ui/PageTabs'
@@ -11,25 +11,41 @@ import {
   MASTERNODES_PAGE_SIZE,
   MASTERNODES_TAB_LABELS,
 } from '@renderer/constants/masternodes'
-import { PAGE_HEADERS } from '@renderer/constants/pageHeaders'
+import { MASTERNODE_STATS_OVERVIEW_COPY } from '@renderer/constants/masternodeStats'
+import {
+  PAGE_HEADER_PRIMARY_BUTTON_CLASS,
+  PAGE_HEADER_SECONDARY_BUTTON_CLASS,
+  PAGE_HEADERS,
+} from '@renderer/constants/pageHeaders'
+import { SCROLL_CONTAINER_ID } from '@renderer/constants/scrollIndicator'
 import { SURFACE_PANEL } from '@renderer/constants/surfaces'
 import { useAuth } from '@renderer/contexts/AuthContext'
 import { AlertTone } from '@renderer/enums/AlertTone'
 import { MasternodesTab } from '@renderer/enums/Masternodes'
-import { prefetchAddresses } from '@renderer/hooks/useAdresses'
+import { prefetchAddresses, useWalletAddressSet } from '@renderer/hooks/useAdresses'
 import { useDetailScrollRestore } from '@renderer/hooks/useDetailScrollRestore'
-import { useUnmatchedImportedMasternodeKeys } from '@renderer/hooks/useMasternodes'
+import { useImportedMasternodeKeys, useMasternodes, useUnmatchedImportedMasternodeKeys } from '@renderer/hooks/useMasternodes'
 import { prefetchReceiveRequests } from '@renderer/hooks/useReceiveRequests'
 import type { MasternodesNavigationState } from '@renderer/types/MasternodeNodes'
 import type { MasternodesPageProps } from '@renderer/types/MasternodeScreens'
-import { unmatchedImportedKeysTitle } from '@renderer/utils/masternodeNodes'
+import type { PageTabItem } from '@renderer/types/PageTabs'
+import {
+  formatStakeDashLabel,
+  nodeImportedKeys,
+  sharedMasternodes,
+  soloMasternodes,
+  unmatchedImportedKeysTitle,
+} from '@renderer/utils/masternodeNodes'
 import { getOrCreateRegisterWizardState, setRegisterWizardActive } from '@renderer/utils/masternodeRegistrationDraft'
-import { enumParam, withParams } from '@renderer/utils/searchParams'
+import { resolveMasternodesViewFlags, summarizeWalletMasternodes } from '@renderer/utils/masternodeStatsView'
+import { withParams } from '@renderer/utils/searchParams'
 import ManageMasternodeKeysModal from './nodes/ManageMasternodeKeysModal'
 import NodeDetail from './nodes/NodeDetail'
 import NodesTab from './nodes/NodesTab'
 import RegisterMasternodeWizard from './nodes/RegisterMasternodeWizard'
+import RemoveImportedKeysModal from './nodes/RemoveImportedKeysModal'
 import UnmatchedImportedKeysModal from './nodes/UnmatchedImportedKeysModal'
+import MasternodesOverview from './overview/MasternodesOverview'
 import ParticipateSharedWizard from './shared/ParticipateSharedWizard'
 import SharedTab from './shared/SharedTab'
 
@@ -45,18 +61,53 @@ export default function MasternodesPage({ walletId }: MasternodesPageProps): Rea
   const [sharedVisibleCount, setSharedVisibleCount] = useState(MASTERNODES_PAGE_SIZE)
   const [keysOpen, setKeysOpen] = useState(false)
   const [unmatchedOpen, setUnmatchedOpen] = useState(false)
+  const [removeKeysProTxHash, setRemoveKeysProTxHash] = useState<string | null>(null)
+  const listPanelRef = useRef<HTMLDivElement>(null)
+  const { nodes } = useMasternodes(walletId)
+  const { importedKeys } = useImportedMasternodeKeys(walletId)
+  const walletAddresses = useWalletAddressSet(walletId)
   const { unmatchedKeys } = useUnmatchedImportedMasternodeKeys(walletId)
-  const tab = enumParam(MasternodesTab, searchParams.get(MASTERNODE_PARAMS.tab), MasternodesTab.Nodes)
   const detail = searchParams.get(MASTERNODE_PARAMS.node)
   const persistedWizard = getOrCreateRegisterWizardState(walletId, network ?? null)
-  const registering = tab === MasternodesTab.Nodes
-    && detail == null
-    && (searchParams.get(MASTERNODE_PARAMS.register) === '1'
-      || (searchParams.get(MASTERNODE_PARAMS.tab) == null && persistedWizard.active))
-  const participating = tab === MasternodesTab.Shared
-    && detail == null
-    && searchParams.get(MASTERNODE_PARAMS.participate) === '1'
+  const { tab, registering, participating } = resolveMasternodesViewFlags({
+    detailParam: detail,
+    tabParam: searchParams.get(MASTERNODE_PARAMS.tab),
+    registerParam: searchParams.get(MASTERNODE_PARAMS.register),
+    participateParam: searchParams.get(MASTERNODE_PARAMS.participate),
+    persistedWizardActive: persistedWizard.active,
+  })
   const saveListScroll = useDetailScrollRestore(detail ?? (registering ? 'register' : participating ? 'participate' : null))
+
+  const soloNodes = useMemo(() => soloMasternodes(nodes), [nodes])
+  const sharedNodes = useMemo(() => sharedMasternodes(nodes), [nodes])
+  const summary = useMemo(
+    () => summarizeWalletMasternodes(nodes, walletAddresses),
+    [nodes, walletAddresses],
+  )
+  const isSharedTab = tab === MasternodesTab.Shared
+  const isOverviewTab = tab === MasternodesTab.Overview
+  const trailingIsTracked = isOverviewTab
+    ? summary.isWatchOnlyPortfolio
+    : isSharedTab
+      ? summary.sharedStakeDuffs === 0n && summary.trackedSharedStakeDuffs > 0n
+      : summary.soloStakeDuffs === 0n && summary.trackedSoloStakeDuffs > 0n
+  const trailingStakeDuffs = isOverviewTab
+    ? summary.effectiveStakeDuffs
+    : isSharedTab
+      ? (trailingIsTracked ? summary.trackedSharedStakeDuffs : summary.sharedStakeDuffs)
+      : (trailingIsTracked ? summary.trackedSoloStakeDuffs : summary.soloStakeDuffs)
+  const trailingStakeLabel = trailingIsTracked
+    ? MASTERNODE_STATS_OVERVIEW_COPY.trackedStakePillLabel
+    : MASTERNODES_HEADER_COPY.totalStakeLabel
+
+  const removeKeysNode = useMemo(
+    () => (removeKeysProTxHash == null ? null : nodes.find(node => node.proTxHash === removeKeysProTxHash) ?? null),
+    [nodes, removeKeysProTxHash],
+  )
+  const removeKeysMatched = useMemo(
+    () => (removeKeysNode == null ? [] : nodeImportedKeys(removeKeysNode, importedKeys)),
+    [importedKeys, removeKeysNode],
+  )
 
   useEffect(() => {
     setNodeQuery('')
@@ -65,6 +116,7 @@ export default function MasternodesPage({ walletId }: MasternodesPageProps): Rea
     setSharedVisibleCount(MASTERNODES_PAGE_SIZE)
     setKeysOpen(false)
     setUnmatchedOpen(false)
+    setRemoveKeysProTxHash(null)
     prefetchAddresses(walletId).catch(() => {})
     prefetchReceiveRequests(walletId).catch(() => {})
   }, [walletId])
@@ -79,11 +131,20 @@ export default function MasternodesPage({ walletId }: MasternodesPageProps): Rea
     setNodeVisibleCount(MASTERNODES_PAGE_SIZE)
     setSharedVisibleCount(MASTERNODES_PAGE_SIZE)
     setSearchParams(prev => withParams(prev, {
-      [MASTERNODE_PARAMS.tab]: next === MasternodesTab.Nodes ? null : next,
+      [MASTERNODE_PARAMS.tab]: next === MasternodesTab.Overview ? null : next,
       [MASTERNODE_PARAMS.node]: null,
       [MASTERNODE_PARAMS.register]: null,
       [MASTERNODE_PARAMS.participate]: null,
     }), { replace: true })
+  }
+
+  const selectTabFromOverview = (next: MasternodesTab): void => {
+    selectTab(next)
+    const panel = listPanelRef.current
+    const container = document.getElementById(SCROLL_CONTAINER_ID)
+    if (panel != null && container != null && panel.getBoundingClientRect().top < container.getBoundingClientRect().top) {
+      panel.scrollIntoView({ block: 'start' })
+    }
   }
 
   const openDetail = (value: string): void => {
@@ -109,7 +170,6 @@ export default function MasternodesPage({ walletId }: MasternodesPageProps): Rea
     setRegisterWizardActive(walletId, network ?? null, true)
     const state: MasternodesNavigationState = { fromList: true }
     setSearchParams(prev => withParams(prev, {
-      [MASTERNODE_PARAMS.tab]: null,
       [MASTERNODE_PARAMS.node]: null,
       [MASTERNODE_PARAMS.participate]: null,
       [MASTERNODE_PARAMS.register]: '1',
@@ -147,16 +207,30 @@ export default function MasternodesPage({ walletId }: MasternodesPageProps): Rea
   const openNodeFromRegister = (proTxHash: string): void => {
     setRegisterWizardActive(walletId, network ?? null, false)
     setSearchParams(prev => withParams(prev, {
-      [MASTERNODE_PARAMS.tab]: null,
       [MASTERNODE_PARAMS.register]: null,
       [MASTERNODE_PARAMS.node]: proTxHash,
     }), { replace: true })
   }
 
-  const items = [
+  const tabItems: PageTabItem[] = [
+    {
+      value: MasternodesTab.Overview,
+      label: MASTERNODES_TAB_LABELS[MasternodesTab.Overview],
+      content: (
+        <MasternodesOverview
+          walletId={walletId}
+          onRegister={openRegister}
+          onParticipate={openParticipate}
+          onImport={() => setKeysOpen(true)}
+          onSelectTab={selectTabFromOverview}
+          onOpenNode={openDetail}
+        />
+      ),
+    },
     {
       value: MasternodesTab.Nodes,
       label: MASTERNODES_TAB_LABELS[MasternodesTab.Nodes],
+      count: soloNodes.length,
       content: (
         <NodesTab
           walletId={walletId}
@@ -165,12 +239,16 @@ export default function MasternodesPage({ walletId }: MasternodesPageProps): Rea
           visibleCount={nodeVisibleCount}
           onShowMore={() => setNodeVisibleCount(count => count + MASTERNODES_PAGE_SIZE)}
           onOpenNode={openDetail}
+          onImport={() => setKeysOpen(true)}
+          onPrimaryAction={openRegister}
+          onRemoveImportedKeys={setRemoveKeysProTxHash}
         />
       ),
     },
     {
       value: MasternodesTab.Shared,
       label: MASTERNODES_TAB_LABELS[MasternodesTab.Shared],
+      count: sharedNodes.length,
       content: (
         <SharedTab
           walletId={walletId}
@@ -179,6 +257,9 @@ export default function MasternodesPage({ walletId }: MasternodesPageProps): Rea
           visibleCount={sharedVisibleCount}
           onShowMore={() => setSharedVisibleCount(count => count + MASTERNODES_PAGE_SIZE)}
           onOpenNode={openDetail}
+          onImport={() => setKeysOpen(true)}
+          onPrimaryAction={openParticipate}
+          onRemoveImportedKeys={setRemoveKeysProTxHash}
         />
       ),
     },
@@ -207,28 +288,25 @@ export default function MasternodesPage({ walletId }: MasternodesPageProps): Rea
           <>
             <PageHeader
               title={PAGE_HEADERS.masternodes.title}
-              subtitle={PAGE_HEADERS.masternodes.subtitle}
+              subtitle={MASTERNODES_HEADER_COPY.subtitle}
               actions={(
-                <div className={'flex flex-wrap items-center gap-2'}>
-                  <Button
+                <div className={'flex items-center gap-2'}>
+                  <button
                     type={'button'}
-                    size={'compact'}
-                    colorScheme={'primary-light'}
                     onClick={() => setKeysOpen(true)}
-                    className={'inline-flex items-center gap-1.5 rounded-[.75rem]'}
+                    className={PAGE_HEADER_SECONDARY_BUTTON_CLASS}
                   >
                     <KeyIcon size={12} color={'currentColor'} />
                     {MASTERNODES_HEADER_COPY.importButton}
-                  </Button>
-                  <Button
+                  </button>
+                  <button
                     type={'button'}
-                    size={'compact'}
-                    colorScheme={'primary'}
-                    onClick={tab === MasternodesTab.Shared ? openParticipate : openRegister}
-                    className={'rounded-[.75rem]'}
+                    onClick={isSharedTab ? openParticipate : openRegister}
+                    className={PAGE_HEADER_PRIMARY_BUTTON_CLASS}
                   >
-                    {tab === MasternodesTab.Shared ? MASTERNODES_HEADER_COPY.participateButton : MASTERNODES_HEADER_COPY.registerButton}
-                  </Button>
+                    <PlusIcon size={10} color={'currentColor'} />
+                    {isSharedTab ? MASTERNODES_HEADER_COPY.participateButton : MASTERNODES_HEADER_COPY.registerButton}
+                  </button>
                 </div>
               )}
             />
@@ -252,11 +330,21 @@ export default function MasternodesPage({ walletId }: MasternodesPageProps): Rea
                 )}
               />
             )}
-            <div className={`relative ${SURFACE_PANEL}`}>
+            <div ref={listPanelRef} className={`relative ${SURFACE_PANEL}`}>
               <PageTabs
-                items={items}
+                items={tabItems}
                 value={tab}
-                onValueChange={value => selectTab(enumParam(MasternodesTab, value, MasternodesTab.Nodes))}
+                onValueChange={next => selectTab(next as MasternodesTab)}
+                trailing={(
+                  <div className={'inline-flex items-center gap-1.5 rounded-lg bg-dash-primary-dark-blue/4 px-3 py-1 text-xs whitespace-nowrap dark:bg-white/6'}>
+                    <span className={'font-medium text-dash-primary-dark-blue/48 dark:text-white/48'}>
+                      {trailingStakeLabel}
+                    </span>
+                    <span className={'font-extrabold tabular-nums dash-text-default'}>
+                      {formatStakeDashLabel(trailingStakeDuffs)}
+                    </span>
+                  </div>
+                )}
               />
             </div>
           </>
@@ -269,6 +357,16 @@ export default function MasternodesPage({ walletId }: MasternodesPageProps): Rea
           unmatchedKeys={unmatchedKeys}
           open={unmatchedOpen}
           onClose={() => setUnmatchedOpen(false)}
+        />
+      )}
+      {removeKeysNode != null && removeKeysMatched.length > 0 && (
+        <RemoveImportedKeysModal
+          walletId={walletId}
+          node={removeKeysNode}
+          matchedKeys={removeKeysMatched}
+          open
+          onClose={() => setRemoveKeysProTxHash(null)}
+          onNodeRemoved={() => setRemoveKeysProTxHash(null)}
         />
       )}
     </div>

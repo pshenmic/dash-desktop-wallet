@@ -14,7 +14,7 @@ export default function AddressesPage(): React.JSX.Element {
   const [exportTarget, setExportTarget] = useState<ExportKeyTarget | null>(null)
 
   return (
-    <div className={"flex flex-col"}>
+    <div className={"relative flex flex-col pb-12"}>
       <div className={"px-12"}>
         <PageHeader title={title} subtitle={subtitle} />
       </div>

@@ -3,10 +3,10 @@ import { DateBlock } from 'dash-ui-kit/react'
 import { Text } from '@renderer/components/dash-ui-kit-extended'
 import { CloseIcon } from '@renderer/components/dash-ui-kit-extended/icons'
 import { transactionsPage } from '@renderer/constants'
-import { SEARCH_CLEAR_LABEL, TOOLBAR_SEARCH_CLASS } from '@renderer/constants/listToolbar'
+import { SEARCH_CLEAR_LABEL, TOOLBAR_FILTER_SEARCH_CLASS } from '@renderer/constants/listToolbar'
 import { DEFAULT_TX_FILTER } from '@renderer/constants/transactionFilters'
 import { PAGE_HEADERS } from '@renderer/constants/pageHeaders'
-import { CHIP_ACTION } from '@renderer/constants/surfaces'
+import { CHIP_ACTION, SURFACE_PANEL } from '@renderer/constants/surfaces'
 import TransactionCard from './TransactionCard'
 import TransactionsFilter from './TransactionsFilter'
 import PageHeader from '@renderer/components/ui/PageHeader'
@@ -60,44 +60,44 @@ export default function TransactionsList({
   return (
     <div className={'px-12 pb-8'}>
       <PageHeader title={PAGE_HEADERS.transactions.title} subtitle={PAGE_HEADERS.transactions.subtitle} />
-      <div className={'flex flex-col gap-6 p-[.9375rem] rounded-3xl dash-card-base shadow-[0_0_32px_0_rgba(12,28,51,0.08)]'}>
-        {(hasData || activeFilters.length > 0 || filter.search !== '') && (
-          <div className={'flex flex-wrap items-center justify-between gap-4'}>
-            <div className={'flex flex-wrap items-center gap-3'}>
-              <div className={'flex items-center gap-1.5'}>
-                <Text size={12} weight={'medium'} color={'brand'} opacity={40}>
-                  {filters.totals.received}:
-                </Text>
-                <Text size={12} weight={'medium'} color={'blue-mint'}>
-                  <SensitiveValue hidden={!isBalanceVisible} size={'compact'} tone={'accent'}>
-                    +{creditsToDash(totals.receivedCredits)} Dash
-                  </SensitiveValue>
-                </Text>
+      <div className={`flex flex-col gap-5 ${SURFACE_PANEL}`}>
+        <div className={'flex flex-wrap items-center justify-between gap-3'}>
+          <SearchField
+            ref={searchRef}
+            value={filter.search}
+            onChange={changeSearch}
+            placeholder={filters.search.placeholder}
+            ariaLabel={filters.search.label}
+            className={TOOLBAR_FILTER_SEARCH_CLASS}
+          />
+          <div className={'ml-auto flex shrink-0 flex-wrap items-center justify-end gap-3'}>
+            {(hasData || activeFilters.length > 0 || filter.search !== '') && (
+              <div className={'inline-flex min-h-8 flex-wrap items-center gap-3 rounded-xl bg-dash-primary-dark-blue/4 px-3 py-1.5 text-xs tabular-nums dark:bg-white/6'}>
+                <span className={'inline-flex items-center gap-1.5 whitespace-nowrap'}>
+                  <span className={'font-medium text-dash-primary-dark-blue/50 dark:text-white/50'}>
+                    {filters.totals.received}:
+                  </span>
+                  <span className={'font-bold text-dash-brand dark:text-dash-mint'}>
+                    <SensitiveValue hidden={!isBalanceVisible} size={'compact'} tone={'accent'}>
+                      +{creditsToDash(totals.receivedCredits)} Dash
+                    </SensitiveValue>
+                  </span>
+                </span>
+                <span className={'inline-flex items-center gap-1.5 whitespace-nowrap'}>
+                  <span className={'font-medium text-dash-primary-dark-blue/50 dark:text-white/50'}>
+                    {filters.totals.sent}:
+                  </span>
+                  <span className={'font-bold dash-text-default'}>
+                    <SensitiveValue hidden={!isBalanceVisible} size={'compact'}>
+                      -{creditsToDash(totals.sentCredits)} Dash
+                    </SensitiveValue>
+                  </span>
+                </span>
               </div>
-              <div className={'flex items-center gap-1.5'}>
-                <Text size={12} weight={'medium'} color={'brand'} opacity={40}>
-                  {filters.totals.sent}:
-                </Text>
-                <Text size={12} weight={'medium'} color={'brand'}>
-                  <SensitiveValue hidden={!isBalanceVisible} size={'compact'}>
-                    -{creditsToDash(totals.sentCredits)} Dash
-                  </SensitiveValue>
-                </Text>
-              </div>
-            </div>
-            <div className={'ml-auto flex min-w-[min(100%,20rem)] flex-1 items-center justify-end gap-3'}>
-              <SearchField
-                ref={searchRef}
-                value={filter.search}
-                onChange={changeSearch}
-                placeholder={filters.search.placeholder}
-                ariaLabel={filters.search.label}
-                className={TOOLBAR_SEARCH_CLASS}
-              />
-              <TransactionsFilter active={activeFilters.length > 0} filter={filter} onChange={onFilterChange} transactions={platform} />
-            </div>
+            )}
+            <TransactionsFilter active={activeFilters.length > 0} filter={filter} onChange={onFilterChange} transactions={platform} />
           </div>
-        )}
+        </div>
         {activeFilters.length > 0 && (
           <div aria-label={'Active transaction filters'} className={'flex flex-wrap items-center gap-2'}>
             {activeFilters.map(({ field, label }) => (

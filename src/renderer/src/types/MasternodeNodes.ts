@@ -1,11 +1,51 @@
 import type { ImportedMasternodeKeyDto, MasternodeDto, MasternodeKeyRole, MasternodeRegistrarUpdateDto, Network } from '@renderer/api/types'
 import type { AlertTone } from '@renderer/enums/AlertTone'
-import type { MasternodeViewMode, PayoutChoiceKind, RegistrarKeyChoiceKind } from '@renderer/enums/Masternodes'
+import type { MasternodesTab, MasternodeViewMode, NodeSegment, PayoutChoiceKind, RegistrarKeyChoiceKind } from '@renderer/enums/Masternodes'
 import type { PendingShareKeyTarget } from './MasternodeKeyDetection'
+import type { SegmentOption } from './SegmentedControl'
 
 export interface MasternodeViewSwitchProps {
   value: MasternodeViewMode
   onChange: (next: MasternodeViewMode) => void
+}
+
+export type MasternodeTypeFilter = 'all' | 'Regular' | 'Evo'
+
+export interface ServiceDisplayParts {
+  host: string
+  port: string | null
+  assigned: boolean
+}
+
+export interface NodeStakeDisplay {
+  percentLabel: string
+  amountLabel: string
+  ratio: number
+  isStake: boolean
+}
+
+export interface MasternodeFilterSectionProps<T extends string> {
+  label: string
+  options: SegmentOption<T>[]
+  selected: T
+  onSelect: (value: T) => void
+}
+
+export interface MasternodesFilterProps {
+  nodes: MasternodeDto[]
+  query: string
+  segment: NodeSegment
+  typeFilter: MasternodeTypeFilter
+  onSegmentChange: (segment: NodeSegment) => void
+  onTypeFilterChange: (type: MasternodeTypeFilter) => void
+  onClear: () => void
+}
+
+export interface MasternodesEmptyStateProps {
+  tab: MasternodesTab
+  description: string
+  onImport: () => void
+  onPrimaryAction: () => void
 }
 
 export type NodeRoleOrigin = 'wallet' | 'imported' | 'watch-only' | 'external'
@@ -36,11 +76,12 @@ export interface MasternodesNavigationState {
   fromList: boolean
 }
 
-export type MasternodeTypeIconSize = 'sm' | 'md'
+export type MasternodeTypeIconSize = 'sm' | 'row' | 'md' | 'xl'
 
 export interface MasternodeTypeIconProps {
   type: string
   size?: MasternodeTypeIconSize
+  active?: boolean
   className?: string
 }
 

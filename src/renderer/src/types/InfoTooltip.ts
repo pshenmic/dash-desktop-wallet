@@ -6,4 +6,5 @@ export interface InfoTooltipProps {
   side?: 'right' | 'top' | 'bottom'
   className?: string
   tooltipClassName?: string
+  icon?: ReactNode
 }

@@ -15,10 +15,11 @@ export default function PageHeader({
   className = '',
 }: PageHeaderProps): React.JSX.Element {
   const sub = onBack !== undefined
+  const isTextSubtitle = typeof subtitle === 'string' || (subtitle != null && isEmphasizedCopy(subtitle))
   return (
-    <header className={`mb-7 flex items-start justify-between gap-6 ${sub ? '' : 'pt-2'} ${className}`}>
+    <header className={`mb-7 flex items-start justify-between ${sub ? 'flex-wrap gap-x-4 gap-y-3' : 'gap-6 pt-2'} ${className}`}>
       <div className={`flex min-w-0 flex-col ${sub ? 'gap-2' : 'gap-3'}`}>
-        <div className={`flex items-center ${sub ? 'gap-4' : 'gap-3'}`}>
+        <div className={`flex items-center ${sub ? 'min-h-8 gap-3' : 'min-h-10 gap-3'}`}>
           {sub && (
             <button
               type={"button"}
@@ -31,7 +32,7 @@ export default function PageHeader({
             </button>
           )}
           {icon}
-          <div className={"flex min-w-0 flex-wrap items-center gap-3"}>
+          <div className={`flex min-w-0 flex-wrap items-center ${sub ? 'gap-2' : 'gap-3'}`}>
             <Text as={"h1"} reset size={sub ? 24 : 32} weight={"medium"} color={"brand"} className={"leading-[125%] tracking-[-0.03em]"}>
               <span id={id}>{title}</span>
             </Text>
@@ -39,9 +40,15 @@ export default function PageHeader({
           </div>
         </div>
         {subtitle && (
-          <Text as={"p"} reset size={12} weight={"medium"} color={"brand"} opacity={50} className={"max-w-152.5 leading-[120%]"}>
-            {isEmphasizedCopy(subtitle) ? <>{subtitle.lead}<strong>{subtitle.emphasis}</strong>{subtitle.tail}</> : subtitle}
-          </Text>
+          isTextSubtitle ? (
+            <Text as={"p"} reset size={12} weight={"medium"} color={"brand"} opacity={50} className={"max-w-152.5 leading-[120%]"}>
+              {isEmphasizedCopy(subtitle) ? <>{subtitle.lead}<strong>{subtitle.emphasis}</strong>{subtitle.tail}</> : subtitle}
+            </Text>
+          ) : (
+            <div className={"max-w-152.5 text-xs font-medium leading-[120%] text-dash-primary-dark-blue/50 dark:text-white/50"}>
+              {subtitle}
+            </div>
+          )
         )}
       </div>
       {actions && (

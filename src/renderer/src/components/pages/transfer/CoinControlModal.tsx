@@ -132,6 +132,9 @@ export default function CoinControlModal({
   if (!isOpen || operation == null) return null
 
   const funds = {coreAddresses, utxos, platformAddresses, shieldedNotes}
+  const coreLabelByAddress = new Map(
+    coreAddresses.map(entry => [entry.address, entry.label?.trim() || undefined]),
+  )
   const expandedDraft = expandAddressCoinControlSelection(draftSelection, funds, operation)
   const prunedCoreOutpoints = coreInventoryReady && expandedDraft.kind === 'coreOutpoints'
     ? pruneUnavailableCoreOutpoints(expandedDraft.outpoints, utxos)
@@ -389,6 +392,7 @@ export default function CoinControlModal({
                         <InputDetails
                           label={formatTimestamp(utxo.timestamp)}
                           address={utxo.address}
+                          addressBadge={coreLabelByAddress.get(utxo.address)}
                           outpoint={key}
                           dimmed={utxo.isLocked}
                           actions={<QrButton iconSize={12} onClick={() => setQrAddress(utxo.address)} ariaLabel={`Show QR code for ${utxo.address}`} className={'pointer-events-auto shrink-0 outline-none focus-visible:ring-2 focus-visible:ring-dash-brand dark:focus-visible:ring-dash-mint'} />}
@@ -531,13 +535,18 @@ function Empty({text}: CoinControlEmptyProps): React.JSX.Element {
   return <div className={SURFACE_SECTION}><Text size={12} weight={'medium'} color={'brand'} opacity={50}>{text}</Text></div>
 }
 
-function InputDetails({label, amount, address, outpoint, fiat, actions, lockAction, dimmed = false}: CoinControlInputDetailsProps): React.JSX.Element {
+function InputDetails({label, amount, address, addressBadge, outpoint, fiat, actions, lockAction, dimmed = false}: CoinControlInputDetailsProps & { addressBadge?: string }): React.JSX.Element {
   const dim = dimmed ? 'opacity-40' : ''
   return (
     <div className={'min-w-0 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 text-left'}>
       <div className={`flex min-w-0 flex-col gap-0.5 ${label ? 'row-span-2' : ''}`}>
-        <div className={'flex min-w-0 items-center gap-[.3125rem]'}>
+        <div className={'flex min-w-0 flex-wrap items-center gap-[.3125rem]'}>
           <HighlightedIdentifier className={`${ADDRESS_ROW_IDENTIFIER_CLASS} ${dim}`}>{address}</HighlightedIdentifier>
+          {addressBadge && (
+            <span className={`inline-flex shrink-0 items-center rounded-md dash-block-accent-12 px-1.5 py-0.5 text-[.625rem] leading-none font-medium dash-text-primary ${dim}`}>
+              {addressBadge}
+            </span>
+          )}
           <span title={'Copy address'} className={`pointer-events-auto shrink-0 ${dim}`}><CopyButton text={address} /></span>
           {actions && <span className={`pointer-events-auto shrink-0 flex items-center gap-[.3125rem] ${dim}`}>{actions}</span>}
           {lockAction}

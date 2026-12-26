@@ -2,6 +2,7 @@ import { HighlightedIdentifier, Text, Tooltip } from '@renderer/components/dash-
 import CustomBadge from '@renderer/components/ui/CustomBadge'
 import IdentityAvatar from '@renderer/components/ui/IdentityAvatar'
 import { CONTACT_IDENTIFIER_CLASS } from '@renderer/constants/addressField'
+import { ADDRESS_ROW_SECONDARY_IDENTIFIER_CLASS } from '@renderer/constants/addressRow'
 import {
   ADD_CONTACT_CHIP_CLASS,
   ADD_CONTACT_COPY,
@@ -63,9 +64,9 @@ export default function SearchResultRow({
           {row.extraNames > 0 && <CustomBadge variant={"muted"} text={`+${row.extraNames}`} className={"shrink-0"} />}
         </span>
         {row.name != null ? (
-          <Text reset size={10} weight={"medium"} color={"brand"} opacity={50} className={"break-all leading-[130%]"}>{row.identifier}</Text>
+          <HighlightedIdentifier className={ADDRESS_ROW_SECONDARY_IDENTIFIER_CLASS}>{row.identifier}</HighlightedIdentifier>
         ) : (
-          <Text reset size={10} weight={"medium"} color={"brand"} opacity={50} className={"truncate leading-[130%]"}>{ADD_CONTACT_COPY.noUsername}</Text>
+          <Text reset size={12} weight={"medium"} color={"brand"} opacity={50} className={"truncate leading-[130%]"}>{ADD_CONTACT_COPY.noUsername}</Text>
         )}
       </span>
       <span className={"relative z-10 flex items-center gap-2"}>

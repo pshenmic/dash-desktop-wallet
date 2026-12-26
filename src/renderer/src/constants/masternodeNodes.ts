@@ -1,8 +1,8 @@
 import type { MasternodeKeyRole, RevocationReason } from '@renderer/api/types'
 import { EVO_MASTERNODE_TYPE, REGULAR_MASTERNODE_TYPE } from '@renderer/constants/masternodes'
 import { TRANSACTION_KIND_BADGES } from '@renderer/constants/transactionKindBadges'
-import { NodeSegment, PayoutChoiceKind, RegistrarKeyChoiceKind } from '@renderer/enums/Masternodes'
-import type { MasternodeTypeIconSize, NodeRoleOrigin } from '@renderer/types/MasternodeNodes'
+import { MasternodeViewMode, PayoutChoiceKind, RegistrarKeyChoiceKind } from '@renderer/enums/Masternodes'
+import type { MasternodeTypeFilter, MasternodeTypeIconSize, NodeRoleOrigin } from '@renderer/types/MasternodeNodes'
 import type { SegmentOption } from '@renderer/types/SegmentedControl'
 import type { TransactionKindBadge } from '@renderer/types/TransactionKindBadge'
 
@@ -10,7 +10,7 @@ export const MASTERNODE_META_SEPARATOR = ' · '
 
 export const MASTERNODE_VIEW_MODE_STORAGE_KEY = 'masternodes.viewMode'
 
-export const MASTERNODE_CARDS_GRID = 'grid grid-cols-1 lg:grid-cols-2 gap-3'
+export const MASTERNODE_CARDS_GRID = 'grid grid-cols-1 md:grid-cols-2 min-[1180px]:grid-cols-3! gap-3'
 
 export const NODE_CARD_COPY = {
   viewModeLabel: 'View mode',
@@ -38,6 +38,11 @@ export const NODE_CARD_COPY = {
   watchOnlyOriginShort: 'Watch-only',
   externalOriginShort: 'External',
 } as const
+
+export const MASTERNODE_VIEW_MODE_OPTIONS = [
+  { value: MasternodeViewMode.List, label: NODE_CARD_COPY.listViewLabel },
+  { value: MasternodeViewMode.Cards, label: NODE_CARD_COPY.cardsViewLabel },
+] as const
 
 export const NODES_TAB_COPY = {
   searchPlaceholder: 'ProTxHash, service or owner address',
@@ -69,17 +74,45 @@ export const ADD_MASTERNODE_MODAL_COPY = {
   importDescription: 'Paste Owner, Voting (WIF) or Operator (BLS) private keys to discover and manage existing nodes.',
 } as const
 
-export const NODE_TABLE_COLUMNS = ['Node', 'Type', 'Status', 'Last paid', 'Keys'] as const
+export const MASTERNODE_LIST_COPY = {
+  searchPlaceholder: 'Search by ProTxHash, service or address',
+  filtersButton: 'Filters',
+  statusFilterLabel: 'Status',
+  typeFilterLabel: 'Type',
+  clearFilters: 'Clear',
+  clearAllFilters: 'Clear filters',
+  clearSearchLabel: 'Clear search',
+  noMatch: 'No masternodes match the current filters',
+  regularEmptyTitle: 'No regular Masternodes added',
+  sharedEmptyTitle: 'No shared Masternodes added',
+  sharedEmptyDescription: 'Add unlimited amount of shared Masternodes to your wallet.',
+  regularTypeLabel: 'Masternode',
+  evoTypeLabel: 'EvoNode',
+  allTypesLabel: 'All types',
+  watchOnlyStakePercent: '0%',
+  fullStakePercent: '100%',
+  copyButtonClass: 'size-4! rounded-full! bg-dash-primary-dark-blue/6! hover:bg-dash-primary-dark-blue/12! dark:bg-white/8! dark:hover:bg-white/14!',
+} as const
+
+export const MASTERNODE_TYPE_FILTER_OPTIONS: ReadonlyArray<{ value: MasternodeTypeFilter; label: string }> = [
+  { value: 'all', label: MASTERNODE_LIST_COPY.allTypesLabel },
+  { value: REGULAR_MASTERNODE_TYPE, label: MASTERNODE_LIST_COPY.regularTypeLabel },
+  { value: EVO_MASTERNODE_TYPE, label: MASTERNODE_LIST_COPY.evoTypeLabel },
+]
 
 export const MASTERNODE_TYPE_ICON_SIZES: Record<MasternodeTypeIconSize, { containerClass: string; iconSize: number }> = {
-  sm: { containerClass: 'size-8 rounded-[.625rem]', iconSize: 15 },
-  md: { containerClass: 'size-9 rounded-[.75rem]', iconSize: 16 },
+  sm: { containerClass: 'size-5 rounded-full', iconSize: 12 },
+  row: { containerClass: 'size-8 rounded-full', iconSize: 15 },
+  md: { containerClass: 'size-10 rounded-xl', iconSize: 20 },
+  xl: { containerClass: 'size-16 rounded-full', iconSize: 26 },
 }
 
+
 export const MASTERNODE_TYPE_ICON_TONES = {
-  evo: 'border-violet-500/25 bg-violet-500/12 text-violet-700 dark:border-violet-400/25 dark:bg-violet-400/15 dark:text-violet-300',
-  regular: 'border-dash-brand/20 bg-dash-brand/10 text-dash-brand dark:border-dash-mint/20 dark:bg-dash-mint/10 dark:text-dash-mint',
-  unknown: 'border-dash-primary-dark-blue/12 bg-dash-primary-dark-blue/[0.05] text-dash-primary-dark-blue/50 dark:border-white/12 dark:bg-white/[0.06] dark:text-white/50',
+  evo: 'bg-dash-brand/12 text-dash-brand dark:bg-dash-mint/12 dark:text-dash-mint',
+  regular: 'bg-dash-primary-dark-blue/5 text-dash-primary-dark-blue dark:bg-white/8 dark:text-white',
+  unknown: 'bg-dash-primary-dark-blue/5 text-dash-primary-dark-blue/65 dark:bg-white/8 dark:text-white/65',
+  active: 'bg-dash-brand text-white dark:bg-dash-mint dark:text-dash-primary-dark-blue',
 } as const
 
 export const NODE_ROLE_PILL_TONE_CLASSES: Record<NodeRoleOrigin, string> = {
@@ -109,18 +142,20 @@ export const MASTERNODE_CHAIN_BADGES: Record<string, TransactionKindBadge> = {
   },
 }
 
-export const NODE_SEGMENT_EMPTY: Record<NodeSegment, string> = {
-  [NodeSegment.All]: 'No solo masternodes',
-  [NodeSegment.VotingKey]: 'No nodes with a voting key in this wallet',
-  [NodeSegment.NoVotingKey]: 'All discovered nodes have a voting key in this wallet',
-  [NodeSegment.Banned]: 'No banned masternodes',
-}
-
 export const NODE_ROW_COPY = {
   menuTitle: 'Node',
   open: 'Open',
   copy: 'Copy ProTxHash',
 } as const
+
+export const NODE_PAYOUT_COPY = {
+  lastPayoutLabel: 'Last payout',
+  paidPrefix: 'Paid',
+  neverPaid: 'Never paid',
+  noPayoutsYet: 'No payouts yet',
+} as const
+
+export const NODE_POSE_PENALTY_PILL_CLASS = 'bg-[#f59e0b]/14 text-[#b45309] dark:bg-[#fbbf24]/15 dark:text-[#fcd34d]'
 
 export const NODE_DETAIL_COPY = {
   typeTitle: 'Masternode',
@@ -161,6 +196,7 @@ export const NODE_DETAIL_COPY = {
   updateRegistrar: 'Update registrar',
   updateService: 'Update service',
   revoke: 'Revoke',
+  dissolve: 'Dissolve',
   ownerKeyRequired: 'Owner key is not derived by this wallet',
   operatorKeyRequired: 'Operator key is not held in this wallet',
   sharedUpdateRegistrarUnsupported: 'Registrar updates on a shared masternode require every share owner to sign',
@@ -170,9 +206,16 @@ export const NODE_DETAIL_COPY = {
   importedWatchOnlyBadge: 'Imported (watch-only)',
   externalKeyBadge: 'External',
   pendingRegistrationPrimary: 'Owner · Operator · Voting',
-  pendingRegistrationSecondary: 'Awaiting block confirmation',
-  pendingRegistrationNoticeTitle: 'Registration transaction broadcast',
-  pendingRegistrationNoticeDescription: 'This masternode is awaiting block confirmation and network list indexing. Derived key indices and registrar/operator actions unlock once confirmed on-chain.',
+  pendingRegistrationSecondary: 'Waiting for block confirmation',
+  pendingRegistrationNoticeTitle: 'Registration transaction sent',
+  pendingRegistrationNoticeDescription: 'Waiting for block confirmation and network list sync. Management actions unlock once confirmed on-chain.',
+  pendingDissolutionSecondary: 'Waiting for dissolve confirmation',
+  pendingDissolutionNoticeTitle: 'Dissolve transaction sent',
+  pendingDissolutionNoticeDescription: 'Waiting for 1 block confirmation. This masternode will be removed from your list and shares refunded once confirmed on-chain.',
+  viewDissolutionTx: 'View transaction',
+  dissolvedNoticeTitle: 'Masternode dissolved',
+  dissolvedNoticeDescription: 'This shared masternode was dissolved on-chain and is no longer active.',
+  dissolvedDisabledReason: 'Masternode was dissolved on-chain',
 } as const
 
 export const NODE_DETAIL_ROW_CLASS = 'flex min-w-0 items-center gap-[.625rem]'
@@ -330,7 +373,7 @@ export const UPDATE_REGISTRAR_COPY = {
 
 export const UPDATE_SERVICE_COPY = {
   title: 'Update service (ProUpServTx)',
-  description: 'Signed with the masternode’s operator BLS key. Restates the IP:port and platform endpoints.',
+  description: 'Signed with the masternode’s operator BLS key. Updates the IP:port and platform endpoints.',
   serviceLabel: 'Service address (IPv4:port)',
   servicePlaceholder: 'e.g. 45.67.89.10:9999',
   operatorPayoutLabel: 'Operator payout address (optional)',

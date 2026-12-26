@@ -15,6 +15,7 @@ import WalletAnalytics from './WalletAnalytics'
 import RecentTransactions from './RecentTransactions'
 import ShieldedCard from './ShieldedCard'
 import IdentitiesCard from './IdentitiesCard'
+import MasternodesCard from './MasternodesCard'
 import DashboardHeading from './DashboardHeading'
 
 function DashboardSkeleton(): React.JSX.Element {
@@ -97,6 +98,7 @@ export default function DashboardContent({ groups, platform, platformFailed, loa
           <div className={"grid grid-cols-1 lg:grid-cols-2 gap-4"}>
             <ShieldedCard />
             <IdentitiesCard />
+            <MasternodesCard />
           </div>
         </section>
 

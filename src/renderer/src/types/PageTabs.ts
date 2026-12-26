@@ -1,3 +1,20 @@
-import type { TabsProps } from 'dash-ui-kit/react'
+import type { ReactNode } from 'react'
 
-export type PageTabsProps = Omit<TabsProps, 'size' | 'triggerClassName'>
+export interface PageTabItem {
+  value: string
+  label: string
+  content: ReactNode
+  disabled?: boolean
+  count?: number
+}
+
+export interface PageTabsProps {
+  items: PageTabItem[]
+  value?: string
+  defaultValue?: string
+  onValueChange?: (value: string) => void
+  trailing?: ReactNode
+  className?: string
+  listClassName?: string
+  contentClassName?: string
+}

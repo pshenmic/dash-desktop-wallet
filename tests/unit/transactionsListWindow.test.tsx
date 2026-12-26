@@ -57,4 +57,13 @@ describe('TransactionsList window', () => {
     expect(markup.match(/\[card:/g)).toHaveLength(5)
     expect(markup).not.toContain('Show more')
   })
+
+  it('renders the search input and totals summary pill in the toolbar', () => {
+    const markup = renderList(2)
+    expect(markup).toContain('aria-label="Search transactions"')
+    expect(markup).toContain('Increase:')
+    expect(markup).toContain('Decrease:')
+    expect(markup).toContain('+5 Dash')
+    expect(markup).toContain('-0 Dash')
+  })
 })

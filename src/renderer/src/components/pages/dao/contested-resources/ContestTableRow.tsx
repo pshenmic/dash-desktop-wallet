@@ -1,74 +1,144 @@
-import { ChevronIcon, HighlightedIdentifier, Text } from '@renderer/components/dash-ui-kit-extended'
-import CustomBadge from '@renderer/components/ui/CustomBadge'
-import IdentityAvatar from '@renderer/components/ui/IdentityAvatar'
-import ShareBar from '@renderer/components/ui/ShareBar'
-import StatusPill from '@renderer/components/ui/StatusPill'
+import { HighlightedIdentifier, SignIcon } from '@renderer/components/dash-ui-kit-extended'
+import { CopyIcon2, ExternalLinkIcon } from '@renderer/components/dash-ui-kit-extended/icons'
+import ContextMenu from '@renderer/components/ui/ContextMenu'
+import CopyButton from '@renderer/components/ui/CopyButton'
 import {
-  CONTEST_AVATAR_LIMIT,
-  CONTEST_AVATAR_CLASS,
+  DAO_ROW_ICON_CIRCLE_CLASS,
+  DAO_ROW_IDENTIFIER_CLASS,
+  DAO_ROW_PILL_BASE_CLASS,
+} from '@renderer/constants/dao'
+import { LIST_ROW_CLASS } from '@renderer/constants/listToolbar'
+import {
+  CONTEST_COPY_BUTTON_CLASS,
   CONTEST_DETAIL_COPY,
-  CONTEST_ROW_CHEVRON_CLASS,
   CONTEST_ROW_COPY,
+  CONTEST_STATUS_PILL_CLASSES,
   CONTEST_STATUS_PILLS,
-  CONTEST_TABLE_GRID,
-  CONTEST_VOTE_FORMS,
+  PERCENT_SCALE,
 } from '@renderer/constants/nameContests'
-import { SECTION_TABLE_ROW } from '@renderer/constants/sectionTable'
-import { IdentityAvatarSize } from '@renderer/enums/IdentityAvatarSize'
 import { ContestStatus } from '@renderer/enums/Masternodes'
-import { StatusPillTone } from '@renderer/enums/StatusPillTone'
+import type { ContextMenuItem } from '@renderer/types/ContextMenu'
 import type { ContestTableRowProps } from '@renderer/types/NameContests'
 import { contestKey } from '@renderer/utils/contestedResources'
-import { countLabel } from '@renderer/utils/countLabel'
 import { fullDpnsName } from '@renderer/utils/dpnsLabel'
-import { contestLeader, contestStatus, formatShare, isEndingSoon } from '@renderer/utils/nameContests'
-import { formatTimeLeft } from '@renderer/utils/timeLeft'
+import {
+  contestLeader,
+  contestRowMetaLabel,
+  contestRowSecondary,
+  contestStatus,
+  formatShare,
+  isEndingSoon,
+} from '@renderer/utils/nameContests'
 
 export default function ContestTableRow({ contest, now, network, onOpen }: ContestTableRowProps): React.JSX.Element {
+  const key = contestKey(contest)
+  const fullName = fullDpnsName(contest.label)
   const leader = contestLeader(contest)
-  const avatars = contest.contenders.slice(0, CONTEST_AVATAR_LIMIT)
-  const extra = contest.contenders.length - avatars.length
+  const secondary = contestRowSecondary(contest, leader)
+  const metaLabel = contestRowMetaLabel(contest, now)
   const { status, waitingForOutcome } = contestStatus(contest, now)
   const pill = CONTEST_STATUS_PILLS[status]
-  const endsAt = contest.voteEndsAt
-  const showCountdown = status === ContestStatus.Open && !waitingForOutcome && endsAt != null
+  const endingSoon = isEndingSoon(contest, now, network)
+  const fillPercent = Math.min(PERCENT_SCALE, Math.max(0, leader.share * PERCENT_SCALE))
+
+  let pillClass: string = CONTEST_STATUS_PILL_CLASSES[status]
+  let pillLabel: string = pill.label
+  if (status === ContestStatus.Open) {
+    if (waitingForOutcome) {
+      pillClass = CONTEST_STATUS_PILL_CLASSES.pendingOutcome
+      pillLabel = CONTEST_ROW_COPY.pending
+    } else if (endingSoon) {
+      pillClass = CONTEST_STATUS_PILL_CLASSES.endingSoon
+      pillLabel = CONTEST_ROW_COPY.endingSoon
+    }
+  }
+
+  const menuItems: ContextMenuItem[] = [
+    {
+      id: 'open',
+      label: CONTEST_ROW_COPY.open,
+      icon: <ExternalLinkIcon size={10} color={'currentColor'} />,
+      onSelect: () => onOpen(key),
+    },
+    ...(secondary.copyable ? [{
+      id: 'copy',
+      label: CONTEST_ROW_COPY.copyContenderId,
+      icon: <CopyIcon2 size={10} color={'currentColor'} />,
+      onSelect: () => { void navigator.clipboard.writeText(secondary.text) },
+    }] : []),
+  ]
 
   return (
-    <button type={'button'} onClick={() => onOpen(contestKey(contest))} className={`${SECTION_TABLE_ROW} ${CONTEST_TABLE_GRID}`}>
-      <div className={'flex min-w-0 items-center gap-2'}>
-        <Text size={14} weight={'medium'} color={'brand'} className={'min-w-0 truncate'}>{fullDpnsName(contest.label)}</Text>
-        {contest.walletIdentifiers.length > 0 && (
-          <CustomBadge variant={'accent'} size={'xs'} text={CONTEST_DETAIL_COPY.yourIdentity} className={'shrink-0'} />
-        )}
-      </div>
-      <span className={'flex items-center'}>
-        {avatars.map(contender => (
-          <span key={contender.identifier} className={CONTEST_AVATAR_CLASS}>
-            <IdentityAvatar identifier={contender.identifier} size={IdentityAvatarSize.Xs} />
+    <ContextMenu title={CONTEST_ROW_COPY.menuTitle} items={menuItems}>
+      <div className={`relative flex cursor-pointer items-center justify-between gap-3 ${LIST_ROW_CLASS}`}>
+        <button
+          type={'button'}
+          onClick={() => onOpen(key)}
+          aria-label={`${CONTEST_ROW_COPY.open} ${fullName}`}
+          className={'absolute inset-0 cursor-pointer rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-dash-brand/60 dark:focus-visible:ring-dash-mint/60'}
+        />
+
+        <div className={'pointer-events-none flex min-w-0 flex-1 items-center gap-2'}>
+          <span aria-hidden={'true'} className={DAO_ROW_ICON_CIRCLE_CLASS}>
+            <SignIcon size={15} color={'currentColor'} />
           </span>
-        ))}
-        {extra > 0 && <Text size={10} weight={'medium'} color={'brand'} opacity={50} className={'ml-1'}>{`+${extra}`}</Text>}
-        {avatars.length === 0 && <Text size={12} opacity={50}>{CONTEST_ROW_COPY.none}</Text>}
-      </span>
-      <div className={'flex min-w-0 flex-col gap-1'}>
-        {leader.label == null ? <Text size={12} opacity={50}>{CONTEST_ROW_COPY.none}</Text> : (
-          <>
-            <HighlightedIdentifier className={'min-w-0 text-xs!'}>{leader.label}</HighlightedIdentifier>
-            <span className={'flex flex-wrap items-center gap-2'}>
-              <ShareBar share={leader.share} className={'w-16 shrink-0'} />
-              <Text size={10} weight={'medium'} color={'brand'} opacity={50} className={'tabular-nums'}>
-                {`${countLabel(leader.votes, CONTEST_VOTE_FORMS)} · ${formatShare(leader.share)}`}
-              </Text>
-            </span>
-          </>
-        )}
+
+          <div className={'flex min-w-0 flex-1 flex-col gap-1'}>
+            <div className={'flex min-w-0 flex-wrap items-center gap-2'}>
+              <span className={'min-w-0 truncate text-sm font-extrabold leading-[1.25] dash-text-default'}>
+                {fullName}
+              </span>
+              <span className={`${DAO_ROW_PILL_BASE_CLASS} ${pillClass}`}>
+                {status === ContestStatus.Open && !waitingForOutcome && !endingSoon && (
+                  <span aria-hidden={'true'} className={'size-1 shrink-0 rounded-full bg-current'} />
+                )}
+                <span>{pillLabel}</span>
+              </span>
+              {contest.walletIdentifiers.length > 0 && (
+                <span className={`${DAO_ROW_PILL_BASE_CLASS} bg-dash-brand/8 text-dash-brand dark:bg-dash-mint/12 dark:text-dash-mint`}>
+                  {CONTEST_DETAIL_COPY.yourIdentity}
+                </span>
+              )}
+              <span className={'shrink-0 text-xs font-medium leading-[1.2] whitespace-nowrap tabular-nums text-dash-primary-dark-blue/64 dark:text-white/48'}>
+                {metaLabel}
+              </span>
+            </div>
+
+            <div className={'flex min-w-0 items-center gap-1.5'}>
+              {secondary.copyable ? (
+                <>
+                  <HighlightedIdentifier className={DAO_ROW_IDENTIFIER_CLASS}>
+                    {secondary.text}
+                  </HighlightedIdentifier>
+                  <span className={'pointer-events-auto relative z-10 inline-flex shrink-0'}>
+                    <CopyButton
+                      text={secondary.text}
+                      label={CONTEST_ROW_COPY.copyContenderId}
+                      className={CONTEST_COPY_BUTTON_CLASS}
+                    />
+                  </span>
+                </>
+              ) : (
+                <span className={'text-xs leading-4 font-medium text-dash-primary-dark-blue/64 dark:text-white/48'}>
+                  {secondary.text}
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div className={'pointer-events-none flex w-28 shrink-0 flex-col items-end justify-center gap-1.5'}>
+          <span className={'text-xs font-medium leading-[1.2] whitespace-nowrap tabular-nums text-dash-brand dark:text-dash-mint'}>
+            {formatShare(leader.share)}
+          </span>
+          <div className={'h-1 w-28 overflow-hidden rounded-[4px] bg-dash-brand/12 dark:bg-dash-mint/12'}>
+            <div
+              className={'h-full rounded-[4px] bg-dash-brand dark:bg-dash-mint'}
+              style={{ width: `${fillPercent}%` }}
+            />
+          </div>
+        </div>
       </div>
-      <span className={'flex min-w-0 items-center'}>
-        {showCountdown
-          ? <StatusPill tone={isEndingSoon(contest, now, network) ? StatusPillTone.Warning : pill.tone}>{formatTimeLeft(endsAt, now)}</StatusPill>
-          : <StatusPill tone={pill.tone}>{waitingForOutcome ? CONTEST_ROW_COPY.pending : pill.label}</StatusPill>}
-      </span>
-      <ChevronIcon size={12} color={'currentColor'} className={CONTEST_ROW_CHEVRON_CLASS} />
-    </button>
+    </ContextMenu>
   )
 }

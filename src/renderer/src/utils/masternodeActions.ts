@@ -1,4 +1,5 @@
 import type {
+  CoreSpendSource,
   ListedUtxo,
   MasternodeRegistrarUpdateDto,
   MasternodeRegistrationDto,
@@ -6,6 +7,7 @@ import type {
   Network,
   SelectableUtxo,
 } from '@renderer/api/types'
+import { COLLATERAL_PREP_FEE_BUFFER_DUFFS } from '@renderer/constants/masternodeCollateralPrep'
 import {
   COMBINE_COLLATERAL_SELECTION,
   KEY_PREVIEW_PLACEHOLDER_PLATFORM_NODE_ID,
@@ -38,6 +40,7 @@ import type {
   RegistrationBroadcastGateInput,
   RegistrationCollateralSource,
   ResolvedRegistrationCollateralSource,
+  ValidateRegistrationWizardOptions,
 } from '@renderer/types/MasternodeRegistrationWizard'
 import { isValidDashAddress, isValidDashChangeAddress } from '@renderer/utils/address'
 
@@ -74,6 +77,10 @@ export function isCollateralConfirmationError(message: string | null | undefined
   return message != null && /collateral needs a confirmation first/i.test(message)
 }
 
+export function isSingleTxFundingError(message: string | null | undefined): boolean {
+  return message != null && /insufficient funds|no spendable funds|selected utxo no longer available|an input needs a confirmation first/i.test(message)
+}
+
 export function shouldRetryKeyPreviewWithPlaceholderNodeId(
   dto: Pick<MasternodeRegistrationDto, 'type' | 'platformNodeId'>,
   message: string,
@@ -91,9 +98,10 @@ export function resolveRegistrationBroadcastGate({
   previewError,
   broadcastError,
 }: RegistrationBroadcastGateInput): RegistrationBroadcastGate {
-  const collateralConfirmed = selectedCoin != null && !isConfirmingUtxo(selectedCoin)
-  const collateralConfirming = selectedCoin != null && isConfirmingUtxo(selectedCoin)
-  const manualCollateralUnverified = selectedCoin == null && dto != null && preview != null
+  const isInternalCollateral = (dto != null && dto.collateral == null) || preview?.internalCollateral === true
+  const collateralConfirmed = isInternalCollateral || (selectedCoin != null && !isConfirmingUtxo(selectedCoin))
+  const collateralConfirming = !isInternalCollateral && selectedCoin != null && isConfirmingUtxo(selectedCoin)
+  const manualCollateralUnverified = !isInternalCollateral && selectedCoin == null && dto != null && preview != null
   const collateralErrorWaiting = isCollateralConfirmationError(previewError) || isCollateralConfirmationError(broadcastError)
   const awaitingCollateralConfirmation = collateralConfirming || collateralErrorWaiting || manualCollateralUnverified
   const showAuthorizeCard = collateralConfirmed
@@ -508,33 +516,118 @@ export function buildServiceUpdate(form: UpdateServiceFormInput): {
 export function resolveCollateralSource(
   source: RegistrationCollateralSource,
 ): ResolvedRegistrationCollateralSource {
-  return source === 'manual' ? 'manual' : 'prepare'
+  if (source === 'manual') return 'manual'
+  if (source === 'select-coins') return 'select-coins'
+  if (source === 'prepare') return 'prepare'
+  return 'auto'
 }
 
 export function resolveSelectedCollateralCoin<T extends Pick<SelectableUtxo, 'txid' | 'vout'>>(
   selection: string,
-  collateralCoins: T[],
+  collateralCoins: readonly T[],
 ): T | null {
   if (selection === COMBINE_COLLATERAL_SELECTION) return null
   if (selection === '') return collateralCoins[0] ?? null
   return collateralCoins.find(coin => `${coin.txid}:${coin.vout}` === selection) ?? null
 }
 
+export function resolveSelectedFundingCoins(
+  selectedOutpoints: readonly string[],
+  walletUtxos: readonly SelectableUtxo[],
+): SelectableUtxo[] {
+  const spendableByKey = new Map<string, SelectableUtxo>()
+  for (const utxo of walletUtxos) {
+    if (utxo.isLocked || isCollateralFlagged(utxo) || isConfirmingUtxo(utxo)) continue
+    spendableByKey.set(`${utxo.txid.toLowerCase()}:${utxo.vout}`, utxo)
+  }
+  const seen = new Set<string>()
+  const picked: SelectableUtxo[] = []
+  for (const raw of selectedOutpoints) {
+    const parsed = parseOutpoint(raw)
+    if (parsed == null) continue
+    const key = `${parsed.txid}:${parsed.vout}`
+    if (seen.has(key)) continue
+    const coin = spendableByKey.get(key)
+    if (coin != null) {
+      seen.add(key)
+      picked.push(coin)
+    }
+  }
+  return picked
+}
+
 export function validateRegistrationWizard(
   draft: RegisterWizardDraft,
-  collateralCoins: SelectableUtxo[],
-  walletUtxos: SelectableUtxo[],
+  collateralCoins: readonly SelectableUtxo[],
+  walletUtxos: readonly SelectableUtxo[],
   network: Network | null,
   defaultPayoutAddress: string | null = null,
+  options?: ValidateRegistrationWizardOptions,
 ): RegisterWizardValidation {
   const addressNetwork = network ?? undefined
   const resolvedSource = resolveCollateralSource(draft.collateralSource)
+  const required = MASTERNODE_COLLATERAL_DUFFS[draft.type]
+  const feeEstimateDuffs = options?.feeEstimateDuffs ?? null
+  const singleTxAuto = options?.singleTxAuto ?? false
+  const unlockedSpendableDuffs = walletUtxos
+    .filter(utxo => !utxo.isLocked && !isCollateralFlagged(utxo))
+    .reduce((sum, utxo) => sum + utxo.satoshis, 0n)
+  const selectedFundingCoins = resolveSelectedFundingCoins(draft.selectedFundingOutpoints ?? [], walletUtxos)
+  const selectedFundingTotalDuffs = selectedFundingCoins.reduce((sum, coin) => sum + coin.satoshis, 0n)
+
   let collateralOutpoint = ''
+  let internalCollateral = false
+  let fundingSource: CoreSpendSource | null = null
   let selectedCoin: SelectableUtxo | null = null
   let manualOutpointMissingFromWallet = false
+  let autoNeedsCollateralCreation = false
+  let autoCollateralShortfallDuffs = 0n
+  let selectedFundingShortfallDuffs = 0n
   let step1Error: string | null = null
 
-  if (resolvedSource === 'prepare') {
+  if (resolvedSource === 'auto') {
+    if (singleTxAuto) {
+      internalCollateral = true
+      fundingSource = null
+      const targetDuffs = required + (feeEstimateDuffs ?? 0n)
+      if (unlockedSpendableDuffs < targetDuffs) {
+        autoCollateralShortfallDuffs = targetDuffs - unlockedSpendableDuffs
+        step1Error = 'Insufficient unlocked balance to cover collateral and network fee'
+      }
+    } else {
+      const active = resolveSelectedCollateralCoin(draft.selectedCollateral, collateralCoins)
+      if (active != null) {
+        selectedCoin = active
+        collateralOutpoint = `${active.txid}:${active.vout}`
+      } else {
+        const targetWithFee = required + COLLATERAL_PREP_FEE_BUFFER_DUFFS
+        if (unlockedSpendableDuffs >= targetWithFee) {
+          autoNeedsCollateralCreation = true
+          step1Error = null
+        } else {
+          autoCollateralShortfallDuffs = unlockedSpendableDuffs < required
+            ? required - unlockedSpendableDuffs
+            : targetWithFee - unlockedSpendableDuffs
+          step1Error = 'Create an internal collateral transfer or enter a manual outpoint'
+        }
+      }
+    }
+  } else if (resolvedSource === 'select-coins') {
+    internalCollateral = true
+    const targetDuffs = required + (feeEstimateDuffs ?? 0n)
+    if (selectedFundingCoins.length === 0) {
+      selectedFundingShortfallDuffs = required
+      step1Error = 'Select unlocked confirmed coins to fund the registration'
+    } else if (selectedFundingTotalDuffs < targetDuffs) {
+      selectedFundingShortfallDuffs = targetDuffs - selectedFundingTotalDuffs
+      step1Error = 'Selected coins do not cover collateral and network fee'
+    } else {
+      fundingSource = {
+        kind: 'outpoints',
+        outpoints: selectedFundingCoins.map(coin => ({ txid: coin.txid, vout: coin.vout })),
+      }
+    }
+  } else if (resolvedSource === 'prepare') {
     if (draft.selectedCollateral === COMBINE_COLLATERAL_SELECTION) {
       step1Error = 'Select an exact collateral UTXO, create an internal collateral transfer, or enter a manual outpoint'
     } else {
@@ -551,9 +644,16 @@ export function validateRegistrationWizard(
     if (parsed == null) {
       step1Error = 'Enter a 64-character collateral txid and non-negative output index'
     } else {
-      collateralOutpoint = `${parsed.txid}:${parsed.vout}`
-      selectedCoin = walletUtxos.find(coin => coin.txid.toLowerCase() === parsed.txid && coin.vout === parsed.vout) ?? null
-      manualOutpointMissingFromWallet = selectedCoin == null
+      const matched = walletUtxos.find(coin => coin.txid.toLowerCase() === parsed.txid && coin.vout === parsed.vout) ?? null
+      if (matched != null && isCollateralFlagged(matched)) {
+        step1Error = 'This output is already used as collateral for another masternode'
+      } else if (matched != null && matched.satoshis !== required) {
+        step1Error = 'Selected output does not match the required collateral amount'
+      } else {
+        collateralOutpoint = `${parsed.txid}:${parsed.vout}`
+        selectedCoin = matched
+        manualOutpointMissingFromWallet = selectedCoin == null
+      }
     }
   }
 
@@ -579,31 +679,55 @@ export function validateRegistrationWizard(
     step2Error = 'Payout address cannot be the same as the owner address'
   } else if (draft.votingMode === 'external' && payout === voting) {
     step2Error = 'Payout address cannot be the same as the voting address'
-  } else if (draft.operatorMode === 'external' && (!BLS_PUBKEY_PATTERN.test(operatorKey) || /^0+$/.test(operatorKey))) {
-    step2Error = 'Operator public key must be 96 hex characters (non-zero)'
-  } else if (rewardBps == null) {
-    step2Error = 'Operator reward must be between 0 and 100% (up to 2 decimal places)'
-  } else if (rewardBps > 0 && operatorPayout !== '' && !isValidDashAddress(operatorPayout, addressNetwork)) {
-    step2Error = 'Enter a valid Dash operator payout address or leave it empty'
   }
 
+  const trimmedServiceIp = draft.serviceIp.trim()
+  const trimmedServicePort = draft.servicePort.trim()
   const serviceAddress = draft.serviceMode === 'now'
-    ? `${draft.serviceIp.trim()}:${draft.servicePort.trim()}`
+    ? `${trimmedServiceIp}:${trimmedServicePort}`
     : ''
   let step3Error: string | null = null
   let corePort: number | null = null
-  if (draft.serviceMode === 'now') {
-    const endpoint = validateServiceEndpoint(serviceAddress, network)
-    if (endpoint.error != null) step3Error = endpoint.error
-    else corePort = endpoint.port
+  if (draft.operatorMode === 'external' && (!BLS_PUBKEY_PATTERN.test(operatorKey) || /^0+$/.test(operatorKey))) {
+    step3Error = 'Operator public key must be 96 hex characters (non-zero)'
+  } else if (rewardBps == null) {
+    step3Error = 'Operator reward must be between 0 and 100% (up to 2 decimal places)'
+  } else if (rewardBps > 0 && operatorPayout !== '' && !isValidDashAddress(operatorPayout, addressNetwork)) {
+    step3Error = 'Enter a valid Dash operator payout address or leave it empty'
+  } else if (draft.serviceMode === 'now') {
+    if (trimmedServiceIp === '' && trimmedServicePort !== '') {
+      step3Error = 'Enter a public IPv4 address or clear the port'
+    } else {
+      const endpoint = validateServiceEndpoint(serviceAddress, network)
+      if (endpoint.error != null) step3Error = endpoint.error
+      else corePort = endpoint.port
+    }
   }
+  let evoFields: { nodeId: string | null; p2pPort: number; httpPort: number; error: string | null } | null = null
   if (step3Error == null && draft.type === EVO_MASTERNODE_TYPE) {
-    const evo = validateEvoPlatformFields(draft.platformNodeId, draft.platformP2PPort, draft.platformHttpPort, corePort, network, true)
-    if (evo.error != null) step3Error = evo.error
+    evoFields = validateEvoPlatformFields(draft.platformNodeId, draft.platformP2PPort, draft.platformHttpPort, corePort, network, true)
+    if (evoFields.error != null) step3Error = evoFields.error
   }
 
-  const built = step1Error == null && step2Error == null && step3Error == null
-    ? buildMasternodeRegistration({
+  let dto: MasternodeRegistrationDto | null = null
+  if (!autoNeedsCollateralCreation && step1Error == null && step2Error == null && step3Error == null && rewardBps != null) {
+    if (internalCollateral) {
+      dto = {
+        type: draft.type,
+        collateral: null,
+        fundingSource,
+        serviceAddress: serviceAddress === '' ? null : serviceAddress,
+        payoutAddress: payout,
+        operatorReward: rewardBps,
+        ownerAddress: draft.ownerMode === 'external' ? owner : null,
+        votingAddress: draft.votingMode === 'external' ? voting : null,
+        operatorPublicKey: draft.operatorMode === 'external' ? operatorKey : null,
+        platformNodeId: draft.type === EVO_MASTERNODE_TYPE ? (evoFields?.nodeId ?? null) : null,
+        platformP2PPort: draft.type === EVO_MASTERNODE_TYPE ? (evoFields?.p2pPort ?? null) : null,
+        platformHttpPort: draft.type === EVO_MASTERNODE_TYPE ? (evoFields?.httpPort ?? null) : null,
+      }
+    } else {
+      const built = buildMasternodeRegistration({
         type: draft.type,
         collateralOutpoint,
         payoutAddress: payout,
@@ -617,15 +741,23 @@ export function validateRegistrationWizard(
         platformHttpPort: draft.platformHttpPort,
         network,
       })
-    : { dto: null, error: null }
+      dto = built.dto
+    }
+  }
 
   return {
     step1Error,
     step2Error,
     step3Error,
-    dto: built.dto,
+    dto,
     selectedCoin,
     manualOutpointMissingFromWallet,
+    autoNeedsCollateralCreation,
+    unlockedSpendableDuffs,
+    autoCollateralShortfallDuffs,
+    selectedFundingCoins,
+    selectedFundingTotalDuffs,
+    selectedFundingShortfallDuffs,
   }
 }
 
@@ -643,8 +775,50 @@ export function buildKeyPreviewRegistrationDto({
   defaultPayoutAddress,
   network,
   fallbackPayoutAddresses = [],
+  walletUtxos,
 }: BuildKeyPreviewRegistrationInput): MasternodeRegistrationDto | null {
-  if (selectedCoin == null) return null
+  const resolvedSource = resolveCollateralSource(draft.collateralSource)
+  const required = MASTERNODE_COLLATERAL_DUFFS[draft.type]
+
+  let collateral: { txid: string; vout: number } | null = null
+  let fundingSource: CoreSpendSource | null | undefined
+
+  if (resolvedSource === 'auto') {
+    if (walletUtxos != null) {
+      const spendableTotal = walletUtxos
+        .filter(utxo => !utxo.isLocked && !isCollateralFlagged(utxo) && !isConfirmingUtxo(utxo))
+        .reduce((sum, utxo) => sum + utxo.satoshis, 0n)
+      if (spendableTotal < required) return null
+    }
+    collateral = null
+    fundingSource = null
+  } else if (resolvedSource === 'select-coins') {
+    let outpoints: Array<{ txid: string; vout: number }>
+    if (walletUtxos != null) {
+      const coins = resolveSelectedFundingCoins(draft.selectedFundingOutpoints ?? [], walletUtxos)
+      const total = coins.reduce((sum, coin) => sum + coin.satoshis, 0n)
+      if (coins.length === 0 || total < required) return null
+      outpoints = coins.map(coin => ({ txid: coin.txid, vout: coin.vout }))
+    } else {
+      const seen = new Set<string>()
+      outpoints = []
+      for (const raw of draft.selectedFundingOutpoints ?? []) {
+        const parsed = parseOutpoint(raw)
+        if (parsed == null) continue
+        const key = `${parsed.txid}:${parsed.vout}`
+        if (!seen.has(key)) {
+          seen.add(key)
+          outpoints.push(parsed)
+        }
+      }
+      if (outpoints.length === 0) return null
+    }
+    collateral = null
+    fundingSource = { kind: 'outpoints', outpoints }
+  } else {
+    if (selectedCoin == null) return null
+    collateral = { txid: selectedCoin.txid, vout: selectedCoin.vout }
+  }
 
   const addressNetwork = network ?? undefined
   const trimmedOwner = draft.ownerAddress.trim()
@@ -663,8 +837,9 @@ export function buildKeyPreviewRegistrationDto({
   const payoutCandidates = [
     ...(draft.payoutMode === 'external' ? [draft.payoutAddress.trim()] : []),
     (defaultPayoutAddress ?? '').trim(),
-    selectedCoin.address.trim(),
+    ...(selectedCoin != null ? [selectedCoin.address.trim()] : []),
     ...fallbackPayoutAddresses.map(address => address.trim()),
+    ...(walletUtxos != null ? walletUtxos.map(utxo => utxo.address.trim()) : []),
   ]
   const payoutAddress = payoutCandidates.find(
     candidate =>
@@ -687,7 +862,8 @@ export function buildKeyPreviewRegistrationDto({
 
   const base: Omit<MasternodeRegistrationDto, 'platformNodeId' | 'platformP2PPort' | 'platformHttpPort'> = {
     type: draft.type,
-    collateral: { txid: selectedCoin.txid, vout: selectedCoin.vout },
+    collateral,
+    ...(fundingSource !== undefined ? { fundingSource } : {}),
     serviceAddress,
     payoutAddress,
     operatorReward,
@@ -744,6 +920,7 @@ export function keyPreviewRequestKey(dto: MasternodeRegistrationDto | null): str
   return JSON.stringify({
     type: dto.type,
     collateral: dto.collateral,
+    fundingSource: dto.fundingSource ?? null,
     operatorPublicKey: dto.operatorPublicKey,
   })
 }

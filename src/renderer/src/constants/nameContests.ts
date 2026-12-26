@@ -8,8 +8,6 @@ import { SURFACE_ROW } from './surfaces'
 
 export const CONTESTS_PAGE_SIZE = 50
 export const ENDING_SOON_MS: Record<Network, number> = { mainnet: DAY_MS, testnet: 15 * MINUTE_MS }
-export const CONTEST_TABLE_GRID = 'grid-cols-[minmax(0,1.2fr)_7rem_minmax(0,1.4fr)_7rem_1rem]'
-export const CONTEST_TABLE_HEADINGS = ['Name', 'Contenders', 'Leading', 'Status'] as const
 
 export const CONTEST_STATUS_PILLS = {
   [ContestStatus.Open]: { tone: StatusPillTone.Accent, label: 'Open' },
@@ -17,6 +15,17 @@ export const CONTEST_STATUS_PILLS = {
   [ContestStatus.Locked]: { tone: StatusPillTone.Danger, label: 'Locked' },
   [ContestStatus.NoWinner]: { tone: StatusPillTone.Inactive, label: 'No winner' },
 } as const
+
+export const CONTEST_STATUS_PILL_CLASSES = {
+  [ContestStatus.Open]: 'bg-dash-brand/8 text-dash-brand dark:bg-dash-mint/12 dark:text-dash-mint',
+  endingSoon: 'bg-dash-orange/12 text-dash-orange',
+  pendingOutcome: 'bg-dash-orange/12 text-dash-orange',
+  [ContestStatus.Awarded]: 'bg-[#4fc24f]/12 text-[#4fc24f] dark:bg-dash-mint/12 dark:text-dash-mint',
+  [ContestStatus.Locked]: 'bg-[#cd2e00]/12 text-[#cd2e00] dark:bg-[#ff6c47]/12 dark:text-[#ff6c47]',
+  [ContestStatus.NoWinner]: 'bg-dash-primary-dark-blue/8 text-dash-primary-dark-blue/65 dark:bg-white/10 dark:text-white/65',
+} as const
+
+export const CONTEST_COPY_BUTTON_CLASS = 'size-4! rounded-full! bg-dash-primary-dark-blue/6! hover:bg-dash-primary-dark-blue/12! dark:bg-white/8! dark:hover:bg-white/14!'
 
 export const CONTEST_SEGMENT_LABELS: Record<ContestSegment, string> = {
   [ContestSegment.Open]: 'Open',
@@ -55,8 +64,13 @@ export const CONTEST_ROW_COPY = {
   tie: 'Tie',
   none: '—',
   pending: 'Awaiting outcome',
+  endingSoon: 'Ending soon',
+  endsIn: 'Ends in',
   lock: 'Lock',
   abstain: 'Abstain',
+  menuTitle: 'Contested resource',
+  open: 'Open',
+  copyContenderId: 'Copy contender identity ID',
 } as const
 
 export const CONTEST_VOTE_FORMS = { one: 'vote', other: 'votes' }

@@ -1,0 +1,18 @@
+export const DISSOLVE_SHARED_COPY = {
+  title: 'Dissolve masternode',
+  description: 'Closes this shared masternode and refunds each participant share.',
+  typeLabel: 'Type',
+  sharedBadge: 'Shared',
+  yourShareLabel: 'Your share',
+  collateralLabel: 'Collateral',
+  shareOwnerLabel: 'Share owner',
+  proTxHashLabel: 'ProTxHash',
+  feeNote: 'Network fee and any active early-exit penalty are deducted from your refunded share.',
+  shareOwnerKeyRequired: 'This wallet does not hold a signable share owner key for this masternode',
+  confirm: 'Dissolve',
+  pending: 'Dissolving masternode…',
+  doneHeadline: 'Dissolve transaction sent',
+  doneNote: 'Marked as Dissolving — this node will disappear from your list after 1 block confirmation.',
+  pendingDissolutionReason: 'Waiting for dissolve confirmation',
+  txidLabel: 'Transaction ID',
+} as const

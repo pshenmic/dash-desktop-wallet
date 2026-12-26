@@ -1,7 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as React from 'react'
 import { isValidElement, type ReactElement, type ReactNode } from 'react'
-import { ADDRESS_ROW_ADD_LABEL, ADDRESS_ROW_EDIT_LABEL, ADDRESS_ROW_LABEL_LOCKED_TOOLTIP } from '../../src/renderer/src/constants/addressRow'
+import {
+  ADDRESS_ROW_ADD_LABEL,
+  ADDRESS_ROW_EDIT_LABEL,
+  ADDRESS_ROW_IDENTIFIER_CLASS,
+  ADDRESS_ROW_LABEL_LOCKED_TOOLTIP,
+  ADDRESS_ROW_SECONDARY_IDENTIFIER_CLASS,
+} from '../../src/renderer/src/constants/addressRow'
+import { LIST_ROW_CLASS } from '../../src/renderer/src/constants/listToolbar'
 
 const rowHarness = vi.hoisted(() => ({
   index: 0,
@@ -63,6 +70,7 @@ afterEach(() => vi.unstubAllGlobals())
 describe('AddressRow label editing', () => {
   it('renders Receive and address labels identically via CustomBadge and locks editing for Receive labels', () => {
     const lockedTree = renderRow({ label: 'Invoice #1', labelLocked: true })
+    expect(String((lockedTree as ReactElement<Record<string, unknown>>).props.className)).toContain(LIST_ROW_CLASS)
     const lockedNodes = elements(lockedTree)
     expect(lockedNodes.find(node => node.type === CustomBadge)?.props.text).toBe('Invoice #1')
     const tooltip = lockedNodes.find(node => node.type === 'tooltip')!
@@ -98,5 +106,15 @@ describe('AddressRow label editing', () => {
     const clearForm = elements(tree).find(node => node.type === 'form')!
     await (clearForm.props.onSubmit as (e: { preventDefault: () => void }) => Promise<void>)({ preventDefault: () => {} })
     expect(onSaveLabel).toHaveBeenCalledWith('')
+  })
+
+  it('uses 14px primary identifier class and provides a 12px secondary identifier class', () => {
+    const tree = renderRow({ address: 'yTestAddress123' })
+    const identifier = elements(tree).find(node => node.type === 'identifier')!
+    expect(String(identifier.props.className)).toBe(ADDRESS_ROW_IDENTIFIER_CLASS)
+    expect(ADDRESS_ROW_IDENTIFIER_CLASS).toContain('text-sm!')
+    expect(ADDRESS_ROW_IDENTIFIER_CLASS).not.toContain('text-xs!')
+    expect(ADDRESS_ROW_SECONDARY_IDENTIFIER_CLASS).toContain('text-xs!')
+    expect(ADDRESS_ROW_SECONDARY_IDENTIFIER_CLASS).not.toContain('text-sm!')
   })
 })
