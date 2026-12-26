@@ -468,12 +468,22 @@ describe('masternodeOverview', () => {
         'src/renderer/src/components/pages/masternodes/overview/PortfolioInsightsCard.tsx',
         'src/renderer/src/components/pages/masternodes/overview/PortfolioRewardsChart.tsx',
         'src/renderer/src/components/pages/masternodes/overview/YieldMixCard.tsx',
+        'src/renderer/src/components/pages/dashboard/MasternodesCard.tsx',
       ]
       for (const relativePath of files) {
         const content = readFileSync(resolve(process.cwd(), relativePath), 'utf8')
         expect(content).not.toContain('Payout cadence')
         expect(content).not.toMatch(/\.slice\s*\(/)
       }
+
+      const dashboardCard = readFileSync(
+        resolve(process.cwd(), 'src/renderer/src/components/pages/dashboard/MasternodesCard.tsx'),
+        'utf8',
+      )
+      expect(dashboardCard).toContain('grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4')
+      expect(dashboardCard).toContain('MASTERNODE_DASHBOARD_CARD_COPY.projectedMonthly')
+      expect(dashboardCard).toContain('MASTERNODE_DASHBOARD_CARD_COPY.nextPayout')
+      expect(dashboardCard).toContain('summary.isWatchOnlyPortfolio')
     })
   })
 })
