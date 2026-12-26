@@ -7,6 +7,7 @@ import {
   ContactsIcon,
   DocumentIcon,
   EditIcon,
+  ExclamationIcon,
   InfoCircleIcon,
   KeyIcon,
   ServerIcon,
@@ -34,6 +35,7 @@ import {
   KEY_ROW_ROLES,
   NODE_CHARTS_COPY,
   NODE_DETAIL_INLINE_REMOVE_BUTTON_CLASS,
+  NODE_DETAIL_REVOKE_BUTTON_CLASS,
   NODE_HISTORY_PERIOD_OPTIONS,
 } from '@renderer/constants/masternodeDetail'
 import {
@@ -345,18 +347,16 @@ export default function NodeDetail({ walletId, proTxHash, onBack }: NodeDetailPr
               </Button>
             ) : (
               <>
-                <Button
+                <button
                   type={'button'}
-                  size={'compact'}
-                  colorScheme={'danger-light'}
                   disabled={!canRevoke}
                   title={revokeDisabledReason}
                   onClick={() => setActiveModal(MasternodeDetailModal.Revoke)}
-                  className={'inline-flex items-center gap-1.5 rounded-[.75rem]'}
+                  className={NODE_DETAIL_REVOKE_BUTTON_CLASS}
                 >
-                  <TurnOffIcon size={12} color={'currentColor'} />
+                  <ExclamationIcon size={12} color={'currentColor'} />
                   {NODE_DETAIL_COPY.revoke}
-                </Button>
+                </button>
                 <Button
                   type={'button'}
                   size={'compact'}

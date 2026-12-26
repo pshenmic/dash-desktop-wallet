@@ -59,6 +59,8 @@ export const SECONDS_PER_MINUTE = 60
 
 export const NODE_DETAIL_INLINE_REMOVE_BUTTON_CLASS = 'flex size-5 shrink-0 items-center justify-center rounded-[.3125rem] bg-[#cd2e00]/10 text-[#cd2e00] transition-colors hover:bg-[#cd2e00]/18 cursor-pointer dark:bg-[#ff6c47]/12 dark:text-[#ff6c47] dark:hover:bg-[#ff6c47]/22'
 
+export const NODE_DETAIL_REVOKE_BUTTON_CLASS = 'dash-btn-base select-none h-9 px-4 py-0 rounded-[.75rem] text-sm font-dash-main font-medium capitalize inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:cursor-not-allowed active:-translate-y-[-1px] disabled:active:translate-y-0 bg-[#f59e0b]/14 text-[#b45309] hover:bg-[#f59e0b]/22 dark:bg-[#fbbf24]/15 dark:text-[#fcd34d] dark:hover:bg-[#fbbf24]/24 disabled:opacity-45 disabled:hover:bg-[#f59e0b]/14 dark:disabled:hover:bg-[#fbbf24]/15'
+
 export const NODE_KPI_COPY = {
   totalEarned: 'Total earned',
   lastPayout: 'Last payout',
