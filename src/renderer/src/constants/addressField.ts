@@ -36,5 +36,5 @@ export const RECIPIENT_FIELD_STYLES: Record<RecipientInputAppearance, RecipientF
   subtle: { field: FIELD_SUBTLE, textSize: 12, bookIconSize: 14 },
 }
 
-export const CONTACT_IDENTIFIER_CLASS = `min-w-0 font-medium! ${HIGHLIGHTED_IDENTIFIER_CLASS}`
+export const CONTACT_IDENTIFIER_CLASS = `min-w-0 text-sm leading-[1.25] [&>div]:leading-[1.25] font-medium! ${HIGHLIGHTED_IDENTIFIER_CLASS}`
 

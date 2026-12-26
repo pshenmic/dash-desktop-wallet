@@ -75,7 +75,7 @@ export default function TransactionCard({
               />
             </span>
           </Tooltip>
-          <Text reset size={12} weight={"medium"} color={"brand"} className={"min-w-0 truncate leading-[120%]"}>
+          <Text reset size={14} weight={"medium"} color={"brand"} className={"min-w-0 truncate leading-[120%]"}>
             {title}
           </Text>
         </div>
@@ -85,16 +85,16 @@ export default function TransactionCard({
           title={displayedId}
           aria-label={`${transactionsPage.detail.transactionId}: ${displayedId}`}
         >
-          <Text size={10} weight={"light"} color={"brand"} opacity={30} className={"shrink-0"}>
+          <Text size={12} weight={"light"} color={"brand"} opacity={30} className={"shrink-0"}>
             {transactionsPage.detail.transactionId}:
           </Text>
           <Text
             reset
-            size={10}
+            size={12}
             weight={"medium"}
             color={"brand"}
             opacity={50}
-            className={fullIdentifiers ? "min-w-0 whitespace-nowrap font-mono text-[.5625rem]!" : "min-w-0 break-all font-mono"}
+            className={fullIdentifiers ? "min-w-0 whitespace-nowrap font-mono" : "min-w-0 break-all font-mono"}
           >
             {displayedId}
           </Text>

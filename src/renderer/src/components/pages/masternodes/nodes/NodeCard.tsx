@@ -85,7 +85,7 @@ export default function NodeCard({
           <div className={'flex min-w-0 flex-1 items-center gap-2.5'}>
             <MasternodeTypeIcon type={node.type} size={'md'} />
             <div className={'flex min-w-0 flex-1 flex-col gap-1'}>
-              <div className={'flex flex-wrap items-baseline text-xs leading-[1.25] tabular-nums dash-text-default'}>
+              <div className={'flex flex-wrap items-baseline text-sm leading-[1.25] tabular-nums dash-text-default'}>
                 {service.assigned ? (
                   <>
                     <span className={'inline-flex items-center gap-1.5 whitespace-nowrap'}>
@@ -155,7 +155,7 @@ export default function NodeCard({
             {NODE_CARD_COPY.proTxHashLabel}
           </span>
           <div className={'flex min-w-0 items-center gap-2'}>
-            <HighlightedIdentifier className={'min-w-0 flex-1 text-[0.625rem]! leading-3.5! [&>div]:leading-3.5! font-medium! break-all text-dash-primary-dark-blue dark:text-white'}>
+            <HighlightedIdentifier className={'min-w-0 flex-1 text-xs! leading-4! [&>div]:leading-4! font-medium! break-all text-dash-primary-dark-blue dark:text-white'}>
               {node.proTxHash}
             </HighlightedIdentifier>
             <span className={'pointer-events-auto relative z-10 inline-flex shrink-0'}>

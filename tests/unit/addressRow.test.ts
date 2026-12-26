@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as React from 'react'
 import { isValidElement, type ReactElement, type ReactNode } from 'react'
-import { ADDRESS_ROW_ADD_LABEL, ADDRESS_ROW_EDIT_LABEL, ADDRESS_ROW_LABEL_LOCKED_TOOLTIP } from '../../src/renderer/src/constants/addressRow'
+import {
+  ADDRESS_ROW_ADD_LABEL,
+  ADDRESS_ROW_EDIT_LABEL,
+  ADDRESS_ROW_IDENTIFIER_CLASS,
+  ADDRESS_ROW_LABEL_LOCKED_TOOLTIP,
+  ADDRESS_ROW_SECONDARY_IDENTIFIER_CLASS,
+} from '../../src/renderer/src/constants/addressRow'
 import { LIST_ROW_CLASS } from '../../src/renderer/src/constants/listToolbar'
 
 const rowHarness = vi.hoisted(() => ({
@@ -100,5 +106,15 @@ describe('AddressRow label editing', () => {
     const clearForm = elements(tree).find(node => node.type === 'form')!
     await (clearForm.props.onSubmit as (e: { preventDefault: () => void }) => Promise<void>)({ preventDefault: () => {} })
     expect(onSaveLabel).toHaveBeenCalledWith('')
+  })
+
+  it('uses 14px primary identifier class and provides a 12px secondary identifier class', () => {
+    const tree = renderRow({ address: 'yTestAddress123' })
+    const identifier = elements(tree).find(node => node.type === 'identifier')!
+    expect(String(identifier.props.className)).toBe(ADDRESS_ROW_IDENTIFIER_CLASS)
+    expect(ADDRESS_ROW_IDENTIFIER_CLASS).toContain('text-sm!')
+    expect(ADDRESS_ROW_IDENTIFIER_CLASS).not.toContain('text-xs!')
+    expect(ADDRESS_ROW_SECONDARY_IDENTIFIER_CLASS).toContain('text-xs!')
+    expect(ADDRESS_ROW_SECONDARY_IDENTIFIER_CLASS).not.toContain('text-sm!')
   })
 })

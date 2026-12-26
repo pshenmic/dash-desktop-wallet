@@ -86,7 +86,7 @@ export default function NodeTableRow({
           />
           <div className={'flex min-w-0 flex-1 flex-col gap-1'}>
             <div className={'flex flex-wrap items-center gap-2'}>
-              <span className={'inline-flex items-center gap-1.5 text-xs leading-none tabular-nums'}>
+              <span className={'inline-flex items-center gap-1.5 text-sm leading-[1.25] tabular-nums'}>
                 {service.assigned ? (
                   <>
                     {normalizeCountryCode(node.countryCode) !== null && (
@@ -120,14 +120,14 @@ export default function NodeTableRow({
               )}
 
               {customLabel != null && (
-                <span className={'max-w-[12rem] truncate text-[0.625rem] font-medium leading-[1.2] text-dash-primary-dark-blue/64 dark:text-white/48'}>
+                <span className={'max-w-[12rem] truncate text-xs font-medium leading-[1.2] text-dash-primary-dark-blue/64 dark:text-white/48'}>
                   {customLabel}
                 </span>
               )}
             </div>
 
             <div className={'flex min-w-0 items-center gap-1.5'}>
-              <HighlightedIdentifier className={'min-w-0 text-[0.625rem]! leading-3.5! [&>div]:leading-3.5! font-medium! break-all text-dash-primary-dark-blue dark:text-white'}>
+              <HighlightedIdentifier className={'min-w-0 text-xs! leading-4! [&>div]:leading-4! font-medium! break-all text-dash-primary-dark-blue dark:text-white'}>
                 {node.proTxHash}
               </HighlightedIdentifier>
               <span className={'pointer-events-auto relative z-10 inline-flex shrink-0'}>

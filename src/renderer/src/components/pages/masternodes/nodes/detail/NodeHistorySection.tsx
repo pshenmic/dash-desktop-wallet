@@ -96,7 +96,7 @@ export default function NodeHistorySection({ history, loading, network }: NodeHi
                       {item.badgeLabel}
                     </span>
                     {meta !== '' && (
-                      <Text size={12} weight={'medium'} color={'brand'} opacity={50} className={'tabular-nums'}>
+                      <Text size={14} weight={'medium'} color={'brand'} opacity={50} className={'tabular-nums'}>
                         {meta}
                       </Text>
                     )}
@@ -112,10 +112,10 @@ export default function NodeHistorySection({ history, loading, network }: NodeHi
                 </div>
 
                 <div className={'flex min-w-0 items-center gap-2'}>
-                  <Text size={10} weight={'medium'} color={'brand'} opacity={40} className={'shrink-0 uppercase'}>
+                  <Text size={12} weight={'medium'} color={'brand'} opacity={40} className={'shrink-0 uppercase'}>
                     {NODE_HISTORY_COPY.txidLabel}
                   </Text>
-                  <HighlightedIdentifier className={'min-w-0 flex-1 text-xs! font-medium! break-all'}>
+                  <HighlightedIdentifier className={'min-w-0 flex-1 text-xs! leading-4! [&>div]:leading-4! font-medium! break-all'}>
                     {item.txid}
                   </HighlightedIdentifier>
                   <CopyButton

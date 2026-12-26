@@ -85,7 +85,7 @@ export default function ContestTableRow({ contest, now, network, onOpen }: Conte
 
           <div className={'flex min-w-0 flex-1 flex-col gap-1'}>
             <div className={'flex min-w-0 flex-wrap items-center gap-2'}>
-              <span className={'min-w-0 truncate text-xs font-extrabold leading-[1.2] dash-text-default'}>
+              <span className={'min-w-0 truncate text-sm font-extrabold leading-[1.25] dash-text-default'}>
                 {fullName}
               </span>
               <span className={`${DAO_ROW_PILL_BASE_CLASS} ${pillClass}`}>
@@ -99,7 +99,7 @@ export default function ContestTableRow({ contest, now, network, onOpen }: Conte
                   {CONTEST_DETAIL_COPY.yourIdentity}
                 </span>
               )}
-              <span className={'shrink-0 text-[0.625rem] font-medium leading-[1.2] whitespace-nowrap tabular-nums text-dash-primary-dark-blue/64 dark:text-white/48'}>
+              <span className={'shrink-0 text-xs font-medium leading-[1.2] whitespace-nowrap tabular-nums text-dash-primary-dark-blue/64 dark:text-white/48'}>
                 {metaLabel}
               </span>
             </div>
@@ -119,7 +119,7 @@ export default function ContestTableRow({ contest, now, network, onOpen }: Conte
                   </span>
                 </>
               ) : (
-                <span className={'text-[0.625rem] leading-3.5 font-medium text-dash-primary-dark-blue/64 dark:text-white/48'}>
+                <span className={'text-xs leading-4 font-medium text-dash-primary-dark-blue/64 dark:text-white/48'}>
                   {secondary.text}
                 </span>
               )}

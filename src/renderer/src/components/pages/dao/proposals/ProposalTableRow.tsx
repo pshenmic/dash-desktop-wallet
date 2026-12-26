@@ -87,7 +87,7 @@ export default function ProposalTableRow({ proposal, now, network, onOpen }: Pro
 
           <div className={'flex min-w-0 flex-1 flex-col gap-1'}>
             <div className={'flex min-w-0 flex-wrap items-center gap-2'}>
-              <span className={'min-w-0 truncate text-xs font-extrabold leading-[1.2] dash-text-default'}>
+              <span className={'min-w-0 truncate text-sm font-extrabold leading-[1.25] dash-text-default'}>
                 {proposal.name}
               </span>
               <span className={`${DAO_ROW_PILL_BASE_CLASS} ${pillClass}`}>
@@ -96,7 +96,7 @@ export default function ProposalTableRow({ proposal, now, network, onOpen }: Pro
                 )}
                 <span>{endingSoon ? PROPOSALS_TAB_COPY.endingSoon : pill.label}</span>
               </span>
-              <span className={'shrink-0 text-[0.625rem] font-medium leading-[1.2] whitespace-nowrap tabular-nums text-dash-primary-dark-blue/64 dark:text-white/48'}>
+              <span className={'shrink-0 text-xs font-medium leading-[1.2] whitespace-nowrap tabular-nums text-dash-primary-dark-blue/64 dark:text-white/48'}>
                 {windowLabel}
               </span>
             </div>
