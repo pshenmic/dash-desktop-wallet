@@ -266,7 +266,9 @@ describe('WalletSyncService reorg persistence', () => {
     }
 
     const walletDAO = {getWalletById: vi.fn().mockResolvedValue({walletId: WALLET, network: 'testnet'})}
-    service = new WalletSyncService(walletDAO as never, {} as never, transactionDAO as never, Preferences.default())
+    const preferences = Preferences.default()
+    preferences.general.connectionType = 'p2p'
+    service = new WalletSyncService(walletDAO as never, {} as never, transactionDAO as never, preferences)
   })
 
   afterEach(() => {
@@ -349,7 +351,9 @@ describe('WalletSyncService incoming mempool tx', () => {
       getInitialScanComplete: vi.fn().mockResolvedValue(false),
     }
     const walletDAO = {getWalletById: vi.fn().mockResolvedValue({walletId: WALLET, network: 'testnet'})}
-    service = new WalletSyncService(walletDAO as never, {} as never, transactionDAO as never, Preferences.default())
+    const preferences = Preferences.default()
+    preferences.general.connectionType = 'p2p'
+    service = new WalletSyncService(walletDAO as never, {} as never, transactionDAO as never, preferences)
   })
 
   // Lock arming and rebroadcast both no-op without a child, which in production
@@ -392,8 +396,8 @@ describe('WalletSyncService incoming mempool tx', () => {
   // stays unconfirmed.
   it('never rebroadcasts a tx that is not ours', async () => {
     transactionDAO.getPendingTxs.mockResolvedValue([
-      {txid: 'aa'.repeat(32), raw: new Uint8Array([1]), firstSeenAt: 0, instantLocked: false, isLocal: false},
-      {txid: 'bb'.repeat(32), raw: new Uint8Array([2]), firstSeenAt: 0, instantLocked: false, isLocal: true},
+      {txid: 'aa'.repeat(32), raw: new Uint8Array([1]), instantLocked: false, isLocal: false},
+      {txid: 'bb'.repeat(32), raw: new Uint8Array([2]), instantLocked: false, isLocal: true},
     ])
     await withChild()
     ;(service as unknown as {lockListenWalletId: string}).lockListenWalletId = WALLET

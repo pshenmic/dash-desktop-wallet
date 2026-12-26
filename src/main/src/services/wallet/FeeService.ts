@@ -44,7 +44,7 @@ import {
 import {coreFeeDuffsFor, coreFeePerByte} from '../../utils/coreFeeRate'
 import {lockedDuffsFor, locksFeeOnTop, requireAboveFee} from '../../utils/assetLockTx'
 import {
-  pickCreditChangeAddress,
+  pickSecondOutputAddress,
   requireCoreRecipients,
   selectTransferInputs,
   selectableTransferUtxos,
@@ -265,7 +265,7 @@ export class FeeService {
         const {selection, utxos, grouped} =
           await this.corePlan(wallet, params.coreSource ?? undefined, lockDuffs, 1, ASSET_LOCK_PAYLOAD_BYTES)
         const {change, feeDuffs} = coreChangeAndFee(selection, lockDuffs)
-        const creditAddress = pickCreditChangeAddress(grouped, selection.changeAddress).address
+        const creditAddress = pickSecondOutputAddress(grouped, selection.changeAddress).address
         const unsigned = this.core.buildAssetLock({
           inputs: selection.transferInputs,
           amountDuffs: lockDuffs,

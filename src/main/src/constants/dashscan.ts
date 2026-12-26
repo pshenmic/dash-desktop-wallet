@@ -24,3 +24,10 @@ export const XPUB_MAX_PAGES = 200
 export const DASHSCAN_REQUEST_TIMEOUT_MS = 30_000
 export const DASHSCAN_STATUS_INTERVAL_MS = 15_000
 export const DASHSCAN_RETRY_DELAYS_MS = [300, 1_200]
+// Rpc mode's standing polls: the masternode list the p2p lock pool used to
+// provide, and the coins a payment request has to reserve.
+export const DASHSCAN_MASTERNODE_REFRESH_MS = 60_000
+export const DASHSCAN_LOCK_POLL_MS = 10_000
+// The SSE route keeps the stream alive; the client bounds one connection.
+export const DASHSCAN_SSE_WAIT_MS = 60_000
+export const DASHSCAN_LOOKUP_TIMEOUT_MS = 5_000

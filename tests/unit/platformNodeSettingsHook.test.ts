@@ -98,6 +98,7 @@ const firstNode: DapiUrlStatus = {
   driveVersion: '2.0.0',
   blockHeight: 9007199254740993n,
   error: null,
+  countryCode: null,
 }
 const mainnetNode: DapiUrlStatus = {...firstNode, dapiUrl: mainnetUrl, blockHeight: 500n}
 

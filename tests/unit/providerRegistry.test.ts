@@ -1,11 +1,12 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {MnType, SimplifiedMNListEntry} from 'dash-core-p2p'
-import {Transaction} from 'dash-core-sdk'
+import {Input, Output, Script, Transaction} from 'dash-core-sdk'
 import {ProviderRegistry} from '../../src/main/p2p/sync/providerRegistry'
 import type {ChainStore} from '../../src/main/p2p/store/ChainStore'
 import type {PoolService} from '../../src/main/p2p/net/PoolService'
 import type {ProviderRegistration} from '../../src/main/p2p/types/masternodeList'
 import type {NetworkMasternode} from '../../src/main/src/types/Masternode'
+import type {Network} from '../../src/main/src/types/Network'
 import {displayHexToWire} from '../../src/main/p2p/utils/byteOrder'
 import {hashHeaderRaw} from '../../src/main/p2p/utils/pow'
 
@@ -18,7 +19,7 @@ const TIP = 900000
 const headerAt = (height: number): Uint8Array => new Uint8Array(80).fill(height % 251)
 
 class FakeStore {
-  readonly network = 'testnet' as const
+  network: Network = 'testnet'
   registrations = new Map<string, ProviderRegistration>()
   getHeaderByHeight = async (height: number): Promise<Uint8Array | null> => headerAt(height)
   // confirmedHash → its height; testnet confirms one block above the registration.
@@ -106,14 +107,73 @@ describe('provider registry', () => {
     expect(lists[1][0].ownerAddress).toBe('yLMWYiFxCpPwim9YuosKAozkqsGf283XCa')
   })
 
-  // A node registered moments ago has a zero confirmedHash until a later block's list.
-  it('indexes a node once a later list confirms it', async () => {
-    await registry.offer(store as never, TIP, [entry(EVO, '00'.repeat(32))])
-    expect(peer.sent).toEqual([])
-    expect(lists).toHaveLength(1)
+  it('publishes a cached shared node while peers have not answered for an unrelated new node', async () => {
+    const shared = 'cd'.repeat(32)
+    store.registrations.set(shared, {
+      height: REGISTERED - 100, isEvo: false, collateralTxid: shared, collateralVout: 3,
+      collateralAddress: null, ownerAddress: null, platformP2PPort: null,
+      payouts: [{height: REGISTERED - 100, address: 'yreward1, yreward2'}],
+      shares: [{ownerAddress: 'yfirst', amountDuffs: 45000000000}, {ownerAddress: 'ysecond', amountDuffs: 55000000000}],
+    })
+    await registry.offer(store as never, REGISTERED, [entry(shared, '11'.repeat(32)), entry(EVO, '00'.repeat(32))])
+    expect(lists[0]?.[0]).toMatchObject({proTxHash: shared, isShared: true, payeeAddress: 'yreward1, yreward2', shares: [
+      {ownerAddress: 'yfirst', amountDuffs: 45000000000n}, {ownerAddress: 'ysecond', amountDuffs: 55000000000n},
+    ]})
+    registry.onBlock(peer as never, {block: registrationBlock()} as never)
+    await vi.waitFor(() => expect(lists.at(-1)?.[1].registeredHeight).toBe(REGISTERED))
+  })
 
-    await registry.offer(store as never, TIP + 1, [entry(EVO, CONFIRMED_HASH)])
+  it('waits for the confirmed registration alone when a list also contains unconfirmed nodes', async () => {
+    store.network = 'mainnet'
+    store.confirmed.set(CONFIRMED_HASH, REGISTERED + 15)
+    await registry.offer(store as never, TIP, [entry(EVO, CONFIRMED_HASH), entry('cd'.repeat(32), '00'.repeat(32))])
+    expect(lists).toEqual([])
+    registry.onBlock(peer as never, {block: registrationBlock()} as never)
+    await vi.waitFor(() => expect(lists.at(-1)?.[0].registeredHeight).toBe(REGISTERED))
+  })
+
+  it('promotes an outstanding candidate block when a later list confirms the node', async () => {
+    await registry.offer(store as never, REGISTERED, [entry(EVO, '00'.repeat(32))])
+    lists.length = 0
+    await registry.offer(store as never, REGISTERED + 1, [entry(EVO, CONFIRMED_HASH)])
+    expect(lists).toEqual([])
+    registry.onBlock(peer as never, {block: registrationBlock()} as never)
+    await vi.waitFor(() => expect(lists.at(-1)?.[0].registeredHeight).toBe(REGISTERED))
+  })
+
+  // Core adds a node in its registration block with an empty confirmedHash.
+  it('reads a new unconfirmed node from the block that added it, without waiting for confirmedHash', async () => {
+    await registry.offer(store as never, REGISTERED - 1, [])
+    await registry.offer(store as never, REGISTERED, [entry(EVO, '00'.repeat(32))])
     expect(peer.sent).toHaveLength(1)
+
+    registry.onBlock(peer as never, {block: registrationBlock()} as never)
+    await vi.waitFor(() => expect(lists.at(-1)?.[0]).toMatchObject({
+      proTxHash: EVO, ownerAddress: 'yLMWYiFxCpPwim9YuosKAozkqsGf283XCa', registeredHeight: REGISTERED,
+    }))
+  })
+
+  it('finds an unconfirmed registration in a block skipped between two proven lists', async () => {
+    await registry.offer(store as never, REGISTERED - 1, [])
+    await registry.offer(store as never, REGISTERED + 1, [entry(EVO, '00'.repeat(32))])
+    registry.onBlock(peer as never, {block: registrationBlock()} as never)
+    expect(store.registrations.get(EVO)?.height).toBe(REGISTERED)
+  })
+
+  it('reads a new unconfirmed node from the first full list on a recent block', async () => {
+    await registry.offer(store as never, REGISTERED, [entry(EVO, '00'.repeat(32))])
+    expect(peer.sent).toHaveLength(2)
+
+    const dummy = new Transaction()
+    dummy.addInput(new Input('01'.repeat(32), 0, new Script(), 0xffffffff))
+    dummy.addOutput(new Output(1000n, Script.fromHex(`76a914${'11'.repeat(20)}88ac`)))
+    registry.onBlock(peer as never, {
+      block: {hash: () => hashHeaderRaw(headerAt(REGISTERED - 1)), txs: [dummy], blockHeader: {merkleRoot: dummy.hash()}},
+    } as never)
+    registry.onBlock(peer as never, {block: registrationBlock()} as never)
+    await vi.waitFor(() => expect(lists.at(-1)?.[0]).toMatchObject({
+      proTxHash: EVO, ownerAddress: 'yLMWYiFxCpPwim9YuosKAozkqsGf283XCa', registeredHeight: REGISTERED,
+    }))
   })
 
   // A list arriving mid-index waits for it, and a node already queued is not asked again.
@@ -194,6 +254,18 @@ describe('provider registry', () => {
   it('reads again a registration from before the share table was kept', async () => {
     store.registrations.set(EVO, {...{} as ProviderRegistration, height: REGISTERED, payouts: [{height: REGISTERED, address: null}]})
     await registry.offer(store as never, TIP, [entry(EVO, CONFIRMED_HASH)])
+    registry.onBlock(peer as never, {block: registrationBlock()} as never)
+    await vi.waitFor(() => expect(lists).toHaveLength(1))
+    expect(store.registrations.get(EVO)!.shares).toEqual([])
+  })
+
+  it('reads again a shared registration from before shared payouts were kept', async () => {
+    store.registrations.set(EVO, {
+      ...{} as ProviderRegistration, height: REGISTERED, payouts: [{height: REGISTERED, address: null}],
+      shares: [{ownerAddress: 'yfirst', amountDuffs: 50000000000}],
+    })
+    await registry.offer(store as never, TIP, [entry(EVO, CONFIRMED_HASH)])
+    expect(peer.sent).toHaveLength(1)
     registry.onBlock(peer as never, {block: registrationBlock()} as never)
     await vi.waitFor(() => expect(lists).toHaveLength(1))
     expect(store.registrations.get(EVO)!.shares).toEqual([])

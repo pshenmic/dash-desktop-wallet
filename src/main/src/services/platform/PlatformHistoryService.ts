@@ -1,4 +1,8 @@
-import {PLATFORM_HISTORY_SEND_REFRESH_DELAYS_MS} from '../../constants/platformExplorer'
+import {
+  PLATFORM_EXPLORER_MAX_PAGES,
+  PLATFORM_EXPLORER_PAGE_LIMIT,
+  PLATFORM_HISTORY_SEND_REFRESH_DELAYS_MS,
+} from '../../constants/platformExplorer'
 import {LOCAL_SOURCE_PREFIX} from '../../constants/database'
 import {IdentityDAO} from '../../database/IdentityDAO'
 import {PlatformAddressDAO} from '../../database/PlatformAddressDAO'
@@ -9,8 +13,9 @@ import {WalletDAO} from '../../database/WalletDAO'
 import {PlatformExplorerProvider} from '../../providers/PlatformExplorerProvider'
 import {Logger} from '../../utils/logger'
 import {requireWallet} from '../../utils/requireWallet'
-import {ShieldedSend} from '../../types/PlatformTransaction'
-import {transitionToHeader} from '../../utils/platformExplorerTransactions'
+import {PlatformExplorerPage} from '../../types/PlatformExplorer'
+import {PlatformTransaction, ShieldedSend} from '../../types/PlatformTransaction'
+import {identityTransactionsSource, transitionToHeader} from '../../utils/platformExplorerTransactions'
 import {
   noteKey,
   noteSideTransaction,
@@ -32,6 +37,7 @@ export class PlatformHistoryService {
   // Only as far as this session knows: a restart forgets it.
   private failedRefreshes = new Set<string>()
   private walks = new Map<string, Promise<void>>()
+  private backfills = new Map<string, Promise<void>>()
   // A transition whose notes this wallet cannot read yet has nothing to fill
   // in, and asking the explorer again every minute would be for nothing. Keyed
   // on how many notes were decrypted at the time, so a sync reopens it.
@@ -98,7 +104,7 @@ export class PlatformHistoryService {
     if (addresses.length === 0 && identities.length === 0) return
 
     const wallet = await requireWallet(this.walletDAO, walletId)
-    const explorer = new PlatformExplorerProvider(wallet.network, this.platformTransactionDAO)
+    const explorer = new PlatformExplorerProvider(wallet.network)
 
     const notes = await this.shieldedNoteDAO.getOwnedNotes(walletId)
     const noteAddresses = [...new Set(notes.map(note => note.address))]
@@ -108,14 +114,24 @@ export class PlatformHistoryService {
     // address is a source like any other and its rows stay.
     await this.platformTransactionDAO.deleteRetiredSources(walletId, [
       ...addresses.map(row => row.address),
-      ...identities.map(identity => identity.identifier),
+      ...identities.map(identity => identityTransactionsSource(identity.identifier)),
       ...noteAddresses,
     ])
 
     // One source failing must not discard the pages the others already wrote.
     const results = await Promise.allSettled([
-      ...addresses.map(row => explorer.addressTransactions(row.address, walletId)),
-      ...identities.map(identity => explorer.identityTransactions(identity.identifier, walletId)),
+      ...addresses.map(row => this.walk(
+        walletId,
+        row.address,
+        page => explorer.addressTransitionPage(row.address, page, walletId),
+      )),
+      ...identities.map(async identity => {
+        const source = identityTransactionsSource(identity.identifier)
+        const read = (page: number) => explorer.identityTransitionPage(identity.identifier, page, walletId)
+        if (await this.head(walletId, source, read)) {
+          this.startIdentityBackfill(walletId, identity.identifier, read)
+        }
+      }),
     ])
 
     for (const result of results) {
@@ -132,6 +148,99 @@ export class PlatformHistoryService {
     // query when there is nothing to fill, and no request without a gap.
     await this.readShieldedSides(walletId).catch(err =>
       log.warn(`${walletId}: reading the shielded side failed:`, err))
+  }
+
+  // Runs past the refresh: the newest page is already stored, so older pages
+  // can fill in without holding up a send or the next periodic refresh.
+  private startIdentityBackfill(
+    walletId: string,
+    identifier: string,
+    read: (page: number) => Promise<PlatformExplorerPage<PlatformTransaction>>,
+  ): void {
+    const key = `${walletId}:${identifier}`
+    if (this.backfills.has(key)) return
+
+    const source = identityTransactionsSource(identifier)
+    const task = this.backfill(walletId, source, read)
+      .then(capped => {
+        if (capped) log.warn(`${walletId}: identity ${identifier} backfill stops at the page cap`)
+      })
+      .catch(err => log.warn(`${walletId}: identity ${identifier} backfill failed:`, err))
+      .finally(() => this.backfills.delete(key))
+    this.backfills.set(key, task)
+  }
+
+  // Reads only the newest page and whatever pages new transitions pushed onto
+  // it, returning true when older pages remain.
+  private async head(
+    walletId: string,
+    source: string,
+    read: (page: number) => Promise<PlatformExplorerPage<PlatformTransaction>>,
+  ): Promise<boolean> {
+    const known = await this.platformTransactionDAO.getKnownHashes(walletId, source)
+    const before = known.size
+    let total = -1
+
+    for (let page = 1; page <= PLATFORM_EXPLORER_MAX_PAGES; page++) {
+      const {resultSet, pagination} = await read(page)
+      if (pagination.total >= 0) total = pagination.total
+      const hadKnown = resultSet.some(row => known.has(row.hash))
+      if (resultSet.length > 0) await this.platformTransactionDAO.upsertTransactions(source, resultSet)
+      for (const row of resultSet) known.add(row.hash)
+      if (resultSet.length < PLATFORM_EXPLORER_PAGE_LIMIT) return false
+      if (before === 0 || hadKnown) return total < 0 || known.size < total
+    }
+
+    return true
+  }
+
+  // Continues from the stored frontier, one page at a time. The page comes
+  // from the stored row count, so new transitions at the top cannot make it
+  // skip older ones.
+  private async backfill(
+    walletId: string,
+    source: string,
+    read: (page: number) => Promise<PlatformExplorerPage<PlatformTransaction>>,
+  ): Promise<boolean> {
+    for (let pages = 0; pages < PLATFORM_EXPLORER_MAX_PAGES; pages++) {
+      const count = await this.platformTransactionDAO.countTransactions(walletId, source)
+      const page = Math.floor(count / PLATFORM_EXPLORER_PAGE_LIMIT) + 1
+      const {resultSet, pagination} = await read(page)
+      if (resultSet.length > 0) await this.platformTransactionDAO.upsertTransactions(source, resultSet)
+      if (resultSet.length < PLATFORM_EXPLORER_PAGE_LIMIT) return false
+      const after = await this.platformTransactionDAO.countTransactions(walletId, source)
+      if (pagination.total >= 0 && (page * PLATFORM_EXPLORER_PAGE_LIMIT >= pagination.total
+        || after >= pagination.total)) return false
+      if (after === count) return false
+    }
+
+    return true
+  }
+
+  // Runs an address walk synchronously through the whole page range, keeping
+  // the source cap warning for the walks that still use it.
+  private async walk(
+    walletId: string,
+    source: string,
+    read: (page: number) => Promise<PlatformExplorerPage<PlatformTransaction>>,
+  ): Promise<boolean> {
+    const known = await this.platformTransactionDAO.getKnownHashes(walletId, source)
+    let total = -1
+
+    for (let page = 1; page <= PLATFORM_EXPLORER_MAX_PAGES; page++) {
+      const {resultSet, pagination} = await read(page)
+      if (pagination.total >= 0) total = pagination.total
+      const fresh = resultSet.filter(row => !known.has(row.hash))
+      // Stored rows are written again: a transition read before its block was
+      // indexed carries neither height nor status until a page repeats it.
+      if (resultSet.length > 0) await this.platformTransactionDAO.upsertTransactions(source, resultSet)
+      for (const row of resultSet) known.add(row.hash)
+      if (resultSet.length < PLATFORM_EXPLORER_PAGE_LIMIT) return false
+      if (total >= 0 && page * PLATFORM_EXPLORER_PAGE_LIMIT >= total) return false
+      if (fresh.length === 0 && (total < 0 || known.size >= total)) return false
+    }
+
+    return true
   }
 
   // One row per participant it moved, each under the source whose own row replaces it,
@@ -157,7 +266,7 @@ export class PlatformHistoryService {
     if (notes.length === 0) return
 
     const wallet = await requireWallet(this.walletDAO, walletId)
-    const explorer = new PlatformExplorerProvider(wallet.network, this.platformTransactionDAO)
+    const explorer = new PlatformExplorerProvider(wallet.network)
 
     const pool = await this.shieldedPoolDAO.getEncryptedNotes(wallet.network, notes.map(note => note.index))
     const byIndex = new Map(notes.map(note => [note.index, note]))

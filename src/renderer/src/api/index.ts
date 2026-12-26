@@ -1,6 +1,6 @@
 import { WalletTxDto } from '@renderer/types/WalletTransaction'
 import { TransferOperation } from '../enums/TransferOperation'
-import { AddressKeyInfoDto, UsernameDto, UsernameSearchResultDto, IdentityKeysUpdateDto, IdentityPrivateKeyDto, DashPayContactDto, DashPayPaymentDto, AssetLockFundingKind, AssetLockFundingState, ConnectionType, Contact, DapiUrlStatus, ExchangeRatesResult, IdentityCreateResult, LogFileContent, LogFileInfo, LogLevel, Network, PaymentRequestDto, PeerInfo, PeerMode, PlatformAddressDto, PlatformSendResult, PreferencesJSON, SendResult, ShieldResult, ShieldedNotesInfo, ShieldedPoolInfo, ShieldedSpendState, ShieldedStatus, ShieldedSyncState, FeeParams, OperationFee, PreviewParams, TransactionPreview, TxLockStatus, WalletHistory, CoreRecipient, CoreSpendSource, PlatformSpendSource, PlatformRecipient, ShieldedRecipient, ShieldedSpendSource, ListedUtxo, MasternodeDto, MasternodeCollateralDto, NetworkMasternodeDto, MasternodeIdentityInfoDto, ImportedMasternodeKeyDto, MasternodeKeyRole, MasternodeRegistrationDto, MasternodeRegistrationPreviewDto, MasternodeRegistrationResult, MasternodeRegistrarUpdateDto, MasternodeServiceUpdateDto, MasternodeUpdateResult, RevocationReason, SharedRegistrationConsentResultDto, SharedRegistrationFundingPreviewDto, ProposalDto, ProposalTally, ContestedResourceDto, ContestedResourceVoteRequest, ContestedResourceVoteChoice, VoteOutcome, VoteResult, SignTransactionInputDto} from './types'
+import { AddressKeyInfoDto, UsernameDto, UsernameSearchResultDto, IdentityKeysUpdateDto, IdentityPrivateKeyDto, DashPayContactDto, DashPayPaymentDto, AssetLockFundingKind, AssetLockFundingState, ConnectionType, Contact, DapiUrlStatus, ExchangeRatesResult, IdentityCreateResult, LogFileContent, LogFileInfo, LogLevel, Network, PaymentRequestDto, PeerInfo, PeerMode, PlatformAddressDto, PlatformSendResult, PreferencesJSON, SendResult, ShieldResult, ShieldedNotesInfo, ShieldedPoolInfo, ShieldedSpendState, ShieldedStatus, ShieldedSyncState, FeeParams, OperationFee, PreviewParams, TransactionPreview, TxLockStatus, WalletHistory, CoreRecipient, CoreSpendSource, PlatformSpendSource, PlatformRecipient, ShieldedRecipient, ShieldedSpendSource, ListedUtxo, MasternodeDto, MasternodeStatsDto, MasternodeHistoryDto, MasternodeCollateralDto, NetworkMasternodeDto, MasternodeIdentityInfoDto, ImportedMasternodeKeyDto, MasternodeKeyRole, MasternodeRegistrationDto, MasternodeRegistrationPreviewDto, MasternodeRegistrationResult, MasternodeRegistrarUpdateDto, MasternodeServiceUpdateDto, MasternodeUpdateResult, RevocationReason, SharedRegistrationConsentResultDto, SharedRegistrationFundingPreviewDto, ProposalDto, ProposalTally, ContestedResourceDto, ContestedResourceVoteRequest, ContestedResourceVoteChoice, VoteOutcome, VoteResult, SignTransactionInputDto} from './types'
 
 export class API {
   private static get api() {
@@ -21,6 +21,10 @@ export class API {
 
   static async getConnectedPeers(): Promise<PeerInfo[]> {
     return this.api.getConnectedPeers() as Promise<PeerInfo[]>
+  }
+
+  static async getGeoInfo(addresses: string[]): Promise<Record<string, string | null>> {
+    return this.api.getGeoInfo(addresses)
   }
 
   static async setPeerMode(mode: PeerMode): Promise<void> {
@@ -171,6 +175,14 @@ export class API {
     return this.api.getMasternodes(walletId)
   }
 
+  static async getMasternodeStats(walletId: string): Promise<MasternodeStatsDto | null> {
+    return this.api.getMasternodeStats(walletId)
+  }
+
+  static async getMasternodeHistory(walletId: string, proTxHash: string): Promise<MasternodeHistoryDto | null> {
+    return this.api.getMasternodeHistory(walletId, proTxHash)
+  }
+
   static async getMasternodeCollaterals(walletId: string): Promise<MasternodeCollateralDto[]> {
     return this.api.getMasternodeCollaterals(walletId)
   }
@@ -189,17 +201,14 @@ export class API {
 
   // Answers the listed nodes carrying the key without storing it, so an import
   // can show what it is first. Null while no masternode list has arrived.
-  static async checkMasternodeKey(walletId: string, role: MasternodeKeyRole, privateKey: string): Promise<NetworkMasternodeDto[] | null> {
-    return this.api.checkMasternodeKey(walletId, role, privateKey)
+  static async checkMasternodeKey(walletId: string, role: MasternodeKeyRole, key: string): Promise<NetworkMasternodeDto[] | null> {
+    return this.api.checkMasternodeKey(walletId, role, key)
   }
 
-  // Owner and voting keys are WIF, an operator key the hex BLS secret. Every
-  // imported key needs the wallet password, since its secret is encrypted so it
-  // can sign consent, funding, a vote or an operator update. Answers the nodes
-  // the key was found on, which is empty for one not registered yet, and null
-  // while no masternode list has arrived to search (the key is kept).
-  static async importMasternodeKey(walletId: string, role: MasternodeKeyRole, privateKey: string, password?: string): Promise<MasternodeDto[] | null> {
-    return this.api.importMasternodeKey(walletId, role, privateKey, password)
+  // Owner/voting WIF/address/public key, operator secret/public key; a public
+  // key or address needs no password to import.
+  static async importMasternodeKey(walletId: string, role: MasternodeKeyRole, key: string, password?: string): Promise<MasternodeDto[] | null> {
+    return this.api.importMasternodeKey(walletId, role, key, password)
   }
 
   static async removeMasternodeKey(walletId: string, key: ImportedMasternodeKeyDto): Promise<void> {
@@ -234,6 +243,10 @@ export class API {
 
   static async revokeMasternode(walletId: string, proTxHash: string, reason: RevocationReason, password: string): Promise<MasternodeUpdateResult> {
     return this.api.revokeMasternode(walletId, proTxHash, reason, password)
+  }
+
+  static async dissolveSharedMasternode(walletId: string, proTxHash: string, password: string): Promise<MasternodeUpdateResult> {
+    return this.api.dissolveSharedMasternode(walletId, proTxHash, password)
   }
 
   // Fetches the proposal list, and the votes of one proposal when named; the

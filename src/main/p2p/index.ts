@@ -63,6 +63,7 @@ const sync = new SyncService({
     process.parentPort.postMessage({type: 'platformQuorums', network, keys}),
   masternodeList: (network, masternodes) =>
     process.parentPort.postMessage({type: 'masternodeList', network, masternodes}),
+  chainStats: stats => process.parentPort.postMessage({type: 'chainStats', stats}),
   listedMasternodes: (network, proTxHashes, askedAt, v24Active) =>
     process.parentPort.postMessage({type: 'listedMasternodes', network, proTxHashes, askedAt, v24Active}),
   proposals: (network, proposals) =>
@@ -119,6 +120,9 @@ process.parentPort.on('message', ({data}) => {
       return
     case 'refreshMasternodes':
       sync.refreshMasternodes()
+      return
+    case 'getChainStats':
+      sync.getChainStats()
       return
     case 'syncProposals':
       sync.syncProposals()

@@ -8,7 +8,8 @@ type ImportedMasternodeKey = { role: MasternodeKeyRole; publicKey: string; hasPr
 // Mirrors MasternodeRegistration in src/main/src/types/Masternode.
 type MasternodeRegistration = {
   type: 'Regular' | 'Evo'
-  collateral: { txid: string; vout: number }
+  collateral: { txid: string; vout: number } | null
+  fundingSource?: CoreSpendSource | null
   serviceAddress: string | null
   payoutAddress: string
   operatorReward: number
@@ -99,12 +100,14 @@ export const apiDefinitions = (ipcRenderer) => ({
   getWalletBalance: (walletId: string) => ipcRenderer.invoke('getWalletBalance', walletId),
   getIdentities: (walletId: string) => ipcRenderer.invoke('getIdentities', walletId),
   getMasternodes: (walletId: string) => ipcRenderer.invoke('getMasternodes', walletId),
+  getMasternodeStats: (walletId: string) => ipcRenderer.invoke('getMasternodeStats', walletId),
+  getMasternodeHistory: (walletId: string, proTxHash: string) => ipcRenderer.invoke('getMasternodeHistory', walletId, proTxHash),
   getMasternodeIdentities: (walletId: string) => ipcRenderer.invoke('getMasternodeIdentities', walletId),
   getMasternodeCollaterals: (walletId: string) => ipcRenderer.invoke('getMasternodeCollaterals', walletId),
   getImportedMasternodeKeys: (walletId: string) => ipcRenderer.invoke('getImportedMasternodeKeys', walletId),
   getUnmatchedImportedMasternodeKeys: (walletId: string) => ipcRenderer.invoke('getUnmatchedImportedMasternodeKeys', walletId),
-  checkMasternodeKey: (walletId: string, role: MasternodeKeyRole, privateKey: string) => ipcRenderer.invoke('checkMasternodeKey', walletId, role, privateKey),
-  importMasternodeKey: (walletId: string, role: MasternodeKeyRole, privateKey: string, password?: string) => ipcRenderer.invoke('importMasternodeKey', walletId, role, privateKey, password),
+  checkMasternodeKey: (walletId: string, role: MasternodeKeyRole, key: string) => ipcRenderer.invoke('checkMasternodeKey', walletId, role, key),
+  importMasternodeKey: (walletId: string, role: MasternodeKeyRole, key: string, password?: string) => ipcRenderer.invoke('importMasternodeKey', walletId, role, key, password),
   removeMasternodeKey: (walletId: string, key: ImportedMasternodeKey) => ipcRenderer.invoke('removeMasternodeKey', walletId, key),
   signAndBroadcastMasternodeRegistration: (walletId: string, unsignedHex: string, password: string) => ipcRenderer.invoke('signAndBroadcastMasternodeRegistration', walletId, unsignedHex, password),
   previewMasternodeRegistration: (walletId: string, registration: MasternodeRegistration) => ipcRenderer.invoke('previewMasternodeRegistration', walletId, registration),
@@ -113,6 +116,7 @@ export const apiDefinitions = (ipcRenderer) => ({
   updateMasternodeRegistrar: (walletId: string, proTxHash: string, update: MasternodeRegistrarUpdate, password: string) => ipcRenderer.invoke('updateMasternodeRegistrar', walletId, proTxHash, update, password),
   updateMasternodeService: (walletId: string, proTxHash: string, update: MasternodeServiceUpdate, password: string) => ipcRenderer.invoke('updateMasternodeService', walletId, proTxHash, update, password),
   revokeMasternode: (walletId: string, proTxHash: string, reason: RevocationReason, password: string) => ipcRenderer.invoke('revokeMasternode', walletId, proTxHash, reason, password),
+  dissolveSharedMasternode: (walletId: string, proTxHash: string, password: string) => ipcRenderer.invoke('dissolveSharedMasternode', walletId, proTxHash, password),
   getGovernanceProposals: (walletId: string) => ipcRenderer.invoke('getGovernanceProposals', walletId),
   refreshGovernance: (walletId: string, proposalHash?: string) => ipcRenderer.invoke('refreshGovernance', walletId, proposalHash),
   getContestedResources: (walletId: string) => ipcRenderer.invoke('getContestedResources', walletId),
@@ -163,6 +167,7 @@ export const apiDefinitions = (ipcRenderer) => ({
   getCollectMetrics: () => ipcRenderer.invoke('getCollectMetrics'),
   setCollectMetrics: (collectMetrics: boolean) => ipcRenderer.invoke('setCollectMetrics', collectMetrics),
   getConnectedPeers: () => ipcRenderer.invoke('getConnectedPeers'),
+  getGeoInfo: (addresses: string[]) => ipcRenderer.invoke('getGeoInfo', addresses),
   setPeerMode: (mode: 'dynamic' | 'static') => ipcRenderer.invoke('setPeerMode', mode),
   pushStaticPeer: (network: Network, peer: string) => ipcRenderer.invoke('pushStaticPeer', network, peer),
   removeStaticPeer: (network: Network, peer: string) => ipcRenderer.invoke('removeStaticPeer', network, peer),

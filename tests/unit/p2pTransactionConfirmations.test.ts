@@ -11,6 +11,7 @@ const TIP = 2_300_010
 // The store writes 0 because it has no tip to count against.
 const stored = (txid: string, blockHeight: number): Transaction => ({
   address: 'yAddr',
+  type: 'CLASSIC',
   direction: 1,
   inAmount: 0n,
   outAmount: 1_000n,
@@ -39,7 +40,7 @@ const provider = (transactions: Transaction[], tipHeight = TIP): P2PWalletProvid
   const walletSyncService = {getStatus: () => ({tipHeight})} as unknown as WalletSyncService
   const prevOutService = {resolveTransaction: async () => undefined} as unknown as CorePrevOutService
 
-  return new P2PWalletProvider(transactionDAO, 'w1', walletSyncService, {} as AddressDAO, prevOutService, 'testnet')
+  return new P2PWalletProvider(transactionDAO, 'w1', walletSyncService, {} as AddressDAO, prevOutService, 'testnet', {countryCode: () => null})
 }
 
 describe('confirmation counts on locally stored transactions', () => {

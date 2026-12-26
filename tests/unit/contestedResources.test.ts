@@ -10,7 +10,13 @@ const CONTRACT_ID = 'GWRSAVFMjXx8HpQFaNJMqBV7MBgMK4br5UESsB4S31Ec'
 const PARENT = base64.encode(stringToIndexValueBytes('dash'))
 const LABEL = base64.encode(stringToIndexValueBytes('owl'))
 
-const poll = {contractId: {base58: () => CONTRACT_ID}, documentTypeName: 'domain', indexName: 'parentNameAndLabel', indexValues: [PARENT, LABEL]}
+const poll = {
+  kind: 'contestedDocumentResourceVotePoll',
+  contractId: {base58: () => CONTRACT_ID},
+  documentTypeName: 'domain',
+  indexName: 'parentNameAndLabel',
+  indexValues: [PARENT, LABEL],
+}
 
 function context(overrides: {polls?: unknown[]; state?: unknown} = {}): {sdk: DashPlatformSDK; ctx: OperationContext} {
   const sdk = {
@@ -90,6 +96,21 @@ describe('listing contested resources', () => {
     const {resources} = await contestedResources({}, ctx)
 
     expect(resources[0].indexValuesText).toEqual([null, 'owl'])
+  })
+
+  it('ignores decision-proposal polls sharing the end-time index', async () => {
+    const yesNoPoll = {
+      kind: 'yesNoVotePoll',
+      get contractId(): never {
+        throw new Error('this vote poll is a yes/no vote poll, not a contested document resource vote poll')
+      },
+    }
+    const {ctx} = context({polls: [yesNoPoll, poll]})
+
+    const {resources} = await contestedResources({}, ctx)
+
+    expect(resources).toHaveLength(1)
+    expect(resources[0].contractId).toBe(CONTRACT_ID)
   })
 
   // Drive returns polls grouped by end date; one contract read serves them all.

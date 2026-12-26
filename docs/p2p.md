@@ -90,12 +90,13 @@ Things the code cannot tell you, and that a plausible-looking change breaks:
   result the same way; the quorums ride the same diff. Only a rewind below that
   block asks for the full list again. A diff based on a list already replaced
   is dropped, since several peers answer each ask.
-- **Which nodes still exist comes from the lock pool, in both modes.** Every
-  list proven at the tip, and every full list the hourly DAPI-url refresh
-  verifies (rpc mode has no chain to follow), goes to main as its set of
-  proTxHashes (`listedMasternodes`), once, with when that list was asked for
-  (kept per block hash; 0 for one nobody asked for, which can drop no node). A
-  block that changed no node sends nothing, since main rediscovers on every list.
+- **Which nodes still exist reaches main in both modes.** In p2p, every list
+  proven at the tip, and every full list the hourly DAPI-url refresh verifies,
+  goes to main as its set of proTxHashes (`listedMasternodes`), once, with when
+  that list was asked for (kept per block hash; 0 for one nobody asked for,
+  which can drop no node). In rpc the same set comes from Dashscan's
+  `/masternodes`, which has no chain to prove it against. A block that changed no
+  node sends nothing, since main rediscovers on every list.
   The same message says whether v24 is active — Core requires coinbase payload
   version 4 exactly then — which decides an Evo service update's version: v24
   refuses one below v3 and nothing before it accepts v3. Dashscan keeps
@@ -108,8 +109,14 @@ Things the code cannot tell you, and that a plausible-looking change breaks:
 - **A list entry has no owner key, collateral or payout.** Those live only in the
   ProRegTx, read once from the block at `height(confirmedHash) − N` (Core's
   `nMasternodeMinimumConfirmations`: 15 mainnet, 1 testnet) and kept in chain.db
-  under `r:`. The tx is accepted only if its hash is the proTxHash; a node whose
-  ProRegTx is not there is skipped, never guessed.
+  under `r:`. An unconfirmed node has no `confirmedHash` yet: Core puts it in the
+  list from the block that registered it, so its ProRegTx is read from that block
+  immediately (blocks since the previous indexed list, bounded to the last
+  `N + 1` blocks even on a first full list). These candidate blocks leave a fetch
+  slot for confirmed registrations and do not hold up the list. A matching
+  ProRegTx refreshes the list as soon as it arrives. Once the node confirms,
+  its exact registration block becomes required. The tx is accepted only if
+  its hash is the proTxHash.
 - **A shared registration carries its share table.** The index keeps each
   share's owner address and amount, and the owner search matches them too — a
   shared node has no top-level owner key. Entries indexed before the share table
