@@ -4,7 +4,12 @@ import ContextMenu from '@renderer/components/ui/ContextMenu'
 import CopyButton from '@renderer/components/ui/CopyButton'
 import CountryFlag from '@renderer/components/ui/CountryFlag'
 import { normalizeCountryCode } from '@renderer/utils/countryFlag'
-import { MASTERNODE_LIST_COPY, MASTERNODE_ROW_REGULAR_ICON_SURFACE, NODE_ROW_COPY } from '@renderer/constants/masternodeNodes'
+import {
+  MASTERNODE_LIST_COPY,
+  MASTERNODE_ROW_REGULAR_ICON_SURFACE,
+  NODE_POSE_PENALTY_PILL_CLASS,
+  NODE_ROW_COPY,
+} from '@renderer/constants/masternodeNodes'
 import { ENABLED_MASTERNODE_STATUS, EVO_MASTERNODE_TYPE } from '@renderer/constants/masternodes'
 import type { MasternodesNodeRowProps } from '@renderer/types/MasternodeStats'
 import {
@@ -13,6 +18,8 @@ import {
   masternodeType,
   masternodeTypePillClass,
   nodeCustomLabel,
+  nodeLastPayoutLabel,
+  nodePosePenaltyLabel,
   nodeStakeDisplay,
   splitServiceDisplay,
 } from '@renderer/utils/masternodeNodes'
@@ -23,6 +30,7 @@ export default function NodeTableRow({
   node,
   labelsByAddress,
   walletAddresses,
+  now,
   onOpen,
   onRemoveImportedKeys,
 }: MasternodesNodeRowProps): React.JSX.Element {
@@ -34,6 +42,8 @@ export default function NodeTableRow({
   const customLabel = nodeCustomLabel(node, labelsByAddress, walletAddresses)
   const stake = nodeStakeDisplay(node, walletAddresses)
   const fillPercent = Math.min(100, Math.max(0, stake.ratio * 100))
+  const lastPayout = nodeLastPayoutLabel(node, now)
+  const posePenalty = nodePosePenaltyLabel(node.posePenaltyScore)
 
   return (
     <ContextMenu
@@ -103,6 +113,12 @@ export default function NodeTableRow({
                 {typeBadge.text}
               </span>
 
+              {posePenalty != null && (
+                <span className={`inline-flex shrink-0 items-center rounded-xl px-2 py-0.5 text-[0.625rem] font-medium leading-[1.2] whitespace-nowrap tabular-nums ${NODE_POSE_PENALTY_PILL_CLASS}`}>
+                  {posePenalty}
+                </span>
+              )}
+
               {customLabel != null && (
                 <span className={'max-w-[12rem] truncate text-[0.625rem] font-medium leading-[1.2] text-dash-primary-dark-blue/64 dark:text-white/48'}>
                   {customLabel}
@@ -136,6 +152,9 @@ export default function NodeTableRow({
               style={{ width: `${fillPercent}%` }}
             />
           </div>
+          <span className={'text-xs font-medium leading-[1.2] whitespace-nowrap tabular-nums text-dash-primary-dark-blue/48 dark:text-white/48'}>
+            {lastPayout}
+          </span>
         </div>
       </div>
     </ContextMenu>

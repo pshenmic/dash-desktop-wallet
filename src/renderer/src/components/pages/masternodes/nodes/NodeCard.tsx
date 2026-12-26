@@ -8,6 +8,8 @@ import {
   MASTERNODE_LIST_COPY,
   MASTERNODE_META_SEPARATOR,
   NODE_CARD_COPY,
+  NODE_PAYOUT_COPY,
+  NODE_POSE_PENALTY_PILL_CLASS,
   NODE_ROW_COPY,
 } from '@renderer/constants/masternodeNodes'
 import { ENABLED_MASTERNODE_STATUS } from '@renderer/constants/masternodes'
@@ -18,6 +20,8 @@ import {
   masternodeStatusPillClass,
   masternodeType,
   nodeCustomLabel,
+  nodeLastPayoutLabel,
+  nodePosePenaltyLabel,
   nodeStakeDisplay,
   splitServiceDisplay,
 } from '@renderer/utils/masternodeNodes'
@@ -28,6 +32,7 @@ export default function NodeCard({
   node,
   labelsByAddress,
   walletAddresses,
+  now,
   onOpen,
   onRemoveImportedKeys,
 }: MasternodesNodeCardProps): React.JSX.Element {
@@ -40,6 +45,8 @@ export default function NodeCard({
   const subtitle = customLabel != null ? `${customLabel}${MASTERNODE_META_SEPARATOR}${typeBadge.text}` : typeBadge.text
   const stake = nodeStakeDisplay(node, walletAddresses)
   const fillPercent = Math.min(100, Math.max(0, stake.ratio * 100))
+  const lastPayout = nodeLastPayoutLabel(node, now)
+  const posePenalty = nodePosePenaltyLabel(node.posePenaltyScore)
 
   return (
     <ContextMenu
@@ -95,9 +102,16 @@ export default function NodeCard({
                   <span className={'font-extrabold text-dash-primary-dark-blue/48 dark:text-white/48'}>{service.host}</span>
                 )}
               </div>
-              <span className={'truncate text-xs font-medium leading-[1.2] text-dash-primary-dark-blue/48 dark:text-white/48'}>
-                {subtitle}
-              </span>
+              <div className={'flex min-w-0 items-center gap-1.5'}>
+                <span className={'truncate text-xs font-medium leading-[1.2] text-dash-primary-dark-blue/48 dark:text-white/48'}>
+                  {subtitle}
+                </span>
+                {posePenalty != null && (
+                  <span className={`inline-flex shrink-0 items-center rounded-xl px-2 py-0.5 text-[0.625rem] font-medium leading-[1.2] whitespace-nowrap tabular-nums ${NODE_POSE_PENALTY_PILL_CLASS}`}>
+                    {posePenalty}
+                  </span>
+                )}
+              </div>
             </div>
           </div>
 
@@ -125,6 +139,15 @@ export default function NodeCard({
               style={{ width: `${fillPercent}%` }}
             />
           </div>
+        </div>
+
+        <div className={'pointer-events-none flex items-center justify-between gap-2 text-xs leading-[1.2]'}>
+          <span className={'font-medium text-dash-primary-dark-blue/48 dark:text-white/48'}>
+            {NODE_PAYOUT_COPY.lastPayoutLabel}
+          </span>
+          <span className={'font-medium whitespace-nowrap tabular-nums text-dash-primary-dark-blue/72 dark:text-white/72'}>
+            {lastPayout}
+          </span>
         </div>
 
         <div className={'pointer-events-none flex min-w-0 flex-col gap-1'}>

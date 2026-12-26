@@ -149,6 +149,15 @@ export const NODE_ROW_COPY = {
   copy: 'Copy ProTxHash',
 } as const
 
+export const NODE_PAYOUT_COPY = {
+  lastPayoutLabel: 'Last payout',
+  paidPrefix: 'Paid',
+  neverPaid: 'Never paid',
+  noPayoutsYet: 'No payouts yet',
+} as const
+
+export const NODE_POSE_PENALTY_PILL_CLASS = 'bg-[#f59e0b]/14 text-[#b45309] dark:bg-[#fbbf24]/15 dark:text-[#fcd34d]'
+
 export const NODE_DETAIL_COPY = {
   typeTitle: 'Masternode',
   proTxHash: 'ProTxHash',

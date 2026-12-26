@@ -12,6 +12,7 @@ import {
   NODE_CARD_COPY,
   NODE_DETAIL_COPY,
   NODE_MATCHED_FORMS,
+  NODE_PAYOUT_COPY,
   NODE_ROLE_DOT_TONE_CLASSES,
   NODE_ROLE_PILL_TONE_CLASSES,
   NODE_SHARES_COPY,
@@ -608,6 +609,25 @@ export function nodeLastPaidAgo(node: MasternodeDto, now: number): string | null
   if (node.lastPaidBlock != null && node.lastPaidBlock <= 0) return null
   if (node.lastPaidTime == null || !Number.isFinite(node.lastPaidTime) || node.lastPaidTime <= 0) return null
   return formatAgo(node.lastPaidTime * UNIX_SECOND_MS, now)
+}
+
+export function nodeLastPayoutLabel(
+  node: Pick<MasternodeDto, 'lastPaidTime' | 'lastPaidBlock'>,
+  now: number,
+): string {
+  if (node.lastPaidTime != null && Number.isFinite(node.lastPaidTime) && node.lastPaidTime > 0) {
+    return `${NODE_PAYOUT_COPY.paidPrefix} ${formatAgo(node.lastPaidTime * UNIX_SECOND_MS, now)}`
+  }
+  if (node.lastPaidBlock === 0) return NODE_PAYOUT_COPY.neverPaid
+  if (node.lastPaidBlock != null && node.lastPaidBlock > 0) {
+    return `${NODE_PAYOUT_COPY.paidPrefix} ${formatBlockHeight(node.lastPaidBlock)}`
+  }
+  return NODE_PAYOUT_COPY.noPayoutsYet
+}
+
+export function nodePosePenaltyLabel(posePenaltyScore: number | null | undefined): string | null {
+  if (posePenaltyScore == null || !Number.isFinite(posePenaltyScore) || posePenaltyScore <= 0) return null
+  return `${NODE_CARD_COPY.posePenaltyPrefix} ${posePenaltyScore}`
 }
 
 function resolveRoleOrigin(
