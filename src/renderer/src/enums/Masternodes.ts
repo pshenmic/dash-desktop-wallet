@@ -1,4 +1,5 @@
 export enum MasternodesTab {
+  Overview = 'overview',
   Nodes = 'nodes',
   Shared = 'shared',
 }

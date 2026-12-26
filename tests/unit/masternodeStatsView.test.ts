@@ -13,6 +13,7 @@ import {
   formatLastRewardSubtitle,
   formatNetworkApySummary,
   formatNetworkNodesSubtitle,
+  formatNextCycleSubtitle,
   formatPayoutCadenceSubtitle,
   formatPayoutIntervalDays,
   formatWalletNodeCountsSubtitle,
@@ -91,11 +92,14 @@ describe('masternodeStatsView', () => {
     expect(formatPayoutIntervalDays(null)).toBe(MASTERNODE_STATS_PLACEHOLDER)
   })
 
-  it('formats payout cadence subtitle from interval and blocks', () => {
+  it('formats interval subtitles and next cycle subtitles', () => {
     expect(formatPayoutCadenceSubtitle(604_800, 3800)).toBe('~7.0 days · 3,800 blocks')
     expect(formatPayoutCadenceSubtitle(null, 3800)).toBe('3,800 blocks')
     expect(formatPayoutCadenceSubtitle(604_800, null)).toBe('~7.0 days')
     expect(formatPayoutCadenceSubtitle(null, null)).toBe(MASTERNODE_STATS_PLACEHOLDER)
+    expect(formatNextCycleSubtitle(604_800, 3800)).toBe('Next cycle ~7.0 days · 3,800 blocks')
+    expect(formatNextCycleSubtitle(604_800, null)).toBe('Next cycle ~7.0 days')
+    expect(formatNextCycleSubtitle(null, null)).toBe(MASTERNODE_STATS_PLACEHOLDER)
   })
 
   it('formats counts, APY summary, and network subtitle with null fallbacks', () => {
@@ -140,6 +144,13 @@ describe('masternodeStatsView', () => {
       ownerKeyIndex: null,
       votingKeyIndex: null,
       operatorKeyIndex: null,
+      importedRoles: ['owner'],
+      importedSigningRoles: [],
+    }))).toBe(true)
+    expect(isWatchOnlyNode(makeNode({
+      ownerKeyIndex: null,
+      votingKeyIndex: null,
+      operatorKeyIndex: null,
       importedRoles: ['operator'],
       importedSigningRoles: [],
     }))).toBe(true)
@@ -170,7 +181,7 @@ describe('masternodeStatsView', () => {
     }))).toBe(false)
   })
 
-  it('summarizes wallet masternodes and stakes across solo and shared nodes', () => {
+  it('summarizes wallet masternodes and excludes watch-only stake when real stake exists', () => {
     const empty = summarizeWalletMasternodes([])
     expect(empty).toEqual({
       soloCount: 0,
@@ -182,18 +193,26 @@ describe('masternodeStatsView', () => {
       soloStakeDuffs: 0n,
       sharedStakeDuffs: 0n,
       totalStakeDuffs: 0n,
+      trackedSoloStakeDuffs: 0n,
+      trackedSharedStakeDuffs: 0n,
+      trackedStakeDuffs: 0n,
+      effectiveSoloStakeDuffs: 0n,
+      effectiveSharedStakeDuffs: 0n,
+      effectiveStakeDuffs: 0n,
+      activeEffectiveStakeDuffs: 0n,
+      isWatchOnlyPortfolio: false,
     })
     expect(formatWalletNodeCountsSubtitle(empty)).toBe(MASTERNODE_STATS_OVERVIEW_COPY.noNodesLinked)
 
     const soloActive = makeNode({ proTxHash: '1'.repeat(64), type: 'Regular', status: 'ENABLED' })
-    const soloWatchBanned = makeNode({
+    const soloWatchOwner = makeNode({
       proTxHash: '2'.repeat(64),
       type: 'Evo',
       status: 'POSE_BANNED',
       ownerKeyIndex: null,
       votingKeyIndex: null,
       operatorKeyIndex: null,
-      importedRoles: ['operator'],
+      importedRoles: ['owner'],
       importedSigningRoles: [],
     })
     const sharedActive = makeNode({
@@ -206,11 +225,12 @@ describe('masternodeStatsView', () => {
       operatorKeyIndex: null,
       shares: [
         { ownerAddress: 'XownShare', amountDuffs: 100_000_000_000n, keyIndex: 0, imported: false, canSign: true },
-        { ownerAddress: 'XotherShare', amountDuffs: 300_000_000_000n, keyIndex: null, imported: false, canSign: false },
+        { ownerAddress: 'XwatchShare', amountDuffs: 50_000_000_000n, keyIndex: null, imported: true, canSign: false },
+        { ownerAddress: 'XotherShare', amountDuffs: 250_000_000_000n, keyIndex: null, imported: false, canSign: false },
       ],
     })
 
-    const summary = summarizeWalletMasternodes([soloActive, soloWatchBanned, sharedActive])
+    const summary = summarizeWalletMasternodes([soloActive, soloWatchOwner, sharedActive])
     expect(summary.soloCount).toBe(2)
     expect(summary.sharedCount).toBe(1)
     expect(summary.totalCount).toBe(3)
@@ -220,6 +240,11 @@ describe('masternodeStatsView', () => {
     expect(summary.soloStakeDuffs).toBe(100_000_000_000n)
     expect(summary.sharedStakeDuffs).toBe(100_000_000_000n)
     expect(summary.totalStakeDuffs).toBe(200_000_000_000n)
+    expect(summary.trackedSoloStakeDuffs).toBe(400_000_000_000n)
+    expect(summary.trackedSharedStakeDuffs).toBe(50_000_000_000n)
+    expect(summary.trackedStakeDuffs).toBe(450_000_000_000n)
+    expect(summary.isWatchOnlyPortfolio).toBe(false)
+    expect(summary.effectiveStakeDuffs).toBe(200_000_000_000n)
     expect(formatWalletNodeCountsSubtitle(summary)).toBe('2 Active · 1 Banned · 1 Watch-only')
     expect(formatDashboardNodeCountsSubtitle(summary)).toBe('2 Active · 1 Banned · 1 Shared')
   })

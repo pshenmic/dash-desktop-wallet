@@ -11,6 +11,7 @@ import {
   MASTERNODES_PAGE_SIZE,
   MASTERNODES_TAB_LABELS,
 } from '@renderer/constants/masternodes'
+import { MASTERNODE_STATS_OVERVIEW_COPY } from '@renderer/constants/masternodeStats'
 import {
   PAGE_HEADER_PRIMARY_BUTTON_CLASS,
   PAGE_HEADER_SECONDARY_BUTTON_CLASS,
@@ -29,7 +30,6 @@ import type { MasternodesNavigationState } from '@renderer/types/MasternodeNodes
 import type { MasternodesPageProps } from '@renderer/types/MasternodeScreens'
 import type { PageTabItem } from '@renderer/types/PageTabs'
 import {
-  calculateTabStakeDuffs,
   formatStakeDashLabel,
   nodeImportedKeys,
   sharedMasternodes,
@@ -37,7 +37,8 @@ import {
   unmatchedImportedKeysTitle,
 } from '@renderer/utils/masternodeNodes'
 import { getOrCreateRegisterWizardState, setRegisterWizardActive } from '@renderer/utils/masternodeRegistrationDraft'
-import { enumParam, withParams } from '@renderer/utils/searchParams'
+import { resolveMasternodesViewFlags, summarizeWalletMasternodes } from '@renderer/utils/masternodeStatsView'
+import { withParams } from '@renderer/utils/searchParams'
 import ManageMasternodeKeysModal from './nodes/ManageMasternodeKeysModal'
 import NodeDetail from './nodes/NodeDetail'
 import NodesTab from './nodes/NodesTab'
@@ -66,25 +67,39 @@ export default function MasternodesPage({ walletId }: MasternodesPageProps): Rea
   const { importedKeys } = useImportedMasternodeKeys(walletId)
   const walletAddresses = useWalletAddressSet(walletId)
   const { unmatchedKeys } = useUnmatchedImportedMasternodeKeys(walletId)
-  const tab = enumParam(MasternodesTab, searchParams.get(MASTERNODE_PARAMS.tab), MasternodesTab.Nodes)
   const detail = searchParams.get(MASTERNODE_PARAMS.node)
   const persistedWizard = getOrCreateRegisterWizardState(walletId, network ?? null)
-  const registering = tab === MasternodesTab.Nodes
-    && detail == null
-    && (searchParams.get(MASTERNODE_PARAMS.register) === '1'
-      || (searchParams.get(MASTERNODE_PARAMS.tab) == null && persistedWizard.active))
-  const participating = tab === MasternodesTab.Shared
-    && detail == null
-    && searchParams.get(MASTERNODE_PARAMS.participate) === '1'
+  const { tab, registering, participating } = resolveMasternodesViewFlags({
+    detailParam: detail,
+    tabParam: searchParams.get(MASTERNODE_PARAMS.tab),
+    registerParam: searchParams.get(MASTERNODE_PARAMS.register),
+    participateParam: searchParams.get(MASTERNODE_PARAMS.participate),
+    persistedWizardActive: persistedWizard.active,
+  })
   const saveListScroll = useDetailScrollRestore(detail ?? (registering ? 'register' : participating ? 'participate' : null))
 
   const soloNodes = useMemo(() => soloMasternodes(nodes), [nodes])
   const sharedNodes = useMemo(() => sharedMasternodes(nodes), [nodes])
-  const isSharedTab = tab === MasternodesTab.Shared
-  const totalStakeDuffs = useMemo(
-    () => calculateTabStakeDuffs(isSharedTab ? sharedNodes : soloNodes, isSharedTab, walletAddresses),
-    [isSharedTab, sharedNodes, soloNodes, walletAddresses],
+  const summary = useMemo(
+    () => summarizeWalletMasternodes(nodes, walletAddresses),
+    [nodes, walletAddresses],
   )
+  const isSharedTab = tab === MasternodesTab.Shared
+  const isOverviewTab = tab === MasternodesTab.Overview
+  const trailingIsTracked = isOverviewTab
+    ? summary.isWatchOnlyPortfolio
+    : isSharedTab
+      ? summary.sharedStakeDuffs === 0n && summary.trackedSharedStakeDuffs > 0n
+      : summary.soloStakeDuffs === 0n && summary.trackedSoloStakeDuffs > 0n
+  const trailingStakeDuffs = isOverviewTab
+    ? summary.effectiveStakeDuffs
+    : isSharedTab
+      ? (trailingIsTracked ? summary.trackedSharedStakeDuffs : summary.sharedStakeDuffs)
+      : (trailingIsTracked ? summary.trackedSoloStakeDuffs : summary.soloStakeDuffs)
+  const trailingStakeLabel = trailingIsTracked
+    ? MASTERNODE_STATS_OVERVIEW_COPY.trackedStakePillLabel
+    : MASTERNODES_HEADER_COPY.totalStakeLabel
+
   const removeKeysNode = useMemo(
     () => (removeKeysProTxHash == null ? null : nodes.find(node => node.proTxHash === removeKeysProTxHash) ?? null),
     [nodes, removeKeysProTxHash],
@@ -116,7 +131,7 @@ export default function MasternodesPage({ walletId }: MasternodesPageProps): Rea
     setNodeVisibleCount(MASTERNODES_PAGE_SIZE)
     setSharedVisibleCount(MASTERNODES_PAGE_SIZE)
     setSearchParams(prev => withParams(prev, {
-      [MASTERNODE_PARAMS.tab]: next === MasternodesTab.Nodes ? null : next,
+      [MASTERNODE_PARAMS.tab]: next === MasternodesTab.Overview ? null : next,
       [MASTERNODE_PARAMS.node]: null,
       [MASTERNODE_PARAMS.register]: null,
       [MASTERNODE_PARAMS.participate]: null,
@@ -155,7 +170,6 @@ export default function MasternodesPage({ walletId }: MasternodesPageProps): Rea
     setRegisterWizardActive(walletId, network ?? null, true)
     const state: MasternodesNavigationState = { fromList: true }
     setSearchParams(prev => withParams(prev, {
-      [MASTERNODE_PARAMS.tab]: null,
       [MASTERNODE_PARAMS.node]: null,
       [MASTERNODE_PARAMS.participate]: null,
       [MASTERNODE_PARAMS.register]: '1',
@@ -193,13 +207,26 @@ export default function MasternodesPage({ walletId }: MasternodesPageProps): Rea
   const openNodeFromRegister = (proTxHash: string): void => {
     setRegisterWizardActive(walletId, network ?? null, false)
     setSearchParams(prev => withParams(prev, {
-      [MASTERNODE_PARAMS.tab]: null,
       [MASTERNODE_PARAMS.register]: null,
       [MASTERNODE_PARAMS.node]: proTxHash,
     }), { replace: true })
   }
 
   const tabItems: PageTabItem[] = [
+    {
+      value: MasternodesTab.Overview,
+      label: MASTERNODES_TAB_LABELS[MasternodesTab.Overview],
+      content: (
+        <MasternodesOverview
+          walletId={walletId}
+          onRegister={openRegister}
+          onParticipate={openParticipate}
+          onImport={() => setKeysOpen(true)}
+          onSelectTab={selectTabFromOverview}
+          onOpenNode={openDetail}
+        />
+      ),
+    },
     {
       value: MasternodesTab.Nodes,
       label: MASTERNODES_TAB_LABELS[MasternodesTab.Nodes],
@@ -303,15 +330,6 @@ export default function MasternodesPage({ walletId }: MasternodesPageProps): Rea
                 )}
               />
             )}
-            <div className={`mb-4 ${SURFACE_PANEL}`}>
-              <MasternodesOverview
-                walletId={walletId}
-                onRegister={openRegister}
-                onParticipate={openParticipate}
-                onImport={() => setKeysOpen(true)}
-                onSelectTab={selectTabFromOverview}
-              />
-            </div>
             <div ref={listPanelRef} className={`relative ${SURFACE_PANEL}`}>
               <PageTabs
                 items={tabItems}
@@ -320,10 +338,10 @@ export default function MasternodesPage({ walletId }: MasternodesPageProps): Rea
                 trailing={(
                   <div className={'inline-flex items-center gap-1.5 rounded-lg bg-dash-primary-dark-blue/4 px-3 py-1 text-xs whitespace-nowrap dark:bg-white/6'}>
                     <span className={'font-medium text-dash-primary-dark-blue/48 dark:text-white/48'}>
-                      {MASTERNODES_HEADER_COPY.totalStakeLabel}
+                      {trailingStakeLabel}
                     </span>
                     <span className={'font-extrabold tabular-nums dash-text-default'}>
-                      {formatStakeDashLabel(totalStakeDuffs)}
+                      {formatStakeDashLabel(trailingStakeDuffs)}
                     </span>
                   </div>
                 )}

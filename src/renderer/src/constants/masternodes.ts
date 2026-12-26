@@ -12,6 +12,7 @@ export const MASTERNODE_PARAMS = {
 } as const
 
 export const MASTERNODES_TAB_LABELS: Record<MasternodesTab, string> = {
+  [MasternodesTab.Overview]: 'Overview',
   [MasternodesTab.Nodes]: 'Regular',
   [MasternodesTab.Shared]: 'Shared',
 }
