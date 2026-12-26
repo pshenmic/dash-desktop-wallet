@@ -12,7 +12,8 @@ import type { CollateralPrepCoinMode } from './MasternodeCollateralPrep'
 export type MasternodeType = MasternodeRegistrationDto['type']
 
 export type RegistrationKeySource = 'wallet' | 'external'
-export type ResolvedRegistrationCollateralSource = 'auto' | 'prepare' | 'manual'
+export type ManualRegistrationCollateralSubMode = 'manual' | 'select-coins' | 'prepare'
+export type ResolvedRegistrationCollateralSource = 'auto' | ManualRegistrationCollateralSubMode
 export type RegistrationCollateralSource = 'wallet' | ResolvedRegistrationCollateralSource
 export type RegistrationFeeSource = 'auto' | 'address'
 export type RegistrationServiceMode = 'now' | 'later'
@@ -21,6 +22,7 @@ export interface RegisterWizardDraft {
   type: MasternodeType
   collateralSource: RegistrationCollateralSource
   selectedCollateral: string
+  selectedFundingOutpoints?: string[]
   manualTxid: string
   manualVout: string
   feeSourceMode: RegistrationFeeSource
@@ -90,7 +92,16 @@ export interface RegisterWizardValidation {
   selectedCoin: SelectableUtxo | null
   manualOutpointMissingFromWallet: boolean
   autoNeedsCollateralCreation?: boolean
+  unlockedSpendableDuffs?: bigint
   autoCollateralShortfallDuffs?: bigint
+  selectedFundingCoins?: SelectableUtxo[]
+  selectedFundingTotalDuffs?: bigint
+  selectedFundingShortfallDuffs?: bigint
+}
+
+export interface ValidateRegistrationWizardOptions {
+  singleTxAuto?: boolean
+  feeEstimateDuffs?: bigint | null
 }
 
 export interface RegisterStepSharedProps {
@@ -136,6 +147,7 @@ export interface BuildKeyPreviewRegistrationInput {
   defaultPayoutAddress: string | null
   network: Network | null
   fallbackPayoutAddresses?: readonly string[]
+  walletUtxos?: readonly SelectableUtxo[]
 }
 
 export interface RegistrationBroadcastGateInput {
@@ -160,34 +172,20 @@ export interface RegistrationBroadcastGate {
   canBroadcast: boolean
 }
 
-export interface RegisterAutoCollateralModalProps {
-  open: boolean
-  type: MasternodeType
-  requiredDuffs: bigint
-  targetAddress: string | null
-  selectedCount: number
-  selectedTotalDuffs: bigint
-  feeDuffs: bigint | null
-  feeEstimating: boolean
-  feeError: string | null
-  password: string
-  passwordInvalid: boolean
-  submitError: string | null
-  busy: boolean
-  onPasswordChange: (value: string) => void
-  onSubmit: () => void
-  onClose: () => void
-}
-
 export interface RegisterStepCollateralProps extends RegisterStepSharedProps {
   resolvedCollateralSource: ResolvedRegistrationCollateralSource
   activeCollateral: string
+  walletUtxos?: readonly FeeSelectableUtxo[]
+  collateralCoins?: readonly SelectableUtxo[]
+  keyPreview?: MasternodeRegistrationPreviewDto | null
+  keyPreviewLoading?: boolean
+  keyPreviewError?: string | null
   utxosLoading: boolean
   utxosError: string | null
   preparedOutpoint: string | null
   prepareSection: ReactNode
   onRetryUtxos: () => void
-  autoAuthorizeModal?: RegisterAutoCollateralModalProps | null
+  onSelectManualMode?: () => void
 }
 
 export interface CustomFeeProRegPreviewResult {

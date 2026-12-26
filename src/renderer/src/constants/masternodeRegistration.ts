@@ -1,5 +1,6 @@
 import { EVO_MASTERNODE_TYPE, REGULAR_MASTERNODE_TYPE } from '@renderer/constants/masternodes'
 import type {
+  ManualRegistrationCollateralSubMode,
   MasternodeType,
   MasternodeTypeCardMeta,
   RegisterWizardStepMeta,
@@ -47,6 +48,9 @@ export const REGISTER_WIZARD_PANEL_CLASSES = {
   segmentedWrap: 'bg-dash-primary-dark-blue/4 dark:bg-white/6 p-1 h-8 rounded-xl inline-flex items-center shrink-0',
   segmentedActive: 'bg-white dark:bg-dash-primary-dark-blue h-6 rounded-lg px-3 py-1 inline-flex items-center justify-center gap-2.5 text-xs font-extrabold leading-[normal] tracking-[-0.03em] whitespace-nowrap text-dash-brand dark:text-dash-mint cursor-pointer',
   segmentedInactive: 'h-6 rounded-lg px-6 py-1 inline-flex items-center justify-center text-xs font-medium leading-[normal] tracking-[-0.03em] whitespace-nowrap text-dash-primary-dark-blue/48 hover:text-dash-primary-dark-blue/75 dark:text-white/48 dark:hover:text-white/75 cursor-pointer transition-colors',
+  manualSubModeWrap: 'bg-dash-primary-dark-blue/4 dark:bg-white/6 p-1 rounded-xl inline-flex flex-wrap items-center gap-1',
+  manualSubModeActive: 'bg-white dark:bg-dash-primary-dark-blue min-h-7 rounded-lg px-3 py-1 inline-flex items-center justify-center gap-2 text-xs font-extrabold leading-[normal] tracking-[-0.03em] whitespace-nowrap text-dash-brand dark:text-dash-mint cursor-pointer',
+  manualSubModeInactive: 'min-h-7 rounded-lg px-3 py-1 inline-flex items-center justify-center text-xs font-medium leading-[normal] tracking-[-0.03em] whitespace-nowrap text-dash-primary-dark-blue/48 hover:text-dash-primary-dark-blue/75 dark:text-white/48 dark:hover:text-white/75 cursor-pointer transition-colors',
   compactSegmentedWrap: 'bg-dash-primary-dark-blue/4 dark:bg-white/6 p-0.5 h-7 rounded-xl inline-flex items-center shrink-0',
   compactSegmentedActive: 'bg-white dark:bg-dash-primary-dark-blue h-6 rounded-[10px] px-2 py-1 inline-flex items-center justify-center text-xs font-extrabold leading-[normal] tracking-[-0.03em] whitespace-nowrap text-dash-brand dark:text-dash-mint cursor-pointer',
   compactSegmentedInactive: 'h-6 rounded-lg px-3 py-1 inline-flex items-center justify-center text-xs font-medium leading-[normal] tracking-[-0.03em] whitespace-nowrap text-dash-primary-dark-blue/48 hover:text-dash-primary-dark-blue/75 dark:text-white/48 dark:hover:text-white/75 cursor-pointer transition-colors',
@@ -67,13 +71,18 @@ export const TIER_SPEC_LABELS = {
 } as const
 
 export const REGISTER_WIZARD_COLLATERAL_SOURCE_OPTIONS: SegmentOption<ResolvedRegistrationCollateralSource>[] = [
-  { value: 'prepare', label: 'Prepare from coins' },
-  { value: 'manual', label: 'Existing outpoint' },
+  { value: 'manual', label: 'Existing collateral UTXO' },
+  { value: 'select-coins', label: 'Select coins (single transaction)' },
+  { value: 'prepare', label: 'Prepare separate collateral UTXO first' },
 ]
 
-export const REGISTER_WIZARD_MANUAL_SOURCE_OPTIONS: ReadonlyArray<{ value: 'prepare' | 'manual'; label: string }> = [
-  { value: 'prepare', label: 'Prepare from coins' },
-  { value: 'manual', label: 'Existing outpoint' },
+export const REGISTER_WIZARD_MANUAL_SOURCE_OPTIONS: ReadonlyArray<{
+  value: ManualRegistrationCollateralSubMode
+  label: string
+}> = [
+  { value: 'manual', label: 'Existing collateral UTXO' },
+  { value: 'select-coins', label: 'Select coins (single transaction)' },
+  { value: 'prepare', label: 'Prepare separate collateral UTXO first' },
 ]
 
 export const REGISTER_WIZARD_SERVICE_MODE_OPTIONS: SegmentOption<RegistrationServiceMode>[] = [
@@ -134,19 +143,30 @@ export const REGISTER_WIZARD_COPY = {
   collateralAutomaticDescription: 'Your wallet creates the collateral during registration and fills in the details for you',
   collateralManualTitle: 'Manual',
   collateralManualBadge: 'Advanced',
-  collateralManualDescription: 'Use existing collateral by entering its transaction hash, output index and address.',
+  collateralManualDescription: 'Choose an existing collateral UTXO, select specific coins for a single transaction, or prepare a separate collateral UTXO first.',
   collateralFooterNote: 'Your collateral stays in your wallet.',
-  manualModePrepareCoins: 'Prepare from coins',
-  manualModeExistingOutpoint: 'Existing outpoint',
+  manualModeExistingOutpoint: 'Existing collateral UTXO',
+  manualModeSelectCoins: 'Select coins (single transaction)',
+  manualModePrepareCoins: 'Prepare separate collateral UTXO first',
+  singleTxBadge: 'Single transaction',
+  singleTxReadinessHeading: 'Single-transaction registration',
+  singleTxExplanation: 'Collateral and registration are created together in one transaction at the final Review step.',
+  singleTxRequiredCollateralLabel: 'Required collateral',
+  singleTxPlusNetworkFeeSuffix: '+ network fee',
+  singleTxNetworkFeeSuffix: 'network fee',
+  singleTxUnlockedBalanceLabel: 'Unlocked spendable balance',
+  singleTxCollateralReviewValue: 'Single transaction (collateral created on broadcast)',
+  singleTxCollateralPendingWalletLabel: 'Created on broadcast',
+  existingWalletCollateralsHeading: 'Exact collateral UTXOs in this wallet',
+  selectCoinsSectionHeading: 'Select unlocked coins',
+  selectCoinsPreviewHeading: 'Single-transaction preview',
+  selectCoinsEmpty: 'No unlocked non-collateral UTXOs are available in this wallet.',
+  selectCoinsConfirmingBadge: 'Pending (needs 1 confirmation)',
+  selectCoinsInsufficientPrefix: 'Select at least',
+  selectCoinsInsufficientSuffix: 'more DASH from unlocked confirmed coins to cover collateral and network fee.',
+  fundingInputsLabel: 'Funding inputs',
   autoInsufficientBalancePrefix: 'Insufficient unlocked balance — need',
-  autoInsufficientBalanceSuffix: 'more DASH in this wallet to create collateral automatically.',
-  autoModalTitle: 'Create collateral transfer',
-  autoModalSubtitleRegular: 'Authorize an automatic 1,000 Dash internal self-transfer in your wallet to prepare the collateral UTXO.',
-  autoModalSubtitleEvo: 'Authorize an automatic 4,000 Dash internal self-transfer in your wallet to prepare the collateral UTXO.',
-  autoModalConfirm: 'Create & continue',
-  autoModalSubmitting: 'Creating collateral…',
-  autoModalInsufficientFeePrefix: 'Selected inputs do not cover collateral and network fee — need',
-  autoModalInsufficientFeeSuffix: 'more DASH.',
+  autoInsufficientBalanceSuffix: 'more DASH in this wallet to register automatically.',
   addressesHeading: 'Addresses & keys',
   addressesSubtitle: 'Use a wallet-generated value or choose a custom one for each field',
   modeAuto: 'Auto',

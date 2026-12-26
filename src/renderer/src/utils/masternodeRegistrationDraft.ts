@@ -54,6 +54,7 @@ export function createInitialRegisterDraft(network: Network | null): RegisterWiz
     type: 'Regular',
     collateralSource: 'auto',
     selectedCollateral: '',
+    selectedFundingOutpoints: [],
     manualTxid: '',
     manualVout: '0',
     feeSourceMode: 'auto',
@@ -100,13 +101,23 @@ export function applyRegisterWizardTypeChange(
   if (state.draft.type === type) return state
   return {
     ...state,
-    draft: { ...state.draft, type, selectedCollateral: '' },
+    draft: { ...state.draft, type, selectedCollateral: '', selectedFundingOutpoints: [] },
     prepCoinMode: 'auto',
     prepManualKeys: null,
     preparedOutpoint: null,
     preparedCoin: null,
     preparedAtRevision: null,
   }
+}
+
+function draftFieldChanged<K extends keyof RegisterWizardDraft>(
+  current: RegisterWizardDraft[K],
+  initial: RegisterWizardDraft[K],
+): boolean {
+  if (Array.isArray(current) && Array.isArray(initial)) {
+    return current.length !== initial.length || current.some((item, idx) => item !== initial[idx])
+  }
+  return current !== initial
 }
 
 export function hasCustomRegisterWizardDraft(
@@ -116,7 +127,7 @@ export function hasCustomRegisterWizardDraft(
   if (state.step > 0) return true
   const initial = createInitialRegisterDraft(network)
   return (Object.keys(initial) as Array<keyof RegisterWizardDraft>).some(
-    key => state.draft[key] !== initial[key],
+    key => draftFieldChanged(state.draft[key], initial[key]),
   )
 }
 
@@ -135,7 +146,12 @@ export function getOrCreateRegisterWizardState(
     const reconciledDraft = shouldReconcilePorts
       ? reconcileRegisterDraftNetworkPorts(existing.draft, network)
       : existing.draft
-    if (existing.draft.payoutMode != null && clampedStep === existing.step && reconciledDraft === existing.draft) {
+    if (
+      existing.draft.payoutMode != null
+      && Array.isArray(existing.draft.selectedFundingOutpoints)
+      && clampedStep === existing.step
+      && reconciledDraft === existing.draft
+    ) {
       return existing
     }
     const migrated: PersistedRegisterWizardState = {
@@ -144,6 +160,9 @@ export function getOrCreateRegisterWizardState(
       draft: {
         ...reconciledDraft,
         payoutMode: existing.draft.payoutMode ?? (existing.draft.payoutAddress.trim() !== '' ? 'external' : 'wallet'),
+        selectedFundingOutpoints: Array.isArray(existing.draft.selectedFundingOutpoints)
+          ? existing.draft.selectedFundingOutpoints
+          : [],
       },
     }
     registerWizardDrafts.set(walletId, migrated)
