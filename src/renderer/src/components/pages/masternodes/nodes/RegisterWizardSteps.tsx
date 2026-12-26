@@ -119,7 +119,6 @@ import {
   formatRegistrationLockedCoinsNotice,
   isSufficientPrepCoin,
   prepOutpointKey,
-  spendablePrepTotal,
   spendablePrepUtxos,
 } from '@renderer/utils/masternodeCollateralPrep'
 import MasternodeFieldInput from './MasternodeFieldInput'
@@ -459,7 +458,6 @@ export function RegisterStepCollateral({
   const isEvo = draft.type === EVO_MASTERNODE_TYPE
   const isAuto = resolvedCollateralSource === 'auto'
   const requiredDuffs = MASTERNODE_COLLATERAL_DUFFS[draft.type]
-  const unlockedSpendableDuffs = validation.unlockedSpendableDuffs ?? spendablePrepTotal([...walletUtxos])
   const confirming = validation.selectedCoin != null && isConfirmingUtxo(validation.selectedCoin)
   const autoShortfall = validation.autoCollateralShortfallDuffs ?? 0n
   const liveSingleTxPreview = keyPreview != null && keyPreview.internalCollateral ? keyPreview : null
@@ -629,90 +627,23 @@ export function RegisterStepCollateral({
               )}
             />
           ) : (
-            <div className={'flex flex-col gap-3'}>
-              <div className={REGISTER_WIZARD_PANEL_CLASSES.reviewCard}>
-                <div className={'flex flex-wrap items-center justify-between gap-2'}>
-                  <WizardSectionTitle
-                    icon={<TransactionsIcon size={12} color={'currentColor'} />}
-                    title={REGISTER_WIZARD_COPY.singleTxReadinessHeading}
+            !utxosLoading && (autoShortfall > 0n || isSingleTxFundingError(keyPreviewError)) ? (
+              <div className={'flex flex-col gap-3'}>
+                {autoShortfall > 0n ? (
+                  <Alert
+                    tone={AlertTone.Warning}
+                    icon={<InfoCircleIcon size={14} />}
+                    title={`${REGISTER_WIZARD_COPY.autoInsufficientBalancePrefix} ${davToDash(autoShortfall)} ${REGISTER_WIZARD_COPY.autoInsufficientBalanceSuffix}`}
                   />
-                  <div className={'flex items-center gap-2'}>
-                    {keyPreviewLoading && (
-                      <Spinner size={12} className={'dash-text-primary opacity-60'} />
-                    )}
-                    <CustomBadge
-                      variant={'accent'}
-                      size={'xs'}
-                      text={REGISTER_WIZARD_COPY.singleTxBadge}
-                      className={'shrink-0'}
-                    />
-                  </div>
-                </div>
-                <Text size={12} weight={'medium'} color={'brand'} opacity={60}>
-                  {REGISTER_WIZARD_COPY.singleTxExplanation}
-                </Text>
-                <div className={REGISTER_WIZARD_PANEL_CLASSES.dividerH} />
-                <div className={'flex items-center justify-between gap-4'}>
-                  <Text size={12} weight={'medium'} color={'brand'} opacity={60}>
-                    {REGISTER_WIZARD_COPY.singleTxRequiredCollateralLabel}
-                  </Text>
-                  <Text size={12} weight={'extrabold'} color={'brand'} className={'tabular-nums text-right'}>
-                    {liveFeeDuffs != null
-                      ? `${davToDash(requiredDuffs)} ${DASH_UNIT} + ${davToDash(liveFeeDuffs)} ${DASH_UNIT} ${REGISTER_WIZARD_COPY.singleTxNetworkFeeSuffix}`
-                      : `${davToDash(requiredDuffs)} ${DASH_UNIT} ${REGISTER_WIZARD_COPY.singleTxPlusNetworkFeeSuffix}`}
-                  </Text>
-                </div>
-                <div className={REGISTER_WIZARD_PANEL_CLASSES.dividerH} />
-                <div className={'flex items-center justify-between gap-4'}>
-                  <Text size={12} weight={'medium'} color={'brand'} opacity={60}>
-                    {REGISTER_WIZARD_COPY.singleTxUnlockedBalanceLabel}
-                  </Text>
-                  <Text
-                    reset
-                    size={12}
-                    weight={'extrabold'}
-                    color={'brand'}
-                    className={`tabular-nums text-right ${!utxosLoading && autoShortfall === 0n && unlockedSpendableDuffs >= requiredDuffs ? 'text-emerald-700! dark:text-dash-green!' : ''}`}
-                  >
-                    {utxosLoading && walletUtxos.length === 0
-                      ? '—'
-                      : `${davToDash(unlockedSpendableDuffs)} ${DASH_UNIT}`}
-                  </Text>
-                </div>
-                {liveSingleTxPreview?.collateralAddress != null && (
-                  <>
-                    <div className={REGISTER_WIZARD_PANEL_CLASSES.dividerH} />
-                    <div className={'flex items-center justify-between gap-4'}>
-                      <Text size={12} weight={'medium'} color={'brand'} opacity={60} className={'shrink-0'}>
-                        {REGISTER_WIZARD_COPY.collateralAddressLabel}
-                      </Text>
-                      <div className={'flex min-w-0 items-center gap-2'}>
-                        <HighlightedIdentifier className={'min-w-0 text-xs! font-mono! break-all text-right'}>
-                          {liveSingleTxPreview.collateralAddress}
-                        </HighlightedIdentifier>
-                        <CircularCopyButton text={liveSingleTxPreview.collateralAddress} />
-                      </div>
-                    </div>
-                  </>
+                ) : (
+                  <Alert
+                    tone={AlertTone.Warning}
+                    icon={<InfoCircleIcon size={14} />}
+                    title={keyPreviewError!}
+                  />
                 )}
               </div>
-
-              {!utxosLoading && autoShortfall > 0n && (
-                <Alert
-                  tone={AlertTone.Warning}
-                  icon={<InfoCircleIcon size={14} />}
-                  title={`${REGISTER_WIZARD_COPY.autoInsufficientBalancePrefix} ${davToDash(autoShortfall)} ${REGISTER_WIZARD_COPY.autoInsufficientBalanceSuffix}`}
-                />
-              )}
-
-              {!utxosLoading && autoShortfall === 0n && isSingleTxFundingError(keyPreviewError) && (
-                <Alert
-                  tone={AlertTone.Warning}
-                  icon={<InfoCircleIcon size={14} />}
-                  title={keyPreviewError!}
-                />
-              )}
-            </div>
+            ) : null
           )
         ) : (
           <div className={'flex flex-col gap-3'}>
