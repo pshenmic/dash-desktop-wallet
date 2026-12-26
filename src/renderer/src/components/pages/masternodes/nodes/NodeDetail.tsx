@@ -93,6 +93,10 @@ import {
   updateServiceDisabledReason,
 } from '@renderer/utils/masternodeNodes'
 import {
+  canDissolveRegularNode,
+  dissolveRegularNodeDisabledReason,
+} from '@renderer/utils/regularDissolve'
+import {
   canDissolveSharedNode,
   dissolveSharedNodeDisabledReason,
   findPendingDissolve,
@@ -104,6 +108,7 @@ import NodeCumulativeYieldChart from './detail/NodeCumulativeYieldChart'
 import NodeHistorySection from './detail/NodeHistorySection'
 import NodeKpiGrid from './detail/NodeKpiGrid'
 import NodePayoutsChart from './detail/NodePayoutsChart'
+import DissolveRegularMasternodeModal from './DissolveRegularMasternodeModal'
 import MasternodeTypeIcon from './MasternodeTypeIcon'
 import NodeSharesCard from './NodeSharesCard'
 import RemoveImportedKeysModal from './RemoveImportedKeysModal'
@@ -121,6 +126,7 @@ export default function NodeDetail({ walletId, proTxHash, onBack }: NodeDetailPr
   const { labelsByAddress } = useReceiveRequests(walletId)
   const now = useNow()
   const [activeModal, setActiveModal] = useState<MasternodeDetailModal | null>(null)
+  const [dissolveRegularOpen, setDissolveRegularOpen] = useState(false)
   const [removeKeyRole, setRemoveKeyRole] = useState<MasternodeKeyRole | null>(null)
   const [chartPeriod, setChartPeriod] = useState<NodeHistoryPeriod>(DEFAULT_NODE_HISTORY_PERIOD)
   const visibleNode = nodes.find(candidate => candidate.proTxHash === proTxHash) ?? null
@@ -189,6 +195,8 @@ export default function NodeDetail({ walletId, proTxHash, onBack }: NodeDetailPr
   const revokeDisabledReason = revokeNodeDisabledReason(node)
   const canDissolve = canDissolveSharedNode(node, walletAddresses)
   const dissolveDisabledReason = dissolveSharedNodeDisabledReason(node, walletAddresses)
+  const canDissolveRegular = canDissolveRegularNode(node, walletAddresses)
+  const dissolveRegularDisabledReason = dissolveRegularNodeDisabledReason(node, walletAddresses)
   const collateralDisplay = nodeDetailCollateralDisplay(node)
   const collateralAddress = collateralDisplay.kind === 'address' ? collateralDisplay.primary : null
   const collateralOutpoint = collateralDisplay.kind === 'outpoint' ? collateralDisplay.primary : collateralDisplay.outpoint
@@ -336,18 +344,32 @@ export default function NodeDetail({ walletId, proTxHash, onBack }: NodeDetailPr
                 {NODE_DETAIL_COPY.dissolve}
               </Button>
             ) : (
-              <Button
-                type={'button'}
-                size={'compact'}
-                colorScheme={'danger-light'}
-                disabled={!canRevoke}
-                title={revokeDisabledReason}
-                onClick={() => setActiveModal(MasternodeDetailModal.Revoke)}
-                className={'inline-flex items-center gap-1.5 rounded-[.75rem]'}
-              >
-                <TurnOffIcon size={12} color={'currentColor'} />
-                {NODE_DETAIL_COPY.revoke}
-              </Button>
+              <>
+                <Button
+                  type={'button'}
+                  size={'compact'}
+                  colorScheme={'danger-light'}
+                  disabled={!canRevoke}
+                  title={revokeDisabledReason}
+                  onClick={() => setActiveModal(MasternodeDetailModal.Revoke)}
+                  className={'inline-flex items-center gap-1.5 rounded-[.75rem]'}
+                >
+                  <TurnOffIcon size={12} color={'currentColor'} />
+                  {NODE_DETAIL_COPY.revoke}
+                </Button>
+                <Button
+                  type={'button'}
+                  size={'compact'}
+                  colorScheme={'danger-light'}
+                  disabled={!canDissolveRegular}
+                  title={dissolveRegularDisabledReason}
+                  onClick={() => setDissolveRegularOpen(true)}
+                  className={'inline-flex items-center gap-1.5 rounded-[.75rem]'}
+                >
+                  <TurnOffIcon size={12} color={'currentColor'} />
+                  {NODE_DETAIL_COPY.dissolve}
+                </Button>
+              </>
             )}
           </div>
         )}
@@ -555,6 +577,17 @@ export default function NodeDetail({ walletId, proTxHash, onBack }: NodeDetailPr
           walletAddresses={walletAddresses}
           open
           onClose={() => setActiveModal(null)}
+          onDissolved={onBack}
+        />
+      )}
+      {dissolveRegularOpen && !shared && (
+        <DissolveRegularMasternodeModal
+          walletId={walletId}
+          node={node}
+          labelsByAddress={labelsByAddress}
+          walletAddresses={walletAddresses}
+          open
+          onClose={() => setDissolveRegularOpen(false)}
           onDissolved={onBack}
         />
       )}
