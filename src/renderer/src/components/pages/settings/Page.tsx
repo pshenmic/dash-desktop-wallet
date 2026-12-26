@@ -16,7 +16,7 @@ import { SETTINGS_INLINE_INPUT } from '@renderer/constants/settingsControls'
 import { SURFACE_PANEL } from '@renderer/constants/surfaces'
 import { PAGE_HEADERS } from '@renderer/constants/pageHeaders'
 import type { SettingsRowProps } from '@renderer/types/Settings'
-import { transactionsToCsv, CsvTxRow } from '@renderer/utils/csv'
+import { useExportTransactions } from '@renderer/hooks/useExportTransactions'
 import { getErrorMessage } from '@renderer/utils/error'
 import { walletDisplayNameById } from '@renderer/utils/walletName'
 import { useWallets, refreshWallets } from '@renderer/hooks/useWallets'
@@ -81,7 +81,7 @@ export default function Settings(): React.JSX.Element {
   const [isClearConfirmOpen, setIsClearConfirmOpen] = useState(false)
   const [clearPending, setClearPending] = useState(false)
   const clearPendingRef = useRef(false)
-  const [exportPending, setExportPending] = useState(false)
+  const { exportPending, exportTransactions } = useExportTransactions(walletId, network)
   const [logLevel, setLogLevel] = useState<LogLevel | null>(null)
   const [logLevelLoading, setLogLevelLoading] = useState(true)
   const [logLevelLoadAttempt, setLogLevelLoadAttempt] = useState(0)
@@ -176,34 +176,8 @@ export default function Settings(): React.JSX.Element {
     }
   }
 
-  const handleExport = async (): Promise<void> => {
-    if (!walletId || exportPending) return
-    setExportPending(true)
-    try {
-      const { core } = await API.getTransactions(walletId)
-      const rows: CsvTxRow[] = core.map((tx) => ({
-        date: new Date(tx.date),
-        direction: tx.direction === 1 ? 'in' : 'out',
-        amountDuffs: tx.transferAmount,
-        address: tx.address,
-        txid: tx.txid,
-        status: tx.status,
-        confirmations: tx.confirmations,
-        blockHeight: tx.blockHeight,
-      }))
-      if (rows.length === 0) {
-        toast.error('**No transactions to export**')
-        return
-      }
-      const stamp = new Date().toISOString().slice(0, 10)
-      const csv = transactionsToCsv(rows)
-      await API.saveTextFile(`dash-transactions-${network ?? 'wallet'}-${stamp}.csv`, csv)
-    } catch (err) {
-      console.error('export failed', err)
-      toast.error(`**Export failed** ${getErrorMessage(err)}`)
-    } finally {
-      setExportPending(false)
-    }
+  const handleExport = (): void => {
+    void exportTransactions()
   }
 
   return (
