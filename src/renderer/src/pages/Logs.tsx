@@ -105,7 +105,7 @@ export default function LogsPage(): React.JSX.Element {
         }}
           items={[
             { value: 'current', label: 'Current log', content: (
-          <section className={`flex h-[calc(100vh-20.875rem)] min-h-[24rem] min-w-0 flex-col overflow-hidden rounded-[.9375rem] border ${LOG_VIEWER_BORDER} dash-block-3`}>
+          <section className={`flex h-[calc(var(--app-vh)-20.875rem)] min-h-[24rem] min-w-0 flex-col overflow-hidden rounded-[.9375rem] border ${LOG_VIEWER_BORDER} dash-block-3`}>
             <div className={`flex items-center justify-between gap-3 border-b ${LOG_VIEWER_BORDER} px-4 py-3 text-xs ${LOG_VIEWER_SECONDARY_TEXT}`}>
               <span>{current ? `${current.name} · ${formatFileSize(current.size)}` : 'Current log'}</span>
               <span className="shrink-0">{lines.length} lines</span>
