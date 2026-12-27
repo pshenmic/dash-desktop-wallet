@@ -57,8 +57,6 @@ interface TransactionsPage {
       type: {
         label: string
         all: string
-        transfer: string
-        assetLock: string
       }
       totals: {
         received: string
@@ -77,10 +75,13 @@ interface TransactionsPage {
     bytes: string
     fields: {
       date: string
+      type: string
       height: string
       amount: string
       confirmations: string
       lockTime: string
+      unavailable: string
+      coinbaseInput: string
     }
     inputs: string
     outputs: string
@@ -128,8 +129,6 @@ export const transactionsPage: TransactionsPage = {
       type: {
         label: 'Type',
         all: 'All',
-        transfer: 'Transfers',
-        assetLock: 'Asset locks',
       },
       totals: {
         received: 'Increase',
@@ -148,10 +147,13 @@ export const transactionsPage: TransactionsPage = {
     bytes: 'bytes',
     fields: {
       date: 'Date',
+      type: 'Type',
       height: 'Height',
       amount: 'Amount',
       confirmations: 'Confirmations',
       lockTime: 'LockTime',
+      unavailable: 'Unavailable',
+      coinbaseInput: 'Coinbase',
     },
     inputs: 'Inputs',
     outputs: 'Outputs',

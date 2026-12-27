@@ -1,6 +1,5 @@
 import type {PlatformTransaction, Transaction, TransactionInput, TransactionOutput} from '@renderer/api/types'
 import type { TxBalanceChangeFilter } from '@renderer/enums/TxBalanceChangeFilter'
-import type { TxTypeFilter } from '@renderer/enums/TxTypeFilter'
 
 export type WalletTxDto = Transaction
 
@@ -25,6 +24,8 @@ export type WalletTxItem = {
   blockHeight: number | undefined
   size: number
   kind?: 'core'
+  txType: string | null
+  typeLabel?: string
   title: 'Send' | 'Receive'
   internalTransfer?: boolean
   internalTransferFee?: bigint
@@ -47,6 +48,7 @@ export interface TransactionCardItem {
   id: string
   status: WalletTxStatus | 'unknown'
   kind?: 'core' | 'platform'
+  typeLabel?: string
   title: string
   internalTransfer?: boolean
   internalTransferFee?: bigint
@@ -79,11 +81,11 @@ export interface WalletHistoryWindow {
   remaining: number
 }
 
-export type HistoryTransactionType = `core:${Exclude<TxTypeFilter, TxTypeFilter.All>}` | `platform:${string}`
+export type HistoryTransactionType = `core:${string}` | `platform:${string}`
 
 export interface WalletHistoryItem extends TransactionCardItem {
   kind: 'core' | 'platform'
-  type: HistoryTransactionType
+  type: HistoryTransactionType | null
   selection: SelectedTransaction
   searchValues: Array<string | null | undefined>
   searchNames?: string[]
@@ -127,7 +129,8 @@ export interface TransactionsFilterProps {
   active: boolean
   filter: TxFilter
   onChange: (filter: TxFilter) => void
-  transactions: PlatformTransaction[]
+  core: WalletTxItem[]
+  platform: PlatformTransaction[]
 }
 
 export interface TransactionsListProps {

@@ -39,12 +39,6 @@ export const TX_FILTER_CHIP_FIELDS: Array<Exclude<keyof TxFilter, 'search'>> = [
   'source', 'balanceChange', 'type', 'status',
 ]
 
-export const TX_CORE_TYPE_OPTIONS: FilterOption<TxFilter['type']>[] = [
-  { value: 'all', label: 'All' },
-  { value: 'core:transfer', label: 'Core: Transfers' },
-  { value: 'core:assetLock', label: 'Core: Asset locks' },
-]
-
 export const TX_STATUS_OPTIONS: FilterOption<TxFilter['status']>[] = [
   { value: 'all', label: 'All' },
   { value: 'success', label: 'Success' },
