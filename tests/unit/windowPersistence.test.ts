@@ -58,16 +58,27 @@ class TestWindow extends EventEmitter {
   }
 }
 
+let electronAppMock: EventEmitter
+
 const launch = async (): Promise<TestWindow> => {
   vi.resetModules()
+  const mockApp = Object.assign(new EventEmitter(), {
+    whenReady: async () => {},
+    quit: vi.fn(),
+    getVersion: () => '0.0.0',
+    getLocale: () => 'en-US',
+    getGPUInfo: async () => ({}),
+    commandLine: { hasSwitch: () => false },
+  })
+  electronAppMock = mockApp
   vi.doMock('electron', () => ({
-    app: Object.assign(new EventEmitter(), { whenReady: async () => {}, quit: vi.fn(), getVersion: () => '0.0.0', getLocale: () => 'en-US', getGPUInfo: async () => ({}) }),
+    app: mockApp,
     BrowserWindow: TestWindow,
     ipcMain: { handle: vi.fn() },
     nativeTheme: new EventEmitter(),
     dialog: { showErrorBox: vi.fn() },
     shell: {},
-    Menu: {},
+    Menu: { buildFromTemplate: vi.fn(() => ({ items: [] })), setApplicationMenu: vi.fn() },
     screen: {
       getPrimaryDisplay: () => ({ workAreaSize: { width: 1920, height: 1040 } }),
       getAllDisplays: () => [
@@ -132,5 +143,15 @@ describe('window persistence', () => {
     window.emit(event)
 
     expect(readState()).toEqual({ ...window.bounds, maximized: false })
+  })
+
+  it('recreates the window on activate after it was closed', async () => {
+    const window = await launch()
+    window.emit('close')
+    window.emit('closed')
+    electronAppMock.emit('activate')
+    await Promise.resolve()
+
+    expect(TestWindow.latest).not.toBe(window)
   })
 })

@@ -8,7 +8,9 @@ import {Preferences} from '../../src/main/src/preferences'
 
 describe('broadcast lock listener', () => {
   it('keeps the selected wallet on a transport recovery', async () => {
-    const service = new WalletSyncService({} as never, {} as never, {} as never, Preferences.default())
+    const preferences = Preferences.default()
+    preferences.general.connectionType = 'p2p'
+    const service = new WalletSyncService({} as never, {} as never, {} as never, preferences)
     const internals = service as unknown as {
       child: unknown
       lockListenNetwork: 'mainnet' | 'testnet' | null

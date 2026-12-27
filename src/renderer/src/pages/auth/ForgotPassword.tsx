@@ -118,7 +118,7 @@ export default function ForgotPasswordPage(): React.JSX.Element {
   }
 
   return (
-    <div className={"relative flex min-h-screen items-end"}>
+    <div className={"relative flex min-h-[var(--app-vh)] items-end"}>
       <AuthBackground variant="login" />
 
       {step !== ForgotPasswordStep.Success && (

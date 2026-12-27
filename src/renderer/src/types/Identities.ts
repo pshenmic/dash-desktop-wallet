@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import type { MasternodeIdentityRole, Network } from '@renderer/api/types'
 import type { IdentityApiDto } from '@renderer/hooks/useIdentities'
+import type { FiatHintFormatter } from '@renderer/types/AmountInput'
 
 export interface MasternodeIdentityBinding {
   proTxHash: string
@@ -52,6 +53,7 @@ export interface MasternodeWithdrawalValidationInput {
   feeErr: string | null
   network: Network | null
   minCredits?: bigint
+  fiatHint?: FiatHintFormatter | null
 }
 
 export interface MasternodeWithdrawalValidation {

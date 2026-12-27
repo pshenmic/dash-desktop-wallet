@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { DashLogo } from 'dash-ui-kit/react'
 import { Button, InfoCircleIcon, KeyIcon, Text } from '@renderer/components/dash-ui-kit-extended'
 import AssetLockFundingModal from '@renderer/components/modal/AssetLockFundingModal'
 import ShieldedSpendModal from '@renderer/components/modal/ShieldedSpendModal'
@@ -12,6 +11,7 @@ import CoinControlButton from '@renderer/components/pages/transfer/CoinControlBu
 import CoinControlModal from '@renderer/components/pages/transfer/CoinControlModal'
 import { SourcePicker } from '@renderer/components/pages/transfer/EndpointPicker'
 import TransferWizard from '@renderer/components/pages/transfer/TransferWizard'
+import AmountUnitSwitch from '@renderer/components/ui/AmountUnitSwitch'
 import CreditsAmount from '@renderer/components/ui/CreditsAmount'
 import DenominationChips from '@renderer/components/ui/DenominationChips'
 import P2pSyncAlert from '@renderer/components/ui/P2pSyncAlert'
@@ -28,6 +28,11 @@ import {
   NEW_IDENTITY_LABEL,
 } from '@renderer/constants'
 import { PAGE_HEADERS } from '@renderer/constants/pageHeaders'
+import {
+  SECONDARY_EQUIVALENT_BUTTON_CLASS,
+  switchToCurrencyAria,
+  switchToDashAria,
+} from '@renderer/constants/amountInput'
 import { REGISTRATION_RETURN_PARAM, REGISTRATION_RETURN_TARGETS } from '@renderer/constants/registrationReturn'
 import { SURFACE_PANEL, SURFACE_SECTION } from '@renderer/constants/surfaces'
 import { TX_SUMMARY_LABELS } from '@renderer/constants/txSummary'
@@ -44,6 +49,7 @@ import { AUTOMATIC_SOURCE_LABELS } from '@renderer/constants/sendPages'
 import { TransferOperation } from '@renderer/enums/TransferOperation'
 import { TxEndpointKind } from '@renderer/enums/TxEndpointKind'
 import { useFiat } from '@renderer/hooks/useFiat'
+import { useFiatAmountInput } from '@renderer/hooks/useFiatAmountInput'
 import { useAdresses } from '@renderer/hooks/useAdresses'
 import { refreshIdentities } from '@renderer/hooks/useIdentities'
 import { useOperationFee } from '@renderer/hooks/useOperationFee'
@@ -55,7 +61,7 @@ import { useShieldedStatus, useShieldedSyncState } from '@renderer/hooks/useShie
 import { refreshBalance, useWalletBalance } from '@renderer/hooks/useWalletBalance'
 import { refreshTransactions } from '@renderer/hooks/useWalletTransactions'
 import { amountErrorFor } from '@renderer/utils/amountValidation'
-import { formatApproxFiat } from '@renderer/utils/approxFiat'
+import { formatDashAmountWithFiat } from '@renderer/utils/amountInput'
 import { creditsToDuffs, davToDash, dashToDuffs, duffsToCredits } from '@renderer/utils/balance'
 import {
   automaticCoinControl,
@@ -94,10 +100,17 @@ export default function IdentityRegistration(): React.JSX.Element {
   const { platformAddresses, loading: platformAddressesLoading, err: platformAddressesError } = usePlatformAddresses(walletId ?? undefined)
   const shieldedSync = useShieldedSyncState(walletId)
   const prover = useShieldedStatus()
-  const { format: formatFiat, rateReady } = useFiat()
+  const { rateReady } = useFiat()
 
   const [fromKind, setFromKind] = useState(SourceKind.Core)
   const [amount, setAmount] = useState(IDENTITY_REGISTRATION_DEFAULT_AMOUNT)
+  const amountInput = useFiatAmountInput({
+    dashValue: amount,
+    onDashChange: setAmount,
+    forceDash: fromKind === SourceKind.Shielded,
+    disabled: fromKind === SourceKind.Shielded,
+  })
+  const { resetDraft } = amountInput
   const { utxos, loading: utxosLoading, localSnapshot: utxosLocalSnapshot, error: utxosError, retry: retryUtxos, toggleLock: toggleUtxoLock } = useWalletUtxos()
   const [coinControl, setCoinControl] = useState<CoinControlSelection>(automaticCoinControl)
   const [coinControlOpen, setCoinControlOpen] = useState(false)
@@ -137,13 +150,14 @@ export default function IdentityRegistration(): React.JSX.Element {
 
   useEffect(() => {
     setFromKind(SourceKind.Core)
+    resetDraft()
     setAmount(IDENTITY_REGISTRATION_DEFAULT_AMOUNT)
     setCoinControl(automaticCoinControl())
     setCoinControlOpen(false)
     setModalOpen(false)
     setNotesUnlockOpen(false)
     successful.current = false
-  }, [walletId])
+  }, [walletId, resetDraft])
 
   const balanceDuffs = balance.dash.amount
   const amountDuffs = useMemo(() => dashToDuffs(amount), [amount])
@@ -281,9 +295,10 @@ export default function IdentityRegistration(): React.JSX.Element {
     feeCredits,
     maxPerTx,
     noteLimit,
+    fiatHint: amountInput.fiatHint,
   })
   if (fromKind === SourceKind.Core) {
-    amountError = identityRegistrationAmountError(amount, amountDuffs, coreMaxDuffs)
+    amountError = identityRegistrationAmountError(amount, amountDuffs, coreMaxDuffs, amountInput.fiatHint)
   }
   let sourceReady = shieldedBalance !== null
   if (fromKind === SourceKind.Core) {
@@ -298,7 +313,6 @@ export default function IdentityRegistration(): React.JSX.Element {
     && amountError === null
     && (fromKind === SourceKind.Core || feeCredits !== null)
   const coreSyncBlocked = fromKind === SourceKind.Core && syncIncomplete
-  const amountFiat = rateReady && amountDuffs > 0n ? formatFiat(amountDuffs) : null
   const totalDuffs = fromKind === SourceKind.Core
     ? amountDuffs + (feeDuffs ?? 0n)
     : creditsToDuffs(amountCredits + (feeCredits ?? 0n))
@@ -314,13 +328,9 @@ export default function IdentityRegistration(): React.JSX.Element {
     return Number((amountDuffs * 100n) / maxDuffs)
   }, [amountDuffs, maxDuffs])
 
-  const handleAmountChange = (event: React.ChangeEvent<HTMLInputElement>): void => {
-    const value = event.target.value
-    if (value === '' || /^(?:\d+(?:\.\d{0,8})?|\.\d{0,8})$/.test(value)) setAmount(value)
-  }
-
   const handlePercentChange = (percent: number): void => {
     if (maxDuffs === null) return
+    resetDraft()
     setAmount(davToDash((maxDuffs * BigInt(percent)) / 100n))
   }
 
@@ -551,10 +561,14 @@ export default function IdentityRegistration(): React.JSX.Element {
 
   let amountCaption: string | null = null
   if (fromKind === SourceKind.Core) {
-    amountCaption = `Min ${davToDash(IDENTITY_REGISTRATION_MIN_DUFFS)} Dash`
+    amountCaption = `Min ${formatDashAmountWithFiat(IDENTITY_REGISTRATION_MIN_DUFFS, amountInput.fiatHint)}`
   } else if (fromKind === SourceKind.Shielded) {
     amountCaption = 'Fixed amounts only'
   }
+
+  const swapAriaLabel = amountInput.isFiat
+    ? switchToDashAria()
+    : switchToCurrencyAria(amountInput.currencyCode)
 
   const amountStep = (
     <>
@@ -564,7 +578,10 @@ export default function IdentityRegistration(): React.JSX.Element {
           <DenominationChips
             denominations={POOL_IDENTITY_DENOMINATIONS}
             selected={amountCredits}
-            onSelect={denomination => setAmount(davToDash(creditsToDuffs(denomination)))}
+            onSelect={(denomination) => {
+              resetDraft()
+              setAmount(davToDash(creditsToDuffs(denomination)))
+            }}
             className={"min-h-13 content-center"}
           />
         ) : (
@@ -573,6 +590,7 @@ export default function IdentityRegistration(): React.JSX.Element {
         kind={fromKind}
         onKindChange={(kind) => {
           setFromKind(kind)
+          resetDraft()
           if (kind === SourceKind.Shielded) {
             setAmount(davToDash(creditsToDuffs(POOL_IDENTITY_DENOMINATIONS[0])))
           } else {
@@ -593,14 +611,37 @@ export default function IdentityRegistration(): React.JSX.Element {
         onRetryIdentities={() => {}}
       />
       <AmountField
-        value={amount}
-        onChange={handleAmountChange}
+        prefix={amountInput.isFiat ? amountInput.currencySymbol : undefined}
+        value={amountInput.displayValue}
+        placeholder={amountInput.placeholder}
+        onChange={event => amountInput.onInputChange(event.target.value)}
         onMax={() => {
-          if (maxDuffs !== null) setAmount(davToDash(maxDuffs))
+          if (maxDuffs === null) return
+          resetDraft()
+          setAmount(davToDash(maxDuffs))
         }}
-        unit={<DashLogo size={20} />}
+        unit={(
+          <AmountUnitSwitch
+            mode={amountInput.mode}
+            currencyCode={amountInput.currencyCode}
+            canToggle={amountInput.canToggle}
+            onToggle={amountInput.onToggleMode}
+            disabled={fromKind === SourceKind.Shielded}
+          />
+        )}
         disabled={fromKind === SourceKind.Shielded}
         caption={amountCaption && <Text size={12} weight={"medium"} color={"brand"} opacity={50}>{amountCaption}</Text>}
+        secondaryEquivalent={amountInput.canToggle ? (
+          <button
+            type={"button"}
+            onClick={amountInput.onToggleMode}
+            aria-label={swapAriaLabel}
+            title={swapAriaLabel}
+            className={SECONDARY_EQUIVALENT_BUTTON_CLASS}
+          >
+            {amountInput.secondaryText ?? amountInput.emptySecondaryText}
+          </button>
+        ) : undefined}
       />
       {fromKind !== SourceKind.Shielded && maxDuffs !== null && (
         <AmountSlider percent={sliderPercent} onPercentChange={handlePercentChange} disabled={maxDuffs === 0n} />
@@ -614,10 +655,10 @@ export default function IdentityRegistration(): React.JSX.Element {
           <Text size={12} weight={"medium"} color={"brand"} opacity={50}>{fundingFeeLabel}</Text>
           {fundingFeeValue}
         </div>
-        {amountFiat && (
+        {!amountInput.canToggle && rateReady && amountInput.secondaryText != null && (
           <div className={"flex items-center justify-between gap-4"}>
             <Text size={12} weight={"medium"} color={"brand"} opacity={50}>Funding value</Text>
-            <Text size={12} weight={"medium"} color={"blue-mint"}>{formatApproxFiat(amountFiat)}</Text>
+            <Text size={12} weight={"medium"} color={"blue-mint"}>{amountInput.secondaryText}</Text>
           </div>
         )}
       </div>

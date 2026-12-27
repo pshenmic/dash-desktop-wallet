@@ -29,6 +29,7 @@ describe('reloading peer preferences', () => {
     const {utilityProcess} = await import('electron')
     vi.mocked(utilityProcess.fork).mockReturnValue(child as never)
     preferences = Preferences.fromObject({version: 9})
+    preferences.general.connectionType = 'p2p'
     service = new WalletSyncService({} as never, {} as never, {} as never, preferences)
     await service.startLockListen('testnet')
   })

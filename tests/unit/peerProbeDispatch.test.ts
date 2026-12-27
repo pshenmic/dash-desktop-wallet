@@ -30,7 +30,9 @@ describe('probing a peer through the utility process', () => {
     } as never
     const {utilityProcess} = await import('electron')
     vi.mocked(utilityProcess.fork).mockReturnValue(child as never)
-    service = new WalletSyncService({} as never, {} as never, {} as never, Preferences.default())
+    const preferences = Preferences.default()
+    preferences.general.connectionType = 'p2p'
+    service = new WalletSyncService({} as never, {} as never, {} as never, preferences)
   })
 
   afterEach(() => {

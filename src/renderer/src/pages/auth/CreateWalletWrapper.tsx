@@ -144,7 +144,7 @@ function CreateWalletFlow({ passphrasePreview }: CreateWalletFlowProps): React.J
   }
 
   return (
-    <div className={"relative flex min-h-screen items-end"}>
+    <div className={"relative flex min-h-[var(--app-vh)] items-end"}>
       <AuthBackground variant={step === 'welcome' ? 'welcome' : 'create'} />
 
       {showBackButton &&

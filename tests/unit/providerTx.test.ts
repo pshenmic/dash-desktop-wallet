@@ -205,6 +205,7 @@ describe('provider tx field checks', () => {
       platformNodeId: null, platformP2PPort: null, platformHttpPort: null,
     }
     expect(() => requireRegistrationFields(registration, 'testnet')).not.toThrow()
+    expect(() => requireRegistrationFields({...registration, collateral: null}, 'testnet')).not.toThrow()
     expect(() => requireRegistrationFields({...registration, collateral: {txid: 'cc', vout: 0}}, 'testnet')).toThrow('txid and an output index')
     expect(() => requireRegistrationFields({...registration, collateral: {txid: 'cc'.repeat(32), vout: -1}}, 'testnet')).toThrow('txid and an output index')
     expect(() => requireRegistrationFields({...registration, operatorReward: 10_001}, 'testnet')).toThrow('Operator reward')

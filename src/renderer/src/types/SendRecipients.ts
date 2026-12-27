@@ -61,6 +61,7 @@ export interface SendRecipientValidation {
   fundingAddresses: string[]
   feeRecipientId: string | null
   feeCredits: bigint | null
+  fiatHint?: ((duffs: bigint) => string) | null
 }
 
 export interface SendRecipientsEditorProps {
@@ -80,5 +81,6 @@ export interface SendRecipientsEditorProps {
   ownOptionsError?: string | null
   onRetryOwnOptions?: () => void
   addressLabels?: ReadonlyMap<string, string>
+  fiatHint?: ((duffs: bigint) => string) | null
   onChange: (recipients: SendRecipientDraft[]) => void
 }

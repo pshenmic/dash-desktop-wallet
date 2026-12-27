@@ -280,7 +280,9 @@ export default function RegisterMasternodeWizard({
     [receiving, change, labelsByAddress, effectiveUtxos, registrationDto],
   )
   const customFeeResult = useMemo(() => {
-    if (draft.feeSourceMode !== 'address' || preview == null || registrationDto == null) {
+    // The custom-fee helper only rebuilds a registration over an existing
+    // collateral; an internal one is built by the backend preview.
+    if (draft.feeSourceMode !== 'address' || preview == null || registrationDto == null || registrationDto.collateral == null) {
       return { preview, error: null }
     }
     return buildCustomFeeProRegPreview({
@@ -538,12 +540,16 @@ export default function RegisterMasternodeWizard({
       }
       const res = await API.signAndBroadcastMasternodeRegistration(walletId, effectivePreview.unsignedHex, password)
       setPassword('')
+      // An internal collateral is output 0 of the registration itself.
+      const collateral = registrationDto.collateral ?? {txid: res.proTxHash, vout: 0}
       recordPendingMasternode(walletId, {
         proTxHash: res.proTxHash,
         type: registrationDto.type,
-        collateralTxid: registrationDto.collateral.txid,
-        collateralVout: registrationDto.collateral.vout,
-        collateralAddress: validation.selectedCoin?.address ?? null,
+        collateralTxid: collateral.txid,
+        collateralVout: collateral.vout,
+        collateralAddress: registrationDto.collateral == null
+          ? effectivePreview.collateralAddress
+          : validation.selectedCoin?.address ?? null,
         serviceAddress: registrationDto.serviceAddress,
         payeeAddress: registrationDto.payoutAddress,
         ownerAddress: effectivePreview.ownerAddress,

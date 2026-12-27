@@ -3,7 +3,6 @@
 export interface PendingTx {
   txid: string
   raw: Uint8Array
-  firstSeenAt: number
   instantLocked: boolean
   // Only our own broadcasts may be re-pushed.
   isLocal: boolean

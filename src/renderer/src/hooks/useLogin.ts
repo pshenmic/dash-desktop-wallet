@@ -24,12 +24,6 @@ export function useLogin(): UseLoginReturn {
   const [hasError, setHasError] = useState(false)
 
   useEffect(() => {
-    if (!selectedWalletId) return
-    API.selectWallet(selectedWalletId)
-      .catch((error) => toast.error(`**Could not select wallet** Try again. ${getErrorMessage(error)}`))
-  }, [selectedWalletId])
-
-  useEffect(() => {
     setIsLoading(true)
     API.getAllWallets()
       .then((result) => {
@@ -62,6 +56,13 @@ export function useLogin(): UseLoginReturn {
 
     if (!isValid) {
       setHasError(true)
+      return false
+    }
+
+    try {
+      await API.selectWallet(selectedWalletId)
+    } catch (error) {
+      toast.error(`**Could not select wallet** Try again. ${getErrorMessage(error)}`)
       return false
     }
 

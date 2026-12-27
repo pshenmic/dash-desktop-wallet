@@ -164,7 +164,9 @@ describe('arming the watch set', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     const transactionDAO = {markChainlockedUpTo: vi.fn().mockResolvedValue(undefined)}
-    service = new WalletSyncService({} as never, {} as never, transactionDAO as never, Preferences.default())
+    const preferences = Preferences.default()
+    preferences.general.connectionType = 'p2p'
+    service = new WalletSyncService({} as never, {} as never, transactionDAO as never, preferences)
     sent = []
     const internals = service as unknown as {child: unknown; send: (c: unknown) => void}
     internals.child = {}

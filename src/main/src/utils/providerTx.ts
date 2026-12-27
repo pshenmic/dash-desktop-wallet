@@ -42,7 +42,7 @@ export function requireProTxHash(proTxHash: string): void {
 
 export function requireRegistrationFields(registration: MasternodeRegistration, network: Network): void {
   const {collateral, operatorReward, serviceAddress} = registration
-  if (!isHash(collateral.txid) || !Number.isInteger(collateral.vout) || collateral.vout < 0) {
+  if (collateral != null && (!isHash(collateral.txid) || !Number.isInteger(collateral.vout) || collateral.vout < 0)) {
     throw new Error('The collateral must be a txid and an output index')
   }
   if (!Number.isInteger(operatorReward) || operatorReward < 0 || operatorReward > MAX_OPERATOR_REWARD) {

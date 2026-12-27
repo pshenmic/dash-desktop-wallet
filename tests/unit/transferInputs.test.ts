@@ -5,7 +5,7 @@ import {GroupedAddresses} from '../../src/main/src/types/GroupedAddresses'
 import {UTXO} from '../../src/main/src/types/UTXO'
 import {
   pickChangeAddress,
-  pickCreditChangeAddress,
+  pickSecondOutputAddress,
   requireCoreRecipients,
   selectTransferInputs,
 } from '../../src/main/src/utils/transferInputs'
@@ -178,20 +178,20 @@ describe('choosing where the leftovers go', () => {
   })
 })
 
-describe('choosing the asset lock credit address', () => {
+describe('choosing the second output address', () => {
   it('avoids the address the same transaction already pays change to', () => {
-    expect(pickCreditChangeAddress(wallet, 'chg-0').address).toBe('chg-1')
+    expect(pickSecondOutputAddress(wallet, 'chg-0').address).toBe('chg-1')
   })
 
   it('takes a used address over none when the change chain is exhausted', () => {
     const allUsed = grouped(wallet.receiving, [address('chg-0', 0, true, true)])
 
-    expect(pickCreditChangeAddress(allUsed, 'chg-0').address).toBe('chg-0')
+    expect(pickSecondOutputAddress(allUsed, 'chg-0').address).toBe('chg-0')
   })
 
   it('throws when the wallet has no change chain at all', () => {
-    expect(() => pickCreditChangeAddress(grouped(wallet.receiving, []), 'chg-0'))
-      .toThrow('no change address for the asset lock credit output')
+    expect(() => pickSecondOutputAddress(grouped(wallet.receiving, []), 'chg-0'))
+      .toThrow('no change address for a second output')
   })
 })
 

@@ -49,7 +49,11 @@ describe('an InstantSend lock reaches the pending row', () => {
     tx.addInput(new Input('11'.repeat(32), 0, new Script(), 0xffffffff))
     tx.addOutput(Output.createP2PKH(100_000n, address.address))
 
-    sync = new WalletSyncService(wired.walletDAO, wired.addressDAO, wired.transactionDAO, Preferences.default())
+    sync = new WalletSyncService(wired.walletDAO, wired.addressDAO, wired.transactionDAO, (() => {
+      const preferences = Preferences.default()
+      preferences.general.connectionType = 'p2p'
+      return preferences
+    })())
     internals = sync as unknown as Internals
     internals.child = {}
     internals.activeWalletId = walletId
