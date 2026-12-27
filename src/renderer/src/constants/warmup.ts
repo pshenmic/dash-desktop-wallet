@@ -68,7 +68,7 @@ export const WARMUP_COPY = {
 
 export const WARMUP_CLASSES = {
   overlay:
-    'fixed inset-0 z-50 flex flex-col justify-between overflow-hidden select-none bg-white dark:[background:linear-gradient(180deg,var(--color-dash-primary-dark-blue)_0%,var(--color-dash-blue-800)_100%)] overlay-fade-in transition-[opacity,transform] ease-out',
+    'fixed inset-x-0 bottom-0 top-[var(--titlebar-h)] z-50 flex flex-col justify-between overflow-hidden select-none bg-white dark:[background:linear-gradient(180deg,var(--color-dash-primary-dark-blue)_0%,var(--color-dash-blue-800)_100%)] overlay-fade-in transition-[opacity,transform] ease-out',
   ambientGlowBase:
     'pointer-events-none absolute top-1/2 left-1/2 h-[34rem] w-[42rem] -translate-x-1/2 -translate-y-1/2 rounded-full blur-3xl transition-colors duration-700',
   ambientGlowActive: 'bg-dash-brand/10 dark:bg-dash-mint/10',

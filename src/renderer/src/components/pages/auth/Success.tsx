@@ -26,7 +26,7 @@ export default function Success({ data, walletId }: SuccessProps): React.JSX.Ele
   }
 
   return (
-    <div className={"flex w-full h-screen items-center justify-center"}>
+    <div className={"relative flex w-full h-[var(--app-vh)] items-center justify-center overflow-hidden"}>
       <img
         src={backgroundImage}
         alt={"background gradient"}

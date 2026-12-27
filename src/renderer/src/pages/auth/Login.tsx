@@ -55,7 +55,7 @@ export default function LoginPage(): React.JSX.Element {
     }
   }
   return (
-    <div className={"relative flex min-h-screen items-end"}>
+    <div className={"relative flex min-h-[var(--app-vh)] items-end"}>
       <AuthBackground variant="login" />
 
       <div className={"relative flex flex-col w-full h-full p-12 pt-[max(9rem,25vh)]"}>

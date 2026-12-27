@@ -5,6 +5,9 @@ export interface AmountFieldProps {
   onChange: (event: ChangeEvent<HTMLInputElement>) => void
   onMax: () => void
   unit: ReactNode
+  prefix?: ReactNode
+  secondaryEquivalent?: ReactNode
+  placeholder?: string
   disabled?: boolean
   ariaLabel?: string
   maxLabel?: string

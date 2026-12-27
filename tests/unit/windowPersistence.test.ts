@@ -62,7 +62,14 @@ let electronAppMock: EventEmitter
 
 const launch = async (): Promise<TestWindow> => {
   vi.resetModules()
-  const mockApp = Object.assign(new EventEmitter(), { whenReady: async () => {}, quit: vi.fn(), getVersion: () => '0.0.0', getLocale: () => 'en-US', getGPUInfo: async () => ({}) })
+  const mockApp = Object.assign(new EventEmitter(), {
+    whenReady: async () => {},
+    quit: vi.fn(),
+    getVersion: () => '0.0.0',
+    getLocale: () => 'en-US',
+    getGPUInfo: async () => ({}),
+    commandLine: { hasSwitch: () => false },
+  })
   electronAppMock = mockApp
   vi.doMock('electron', () => ({
     app: mockApp,
@@ -71,7 +78,7 @@ const launch = async (): Promise<TestWindow> => {
     nativeTheme: new EventEmitter(),
     dialog: { showErrorBox: vi.fn() },
     shell: {},
-    Menu: {},
+    Menu: { buildFromTemplate: vi.fn(() => ({ items: [] })), setApplicationMenu: vi.fn() },
     screen: {
       getPrimaryDisplay: () => ({ workAreaSize: { width: 1920, height: 1040 } }),
       getAllDisplays: () => [

@@ -1,3 +1,5 @@
+import type { ZoomDirection } from '@renderer/types/AppMenu'
+
 export type ZoomPreference = '90' | '100' | '110' | '125' | '150'
 
 export const ZOOM_STORAGE_KEY = 'wallet.zoom.preference'
@@ -31,4 +33,14 @@ export function writeZoomPreference(preference: ZoomPreference): void {
 
 export function zoomFactor(preference: ZoomPreference): number {
   return Number(preference) / ZOOM_PERCENT_BASE
+}
+
+export function stepZoomPreference(current: ZoomPreference, direction: ZoomDirection): ZoomPreference {
+  if (direction === 'reset') return DEFAULT_ZOOM
+  const currentIndex = ZOOM_PRESETS.indexOf(current)
+  const baseIndex = currentIndex === -1 ? ZOOM_PRESETS.indexOf(DEFAULT_ZOOM) : currentIndex
+  const nextIndex = direction === 'in'
+    ? Math.min(baseIndex + 1, ZOOM_PRESETS.length - 1)
+    : Math.max(baseIndex - 1, 0)
+  return ZOOM_PRESETS[nextIndex]
 }
