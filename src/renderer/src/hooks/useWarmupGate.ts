@@ -1,21 +1,21 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   WARMUP_BYPASSED_PATHS,
   WARMUP_EXIT_FADE_MS,
 } from '@renderer/constants/warmup'
 import { useAuth } from '@renderer/contexts/AuthContext'
 import { useConnectionModeContext } from '@renderer/contexts/ConnectionModeContext'
-import type { UseWarmupGateResult, WarmupGatePhase } from '@renderer/types/warmup'
+import type {
+  UseWarmupGateResult,
+  WarmupGatePhase,
+  WarmupSessionRecord,
+} from '@renderer/types/warmup'
 import {
   computeCompletionHoldMs,
   isWarmupSyncCompleteForWallet,
+  resolveWarmupDismissPhase,
   shouldStartWarmupOnEntry,
 } from '@renderer/utils/warmup'
-
-interface WarmupSessionRecord {
-  walletId: string
-  mode: 'gated' | 'bypassed'
-}
 
 export function useWarmupGate(pathname: string): UseWarmupGateResult {
   const { isAuthenticated, status } = useAuth()
@@ -97,6 +97,14 @@ export function useWarmupGate(pathname: string): UseWarmupGateResult {
     return () => clearTimeout(timerId)
   }, [phase])
 
+  const dismiss = useCallback((): void => {
+    if (selectedWalletId !== null) {
+      sessionRef.current = { walletId: selectedWalletId, mode: 'bypassed' }
+    }
+    shownAtRef.current = null
+    setPhase((current) => resolveWarmupDismissPhase(current, isConnectionSettingsRoute))
+  }, [isConnectionSettingsRoute, selectedWalletId])
+
   let effectivePhase: WarmupGatePhase = phase
   if (!isAuthenticated || selectedWalletId === null || !ready) {
     effectivePhase = 'inactive'
@@ -114,5 +122,6 @@ export function useWarmupGate(pathname: string): UseWarmupGateResult {
         ? !isConnectionSettingsRoute
         : effectivePhase === 'completing' || effectivePhase === 'exiting',
     shouldMountShellUnderneath: effectivePhase !== 'active',
+    dismiss,
   }
 }

@@ -1,19 +1,24 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { DashLogo } from 'dash-ui-kit/react'
 import { API } from '@renderer/api'
 import {
   Button,
+  CheckIcon,
   LockIcon,
   SettingsIcon,
   Text,
   WalletIcon,
 } from '@renderer/components/dash-ui-kit-extended'
-import { SunIcon } from '@renderer/components/dash-ui-kit-extended/icons'
+import { ExclamationIcon, SunIcon } from '@renderer/components/dash-ui-kit-extended/icons'
+import Alert from '@renderer/components/ui/Alert'
 import { toast } from '@renderer/components/ui/Toast'
 import { LOCK_FADE_MS } from '@renderer/constants'
-import { WARMUP_COPY, WARMUP_EXIT_FADE_MS } from '@renderer/constants/warmup'
+import { ICON_CHIP } from '@renderer/constants/surfaces'
+import { WARMUP_CLASSES, WARMUP_COPY, WARMUP_EXIT_FADE_MS } from '@renderer/constants/warmup'
 import { useAuth } from '@renderer/contexts/AuthContext'
-import { useConnectionModeContext } from '@renderer/contexts/ConnectionModeContext'
+import { AlertTone } from '@renderer/enums/AlertTone'
+import { useSmoothProgress } from '@renderer/hooks/useSmoothProgress'
 import { setThemePreference, useResolvedTheme } from '@renderer/hooks/useThemeController'
 import { refreshWallets, useWallets } from '@renderer/hooks/useWallets'
 import type { P2pWarmupScreenProps } from '@renderer/types/warmup'
@@ -21,14 +26,19 @@ import { isWalletSyncEnabled, setWalletSyncEnabled } from '@renderer/utils/conne
 import { getErrorMessage } from '@renderer/utils/error'
 import { walletDisplayNameById } from '@renderer/utils/walletName'
 import { isWalletSyncInactive } from '@renderer/utils/walletSync'
-import { clampMonotonicProgress, describeWarmupSync } from '@renderer/utils/warmup'
-import WarmupAuroraBackground from './WarmupAuroraBackground'
-import WarmupOrbitalLoader from './WarmupOrbitalLoader'
+import {
+  clampMonotonicProgress,
+  describeWarmupSync,
+  resolveWarmupContinueLabel,
+} from '@renderer/utils/warmup'
+import WarmupStepList from './WarmupStepList'
 
-export default function P2pWarmupScreen({ gatePhase }: P2pWarmupScreenProps): React.JSX.Element {
+export default function P2pWarmupScreen({
+  gatePhase,
+  onDismiss,
+}: P2pWarmupScreenProps): React.JSX.Element {
   const navigate = useNavigate()
   const { status, isLockingOut, lock } = useAuth()
-  const { setDesired } = useConnectionModeContext()
   const wallets = useWallets()
   const resolvedTheme = useResolvedTheme()
 
@@ -87,7 +97,11 @@ export default function P2pWarmupScreen({ gatePhase }: P2pWarmupScreenProps): Re
     value: targetProgress,
   }
 
-  const walletName = walletDisplayNameById(wallets, selectedWalletId) ?? 'Wallet'
+  const visualProgress = useSmoothProgress(descriptor.isComplete ? 1 : targetProgress)
+  const clampedVisualProgress = Math.max(0, Math.min(1, visualProgress))
+  const percent = Math.round(clampedVisualProgress * 100)
+
+  const walletName = walletDisplayNameById(wallets, selectedWalletId) ?? WARMUP_COPY.walletFallbackName
   const activeWallet = wallets.find((wallet) => wallet.walletId === selectedWalletId)
   const network = status?.network ?? activeWallet?.network ?? null
   const networkLabel = network === 'testnet' ? 'Testnet' : network === 'mainnet' ? 'Mainnet' : null
@@ -103,44 +117,72 @@ export default function P2pWarmupScreen({ gatePhase }: P2pWarmupScreenProps): Re
       await API.startWalletSync(selectedWalletId)
     } catch (error) {
       setResuming(false)
-      toast.error(`**Could not resume sync** ${getErrorMessage(error)}`)
+      toast.error(`${WARMUP_COPY.resumeErrorPrefix} ${getErrorMessage(error)}`)
     }
   }
 
   const isExiting = gatePhase === 'exiting' || isLockingOut
   const transitionDurationMs = isLockingOut ? LOCK_FADE_MS : WARMUP_EXIT_FADE_MS
+  const hasError = descriptor.errorText !== null
+  const continueLabel = resolveWarmupContinueLabel(descriptor)
+
+  const ambientGlowTone = descriptor.isComplete
+    ? WARMUP_CLASSES.ambientGlowComplete
+    : descriptor.isPaused
+      ? WARMUP_CLASSES.ambientGlowPaused
+      : WARMUP_CLASSES.ambientGlowActive
+
+  const progressFillTone = hasError
+    ? 'bg-dash-red'
+    : descriptor.isPaused
+      ? 'bg-dash-orange'
+      : 'bg-dash-brand dark:bg-dash-mint'
+
+  const statusDotTone = hasError
+    ? 'bg-dash-red'
+    : descriptor.isPaused
+      ? 'bg-dash-orange'
+      : descriptor.isComplete
+        ? 'bg-dash-green dark:bg-dash-mint'
+        : 'bg-dash-brand dark:bg-dash-mint animate-pulse'
+
+  const rightMetaText = descriptor.etaText !== null
+    ? `${WARMUP_COPY.etaPrefix}: ${descriptor.etaText}`
+    : descriptor.counterText
+
+  const showShimmer = descriptor.indeterminate && !descriptor.isPaused && !descriptor.isComplete
 
   return (
     <div
-      className={`fixed inset-0 z-50 flex flex-col justify-between overflow-hidden select-none overlay-fade-in transition-[opacity,transform] ease-out ${
+      className={`${WARMUP_CLASSES.overlay} ${
         isExiting ? 'pointer-events-none scale-[1.015] opacity-0' : 'scale-100 opacity-100'
       }`}
       style={{ transitionDuration: `${transitionDurationMs}ms` }}
     >
-      <WarmupAuroraBackground isComplete={descriptor.isComplete} />
+      <div className={`${WARMUP_CLASSES.ambientGlowBase} ${ambientGlowTone}`} aria-hidden="true" />
 
-      <header className="relative z-10 flex items-center justify-between px-12 pt-12">
-        <div className="inline-flex items-center gap-2.5 rounded-full border border-dash-primary-dark-blue/10 bg-white/65 px-4 py-2 backdrop-blur-md shadow-[0_8px_24px_rgba(12,28,51,0.06)] dark:border-white/14 dark:bg-white/8 dark:shadow-[0_8px_24px_rgba(0,0,0,0.24)]">
-          <WalletIcon size={16} color="currentColor" className="shrink-0 text-dash-brand dark:text-dash-mint" />
-          <Text size={14} weight="medium" color="brand" className="max-w-48 truncate">
+      <header className={WARMUP_CLASSES.header}>
+        <div className={WARMUP_CLASSES.headerWalletChip}>
+          <span className={ICON_CHIP} aria-hidden="true">
+            <WalletIcon size={14} color="currentColor" />
+          </span>
+          <Text size={14} weight="medium" color="brand" className="max-w-56 truncate">
             {walletName}
           </Text>
           {networkLabel && (
-            <span className="rounded-full bg-dash-brand/10 px-2.5 py-0.5 text-[0.75rem] font-medium text-dash-brand dark:bg-dash-mint/15 dark:text-dash-mint">
-              {networkLabel}
-            </span>
+            <span className={WARMUP_CLASSES.networkBadge}>{networkLabel}</span>
           )}
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-[.625rem]">
           <button
             type="button"
             onClick={() => setThemePreference(resolvedTheme === 'dark' ? 'light' : 'dark')}
             title={resolvedTheme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
             aria-label={resolvedTheme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-            className="flex size-11 cursor-pointer items-center justify-center rounded-[0.9375rem] border border-dash-primary-dark-blue/10 bg-white/65 backdrop-blur-md transition-colors hover:bg-white/85 dark:border-white/14 dark:bg-white/8 dark:hover:bg-white/14"
+            className={WARMUP_CLASSES.headerIconButton}
           >
-            <SunIcon size={22} className="dash-text-default" />
+            <SunIcon size={24} className="dash-text-default" />
           </button>
 
           <button
@@ -148,7 +190,7 @@ export default function P2pWarmupScreen({ gatePhase }: P2pWarmupScreenProps): Re
             onClick={lock}
             title={WARMUP_COPY.lockLabel}
             aria-label={WARMUP_COPY.lockLabel}
-            className="flex h-11 cursor-pointer items-center gap-2 rounded-[0.9375rem] border border-dash-primary-dark-blue/10 bg-white/65 px-4 backdrop-blur-md transition-colors hover:bg-white/85 dark:border-white/14 dark:bg-white/8 dark:hover:bg-white/14"
+            className={WARMUP_CLASSES.headerTextButton}
           >
             <LockIcon size={12} color="currentColor" className="dash-text-default" />
             <Text size={14} weight="medium" color="brand">
@@ -158,83 +200,163 @@ export default function P2pWarmupScreen({ gatePhase }: P2pWarmupScreenProps): Re
         </div>
       </header>
 
-      <main className="relative z-10 flex flex-1 flex-col items-center justify-center gap-6 px-12">
-        <WarmupOrbitalLoader
-          progress={targetProgress}
-          indeterminate={descriptor.indeterminate}
-          isComplete={descriptor.isComplete}
-          isPaused={descriptor.isPaused}
-          hasError={descriptor.errorText !== null}
-        />
+      <main className={WARMUP_CLASSES.main}>
+        <section className={WARMUP_CLASSES.card}>
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex min-w-0 items-center gap-3.5">
+              {descriptor.isComplete ? (
+                <div className={WARMUP_CLASSES.completeTile} aria-hidden="true">
+                  <CheckIcon size={24} color="currentColor" className="[&_circle]:hidden" />
+                </div>
+              ) : (
+                <div className={WARMUP_CLASSES.logoTile} aria-hidden="true">
+                  <DashLogo containerSize={26} />
+                </div>
+              )}
 
-        <div className="flex flex-col items-center gap-1.5 text-center">
-          <div key={descriptor.phaseKey} className="phase-fade-in">
-            <Text as="h1" size={20} weight="bold" color="brand" className="tracking-tight">
-              {descriptor.title}
+              <div className="flex min-w-0 flex-col gap-0.5">
+                <Text
+                  size={10}
+                  weight="extrabold"
+                  color="blue-mint"
+                  transform="uppercase"
+                  className="tracking-[0.1em]"
+                >
+                  {descriptor.eyebrow}
+                </Text>
+                <div key={descriptor.phaseKey} className="phase-fade-in">
+                  <Text
+                    as="h1"
+                    size={20}
+                    weight="extrabold"
+                    color="brand"
+                    className="leading-tight tracking-tight"
+                  >
+                    {descriptor.title}
+                  </Text>
+                </div>
+              </div>
+            </div>
+
+            <Text
+              size={24}
+              weight="extrabold"
+              color="blue-mint"
+              className="shrink-0 tabular-nums leading-none tracking-tight"
+            >
+              {percent}%
             </Text>
           </div>
 
-          {!descriptor.isComplete && !descriptor.isPaused && descriptor.etaText !== null ? (
-            <Text as="p" size={14} weight="medium" color="brand" opacity={50} className="h-5 tabular-nums">
-              {WARMUP_COPY.etaLabel} {descriptor.etaText}
+          <div className="flex flex-col gap-2.5">
+            <Text as="p" size={12} weight="medium" color="brand" opacity={60} className="leading-relaxed">
+              {descriptor.subtitle}
             </Text>
-          ) : (
-            <div className="h-5" aria-hidden="true" />
-          )}
-        </div>
 
-        {(descriptor.errorText || descriptor.isPaused) && (
-          <div className="flex flex-col items-center gap-3">
-            {descriptor.errorText && (
+            <div
+              className={WARMUP_CLASSES.progressTrack}
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={percent}
+              aria-label={WARMUP_COPY.progressAriaLabel}
+            >
               <div
-                role="alert"
-                className="max-w-md rounded-[0.9375rem] border border-dash-red/25 bg-dash-red-5 px-4 py-2 text-center backdrop-blur-md"
-              >
-                <Text size={12} weight="medium" color="red">
-                  {descriptor.errorText}
+                className={`${WARMUP_CLASSES.progressFill} ${progressFillTone}`}
+                style={{ width: `${clampedVisualProgress * 100}%` }}
+              />
+              {showShimmer && <div className={WARMUP_CLASSES.progressShimmer} aria-hidden="true" />}
+            </div>
+
+            <div className="flex min-h-4 items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <span className={`size-2 shrink-0 rounded-full ${statusDotTone}`} aria-hidden="true" />
+                <Text size={12} weight="medium" color="brand" opacity={60} className="tabular-nums">
+                  {descriptor.peerCountText}
                 </Text>
               </div>
-            )}
-            {descriptor.isPaused && (
+              {rightMetaText !== null && (
+                <Text size={12} weight="medium" color="brand" opacity={60} className="tabular-nums">
+                  {rightMetaText}
+                </Text>
+              )}
+            </div>
+          </div>
+
+          <WarmupStepList steps={descriptor.steps} />
+
+          {descriptor.errorText !== null && (
+            <Alert
+              tone={AlertTone.Warning}
+              icon={<ExclamationIcon size={16} color="currentColor" />}
+              title={WARMUP_COPY.errorAlertTitle}
+              description={descriptor.errorText}
+            />
+          )}
+
+          {descriptor.isPaused ? (
+            <div className="flex flex-col gap-2.5">
               <Button
                 type="button"
                 colorScheme="primary"
                 size="compact"
                 disabled={resuming || selectedWalletId === null}
                 onClick={() => void handleResume()}
-                className="normal-case h-10 rounded-full px-6"
+                className={`${WARMUP_CLASSES.actionButton} w-full`}
               >
                 {resuming ? WARMUP_COPY.resumingCta : WARMUP_COPY.resumeCta}
               </Button>
-            )}
-          </div>
-        )}
+              <div className="grid grid-cols-2 gap-2.5">
+                <Button
+                  type="button"
+                  colorScheme="lightBlue-mint"
+                  size="compact"
+                  onClick={onDismiss}
+                  className={WARMUP_CLASSES.actionButton}
+                >
+                  {continueLabel}
+                </Button>
+                <Button
+                  type="button"
+                  colorScheme="primary-light"
+                  size="compact"
+                  onClick={() => navigate('/connection-settings')}
+                  className={`${WARMUP_CLASSES.actionButton} gap-2`}
+                >
+                  <SettingsIcon size={15} color="currentColor" className="dash-text-default" />
+                  {WARMUP_COPY.connectionSettingsCta}
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-2.5">
+              <Button
+                type="button"
+                colorScheme="lightBlue-mint"
+                size="compact"
+                disabled={descriptor.isComplete}
+                onClick={onDismiss}
+                className={WARMUP_CLASSES.actionButton}
+              >
+                {continueLabel}
+              </Button>
+              <Button
+                type="button"
+                colorScheme="primary-light"
+                size="compact"
+                disabled={descriptor.isComplete}
+                onClick={() => navigate('/connection-settings')}
+                className={`${WARMUP_CLASSES.actionButton} gap-2`}
+              >
+                <SettingsIcon size={15} color="currentColor" className="dash-text-default" />
+                {WARMUP_COPY.connectionSettingsCta}
+              </Button>
+            </div>
+          )}
+        </section>
       </main>
 
-      <footer className="relative z-10 flex items-center justify-center gap-3 px-12 pb-12">
-        <Button
-          type="button"
-          variant="solid"
-          colorScheme="primary-light"
-          size="compact"
-          onClick={() => setDesired('rpc')}
-          className="normal-case h-10 rounded-full border border-dash-primary-dark-blue/10 px-5 backdrop-blur-md dark:border-white/14"
-        >
-          {WARMUP_COPY.switchToRpcCta}
-        </Button>
-
-        <Button
-          type="button"
-          variant="solid"
-          colorScheme="primary-light"
-          size="compact"
-          onClick={() => navigate('/connection-settings')}
-          className="normal-case h-10 gap-2 rounded-full border border-dash-primary-dark-blue/10 px-5 backdrop-blur-md dark:border-white/14"
-        >
-          <SettingsIcon size={15} color="currentColor" className="dash-text-default" />
-          {WARMUP_COPY.connectionSettingsCta}
-        </Button>
-      </footer>
+      <div className="h-12" aria-hidden="true" />
     </div>
   )
 }

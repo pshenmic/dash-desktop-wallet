@@ -7,11 +7,16 @@ import {
   WARMUP_MIN_DISPLAY_MS,
 } from '../../src/renderer/src/constants/warmup'
 import {
+  buildWarmupSteps,
   clampMonotonicProgress,
   computeCompletionHoldMs,
   describeWarmupSync,
+  formatWarmupCounter,
+  formatWarmupPeerCount,
   isWarmupSyncCompleteForWallet,
   isWarmupSyncPaused,
+  resolveWarmupContinueLabel,
+  resolveWarmupDismissPhase,
   shouldStartWarmupOnEntry,
 } from '../../src/renderer/src/utils/warmup'
 
@@ -36,6 +41,193 @@ function makeSync(overrides: Partial<WalletSyncStatus> = {}): WalletSyncStatus {
     ...overrides,
   }
 }
+
+describe('WARMUP_COPY', () => {
+  it('contains no RPC-related copy', () => {
+    const allStrings: string[] = []
+    const collect = (value: unknown): void => {
+      if (typeof value === 'string') {
+        allStrings.push(value)
+      } else if (value && typeof value === 'object') {
+        Object.values(value).forEach(collect)
+      }
+    }
+    collect(WARMUP_COPY)
+    for (const text of allStrings) {
+      expect(text).not.toMatch(/\brpc\b/i)
+      expect(text).not.toMatch(/dashscan/i)
+    }
+  })
+})
+
+describe('formatWarmupPeerCount', () => {
+  it('handles undefined, zero, negative, non-finite, singular, and plural values', () => {
+    expect(formatWarmupPeerCount(undefined)).toBe('0 peers')
+    expect(formatWarmupPeerCount(0)).toBe('0 peers')
+    expect(formatWarmupPeerCount(-3)).toBe('0 peers')
+    expect(formatWarmupPeerCount(Number.NaN)).toBe('0 peers')
+    expect(formatWarmupPeerCount(1)).toBe('1 peer')
+    expect(formatWarmupPeerCount(1.8)).toBe('1 peer')
+    expect(formatWarmupPeerCount(4)).toBe('4 peers')
+  })
+})
+
+describe('formatWarmupCounter', () => {
+  it('returns null when total is non-positive or non-finite', () => {
+    expect(formatWarmupCounter(10, 0)).toBeNull()
+    expect(formatWarmupCounter(10, -5, 'blocks')).toBeNull()
+    expect(formatWarmupCounter(10, Number.NaN, 'blocks')).toBeNull()
+  })
+
+  it('formats current and total with optional unit and safe clamping', () => {
+    expect(formatWarmupCounter(1234, 5678)).toBe('1,234 / 5,678')
+    expect(formatWarmupCounter(1234, 5678, 'blocks')).toBe('1,234 / 5,678 blocks')
+    expect(formatWarmupCounter(-5, 100, 'filters')).toBe('0 / 100 filters')
+    expect(formatWarmupCounter(Number.NaN, 100, 'filters')).toBe('0 / 100 filters')
+  })
+})
+
+describe('buildWarmupSteps', () => {
+  it('marks connecting step active during initial/connecting phases and paused when paused', () => {
+    const active = buildWarmupSteps(
+      WalletSyncPhase.Connecting,
+      false,
+      false,
+      makeSync({ phase: WalletSyncPhase.Connecting, peerCount: 2 }),
+    )
+    expect(active.map((s) => s.state)).toEqual(['active', 'pending', 'pending', 'pending'])
+    expect(active[0].detail).toBe('2 peers')
+    expect(active[1].detail).toBeNull()
+
+    const paused = buildWarmupSteps(
+      WalletSyncPhase.Stopped,
+      false,
+      true,
+      makeSync({ phase: WalletSyncPhase.Stopped, peerCount: 0 }),
+    )
+    expect(paused.map((s) => s.state)).toEqual(['paused', 'pending', 'pending', 'pending'])
+    expect(paused[0].detail).toBeNull()
+  })
+
+  it('tracks headers sync progress', () => {
+    const steps = buildWarmupSteps(
+      WalletSyncPhase.SyncingHeaders,
+      false,
+      false,
+      makeSync({
+        phase: WalletSyncPhase.SyncingHeaders,
+        tipHeight: 1500,
+        estimatedChainHeight: 3000,
+        peerCount: 5,
+      }),
+    )
+    expect(steps.map((s) => s.state)).toEqual(['done', 'active', 'pending', 'pending'])
+    expect(steps[0].detail).toBe('5 peers')
+    expect(steps[1].detail).toBe('1,500 / 3,000 blocks')
+  })
+
+  it('marks headers done and filters active on SyncedHeaders', () => {
+    const steps = buildWarmupSteps(
+      WalletSyncPhase.SyncedHeaders,
+      false,
+      false,
+      makeSync({ phase: WalletSyncPhase.SyncedHeaders, tipHeight: 2000, peerCount: 3 }),
+    )
+    expect(steps.map((s) => s.state)).toEqual(['done', 'done', 'active', 'pending'])
+    expect(steps[1].detail).toBe('2,000 blocks')
+    expect(steps[2].detail).toBeNull()
+  })
+
+  it('tracks filter checkpoint and filter header phases', () => {
+    const checkpt = buildWarmupSteps(
+      WalletSyncPhase.SyncingCfcheckpt,
+      false,
+      false,
+      makeSync({ phase: WalletSyncPhase.SyncingCfcheckpt, tipHeight: 2000 }),
+    )
+    expect(checkpt.map((s) => s.state)).toEqual(['done', 'done', 'active', 'pending'])
+    expect(checkpt[2].detail).toBe(WARMUP_COPY.checkpointsDetail)
+
+    const cfheaders = buildWarmupSteps(
+      WalletSyncPhase.SyncingCfheaders,
+      false,
+      false,
+      makeSync({ phase: WalletSyncPhase.SyncingCfheaders, cfheadersHeight: 800, tipHeight: 2000 }),
+    )
+    expect(cfheaders.map((s) => s.state)).toEqual(['done', 'done', 'active', 'pending'])
+    expect(cfheaders[2].detail).toBe('800 / 2,000 filters')
+  })
+
+  it('tracks compact filter scan phase', () => {
+    const steps = buildWarmupSteps(
+      WalletSyncPhase.SyncingCfilters,
+      false,
+      false,
+      makeSync({ phase: WalletSyncPhase.SyncingCfilters, cfilterScanHeight: 900, tipHeight: 2000 }),
+    )
+    expect(steps.map((s) => s.state)).toEqual(['done', 'done', 'done', 'active'])
+    expect(steps[1].detail).toBe('2,000 blocks')
+    expect(steps[2].detail).toBe('2,000 filters')
+    expect(steps[3].detail).toBe('900 / 2,000 blocks')
+  })
+
+  it('marks all steps done when complete and omits zero tipHeight counts', () => {
+    const full = buildWarmupSteps(
+      WalletSyncPhase.Synced,
+      true,
+      false,
+      makeSync({ phase: WalletSyncPhase.Synced, tipHeight: 2500, peerCount: 1 }),
+    )
+    expect(full.map((s) => s.state)).toEqual(['done', 'done', 'done', 'done'])
+    expect(full[0].detail).toBe('1 peer')
+    expect(full[1].detail).toBe('2,500 blocks')
+    expect(full[2].detail).toBe('2,500 filters')
+    expect(full[3].detail).toBe('2,500 blocks')
+
+    const empty = buildWarmupSteps(
+      WalletSyncPhase.SyncingCfilters,
+      true,
+      false,
+      makeSync({ tipHeight: 0, peerCount: 0 }),
+    )
+    expect(empty.map((s) => s.state)).toEqual(['done', 'done', 'done', 'done'])
+    expect(empty.map((s) => s.detail)).toEqual([null, null, null, null])
+  })
+})
+
+describe('resolveWarmupContinueLabel', () => {
+  it('returns Continue anyway when paused or errorText is present', () => {
+    expect(resolveWarmupContinueLabel({ isPaused: true, errorText: null })).toBe(
+      WARMUP_COPY.continueAnywayCta,
+    )
+    expect(resolveWarmupContinueLabel({ isPaused: false, errorText: 'boom' })).toBe(
+      WARMUP_COPY.continueAnywayCta,
+    )
+    expect(resolveWarmupContinueLabel({ isPaused: true, errorText: 'boom' })).toBe(
+      WARMUP_COPY.continueAnywayCta,
+    )
+  })
+
+  it('returns Continue in background when active and error-free', () => {
+    expect(resolveWarmupContinueLabel({ isPaused: false, errorText: null })).toBe(
+      WARMUP_COPY.continueInBackgroundCta,
+    )
+  })
+})
+
+describe('resolveWarmupDismissPhase', () => {
+  it('returns inactive when already inactive or on connection settings route', () => {
+    expect(resolveWarmupDismissPhase('inactive', false)).toBe('inactive')
+    expect(resolveWarmupDismissPhase('active', true)).toBe('inactive')
+    expect(resolveWarmupDismissPhase('completing', true)).toBe('inactive')
+  })
+
+  it('returns exiting for active/completing/exiting phases off connection settings', () => {
+    expect(resolveWarmupDismissPhase('active', false)).toBe('exiting')
+    expect(resolveWarmupDismissPhase('completing', false)).toBe('exiting')
+    expect(resolveWarmupDismissPhase('exiting', false)).toBe('exiting')
+  })
+})
 
 describe('shouldStartWarmupOnEntry', () => {
   it('returns false in rpc mode regardless of sync status', () => {
@@ -181,12 +373,18 @@ describe('describeWarmupSync', () => {
     })
 
     expect(descriptor.phaseKey).toBe('connecting')
+    expect(descriptor.eyebrow).toBe(WARMUP_COPY.activeEyebrow)
     expect(descriptor.title).toBe(WARMUP_COPY.connectingTitle)
+    expect(descriptor.subtitle).toBe(WARMUP_COPY.connectingSubtitle)
     expect(descriptor.progress).toBe(0.02)
+    expect(descriptor.peerCount).toBe(0)
+    expect(descriptor.peerCountText).toBe('0 peers')
+    expect(descriptor.counterText).toBeNull()
     expect(descriptor.etaText).toBeNull()
     expect(descriptor.errorText).toBeNull()
     expect(descriptor.isComplete).toBe(false)
     expect(descriptor.isPaused).toBe(false)
+    expect(descriptor.steps.map((s) => s.state)).toEqual(['active', 'pending', 'pending', 'pending'])
   })
 
   it('describes paused state when sync is disabled or grace elapsed', () => {
@@ -197,10 +395,18 @@ describe('describeWarmupSync', () => {
       elapsedMs: 0,
     })
     expect(disabledDescriptor.phaseKey).toBe('paused')
+    expect(disabledDescriptor.eyebrow).toBe(WARMUP_COPY.pausedEyebrow)
     expect(disabledDescriptor.isPaused).toBe(true)
     expect(disabledDescriptor.indeterminate).toBe(false)
     expect(disabledDescriptor.title).toBe(WARMUP_COPY.pausedTitle)
+    expect(disabledDescriptor.subtitle).toBe(WARMUP_COPY.pausedSubtitle)
     expect(disabledDescriptor.etaText).toBeNull()
+    expect(disabledDescriptor.steps.map((s) => s.state)).toEqual([
+      'paused',
+      'pending',
+      'pending',
+      'pending',
+    ])
 
     const timedOutDescriptor = describeWarmupSync(stopped, 'wallet-1', {
       syncEnabled: true,
@@ -219,9 +425,14 @@ describe('describeWarmupSync', () => {
       { syncEnabled: true, elapsedMs: 500 },
     )
     expect(connecting.phaseKey).toBe('connecting')
+    expect(connecting.eyebrow).toBe(WARMUP_COPY.activeEyebrow)
     expect(connecting.title).toBe(WARMUP_COPY.connectingTitle)
+    expect(connecting.subtitle).toBe(WARMUP_COPY.connectingSubtitle)
     expect(connecting.progress).toBe(0.03)
     expect(connecting.indeterminate).toBe(true)
+    expect(connecting.peerCount).toBe(1)
+    expect(connecting.peerCountText).toBe('1 peer')
+    expect(connecting.counterText).toBeNull()
     expect(connecting.etaText).toBeNull()
 
     const zeroEta = describeWarmupSync(
@@ -239,7 +450,7 @@ describe('describeWarmupSync', () => {
     expect(invalidEta.etaText).toBeNull()
   })
 
-  it('describes header sync and synced-headers phases with formatted ETA when available', () => {
+  it('describes header sync and synced-headers phases with formatted ETA and counters', () => {
     const syncingHeaders = describeWarmupSync(
       makeSync({
         phase: WalletSyncPhase.SyncingHeaders,
@@ -252,12 +463,14 @@ describe('describeWarmupSync', () => {
     )
     expect(syncingHeaders.phaseKey).toBe('headers')
     expect(syncingHeaders.title).toBe(WARMUP_COPY.headersTitle)
+    expect(syncingHeaders.subtitle).toBe(WARMUP_COPY.headersSubtitle)
     expect(syncingHeaders.indeterminate).toBe(false)
     expect(syncingHeaders.progress).toBeCloseTo(0.175, 5)
+    expect(syncingHeaders.counterText).toBe('1,000 / 2,000 blocks')
     expect(syncingHeaders.etaText).toBe('1m 5s')
 
     const syncedHeaders = describeWarmupSync(
-      makeSync({ phase: WalletSyncPhase.SyncedHeaders, phaseEtaMs: null }),
+      makeSync({ phase: WalletSyncPhase.SyncedHeaders, tipHeight: 2000, phaseEtaMs: null }),
       'wallet-1',
       { syncEnabled: true, elapsedMs: 1000 },
     )
@@ -265,7 +478,9 @@ describe('describeWarmupSync', () => {
     expect(syncedHeaders.title).toBe(WARMUP_COPY.headersTitle)
     expect(syncedHeaders.progress).toBe(0.32)
     expect(syncedHeaders.indeterminate).toBe(true)
+    expect(syncedHeaders.counterText).toBeNull()
     expect(syncedHeaders.etaText).toBeNull()
+    expect(syncedHeaders.steps.map((s) => s.state)).toEqual(['done', 'done', 'active', 'pending'])
   })
 
   it('describes filter checkpoint and filter header phases', () => {
@@ -276,8 +491,10 @@ describe('describeWarmupSync', () => {
     )
     expect(cfcheckpt.phaseKey).toBe('filters')
     expect(cfcheckpt.title).toBe(WARMUP_COPY.filtersTitle)
+    expect(cfcheckpt.subtitle).toBe(WARMUP_COPY.filtersSubtitle)
     expect(cfcheckpt.progress).toBe(0.35)
     expect(cfcheckpt.indeterminate).toBe(true)
+    expect(cfcheckpt.counterText).toBe(WARMUP_COPY.checkpointsDetail)
 
     const cfheaders = describeWarmupSync(
       makeSync({
@@ -293,6 +510,7 @@ describe('describeWarmupSync', () => {
     expect(cfheaders.title).toBe(WARMUP_COPY.filtersTitle)
     expect(cfheaders.indeterminate).toBe(false)
     expect(cfheaders.progress).toBeCloseTo(0.525, 5)
+    expect(cfheaders.counterText).toBe('1,000 / 2,000 filters')
     expect(cfheaders.etaText).toBe('30s')
   })
 
@@ -310,26 +528,34 @@ describe('describeWarmupSync', () => {
     )
     expect(scan.phaseKey).toBe('scan')
     expect(scan.title).toBe(WARMUP_COPY.scanTitle)
+    expect(scan.subtitle).toBe(WARMUP_COPY.scanSubtitle)
     expect(scan.indeterminate).toBe(false)
     expect(scan.progress).toBeCloseTo(0.845, 5)
+    expect(scan.counterText).toBe('1,000 / 2,000 blocks')
     expect(scan.etaText).toBe('12s')
     expect(scan.errorText).toBe('Peer timeout')
   })
 
   it('describes synced and forceComplete states with null ETA and cleared errors', () => {
     const synced = describeWarmupSync(
-      makeSync({ phase: WalletSyncPhase.Synced, tipHeight: 2500, phaseEtaMs: 5000 }),
+      makeSync({ phase: WalletSyncPhase.Synced, tipHeight: 2500, peerCount: 4, phaseEtaMs: 5000 }),
       'wallet-1',
       { syncEnabled: true, elapsedMs: 2000 },
     )
     expect(synced.phaseKey).toBe('complete')
+    expect(synced.eyebrow).toBe(WARMUP_COPY.completeEyebrow)
     expect(synced.title).toBe(WARMUP_COPY.completeTitle)
+    expect(synced.subtitle).toBe(WARMUP_COPY.completeSubtitle)
     expect(synced.isComplete).toBe(true)
     expect(synced.progress).toBe(1)
     expect(synced.indeterminate).toBe(false)
     expect(synced.isPaused).toBe(false)
+    expect(synced.peerCount).toBe(4)
+    expect(synced.peerCountText).toBe('4 peers')
+    expect(synced.counterText).toBeNull()
     expect(synced.etaText).toBeNull()
     expect(synced.errorText).toBeNull()
+    expect(synced.steps.map((s) => s.state)).toEqual(['done', 'done', 'done', 'done'])
 
     const forced = describeWarmupSync(
       makeSync({
@@ -345,7 +571,9 @@ describe('describeWarmupSync', () => {
     expect(forced.title).toBe(WARMUP_COPY.completeTitle)
     expect(forced.isComplete).toBe(true)
     expect(forced.progress).toBe(1)
+    expect(forced.counterText).toBeNull()
     expect(forced.etaText).toBeNull()
     expect(forced.errorText).toBeNull()
+    expect(forced.steps.map((s) => s.state)).toEqual(['done', 'done', 'done', 'done'])
   })
 })

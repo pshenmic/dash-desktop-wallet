@@ -109,7 +109,7 @@ function AppContent(): React.JSX.Element {
           </Layout>
         </div>
       )}
-      {warmup.showOverlay && <P2pWarmupScreen gatePhase={warmup.phase} />}
+      {warmup.showOverlay && <P2pWarmupScreen gatePhase={warmup.phase} onDismiss={warmup.dismiss} />}
     </>
   )
 }
