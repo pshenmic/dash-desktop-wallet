@@ -4,9 +4,15 @@ import type { SendResult } from '@renderer/api/types'
 import { HighlightedIdentifier, Text } from '@renderer/components/dash-ui-kit-extended'
 import SignedActionModal from '@renderer/components/modal/SignedActionModal'
 import AmountField from '@renderer/components/pages/transfer/AmountField'
+import AmountUnitSwitch from '@renderer/components/ui/AmountUnitSwitch'
 import IdentityAvatar from '@renderer/components/ui/IdentityAvatar'
 import Spinner from '@renderer/components/ui/Spinner'
 import TxSummary from '@renderer/components/ui/TxSummary'
+import {
+  SECONDARY_EQUIVALENT_BUTTON_CLASS,
+  switchToCurrencyAria,
+  switchToDashAria,
+} from '@renderer/constants/amountInput'
 import { DASH_UNIT } from '@renderer/constants/balance'
 import { CONTACT_IDENTIFIER_CLASS } from '@renderer/constants/addressField'
 import { FEE_SHORTFALL_COPY } from '@renderer/constants/dashPay'
@@ -19,16 +25,15 @@ import { TransferOperation } from '@renderer/enums/TransferOperation'
 import { TxEndpointKind } from '@renderer/enums/TxEndpointKind'
 import { refreshDashPayContacts } from '@renderer/hooks/useDashPayContacts'
 import { refreshDashPayPayments } from '@renderer/hooks/useDashPayPayments'
-import { useFiat } from '@renderer/hooks/useFiat'
+import { useFiatAmountInput } from '@renderer/hooks/useFiatAmountInput'
 import { useOperationFee } from '@renderer/hooks/useOperationFee'
 import { refreshBalance, useWalletBalance } from '@renderer/hooks/useWalletBalance'
 import type { ContactFactProps } from '@renderer/types/DashPayContacts'
 import type { PayContactModalProps } from '@renderer/types/DashPayScreens'
 import { amountErrorFor } from '@renderer/utils/amountValidation'
-import { formatApproxFiat } from '@renderer/utils/approxFiat'
-import { dashToDuffs, davToDash } from '@renderer/utils/balance'
+import { davToDash } from '@renderer/utils/balance'
 import { contactDisplayName, contactLastActivity } from '@renderer/utils/dashPayContactList'
-import { isDashAmountInput, payDoneNote } from '@renderer/utils/dashPayContactView'
+import { payDoneNote } from '@renderer/utils/dashPayContactView'
 import { formatCreationDate } from '@renderer/utils/date'
 import { transactionUrl } from '@renderer/utils/explorer'
 import { identityLabel } from '@renderer/utils/identifierFormat'
@@ -52,13 +57,20 @@ export default function PayContactModal({ open, onClose, contact, identity }: Pa
   const network = status?.network ?? null
   const [amount, setAmount] = useState('')
   const [seenOpen, setSeenOpen] = useState(false)
+  const amountInput = useFiatAmountInput({
+    dashValue: amount,
+    onDashChange: setAmount,
+  })
 
   if (open !== seenOpen) {
     setSeenOpen(open)
-    if (open) setAmount('')
+    if (open) {
+      setAmount('')
+      amountInput.resetDraft()
+    }
   }
 
-  const amountDuffs = dashToDuffs(amount)
+  const amountDuffs = amountInput.amountDuffs
   const fee = useOperationFee(open ? walletId : null, TransferOperation.CoreSend, {
     amountCredits: 0n,
     recipient: '',
@@ -66,11 +78,13 @@ export default function PayContactModal({ open, onClose, contact, identity }: Pa
     destinationValid: true,
   })
   const { balance } = useWalletBalance(walletId ?? undefined)
-  const { format: formatFiat, rateReady } = useFiat()
   const feeReady = !fee.loading && fee.err == null && fee.feeDuffs != null
   const feeDuffs = feeReady ? fee.feeDuffs : null
   const contactName = contactDisplayName(contact)
   const identityName = identityLabel(identity)
+  const swapLabel = amountInput.isFiat
+    ? switchToDashAria()
+    : switchToCurrencyAria(amountInput.currencyCode)
   const amountError = amountErrorFor({
     isCoreOperation: true,
     amount,
@@ -83,6 +97,7 @@ export default function PayContactModal({ open, onClose, contact, identity }: Pa
     feeCredits: null,
     maxPerTx: null,
     noteLimit: null,
+    fiatHint: amountInput.fiatHint,
   })
 
   const run = async (password: string): Promise<SendResult> => {
@@ -127,14 +142,36 @@ export default function PayContactModal({ open, onClose, contact, identity }: Pa
         </div>
       </div>
       <AmountField
-        value={amount}
-        onChange={(event) => { if (isDashAmountInput(event.target.value)) setAmount(event.target.value) }}
-        onMax={() => { if (fee.maxDuffs != null) setAmount(davToDash(fee.maxDuffs)) }}
+        prefix={amountInput.isFiat ? amountInput.currencySymbol : undefined}
+        value={amountInput.displayValue}
+        placeholder={amountInput.placeholder}
+        onChange={(event) => amountInput.onInputChange(event.target.value)}
+        onMax={() => {
+          if (fee.maxDuffs == null) return
+          amountInput.resetDraft()
+          setAmount(davToDash(fee.maxDuffs))
+        }}
         maxDisabled={fee.maxDuffs == null}
-        unit={<Text size={14} weight={'medium'} color={'brand'}>{DASH_UNIT}</Text>}
-        caption={rateReady && amountDuffs > 0n && (
-          <Text size={12} weight={'medium'} color={'brand'} opacity={50}>{formatApproxFiat(formatFiat(amountDuffs))}</Text>
-        )}
+        unit={
+          <AmountUnitSwitch
+            mode={amountInput.mode}
+            currencyCode={amountInput.currencyCode}
+            canToggle={amountInput.canToggle}
+            onToggle={amountInput.onToggleMode}
+            size={'md'}
+          />
+        }
+        secondaryEquivalent={amountInput.canToggle ? (
+          <button
+            type={'button'}
+            onClick={amountInput.onToggleMode}
+            aria-label={swapLabel}
+            title={swapLabel}
+            className={SECONDARY_EQUIVALENT_BUTTON_CLASS}
+          >
+            {amountInput.secondaryText ?? amountInput.emptySecondaryText}
+          </button>
+        ) : undefined}
       />
       {amountError && (
         <Text size={12} weight={'medium'} color={'red'} className={'px-1'}>{amountError}</Text>

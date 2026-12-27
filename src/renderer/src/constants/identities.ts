@@ -83,6 +83,7 @@ export const MASTERNODE_WITHDRAWAL_COPY = {
   tooManyDecimalsError: 'Enter at most 8 decimal places',
   belowMinAmountError: 'Minimum withdrawal is {min} Dash',
   exceedsBalanceError: 'Amount plus network fee exceeds available balance',
+  exceedsBalanceMaxHint: 'max {max}',
   reviewButton: 'Review withdrawal',
   confirmButton: 'Confirm withdrawal',
   pendingLabel: 'Submitting withdrawal…',
