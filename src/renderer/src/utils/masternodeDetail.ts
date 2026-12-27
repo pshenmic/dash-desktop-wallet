@@ -25,12 +25,14 @@ import {
   UNIX_SECOND_MS,
 } from '@renderer/constants/masternodes'
 import type {
+  NodeChartRangeOptions,
   NodeChartScale,
   NodeCumulativeYieldData,
   NodeCumulativeYieldDatum,
   NodeHistoryFilter,
   NodeHistoryItem,
   NodeHistoryPeriod,
+  NodeHistoryWindow,
   NodePayoutChartData,
   NodePayoutDatum,
   ResolvedLastPayout,
@@ -93,19 +95,48 @@ export function resolveLastPayout(
   return { time: null, blockHeight: null, source: 'none' }
 }
 
+function utcDayKey(timeSec: number): string {
+  const date = new Date(timeSec * UNIX_SECOND_MS)
+  const y = date.getUTCFullYear()
+  const m = String(date.getUTCMonth() + 1).padStart(2, '0')
+  const d = String(date.getUTCDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
+
+export function formatUtcChartDate(date: Date, includeYear = false): string {
+  return date.toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    ...(includeYear ? { year: 'numeric' } : {}),
+    timeZone: 'UTC',
+  })
+}
+
+export function periodStartUtcSec(period: NodeHistoryPeriod, nowMs: number): NodeHistoryWindow | null {
+  const days = NODE_HISTORY_PERIOD_DAYS[period]
+  if (days == null) return null
+  const nowDate = new Date(nowMs)
+  const todayUtcMs = Date.UTC(nowDate.getUTCFullYear(), nowDate.getUTCMonth(), nowDate.getUTCDate())
+  const todaySec = Math.floor(todayUtcMs / UNIX_SECOND_MS)
+  return {
+    days,
+    startSec: todaySec - (days - 1) * SECONDS_PER_DAY,
+    todaySec,
+  }
+}
+
 export function filterHistoryByPeriod(
   history: MasternodeHistoryDto | null,
   period: NodeHistoryPeriod,
   nowMs: number,
 ): MasternodeHistoryDto | null {
   if (history === null) return null
-  const days = NODE_HISTORY_PERIOD_DAYS[period]
-  if (days == null) return history
-  const cutoffSec = Math.floor(nowMs / UNIX_SECOND_MS) - days * SECONDS_PER_DAY
+  const window = periodStartUtcSec(period, nowMs)
+  if (window === null) return history
   return {
     proTxHash: history.proTxHash,
-    payouts: history.payouts.filter(payout => payout.time >= cutoffSec),
-    providerTransactions: history.providerTransactions.filter(tx => tx.time >= cutoffSec),
+    payouts: history.payouts.filter(payout => payout.time >= window.startSec),
+    providerTransactions: history.providerTransactions.filter(tx => tx.time >= window.startSec),
   }
 }
 
@@ -149,18 +180,58 @@ function sortPayoutsAscending(payouts: MasternodeHistoryDto['payouts']): NodePay
       time: payout.time,
       amountDuffs: payout.amountDuffs,
       date: new Date(payout.time * UNIX_SECOND_MS),
+      count: 1,
     }))
 }
 
-export function buildPayoutChartData(payouts: MasternodeHistoryDto['payouts']): NodePayoutChartData {
-  const points = sortPayoutsAscending(payouts)
-  if (points.length === 0) {
+export function buildPayoutChartData(
+  payouts: MasternodeHistoryDto['payouts'],
+  options?: NodeChartRangeOptions,
+): NodePayoutChartData {
+  const ordered = sortPayoutsAscending(payouts)
+  if (ordered.length === 0) {
     return { points: [], maxDuffs: 0n, totalDuffs: 0n, averageDuffs: 0n, ticks: [0n] }
   }
   let totalDuffs = 0n
+  for (const point of ordered) {
+    totalDuffs += point.amountDuffs
+  }
+
+  const window = options?.period != null && options.nowMs != null
+    ? periodStartUtcSec(options.period, options.nowMs)
+    : null
+
+  let points: NodePayoutDatum[]
+  if (window !== null) {
+    const dayMap = new Map<string, NodePayoutDatum>()
+    for (let i = 0; i < window.days; i++) {
+      const daySec = window.startSec + i * SECONDS_PER_DAY
+      dayMap.set(utcDayKey(daySec), {
+        txid: '',
+        blockHeight: 0,
+        time: daySec,
+        amountDuffs: 0n,
+        date: new Date(daySec * UNIX_SECOND_MS),
+        count: 0,
+      })
+    }
+    for (const payout of ordered) {
+      const bucket = dayMap.get(utcDayKey(payout.time))
+      if (!bucket) continue
+      bucket.amountDuffs += payout.amountDuffs
+      bucket.count = (bucket.count ?? 0) + 1
+      bucket.txid = payout.txid
+      bucket.blockHeight = payout.blockHeight
+      bucket.time = payout.time
+      bucket.date = payout.date
+    }
+    points = [...dayMap.values()]
+  } else {
+    points = ordered
+  }
+
   let maxDuffs = 0n
   for (const point of points) {
-    totalDuffs += point.amountDuffs
     if (point.amountDuffs > maxDuffs) maxDuffs = point.amountDuffs
   }
   const scale = buildZeroBasedChartScale(maxDuffs)
@@ -168,7 +239,7 @@ export function buildPayoutChartData(payouts: MasternodeHistoryDto['payouts']): 
     points,
     maxDuffs: scale.max,
     totalDuffs,
-    averageDuffs: totalDuffs / BigInt(points.length),
+    averageDuffs: totalDuffs / BigInt(ordered.length),
     ticks: scale.ticks,
   }
 }
@@ -181,6 +252,7 @@ function calculateYieldPercent(amountDuffs: bigint, collateralDuffs: bigint): nu
 export function buildCumulativeYieldData(
   payouts: MasternodeHistoryDto['payouts'],
   collateralDuffs: bigint,
+  options?: NodeChartRangeOptions,
 ): NodeCumulativeYieldData {
   const ordered = sortPayoutsAscending(payouts)
   if (ordered.length === 0) {
@@ -194,15 +266,63 @@ export function buildCumulativeYieldData(
       ticks: [0n],
     }
   }
+
+  const window = options?.period != null && options.nowMs != null
+    ? periodStartUtcSec(options.period, options.nowMs)
+    : null
+
   let cumulativeDuffs = 0n
-  const points: NodeCumulativeYieldDatum[] = ordered.map((point) => {
-    cumulativeDuffs += point.amountDuffs
-    return {
-      ...point,
-      cumulativeDuffs,
-      yieldPercent: calculateYieldPercent(cumulativeDuffs, collateralDuffs),
+  let points: NodeCumulativeYieldDatum[]
+  if (window !== null) {
+    const byDay = new Map<string, { amountDuffs: bigint; count: number; last: NodePayoutDatum }>()
+    for (const payout of ordered) {
+      const key = utcDayKey(payout.time)
+      const existing = byDay.get(key)
+      if (existing) {
+        existing.amountDuffs += payout.amountDuffs
+        existing.count += 1
+        existing.last = payout
+      } else {
+        byDay.set(key, { amountDuffs: payout.amountDuffs, count: 1, last: payout })
+      }
     }
-  })
+    points = []
+    for (let i = 0; i < window.days; i++) {
+      const daySec = window.startSec + i * SECONDS_PER_DAY
+      const entry = byDay.get(utcDayKey(daySec))
+      if (entry) {
+        cumulativeDuffs += entry.amountDuffs
+        points.push({
+          ...entry.last,
+          amountDuffs: entry.amountDuffs,
+          count: entry.count,
+          cumulativeDuffs,
+          yieldPercent: calculateYieldPercent(cumulativeDuffs, collateralDuffs),
+        })
+      } else {
+        points.push({
+          txid: '',
+          blockHeight: 0,
+          time: daySec,
+          amountDuffs: 0n,
+          date: new Date(daySec * UNIX_SECOND_MS),
+          count: 0,
+          cumulativeDuffs,
+          yieldPercent: calculateYieldPercent(cumulativeDuffs, collateralDuffs),
+        })
+      }
+    }
+  } else {
+    points = ordered.map((point) => {
+      cumulativeDuffs += point.amountDuffs
+      return {
+        ...point,
+        cumulativeDuffs,
+        yieldPercent: calculateYieldPercent(cumulativeDuffs, collateralDuffs),
+      }
+    })
+  }
+
   const scale = buildZeroBasedChartScale(cumulativeDuffs)
   return {
     points,

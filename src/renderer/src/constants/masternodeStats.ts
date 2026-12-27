@@ -25,12 +25,12 @@ export const DEFAULT_PORTFOLIO_REWARDS_PERIOD: PortfolioRewardsPeriod = '30d'
 
 export const PORTFOLIO_REWARDS_PERIOD_DAYS: Readonly<Partial<Record<PortfolioRewardsPeriod, number>>> = {
   '30d': 30,
-  '90d': 90,
+  '60d': 60,
 }
 
 export const PORTFOLIO_REWARDS_PERIOD_OPTIONS: SegmentOption<PortfolioRewardsPeriod>[] = [
-  { value: '30d', label: '30D' },
-  { value: '90d', label: '90D' },
+  { value: '30d', label: '30 days' },
+  { value: '60d', label: '60 days' },
   { value: 'all', label: 'All' },
 ]
 

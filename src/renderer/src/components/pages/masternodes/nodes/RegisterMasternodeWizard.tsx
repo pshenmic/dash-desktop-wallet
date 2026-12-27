@@ -127,7 +127,7 @@ export default function RegisterMasternodeWizard({
   const lastManualSourceRef = useRef<ManualRegistrationCollateralSubMode>(
     (() => {
       const initialSource = resolveCollateralSource(wizardState.draft.collateralSource)
-      return initialSource === 'auto' ? 'manual' : initialSource
+      return initialSource === 'auto' ? 'prepare' : initialSource
     })(),
   )
   const keyPreviewScopeRef = useRef<string | null>(null)
@@ -249,7 +249,7 @@ export default function RegisterMasternodeWizard({
   }, [collateralCoins, draft.selectedCollateral])
 
   const activeCollateral = useMemo(() => {
-    if (resolvedCollateralSource === 'auto' || resolvedCollateralSource === 'select-coins') {
+    if (resolvedCollateralSource === 'auto') {
       return ''
     }
     if (resolvedCollateralSource === 'manual') {
@@ -260,7 +260,7 @@ export default function RegisterMasternodeWizard({
   }, [resolvedCollateralSource, draft.manualTxid, draft.manualVout, activeExactOutpoint, draft.selectedCollateral])
 
   const liveSingleTxFeeEstimate = useMemo(() => {
-    if (resolvedCollateralSource !== 'auto' && resolvedCollateralSource !== 'select-coins') return null
+    if (resolvedCollateralSource !== 'auto') return null
     if (keyPreview == null || !keyPreview.internalCollateral) return null
     return keyPreview.feeDuffs
   }, [resolvedCollateralSource, keyPreview])
@@ -288,7 +288,7 @@ export default function RegisterMasternodeWizard({
 
   useEffect(() => {
     if (utxosLoading || utxosError != null || result != null || resolvedCollateralSource === 'manual') return
-    if (resolvedCollateralSource === 'auto' || resolvedCollateralSource === 'select-coins') {
+    if (resolvedCollateralSource === 'auto') {
       if (step > 1 && validation.step1Error != null) {
         setBroadcastError(null)
         updateWizardState(current => ({ ...current, step: 1 }))
@@ -549,7 +549,7 @@ export default function RegisterMasternodeWizard({
     const locked = autoLockedOutpointRef.current
     if (locked == null || result != null || step > 1) return
     const lockedKey = `${locked.txid}:${locked.vout}`
-    if (resolvedCollateralSource === 'auto' || resolvedCollateralSource === 'select-coins') {
+    if (resolvedCollateralSource === 'auto') {
       releaseAutoLockedOutpoint()
       return
     }
@@ -595,7 +595,7 @@ export default function RegisterMasternodeWizard({
     if (submitting) return
     releaseAutoLockedOutpoint()
     portsEditedRef.current = false
-    lastManualSourceRef.current = 'manual'
+    lastManualSourceRef.current = 'prepare'
     setPassword('')
     setPasswordInvalid(false)
     setBroadcastError(null)
@@ -686,7 +686,7 @@ export default function RegisterMasternodeWizard({
     && derivedPlatformNodeId == null
     && platformNodeIdError != null
 
-  const singleTxFundingBlocked = (resolvedCollateralSource === 'auto' || resolvedCollateralSource === 'select-coins')
+  const singleTxFundingBlocked = resolvedCollateralSource === 'auto'
     && isSingleTxFundingError(keyPreviewError)
 
   const handleSelectManualMode = (): void => {
@@ -743,6 +743,7 @@ export default function RegisterMasternodeWizard({
               onRetryAddresses={retryAddresses}
               activeExactOutpoint={activeExactOutpoint}
               preparedOutpoint={preparedOutpoint}
+              suppressAutoShortfallAlert={lockedCoinsSummary.shouldShowNotice}
               coinMode={prepCoinMode}
               onCoinModeChange={mode => updateWizardState(current => ({ ...current, prepCoinMode: mode }))}
               manualKeys={prepManualKeys}

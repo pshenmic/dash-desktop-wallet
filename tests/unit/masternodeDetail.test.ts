@@ -4,7 +4,14 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import type { MasternodeDto, MasternodeHistoryDto, MasternodeStatsDto, OwnedMasternodeShareDto } from '@renderer/api/types'
 import { DUFFS_PER_DASH } from '@renderer/constants/balance'
-import { NODE_HISTORY_BADGE_CLASSES, NODE_HISTORY_PAGE_SIZE, NODE_KPI_COPY, SECONDS_PER_DAY } from '@renderer/constants/masternodeDetail'
+import {
+  NODE_HISTORY_BADGE_CLASSES,
+  NODE_HISTORY_PAGE_SIZE,
+  NODE_HISTORY_PERIOD_DAYS,
+  NODE_HISTORY_PERIOD_OPTIONS,
+  NODE_KPI_COPY,
+  SECONDS_PER_DAY,
+} from '@renderer/constants/masternodeDetail'
 import { windowList } from '@renderer/utils/listWindow'
 
 vi.mock('@renderer/hooks/useBalanceVisibility', () => ({
@@ -228,10 +235,16 @@ describe('filterHistoryByPeriod', () => {
     expect(result.providerTransactions.map(t => t.txid)).toEqual(['tx-recent'])
   })
 
-  it('keeps entries within 90 days', () => {
-    const result = filterHistoryByPeriod(history, '90d', nowMs)!
+  it('keeps entries within 60 UTC calendar days', () => {
+    const result = filterHistoryByPeriod(history, '60d', nowMs)!
     expect(result.payouts.map(p => p.txid)).toEqual(['mid', 'recent'])
     expect(result.providerTransactions.map(t => t.txid)).toEqual(['tx-recent'])
+    expect(NODE_HISTORY_PERIOD_DAYS).toEqual({ '30d': 30, '60d': 60 })
+    expect(NODE_HISTORY_PERIOD_OPTIONS).toEqual([
+      { value: '30d', label: '30 days' },
+      { value: '60d', label: '60 days' },
+      { value: 'all', label: 'All' },
+    ])
   })
 
   it('returns all entries for all period', () => {
@@ -289,10 +302,39 @@ describe('buildPayoutChartData', () => {
       { txid: 'p2', blockHeight: 200, time: 20, amountDuffs: dash(2) },
     ])
     expect(data.points.map(p => p.txid)).toEqual(['p1', 'p2', 'p3'])
+    expect(data.points.every(p => p.count === 1)).toBe(true)
     expect(data.totalDuffs).toBe(dash(6))
     expect(data.averageDuffs).toBe(dash(2))
     expect(data.maxDuffs).toBeGreaterThanOrEqual(dash(3))
     expect(data.ticks.at(-1)).toBe(0n)
+  })
+
+  it('fills 30 and 60 daily UTC slots with 0-payout days and averages by actual payout count', () => {
+    const nowMs = Date.parse('2026-12-26T12:00:00Z')
+    const payouts = [
+      { txid: 'p1', blockHeight: 100, time: Math.floor(Date.parse('2026-12-20T08:00:00Z') / 1000), amountDuffs: dash(1) },
+      { txid: 'p2', blockHeight: 101, time: Math.floor(Date.parse('2026-12-20T18:00:00Z') / 1000), amountDuffs: dash(3) },
+    ]
+
+    const data30d = buildPayoutChartData(payouts, { period: '30d', nowMs })
+    expect(data30d.points).toHaveLength(30)
+    expect(data30d.totalDuffs).toBe(dash(4))
+    expect(data30d.averageDuffs).toBe(dash(2))
+    const dec20 = data30d.points.find(p => p.txid === 'p2')
+    expect(dec20).toMatchObject({ blockHeight: 101, amountDuffs: dash(4), count: 2 })
+    expect(data30d.points.filter(p => p.amountDuffs === 0n)).toHaveLength(29)
+    expect(data30d.points.find(p => p.amountDuffs === 0n)).toMatchObject({ txid: '', blockHeight: 0, count: 0 })
+
+    const data60d = buildPayoutChartData(payouts, { period: '60d', nowMs })
+    expect(data60d.points).toHaveLength(60)
+    expect(data60d.averageDuffs).toBe(dash(2))
+    expect(data60d.points.filter(p => p.amountDuffs > 0n)).toHaveLength(1)
+
+    const dataAll = buildPayoutChartData(payouts, { period: 'all', nowMs })
+    expect(dataAll.points).toHaveLength(2)
+    expect(dataAll.points.every(p => p.amountDuffs > 0n)).toBe(true)
+
+    expect(buildPayoutChartData([], { period: '30d', nowMs }).points).toEqual([])
   })
 })
 
@@ -306,6 +348,31 @@ describe('buildCumulativeYieldData', () => {
     expect(data.points.map(p => p.yieldPercent)).toEqual([1, 2.5])
     expect(data.totalDuffs).toBe(dash(25))
     expect(data.totalYieldPercent).toBe(2.5)
+  })
+
+  it('carries cumulative totals flat across empty days in 30d and 60d periods', () => {
+    const nowMs = Date.parse('2026-12-26T12:00:00Z')
+    const payouts = [
+      { txid: 'p1', blockHeight: 100, time: Math.floor(Date.parse('2026-12-20T08:00:00Z') / 1000), amountDuffs: dash(10) },
+      { txid: 'p2', blockHeight: 101, time: Math.floor(Date.parse('2026-12-24T08:00:00Z') / 1000), amountDuffs: dash(15) },
+    ]
+    const data30d = buildCumulativeYieldData(payouts, dash(1000), { period: '30d', nowMs })
+    expect(data30d.points).toHaveLength(30)
+    expect(data30d.points[0]).toMatchObject({ cumulativeDuffs: 0n, yieldPercent: 0, blockHeight: 0, count: 0 })
+    const dec21 = data30d.points[24]
+    expect(dec21).toMatchObject({ cumulativeDuffs: dash(10), yieldPercent: 1, blockHeight: 0, count: 0, amountDuffs: 0n })
+    expect(data30d.points.at(-1)).toMatchObject({ cumulativeDuffs: dash(25), yieldPercent: 2.5, blockHeight: 0, count: 0 })
+    expect(data30d.totalDuffs).toBe(dash(25))
+    expect(data30d.totalYieldPercent).toBe(2.5)
+
+    const data60d = buildCumulativeYieldData(payouts, dash(1000), { period: '60d', nowMs })
+    expect(data60d.points).toHaveLength(60)
+    expect(data60d.points.at(-1)?.cumulativeDuffs).toBe(dash(25))
+
+    const dataAll = buildCumulativeYieldData(payouts, dash(1000), { period: 'all', nowMs })
+    expect(dataAll.points).toHaveLength(2)
+
+    expect(buildCumulativeYieldData([], dash(1000), { period: '30d', nowMs }).points).toEqual([])
   })
 
   it('returns 0% yield when collateral basis is zero', () => {

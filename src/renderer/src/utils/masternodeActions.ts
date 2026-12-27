@@ -517,7 +517,6 @@ export function resolveCollateralSource(
   source: RegistrationCollateralSource,
 ): ResolvedRegistrationCollateralSource {
   if (source === 'manual') return 'manual'
-  if (source === 'select-coins') return 'select-coins'
   if (source === 'prepare') return 'prepare'
   return 'auto'
 }
@@ -529,31 +528,6 @@ export function resolveSelectedCollateralCoin<T extends Pick<SelectableUtxo, 'tx
   if (selection === COMBINE_COLLATERAL_SELECTION) return null
   if (selection === '') return collateralCoins[0] ?? null
   return collateralCoins.find(coin => `${coin.txid}:${coin.vout}` === selection) ?? null
-}
-
-export function resolveSelectedFundingCoins(
-  selectedOutpoints: readonly string[],
-  walletUtxos: readonly SelectableUtxo[],
-): SelectableUtxo[] {
-  const spendableByKey = new Map<string, SelectableUtxo>()
-  for (const utxo of walletUtxos) {
-    if (utxo.isLocked || isCollateralFlagged(utxo) || isConfirmingUtxo(utxo)) continue
-    spendableByKey.set(`${utxo.txid.toLowerCase()}:${utxo.vout}`, utxo)
-  }
-  const seen = new Set<string>()
-  const picked: SelectableUtxo[] = []
-  for (const raw of selectedOutpoints) {
-    const parsed = parseOutpoint(raw)
-    if (parsed == null) continue
-    const key = `${parsed.txid}:${parsed.vout}`
-    if (seen.has(key)) continue
-    const coin = spendableByKey.get(key)
-    if (coin != null) {
-      seen.add(key)
-      picked.push(coin)
-    }
-  }
-  return picked
 }
 
 export function validateRegistrationWizard(
@@ -572,8 +546,6 @@ export function validateRegistrationWizard(
   const unlockedSpendableDuffs = walletUtxos
     .filter(utxo => !utxo.isLocked && !isCollateralFlagged(utxo))
     .reduce((sum, utxo) => sum + utxo.satoshis, 0n)
-  const selectedFundingCoins = resolveSelectedFundingCoins(draft.selectedFundingOutpoints ?? [], walletUtxos)
-  const selectedFundingTotalDuffs = selectedFundingCoins.reduce((sum, coin) => sum + coin.satoshis, 0n)
 
   let collateralOutpoint = ''
   let internalCollateral = false
@@ -582,7 +554,6 @@ export function validateRegistrationWizard(
   let manualOutpointMissingFromWallet = false
   let autoNeedsCollateralCreation = false
   let autoCollateralShortfallDuffs = 0n
-  let selectedFundingShortfallDuffs = 0n
   let step1Error: string | null = null
 
   if (resolvedSource === 'auto') {
@@ -610,21 +581,6 @@ export function validateRegistrationWizard(
             : targetWithFee - unlockedSpendableDuffs
           step1Error = 'Create an internal collateral transfer or enter a manual outpoint'
         }
-      }
-    }
-  } else if (resolvedSource === 'select-coins') {
-    internalCollateral = true
-    const targetDuffs = required + (feeEstimateDuffs ?? 0n)
-    if (selectedFundingCoins.length === 0) {
-      selectedFundingShortfallDuffs = required
-      step1Error = 'Select unlocked confirmed coins to fund the registration'
-    } else if (selectedFundingTotalDuffs < targetDuffs) {
-      selectedFundingShortfallDuffs = targetDuffs - selectedFundingTotalDuffs
-      step1Error = 'Selected coins do not cover collateral and network fee'
-    } else {
-      fundingSource = {
-        kind: 'outpoints',
-        outpoints: selectedFundingCoins.map(coin => ({ txid: coin.txid, vout: coin.vout })),
       }
     }
   } else if (resolvedSource === 'prepare') {
@@ -755,9 +711,6 @@ export function validateRegistrationWizard(
     autoNeedsCollateralCreation,
     unlockedSpendableDuffs,
     autoCollateralShortfallDuffs,
-    selectedFundingCoins,
-    selectedFundingTotalDuffs,
-    selectedFundingShortfallDuffs,
   }
 }
 
@@ -792,29 +745,6 @@ export function buildKeyPreviewRegistrationDto({
     }
     collateral = null
     fundingSource = null
-  } else if (resolvedSource === 'select-coins') {
-    let outpoints: Array<{ txid: string; vout: number }>
-    if (walletUtxos != null) {
-      const coins = resolveSelectedFundingCoins(draft.selectedFundingOutpoints ?? [], walletUtxos)
-      const total = coins.reduce((sum, coin) => sum + coin.satoshis, 0n)
-      if (coins.length === 0 || total < required) return null
-      outpoints = coins.map(coin => ({ txid: coin.txid, vout: coin.vout }))
-    } else {
-      const seen = new Set<string>()
-      outpoints = []
-      for (const raw of draft.selectedFundingOutpoints ?? []) {
-        const parsed = parseOutpoint(raw)
-        if (parsed == null) continue
-        const key = `${parsed.txid}:${parsed.vout}`
-        if (!seen.has(key)) {
-          seen.add(key)
-          outpoints.push(parsed)
-        }
-      }
-      if (outpoints.length === 0) return null
-    }
-    collateral = null
-    fundingSource = { kind: 'outpoints', outpoints }
   } else {
     if (selectedCoin == null) return null
     collateral = { txid: selectedCoin.txid, vout: selectedCoin.vout }

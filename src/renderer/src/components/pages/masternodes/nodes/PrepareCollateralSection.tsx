@@ -101,6 +101,7 @@ export default function PrepareCollateralSection({
   onStartCombineMode,
   onAutoSelectCollateral,
   onPrepared,
+  suppressAutoShortfallAlert = false,
 }: PrepareCollateralSectionProps): React.JSX.Element {
   const addressNetwork = network ?? undefined
   const requiredDuffs = requiredCollateralDuffs(type)
@@ -687,7 +688,7 @@ export default function PrepareCollateralSection({
             )}
           </div>
 
-          {summary.shortfallDuffs > 0n && (
+          {summary.shortfallDuffs > 0n && !(suppressAutoShortfallAlert && effectiveCoinMode === 'auto') && (
             <Alert
               tone={AlertTone.Warning}
               icon={<InfoCircleIcon size={16} color={'currentColor'} />}

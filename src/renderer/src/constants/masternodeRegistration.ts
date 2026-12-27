@@ -71,18 +71,16 @@ export const TIER_SPEC_LABELS = {
 } as const
 
 export const REGISTER_WIZARD_COLLATERAL_SOURCE_OPTIONS: SegmentOption<ResolvedRegistrationCollateralSource>[] = [
-  { value: 'manual', label: 'Existing collateral UTXO' },
-  { value: 'select-coins', label: 'Select coins (single transaction)' },
-  { value: 'prepare', label: 'Prepare separate collateral UTXO first' },
+  { value: 'prepare', label: 'Prepare internal transfer' },
+  { value: 'manual', label: 'Existing collateral outpoint' },
 ]
 
 export const REGISTER_WIZARD_MANUAL_SOURCE_OPTIONS: ReadonlyArray<{
   value: ManualRegistrationCollateralSubMode
   label: string
 }> = [
-  { value: 'manual', label: 'Existing collateral UTXO' },
-  { value: 'select-coins', label: 'Select coins (single transaction)' },
-  { value: 'prepare', label: 'Prepare separate collateral UTXO first' },
+  { value: 'prepare', label: 'Prepare internal transfer' },
+  { value: 'manual', label: 'Existing collateral outpoint' },
 ]
 
 export const REGISTER_WIZARD_SERVICE_MODE_OPTIONS: SegmentOption<RegistrationServiceMode>[] = [
@@ -140,14 +138,13 @@ export const REGISTER_WIZARD_COPY = {
   collateralSubtitleEvoAmount: '4,000 Dash',
   collateralSubtitleTail: ' in collateral',
   collateralAutomaticTitle: 'Automatic',
-  collateralAutomaticDescription: 'Your wallet creates the collateral during registration and fills in the details for you',
+  collateralAutomaticDescription: 'Creates the collateral and registers your masternode in a single transaction, filling in the details for you.',
   collateralManualTitle: 'Manual',
   collateralManualBadge: 'Advanced',
-  collateralManualDescription: 'Choose an existing collateral UTXO, select specific coins for a single transaction, or prepare a separate collateral UTXO first.',
+  collateralManualDescription: 'Prepare a separate collateral output via internal transfer or use an existing collateral outpoint.',
   collateralFooterNote: 'Your collateral stays in your wallet.',
-  manualModeExistingOutpoint: 'Existing collateral UTXO',
-  manualModeSelectCoins: 'Select coins (single transaction)',
-  manualModePrepareCoins: 'Prepare separate collateral UTXO first',
+  manualModeExistingOutpoint: 'Existing collateral outpoint',
+  manualModePrepareCoins: 'Prepare internal transfer',
   singleTxBadge: 'Single transaction',
   singleTxReadinessHeading: 'Single-transaction registration',
   singleTxExplanation: 'Collateral and registration are created together in one transaction at the final Review step.',
@@ -158,15 +155,9 @@ export const REGISTER_WIZARD_COPY = {
   singleTxCollateralReviewValue: 'Single transaction (collateral created on broadcast)',
   singleTxCollateralPendingWalletLabel: 'Created on broadcast',
   existingWalletCollateralsHeading: 'Exact collateral UTXOs in this wallet',
-  selectCoinsSectionHeading: 'Select unlocked coins',
-  selectCoinsPreviewHeading: 'Single-transaction preview',
-  selectCoinsEmpty: 'No unlocked non-collateral UTXOs are available in this wallet.',
-  selectCoinsConfirmingBadge: 'Pending (needs 1 confirmation)',
-  selectCoinsInsufficientPrefix: 'Select at least',
-  selectCoinsInsufficientSuffix: 'more DASH from unlocked confirmed coins to cover collateral and network fee.',
   fundingInputsLabel: 'Funding inputs',
-  autoInsufficientBalancePrefix: 'Insufficient unlocked balance — need',
-  autoInsufficientBalanceSuffix: 'more DASH in this wallet to register automatically.',
+  autoInsufficientBalancePrefix: 'Insufficient balance — need',
+  autoInsufficientBalanceSuffix: 'more Dash in this wallet to register automatically.',
   addressesHeading: 'Addresses & keys',
   addressesSubtitle: 'Use a wallet-generated value or choose a custom one for each field',
   modeAuto: 'Auto',
@@ -265,10 +256,11 @@ export const REGISTER_WIZARD_COPY = {
 
 export const UNLOCK_REGISTRATION_COINS_COPY = {
   noticeButton: 'Unlock coins',
-  coversSuffix: 'is locked in Coin Control — unlocking covers the amount needed.',
-  coversWithActiveCollateralSuffix: 'is locked in Coin Control (including active masternode collateral) — unlocking covers the amount needed.',
-  partialMiddle: 'is locked in Coin Control — unlocking partially covers the',
-  partialSuffix: 'needed.',
+  coversMiddle: 'is locked in Coin Control — unlocking covers the',
+  coversWithActiveCollateralMiddle: 'is locked in Coin Control (including active masternode collateral) — unlocking covers the',
+  coversSuffix: 'needed.',
+  partialMiddle: 'is locked in Coin Control — unlocking leaves',
+  partialSuffix: 'more needed in this wallet.',
   modalTitle: 'Unlock coins for registration',
   modalDescription: 'Choose locked wallet UTXOs to unlock in Coin Control so they can fund this masternode registration.',
   lockedCoinsHeading: 'Locked wallet coins',
@@ -276,8 +268,8 @@ export const UNLOCK_REGISTRATION_COINS_COPY = {
   clearButton: 'Clear',
   emptyLockedLabel: 'No locked coins remain in this wallet.',
   activeCollateralBadge: 'Active masternode collateral',
-  activeCollateralWarning: 'Unlocking and spending this coin will permanently dissolve its masternode.',
-  activeCollateralSelectedAlert: 'You selected an active masternode collateral coin. Unlocking and spending it will permanently dissolve its masternode.',
+  activeCollateralWarning: 'Spending this coin will permanently dissolve its masternode.',
+  activeCollateralSelectedAlert: 'You selected an active masternode collateral coin. Spending it will permanently dissolve its masternode.',
   pendingConfirmationsLabel: '0 confirmations (Pending)',
   singleConfirmationSuffix: 'confirmation',
   pluralConfirmationsSuffix: 'confirmations',

@@ -732,7 +732,11 @@ export function buildPortfolioRewardsChart(
   nowMs: number,
 ): PortfolioRewardsChartData {
   const days = PORTFOLIO_REWARDS_PERIOD_DAYS[period]
-  const cutoffMs = days != null ? nowMs - days * SECONDS_PER_DAY * UNIX_SECOND_MS : null
+  const dayMs = SECONDS_PER_DAY * UNIX_SECOND_MS
+  const nowDate = new Date(nowMs)
+  const todayUtcMs = Date.UTC(nowDate.getUTCFullYear(), nowDate.getUTCMonth(), nowDate.getUTCDate())
+  const startUtcMs = days != null ? todayUtcMs - (days - 1) * dayMs : null
+  const endUtcMs = days != null ? Math.max(nowMs, todayUtcMs + dayMs - 1) : null
 
   const validRewards: Array<{ date: Date; amountDuffs: bigint }> = []
   let lifetimeCount = 0
@@ -742,7 +746,9 @@ export function buildPortfolioRewardsChart(
     lifetimeCount++
     const date = normalizeDate(tx.date)
     if (date === null) continue
-    if (cutoffMs !== null && date.getTime() < cutoffMs) continue
+    if (startUtcMs !== null && endUtcMs !== null && (date.getTime() < startUtcMs || date.getTime() > endUtcMs)) {
+      continue
+    }
     validRewards.push({ date, amountDuffs: tx.transferAmount })
   }
 
@@ -761,6 +767,21 @@ export function buildPortfolioRewardsChart(
   validRewards.sort((a, b) => a.date.getTime() - b.date.getTime())
 
   const dayMap = new Map<string, PortfolioRewardPoint>()
+  if (days != null && startUtcMs !== null) {
+    for (let i = 0; i < days; i++) {
+      const dayDate = new Date(startUtcMs + i * dayMs)
+      const key = utcDayBucketKey(dayDate)
+      dayMap.set(key, {
+        key,
+        kind: 'day',
+        startDate: dayDate,
+        endDate: dayDate,
+        amountDuffs: 0n,
+        count: 0,
+      })
+    }
+  }
+
   let totalDuffs = 0n
   for (const reward of validRewards) {
     totalDuffs += reward.amountDuffs
@@ -783,7 +804,7 @@ export function buildPortfolioRewardsChart(
   }
 
   let points = [...dayMap.values()]
-  if (points.length > MAX_PORTFOLIO_CHART_BARS) {
+  if (days == null && points.length > MAX_PORTFOLIO_CHART_BARS) {
     const monthMap = new Map<string, PortfolioRewardPoint>()
     for (const point of points) {
       const key = utcMonthBucketKey(point.startDate)

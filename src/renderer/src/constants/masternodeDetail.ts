@@ -12,12 +12,12 @@ export const DEFAULT_NODE_HISTORY_PERIOD: NodeHistoryPeriod = '30d'
 
 export const NODE_HISTORY_PERIOD_DAYS: Readonly<Partial<Record<NodeHistoryPeriod, number>>> = {
   '30d': 30,
-  '90d': 90,
+  '60d': 60,
 }
 
 export const NODE_HISTORY_PERIOD_OPTIONS: SegmentOption<NodeHistoryPeriod>[] = [
-  { value: '30d', label: '30D' },
-  { value: '90d', label: '90D' },
+  { value: '30d', label: '30 days' },
+  { value: '60d', label: '60 days' },
   { value: 'all', label: 'All' },
 ]
 

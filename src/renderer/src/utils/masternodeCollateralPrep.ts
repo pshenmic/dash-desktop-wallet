@@ -388,6 +388,20 @@ export function analyzeRegistrationLockedCoins(
   }
 }
 
+export function buildEffectiveLockedCoinsSummary(
+  summary: RegistrationLockedCoinsSummary,
+  effectiveShortfall: bigint,
+): RegistrationLockedCoinsSummary {
+  const shortfallDuffs = effectiveShortfall > 0n ? effectiveShortfall : 0n
+  return {
+    ...summary,
+    shortfallDuffs,
+    nonCollateralCoversShortfall: shortfallDuffs > 0n && summary.lockedNonCollateralDuffs >= shortfallDuffs,
+    totalLockedCoversShortfall: shortfallDuffs > 0n && summary.totalLockedDuffs >= shortfallDuffs,
+    shouldShowNotice: shortfallDuffs > 0n && summary.lockedUtxos.length > 0,
+  }
+}
+
 export function formatRegistrationLockedCoinsNotice(
   summary: Pick<
     RegistrationLockedCoinsSummary,
@@ -395,13 +409,17 @@ export function formatRegistrationLockedCoinsNotice(
   >,
 ): string {
   const lockedText = `${davToDash(summary.totalLockedDuffs)} ${DASH_UNIT}`
+  const shortfallText = `${davToDash(summary.shortfallDuffs)} ${DASH_UNIT}`
   if (summary.nonCollateralCoversShortfall) {
-    return `${lockedText} ${UNLOCK_REGISTRATION_COINS_COPY.coversSuffix}`
+    return `${lockedText} ${UNLOCK_REGISTRATION_COINS_COPY.coversMiddle} ${shortfallText} ${UNLOCK_REGISTRATION_COINS_COPY.coversSuffix}`
   }
   if (summary.totalLockedCoversShortfall) {
-    return `${lockedText} ${UNLOCK_REGISTRATION_COINS_COPY.coversWithActiveCollateralSuffix}`
+    return `${lockedText} ${UNLOCK_REGISTRATION_COINS_COPY.coversWithActiveCollateralMiddle} ${shortfallText} ${UNLOCK_REGISTRATION_COINS_COPY.coversSuffix}`
   }
-  return `${lockedText} ${UNLOCK_REGISTRATION_COINS_COPY.partialMiddle} ${davToDash(summary.shortfallDuffs)} ${DASH_UNIT} ${UNLOCK_REGISTRATION_COINS_COPY.partialSuffix}`
+  const remaining = summary.shortfallDuffs > summary.totalLockedDuffs
+    ? summary.shortfallDuffs - summary.totalLockedDuffs
+    : 0n
+  return `${lockedText} ${UNLOCK_REGISTRATION_COINS_COPY.partialMiddle} ${davToDash(remaining)} ${DASH_UNIT} ${UNLOCK_REGISTRATION_COINS_COPY.partialSuffix}`
 }
 
 export function preselectRegistrationLockedCoins(

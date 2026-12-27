@@ -54,7 +54,6 @@ export function createInitialRegisterDraft(network: Network | null): RegisterWiz
     type: 'Regular',
     collateralSource: 'auto',
     selectedCollateral: '',
-    selectedFundingOutpoints: [],
     manualTxid: '',
     manualVout: '0',
     feeSourceMode: 'auto',
@@ -101,7 +100,7 @@ export function applyRegisterWizardTypeChange(
   if (state.draft.type === type) return state
   return {
     ...state,
-    draft: { ...state.draft, type, selectedCollateral: '', selectedFundingOutpoints: [] },
+    draft: { ...state.draft, type, selectedCollateral: '' },
     prepCoinMode: 'auto',
     prepManualKeys: null,
     preparedOutpoint: null,
@@ -146,9 +145,10 @@ export function getOrCreateRegisterWizardState(
     const reconciledDraft = shouldReconcilePorts
       ? reconcileRegisterDraftNetworkPorts(existing.draft, network)
       : existing.draft
+    const isLegacySelectCoins = (existing.draft.collateralSource as string) === 'select-coins'
     if (
       existing.draft.payoutMode != null
-      && Array.isArray(existing.draft.selectedFundingOutpoints)
+      && !isLegacySelectCoins
       && clampedStep === existing.step
       && reconciledDraft === existing.draft
     ) {
@@ -159,10 +159,8 @@ export function getOrCreateRegisterWizardState(
       step: clampedStep,
       draft: {
         ...reconciledDraft,
+        collateralSource: isLegacySelectCoins ? 'prepare' : reconciledDraft.collateralSource,
         payoutMode: existing.draft.payoutMode ?? (existing.draft.payoutAddress.trim() !== '' ? 'external' : 'wallet'),
-        selectedFundingOutpoints: Array.isArray(existing.draft.selectedFundingOutpoints)
-          ? existing.draft.selectedFundingOutpoints
-          : [],
       },
     }
     registerWizardDrafts.set(walletId, migrated)

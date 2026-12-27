@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ListedUtxo } from '@renderer/api/types'
 import { DASH_UNIT } from '@renderer/constants/balance'
-import { UNLOCK_REGISTRATION_COINS_COPY } from '@renderer/constants/masternodeRegistration'
+import { REGISTER_WIZARD_COPY, UNLOCK_REGISTRATION_COINS_COPY } from '@renderer/constants/masternodeRegistration'
 import type { RegisterWizardValidation } from '@renderer/types/MasternodeRegistrationWizard'
 import { davToDash } from '@renderer/utils/balance'
 import { createInitialRegisterDraft } from '@renderer/utils/masternodeRegistrationDraft'
@@ -182,7 +182,17 @@ describe('Registration locked coins detection and preselection', () => {
     expect(summary.totalLockedCoversShortfall).toBe(true)
     expect(summary.shouldShowNotice).toBe(true)
     expect(formatRegistrationLockedCoinsNotice(summary)).toBe(
-      `${davToDash(180_000_000_000n)} ${DASH_UNIT} is locked in Coin Control — unlocking covers the amount needed.`,
+      `${davToDash(180_000_000_000n)} ${DASH_UNIT} is locked in Coin Control — unlocking covers the ${davToDash(70_000_000_000n)} ${DASH_UNIT} needed.`,
+    )
+
+    const activeNeededSummary = analyzeRegistrationLockedCoins(
+      [unlocked, lockedActiveCollateral],
+      regularRequired,
+    )
+    expect(activeNeededSummary.nonCollateralCoversShortfall).toBe(false)
+    expect(activeNeededSummary.totalLockedCoversShortfall).toBe(true)
+    expect(formatRegistrationLockedCoinsNotice(activeNeededSummary)).toBe(
+      `${davToDash(100_000_000_000n)} ${DASH_UNIT} is locked in Coin Control (including active masternode collateral) — unlocking covers the ${davToDash(70_000_000_000n)} ${DASH_UNIT} needed.`,
     )
 
     const partialSummary = analyzeRegistrationLockedCoins(
@@ -194,7 +204,9 @@ describe('Registration locked coins detection and preselection', () => {
     )
     expect(partialSummary.shouldShowNotice).toBe(true)
     expect(partialSummary.totalLockedCoversShortfall).toBe(false)
-    expect(formatRegistrationLockedCoinsNotice(partialSummary)).toContain('partially covers')
+    expect(formatRegistrationLockedCoinsNotice(partialSummary)).toBe(
+      `${davToDash(25_000_000_000n)} ${DASH_UNIT} is locked in Coin Control — unlocking leaves ${davToDash(45_000_000_000n)} ${DASH_UNIT} more needed in this wallet.`,
+    )
 
     const sufficientUnlocked = analyzeRegistrationLockedCoins(
       [
@@ -264,9 +276,12 @@ describe('Registration locked coins detection and preselection', () => {
     expect(totals.hasActiveCollateral).toBe(false)
   })
 
-  it('renders locked coins warning banner and Unlock coins button on Step 2 in both Automatic and Manual modes', () => {
+  it('renders a single unified shortfall banner in Automatic mode, shows locked notice on prepare without exact collateral, and hides it when exact collateral is selected or on manual mode', () => {
     const unlocked = makeListedUtxo({ txid: '1'.repeat(64), satoshis: 20_000_000_000n, isLocked: false, collateral: false })
     const locked = makeListedUtxo({ txid: '2'.repeat(64), satoshis: 90_000_000_000n, isLocked: true, collateral: false })
+    const lockedPartial = makeListedUtxo({ txid: '3'.repeat(64), satoshis: 25_000_000_000n, isLocked: true, collateral: false })
+    const lockedActive = makeListedUtxo({ txid: '4'.repeat(64), satoshis: 100_000_000_000n, isLocked: true, collateral: true })
+    const exactCoin = makeListedUtxo({ txid: '5'.repeat(64), vout: 0, satoshis: 100_000_000_000n, isLocked: false, collateral: false })
     const baseStepProps = {
       draft: createInitialRegisterDraft('testnet'),
       updateDraft: () => {},
@@ -292,14 +307,95 @@ describe('Registration locked coins detection and preselection', () => {
 
     mocks.stateIndex = 0
     mocks.states = []
-    const autoMarkup = renderMarkup(
+    const autoNoLockedMarkup = renderMarkup(
       React.createElement(RegisterStepCollateral, {
         ...baseStepProps,
+        walletUtxos: [unlocked],
         resolvedCollateralSource: 'auto',
       }),
     )
-    expect(autoMarkup).toContain('is locked in Coin Control')
-    expect(autoMarkup).toContain(UNLOCK_REGISTRATION_COINS_COPY.noticeButton)
+    expect(autoNoLockedMarkup).toContain(
+      `${REGISTER_WIZARD_COPY.autoInsufficientBalancePrefix} ${davToDash(80_000_000_000n)} ${REGISTER_WIZARD_COPY.autoInsufficientBalanceSuffix}`,
+    )
+    expect(autoNoLockedMarkup).not.toContain('is locked in Coin Control')
+    expect(autoNoLockedMarkup).not.toContain(UNLOCK_REGISTRATION_COINS_COPY.noticeButton)
+    expect(autoNoLockedMarkup.match(/role="status"/g)?.length ?? 0).toBe(1)
+
+    mocks.stateIndex = 0
+    mocks.states = []
+    const autoLockedCoversMarkup = renderMarkup(
+      React.createElement(RegisterStepCollateral, {
+        ...baseStepProps,
+        walletUtxos: [unlocked, locked],
+        resolvedCollateralSource: 'auto',
+      }),
+    )
+    expect(autoLockedCoversMarkup).toContain(
+      `${davToDash(90_000_000_000n)} ${DASH_UNIT} is locked in Coin Control — unlocking covers the ${davToDash(80_000_000_000n)} ${DASH_UNIT} needed.`,
+    )
+    expect(autoLockedCoversMarkup).toContain(UNLOCK_REGISTRATION_COINS_COPY.noticeButton)
+    expect(autoLockedCoversMarkup).not.toContain(REGISTER_WIZARD_COPY.autoInsufficientBalancePrefix)
+    expect(autoLockedCoversMarkup.match(/role="status"/g)?.length ?? 0).toBe(1)
+
+    mocks.stateIndex = 0
+    mocks.states = []
+    const autoActiveCollateralCoversMarkup = renderMarkup(
+      React.createElement(RegisterStepCollateral, {
+        ...baseStepProps,
+        walletUtxos: [unlocked, lockedActive],
+        resolvedCollateralSource: 'auto',
+      }),
+    )
+    expect(autoActiveCollateralCoversMarkup).toContain(
+      `${davToDash(100_000_000_000n)} ${DASH_UNIT} is locked in Coin Control (including active masternode collateral) — unlocking covers the ${davToDash(80_000_000_000n)} ${DASH_UNIT} needed.`,
+    )
+    expect(autoActiveCollateralCoversMarkup).toContain(UNLOCK_REGISTRATION_COINS_COPY.noticeButton)
+    expect(autoActiveCollateralCoversMarkup).not.toContain(REGISTER_WIZARD_COPY.autoInsufficientBalancePrefix)
+    expect(autoActiveCollateralCoversMarkup.match(/role="status"/g)?.length ?? 0).toBe(1)
+
+    mocks.stateIndex = 0
+    mocks.states = []
+    const autoLockedPartialMarkup = renderMarkup(
+      React.createElement(RegisterStepCollateral, {
+        ...baseStepProps,
+        walletUtxos: [unlocked, lockedPartial],
+        resolvedCollateralSource: 'auto',
+      }),
+    )
+    expect(autoLockedPartialMarkup).toContain(
+      `${davToDash(25_000_000_000n)} ${DASH_UNIT} is locked in Coin Control — unlocking leaves ${davToDash(55_000_000_000n)} ${DASH_UNIT} more needed in this wallet.`,
+    )
+    expect(autoLockedPartialMarkup).toContain(UNLOCK_REGISTRATION_COINS_COPY.noticeButton)
+    expect(autoLockedPartialMarkup).not.toContain(REGISTER_WIZARD_COPY.autoInsufficientBalancePrefix)
+    expect(autoLockedPartialMarkup.match(/role="status"/g)?.length ?? 0).toBe(1)
+
+    mocks.stateIndex = 0
+    mocks.states = []
+    const prepareNoExactMarkup = renderMarkup(
+      React.createElement(RegisterStepCollateral, {
+        ...baseStepProps,
+        draft: { ...baseStepProps.draft, collateralSource: 'prepare' },
+        resolvedCollateralSource: 'prepare',
+        collateralCoins: [],
+      }),
+    )
+    expect(prepareNoExactMarkup).toContain('is locked in Coin Control')
+    expect(prepareNoExactMarkup).toContain(UNLOCK_REGISTRATION_COINS_COPY.noticeButton)
+
+    mocks.stateIndex = 0
+    mocks.states = []
+    const prepareExactSelectedMarkup = renderMarkup(
+      React.createElement(RegisterStepCollateral, {
+        ...baseStepProps,
+        draft: { ...baseStepProps.draft, collateralSource: 'prepare', selectedCollateral: `${exactCoin.txid}:0` },
+        resolvedCollateralSource: 'prepare',
+        activeCollateral: `${exactCoin.txid}:0`,
+        collateralCoins: [exactCoin],
+        walletUtxos: [unlocked, locked, exactCoin],
+      }),
+    )
+    expect(prepareExactSelectedMarkup).not.toContain('is locked in Coin Control')
+    expect(prepareExactSelectedMarkup).not.toContain(UNLOCK_REGISTRATION_COINS_COPY.noticeButton)
 
     mocks.stateIndex = 0
     mocks.states = []
@@ -310,8 +406,9 @@ describe('Registration locked coins detection and preselection', () => {
         resolvedCollateralSource: 'manual',
       }),
     )
-    expect(manualMarkup).toContain('is locked in Coin Control')
-    expect(manualMarkup).toContain(UNLOCK_REGISTRATION_COINS_COPY.noticeButton)
+    expect(manualMarkup).not.toContain('is locked in Coin Control')
+    expect(manualMarkup).not.toContain(UNLOCK_REGISTRATION_COINS_COPY.noticeButton)
+    expect(manualMarkup).not.toContain(REGISTER_WIZARD_COPY.autoInsufficientBalancePrefix)
   })
 })
 
@@ -371,6 +468,12 @@ describe('UnlockRegistrationCoinsModal UI and unlock submission', () => {
     expect(markup).toContain(`${activeCollatCoin.txid}:0`)
     expect(markup).toContain('42 confirmations')
     expect(markup).toContain(UNLOCK_REGISTRATION_COINS_COPY.activeCollateralBadge)
+    expect(UNLOCK_REGISTRATION_COINS_COPY.activeCollateralWarning).toBe(
+      'Spending this coin will permanently dissolve its masternode.',
+    )
+    expect(UNLOCK_REGISTRATION_COINS_COPY.activeCollateralSelectedAlert).toBe(
+      'You selected an active masternode collateral coin. Spending it will permanently dissolve its masternode.',
+    )
     expect(markup).toContain(UNLOCK_REGISTRATION_COINS_COPY.activeCollateralWarning)
     expect(markup).toContain(`1 · ${davToDash(85_000_000_000n)} ${DASH_UNIT}`)
     expect(markup).toContain(`${davToDash(80_000_000_000n)} ${DASH_UNIT}`)

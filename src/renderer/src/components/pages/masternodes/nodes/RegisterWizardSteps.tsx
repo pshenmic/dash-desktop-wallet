@@ -116,10 +116,9 @@ import {
 } from '@renderer/utils/masternodeActions'
 import {
   analyzeRegistrationLockedCoins,
+  buildEffectiveLockedCoinsSummary,
   formatRegistrationLockedCoinsNotice,
-  isSufficientPrepCoin,
   prepOutpointKey,
-  spendablePrepUtxos,
 } from '@renderer/utils/masternodeCollateralPrep'
 import MasternodeFieldInput from './MasternodeFieldInput'
 import MasternodeTypeIcon from './MasternodeTypeIcon'
@@ -442,10 +441,10 @@ export function RegisterStepCollateral({
   updateDraft,
   validation,
   resolvedCollateralSource,
+  activeCollateral,
   walletUtxos = [],
   collateralCoins = [],
   keyPreview = null,
-  keyPreviewLoading = false,
   keyPreviewError = null,
   utxosLoading,
   utxosError,
@@ -460,57 +459,22 @@ export function RegisterStepCollateral({
   const requiredDuffs = MASTERNODE_COLLATERAL_DUFFS[draft.type]
   const confirming = validation.selectedCoin != null && isConfirmingUtxo(validation.selectedCoin)
   const autoShortfall = validation.autoCollateralShortfallDuffs ?? 0n
-  const liveSingleTxPreview = keyPreview != null && keyPreview.internalCollateral ? keyPreview : null
-  const liveFeeDuffs = liveSingleTxPreview?.feeDuffs ?? null
+  const liveFeeDuffs = keyPreview != null && keyPreview.internalCollateral ? keyPreview.feeDuffs : null
   const lockedCoinsSummary = useMemo(
     () => analyzeRegistrationLockedCoins(walletUtxos, requiredDuffs, liveFeeDuffs ?? 0n),
     [walletUtxos, requiredDuffs, liveFeeDuffs],
   )
-  const liveChangeDuffs = liveSingleTxPreview != null
-    ? liveSingleTxPreview.outputs
-      .filter(entry => entry.role === 'change')
-      .reduce((sum, entry) => sum + entry.amount, 0n)
-    : null
+  const effectiveAutoShortfall = autoShortfall > 0n ? autoShortfall : lockedCoinsSummary.shortfallDuffs
+  const effectiveAutoLockedSummary = useMemo(
+    () => buildEffectiveLockedCoinsSummary(lockedCoinsSummary, effectiveAutoShortfall),
+    [lockedCoinsSummary, effectiveAutoShortfall],
+  )
+  const hasSelectedExactCollateral = draft.selectedCollateral !== COMBINE_COLLATERAL_SELECTION
+    && activeCollateral !== ''
+    && collateralCoins.some(coin => `${coin.txid}:${coin.vout}` === activeCollateral)
   const parsedManualOutpoint = resolvedCollateralSource === 'manual'
     ? parseOutpoint(`${draft.manualTxid.trim()}:${draft.manualVout.trim()}`)
     : null
-  const spendableCoins = useMemo(() => spendablePrepUtxos([...walletUtxos]), [walletUtxos])
-  const confirmedSpendableCoins = useMemo(
-    () => spendableCoins.filter(coin => !isConfirmingUtxo(coin)),
-    [spendableCoins],
-  )
-  const selectedFundingSet = useMemo(() => {
-    const keys = (validation.selectedFundingCoins ?? []).map(coin => `${coin.txid.toLowerCase()}:${coin.vout}`)
-    if (keys.length > 0) return new Set(keys)
-    return new Set(
-      (draft.selectedFundingOutpoints ?? [])
-        .map(raw => parseOutpoint(raw))
-        .filter((item): item is { txid: string; vout: number } => item != null)
-        .map(item => `${item.txid}:${item.vout}`),
-    )
-  }, [validation.selectedFundingCoins, draft.selectedFundingOutpoints])
-  const selectedFundingCount = validation.selectedFundingCoins?.length ?? 0
-  const selectedFundingTotalDuffs = validation.selectedFundingTotalDuffs ?? 0n
-  const selectedFundingShortfallDuffs = validation.selectedFundingShortfallDuffs ?? 0n
-
-  const toggleFundingOutpoint = (outpointKey: string, checked: boolean): void => {
-    const parsed = parseOutpoint(outpointKey)
-    if (parsed == null) return
-    const normalized = `${parsed.txid}:${parsed.vout}`
-    const current = draft.selectedFundingOutpoints ?? []
-    const next = checked
-      ? (current.some(raw => {
-          const item = parseOutpoint(raw)
-          return item != null && `${item.txid}:${item.vout}` === normalized
-        })
-          ? current
-          : [...current, normalized])
-      : current.filter(raw => {
-          const item = parseOutpoint(raw)
-          return item == null || `${item.txid}:${item.vout}` !== normalized
-        })
-    updateDraft({ collateralSource: 'select-coins', selectedFundingOutpoints: next })
-  }
 
   const handleManualCardClick = (): void => {
     if (!isAuto) return
@@ -518,15 +482,7 @@ export function RegisterStepCollateral({
       onSelectManualMode()
       return
     }
-    if (draft.manualTxid.trim() === '' && collateralCoins.length > 0) {
-      updateDraft({
-        collateralSource: 'manual',
-        manualTxid: collateralCoins[0].txid,
-        manualVout: String(collateralCoins[0].vout),
-      })
-      return
-    }
-    updateDraft({ collateralSource: 'manual' })
+    updateDraft({ collateralSource: 'prepare' })
   }
 
   return (
@@ -596,24 +552,6 @@ export function RegisterStepCollateral({
           </button>
         </div>
 
-        {!utxosLoading && utxosError == null && lockedCoinsSummary.shouldShowNotice && (
-          <Alert
-            tone={AlertTone.Warning}
-            icon={<LockIcon size={14} color={'currentColor'} />}
-            title={formatRegistrationLockedCoinsNotice(lockedCoinsSummary)}
-            actions={(
-              <Button
-                type={'button'}
-                size={'compact'}
-                colorScheme={'primary-light'}
-                onClick={() => onOpenUnlockModal?.()}
-              >
-                {UNLOCK_REGISTRATION_COINS_COPY.noticeButton}
-              </Button>
-            )}
-          />
-        )}
-
         {isAuto ? (
           utxosError != null ? (
             <Alert
@@ -626,25 +564,35 @@ export function RegisterStepCollateral({
                 </Button>
               )}
             />
-          ) : (
-            !utxosLoading && (autoShortfall > 0n || isSingleTxFundingError(keyPreviewError)) ? (
-              <div className={'flex flex-col gap-3'}>
-                {autoShortfall > 0n ? (
-                  <Alert
-                    tone={AlertTone.Warning}
-                    icon={<InfoCircleIcon size={14} />}
-                    title={`${REGISTER_WIZARD_COPY.autoInsufficientBalancePrefix} ${davToDash(autoShortfall)} ${REGISTER_WIZARD_COPY.autoInsufficientBalanceSuffix}`}
-                  />
-                ) : (
-                  <Alert
-                    tone={AlertTone.Warning}
-                    icon={<InfoCircleIcon size={14} />}
-                    title={keyPreviewError!}
-                  />
-                )}
-              </div>
-            ) : null
-          )
+          ) : !utxosLoading && effectiveAutoLockedSummary.shouldShowNotice ? (
+            <Alert
+              tone={AlertTone.Warning}
+              icon={<LockIcon size={14} color={'currentColor'} />}
+              title={formatRegistrationLockedCoinsNotice(effectiveAutoLockedSummary)}
+              actions={(
+                <Button
+                  type={'button'}
+                  size={'compact'}
+                  colorScheme={'primary-light'}
+                  onClick={() => onOpenUnlockModal?.()}
+                >
+                  {UNLOCK_REGISTRATION_COINS_COPY.noticeButton}
+                </Button>
+              )}
+            />
+          ) : !utxosLoading && autoShortfall > 0n ? (
+            <Alert
+              tone={AlertTone.Warning}
+              icon={<InfoCircleIcon size={14} />}
+              title={`${REGISTER_WIZARD_COPY.autoInsufficientBalancePrefix} ${davToDash(autoShortfall)} ${REGISTER_WIZARD_COPY.autoInsufficientBalanceSuffix}`}
+            />
+          ) : !utxosLoading && isSingleTxFundingError(keyPreviewError) ? (
+            <Alert
+              tone={AlertTone.Warning}
+              icon={<InfoCircleIcon size={14} />}
+              title={keyPreviewError!}
+            />
+          ) : null
         ) : (
           <div className={'flex flex-col gap-3'}>
             <div className={'flex items-center'}>
@@ -678,226 +626,25 @@ export function RegisterStepCollateral({
             </div>
 
             {resolvedCollateralSource === 'prepare' ? (
-              prepareSection
-            ) : resolvedCollateralSource === 'select-coins' ? (
               <div className={'flex flex-col gap-3'}>
-                <div className={`flex flex-col gap-2.5 ${REGISTER_WIZARD_PANEL_CLASSES.reviewCard}`}>
-                  <div className={'flex flex-wrap items-center justify-between gap-2'}>
-                    <div className={'flex items-center gap-2'}>
-                      <span aria-hidden={'true'} className={WIZARD_SECTION_ICON_CHIP}>
-                        <CoinControlListIcon width={12} height={12} />
-                      </span>
-                      <Text size={12} weight={'bold'} color={'brand'}>
-                        {REGISTER_WIZARD_COPY.selectCoinsSectionHeading}
-                      </Text>
-                      <CustomBadge
-                        variant={'accent'}
-                        size={'xs'}
-                        text={REGISTER_WIZARD_COPY.singleTxBadge}
-                        className={'shrink-0'}
-                      />
-                    </div>
-                    {confirmedSpendableCoins.length > 0 && (
-                      <div className={'flex items-center gap-1.5'}>
-                        <button
-                          type={'button'}
-                          onClick={() => updateDraft({
-                            collateralSource: 'select-coins',
-                            selectedFundingOutpoints: confirmedSpendableCoins.map(prepOutpointKey),
-                          })}
-                          className={CHIP_ACTION}
-                        >
-                          {MASTERNODE_COLLATERAL_PREP_COPY.selectAllButton}
-                        </button>
-                        <button
-                          type={'button'}
-                          disabled={selectedFundingSet.size === 0}
-                          onClick={() => updateDraft({
-                            collateralSource: 'select-coins',
-                            selectedFundingOutpoints: [],
-                          })}
-                          className={CHIP_ACTION}
-                        >
-                          {MASTERNODE_COLLATERAL_PREP_COPY.clearSelectionButton}
-                        </button>
-                      </div>
-                    )}
-                  </div>
-
-                  {utxosError != null && spendableCoins.length === 0 ? (
-                    <Alert
-                      tone={AlertTone.Warning}
-                      icon={<InfoCircleIcon size={14} />}
-                      title={utxosError}
-                      actions={(
-                        <Button type={'button'} size={'compact'} colorScheme={'primary-light'} onClick={onRetryUtxos}>
-                          {REGISTER_WIZARD_COPY.retryButton}
-                        </Button>
-                      )}
-                    />
-                  ) : spendableCoins.length === 0 ? (
-                    <Text size={12} weight={'medium'} color={'brand'} opacity={60}>
-                      {REGISTER_WIZARD_COPY.selectCoinsEmpty}
-                    </Text>
-                  ) : (
-                    <>
-                      <FadingScrollArea enabled className={COLLATERAL_PREP_UTXO_LIST_CLASS}>
-                        <div className={'flex flex-col gap-2 pr-0.5'}>
-                          {spendableCoins.map(coin => {
-                            const key = prepOutpointKey(coin)
-                            const normalizedKey = `${coin.txid.toLowerCase()}:${coin.vout}`
-                            const addrBadge = badgeFor(coin.address)
-                            const coinConfirming = isConfirmingUtxo(coin)
-                            const sufficient = !coinConfirming && isSufficientPrepCoin(coin, requiredDuffs)
-                            const checked = !coinConfirming && selectedFundingSet.has(normalizedKey)
-
-                            return (
-                              <CheckRow
-                                key={key}
-                                label={`Select ${coin.address}, ${key}`}
-                                checked={checked}
-                                disabled={coinConfirming}
-                                dimChildren={false}
-                                tone={sufficient ? 'success' : 'default'}
-                                onChange={nextChecked => toggleFundingOutpoint(key, nextChecked)}
-                              >
-                                <div className={'grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5'}>
-                                  <div className={'flex min-w-0 flex-wrap items-center gap-1.5'}>
-                                    <HighlightedIdentifier className={ADDRESS_ROW_IDENTIFIER_CLASS}>
-                                      {coin.address}
-                                    </HighlightedIdentifier>
-                                    {addrBadge && <CustomBadge variant={'accent'} size={'xs'} text={addrBadge} className={'shrink-0'} />}
-                                    {sufficient && (
-                                      <span className={'inline-flex shrink-0 items-center rounded-full bg-dash-green-15 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-dash-green'}>
-                                        {MASTERNODE_COLLATERAL_PREP_COPY.sufficientCoinBadge}
-                                      </span>
-                                    )}
-                                    {coinConfirming && (
-                                      <CustomBadge
-                                        variant={'warning'}
-                                        size={'xs'}
-                                        text={REGISTER_WIZARD_COPY.selectCoinsConfirmingBadge}
-                                        className={'shrink-0'}
-                                      />
-                                    )}
-                                  </div>
-                                  <Text
-                                    reset
-                                    size={14}
-                                    weight={'bold'}
-                                    color={'brand'}
-                                    className={`whitespace-nowrap text-right tabular-nums ${sufficient ? 'text-emerald-700! dark:text-dash-green!' : ''}`}
-                                  >
-                                    {`${davToDash(coin.satoshis)} ${DASH_UNIT}`}
-                                  </Text>
-                                  <CopyOnContextMenu
-                                    text={key}
-                                    title={CLIPBOARD_COPY.rightClickCopyUtxo}
-                                    className={'pointer-events-auto col-span-2 w-fit max-w-full cursor-context-menu'}
-                                  >
-                                    <HighlightedIdentifier className={'min-w-0 font-mono! text-[0.625rem]! leading-[1.1rem]! break-all opacity-65'}>
-                                      {key}
-                                    </HighlightedIdentifier>
-                                  </CopyOnContextMenu>
-                                </div>
-                              </CheckRow>
-                            )
-                          })}
-                        </div>
-                      </FadingScrollArea>
-                      <div className={'flex items-center justify-between gap-4 border-t border-dash-primary-dark-blue/8 pt-2.5 dark:border-white/10'}>
-                        <Text size={12} weight={'medium'} color={'brand'} opacity={60}>
-                          {MASTERNODE_COLLATERAL_PREP_COPY.selectedInputsLabel}
-                        </Text>
-                        <Text size={12} weight={'extrabold'} color={'brand'} className={'tabular-nums'}>
-                          {`${selectedFundingCount} · ${davToDash(selectedFundingTotalDuffs)} ${DASH_UNIT} / ${davToDash(requiredDuffs)} ${DASH_UNIT}`}
-                        </Text>
-                      </div>
-                    </>
-                  )}
-                </div>
-
-                <div className={`flex flex-col gap-2 ${REGISTER_WIZARD_PANEL_CLASSES.reviewCard}`}>
-                  <div className={'flex items-center justify-between gap-2'}>
-                    <WizardSectionTitle
-                      icon={<TransactionsIcon size={12} color={'currentColor'} />}
-                      title={REGISTER_WIZARD_COPY.selectCoinsPreviewHeading}
-                    />
-                    {keyPreviewLoading && (
-                      <Spinner size={12} className={'dash-text-primary opacity-60'} />
-                    )}
-                  </div>
-                  <div className={'flex items-center justify-between gap-4'}>
-                    <Text size={12} weight={'medium'} color={'brand'} opacity={60}>
-                      {REGISTER_WIZARD_COPY.singleTxRequiredCollateralLabel}
-                    </Text>
-                    <Text size={12} weight={'extrabold'} color={'brand'} className={'tabular-nums'}>
-                      {`${davToDash(requiredDuffs)} ${DASH_UNIT}`}
-                    </Text>
-                  </div>
-                  <div className={'flex items-center justify-between gap-4'}>
-                    <Text size={12} weight={'medium'} color={'brand'} opacity={60}>
-                      {MASTERNODE_COLLATERAL_PREP_COPY.selectedInputsLabel}
-                    </Text>
-                    <Text size={12} weight={'medium'} color={'brand'} className={'tabular-nums'}>
-                      {`${selectedFundingCount} · ${davToDash(selectedFundingTotalDuffs)} ${DASH_UNIT}`}
-                    </Text>
-                  </div>
-                  <div className={'flex items-center justify-between gap-4'}>
-                    <Text size={12} weight={'medium'} color={'brand'} opacity={60}>
-                      {MASTERNODE_COLLATERAL_PREP_COPY.networkFeeLabel}
-                    </Text>
-                    <Text size={12} weight={'medium'} color={'brand'} className={'tabular-nums'}>
-                      {keyPreviewLoading
-                        ? MASTERNODE_COLLATERAL_PREP_COPY.estimatingFee
-                        : liveFeeDuffs != null
-                          ? `${davToDash(liveFeeDuffs)} ${DASH_UNIT}`
-                          : '—'}
-                    </Text>
-                  </div>
-                  {liveChangeDuffs != null && (
-                    <div className={'flex items-center justify-between gap-4'}>
-                      <Text size={12} weight={'medium'} color={'brand'} opacity={60}>
-                        {MASTERNODE_COLLATERAL_PREP_COPY.changeReturnedLabel}
-                      </Text>
-                      <Text size={12} weight={'medium'} color={'brand'} className={'tabular-nums'}>
-                        {`${davToDash(liveChangeDuffs)} ${DASH_UNIT}`}
-                      </Text>
-                    </div>
-                  )}
-                  {liveSingleTxPreview?.collateralAddress != null && (
-                    <div className={'flex items-center justify-between gap-4'}>
-                      <Text size={12} weight={'medium'} color={'brand'} opacity={60} className={'shrink-0'}>
-                        {REGISTER_WIZARD_COPY.collateralAddressLabel}
-                      </Text>
-                      <div className={'flex min-w-0 items-center gap-2'}>
-                        <HighlightedIdentifier className={'min-w-0 text-xs! font-mono! break-all text-right'}>
-                          {liveSingleTxPreview.collateralAddress}
-                        </HighlightedIdentifier>
-                        <CircularCopyButton text={liveSingleTxPreview.collateralAddress} />
-                      </div>
-                    </div>
-                  )}
-                  <Text size={10} weight={'medium'} color={'brand'} opacity={50}>
-                    {REGISTER_WIZARD_COPY.singleTxExplanation}
-                  </Text>
-                </div>
-
-                {selectedFundingCount > 0 && selectedFundingShortfallDuffs > 0n && (
+                {!utxosLoading && utxosError == null && !hasSelectedExactCollateral && lockedCoinsSummary.shouldShowNotice && (
                   <Alert
                     tone={AlertTone.Warning}
-                    icon={<InfoCircleIcon size={14} />}
-                    title={`${REGISTER_WIZARD_COPY.selectCoinsInsufficientPrefix} ${davToDash(selectedFundingShortfallDuffs)} ${REGISTER_WIZARD_COPY.selectCoinsInsufficientSuffix}`}
+                    icon={<LockIcon size={14} color={'currentColor'} />}
+                    title={formatRegistrationLockedCoinsNotice(lockedCoinsSummary)}
+                    actions={(
+                      <Button
+                        type={'button'}
+                        size={'compact'}
+                        colorScheme={'primary-light'}
+                        onClick={() => onOpenUnlockModal?.()}
+                      >
+                        {UNLOCK_REGISTRATION_COINS_COPY.noticeButton}
+                      </Button>
+                    )}
                   />
                 )}
-
-                {selectedFundingCount > 0 && selectedFundingShortfallDuffs === 0n && keyPreviewError != null && (
-                  <Alert
-                    tone={AlertTone.Warning}
-                    icon={<InfoCircleIcon size={14} />}
-                    title={keyPreviewError}
-                  />
-                )}
+                {prepareSection}
               </div>
             ) : (
               <div className={'flex flex-col gap-3'}>
@@ -1077,7 +824,7 @@ export function RegisterStepAddresses({
   const addressNetwork = network ?? undefined
   const walletPayoutBadge = defaultPayoutAddress != null ? badgeFor(defaultPayoutAddress) : undefined
   const resolvedSource = resolveCollateralSource(draft.collateralSource)
-  const isInternalSingleTx = resolvedSource === 'auto' || resolvedSource === 'select-coins'
+  const isInternalSingleTx = resolvedSource === 'auto'
   const confirmingCollateral = validation.selectedCoin != null && isConfirmingUtxo(validation.selectedCoin)
   const collateralAddress = validation.selectedCoin?.address
     ?? (isInternalSingleTx ? keyPreview?.collateralAddress ?? null : null)

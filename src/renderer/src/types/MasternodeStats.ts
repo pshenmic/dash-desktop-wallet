@@ -109,7 +109,7 @@ export interface ComputeNextPayoutOptions {
   lastPaidByProTxHash?: ReadonlyMap<string, number>
 }
 
-export type PortfolioRewardsPeriod = '30d' | '90d' | 'all'
+export type PortfolioRewardsPeriod = '30d' | '60d' | 'all'
 
 export type PortfolioRewardBucketKind = 'day' | 'month'
 

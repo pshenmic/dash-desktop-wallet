@@ -1,6 +1,17 @@
 import type { MasternodeDto, MasternodeHistoryDto, MasternodeStatsDto, Network } from '@renderer/api/types'
 
-export type NodeHistoryPeriod = '30d' | '90d' | 'all'
+export type NodeHistoryPeriod = '30d' | '60d' | 'all'
+
+export interface NodeHistoryWindow {
+  days: number
+  startSec: number
+  todaySec: number
+}
+
+export interface NodeChartRangeOptions {
+  period?: NodeHistoryPeriod
+  nowMs?: number
+}
 
 export type NodeHistoryFilter = 'all' | 'payouts' | 'lifecycle'
 
@@ -16,6 +27,7 @@ export interface NodePayoutDatum {
   time: number
   amountDuffs: bigint
   date: Date
+  count?: number
 }
 
 export interface NodeCumulativeYieldDatum extends NodePayoutDatum {

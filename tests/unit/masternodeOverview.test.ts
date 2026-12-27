@@ -3,7 +3,11 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { MasternodeDto, MasternodeHistoryDto, MasternodeStatsDto } from '@renderer/api/types'
 import { DUFFS_PER_DASH } from '@renderer/constants/balance'
-import { MASTERNODE_STATS_OVERVIEW_COPY, MASTERNODE_STATS_PLACEHOLDER } from '@renderer/constants/masternodeStats'
+import {
+  MASTERNODE_STATS_OVERVIEW_COPY,
+  MASTERNODE_STATS_PLACEHOLDER,
+  PORTFOLIO_REWARDS_PERIOD_OPTIONS,
+} from '@renderer/constants/masternodeStats'
 import { MasternodesTab } from '@renderer/enums/Masternodes'
 import type { RewardSourceTransaction } from '@renderer/types/MasternodeStats'
 import {
@@ -310,7 +314,7 @@ describe('masternodeOverview', () => {
   })
 
   describe('buildPortfolioRewardsChart', () => {
-    it('filters strictly to incoming COINBASE rewards and aggregates same-day payouts across periods', () => {
+    it('filters strictly to incoming COINBASE rewards and aggregates same-day payouts across calendar periods', () => {
       const nowMs = new Date('2026-12-26T12:00:00Z').getTime()
       const txs: RewardSourceTransaction[] = [
         makeRewardTx({ txid: '1'.repeat(64), date: new Date('2026-12-20T08:00:00Z'), transferAmount: 100_000_000n }),
@@ -325,19 +329,48 @@ describe('masternodeOverview', () => {
       expect(chart30d.lifetimeCount).toBe(4)
       expect(chart30d.totalCount).toBe(2)
       expect(chart30d.totalDuffs).toBe(250_000_000n)
-      expect(chart30d.points).toHaveLength(1)
-      expect(chart30d.points[0].count).toBe(2)
-      expect(chart30d.points[0].amountDuffs).toBe(250_000_000n)
+      expect(chart30d.averageDuffs).toBe(125_000_000n)
+      expect(chart30d.points).toHaveLength(30)
+      expect(chart30d.points[0].key).toBe('2026-11-27')
+      expect(chart30d.points.at(-1)?.key).toBe('2026-12-26')
+      const dec20 = chart30d.points.find(point => point.key === '2026-12-20')
+      expect(dec20?.count).toBe(2)
+      expect(dec20?.amountDuffs).toBe(250_000_000n)
+      expect(chart30d.points.filter(point => point.amountDuffs === 0n)).toHaveLength(29)
 
-      const chart90d = buildPortfolioRewardsChart(txs, '90d', nowMs)
-      expect(chart90d.totalCount).toBe(3)
-      expect(chart90d.totalDuffs).toBe(450_000_000n)
-      expect(chart90d.points).toHaveLength(2)
+      const chart60d = buildPortfolioRewardsChart(txs, '60d', nowMs)
+      expect(chart60d.totalCount).toBe(3)
+      expect(chart60d.totalDuffs).toBe(450_000_000n)
+      expect(chart60d.averageDuffs).toBe(150_000_000n)
+      expect(chart60d.points).toHaveLength(60)
+      expect(chart60d.points[0].key).toBe('2026-10-28')
+      expect(chart60d.points.at(-1)?.key).toBe('2026-12-26')
+      expect(chart60d.points.filter(point => point.amountDuffs > 0n)).toHaveLength(2)
 
       const chartAll = buildPortfolioRewardsChart(txs, 'all', nowMs)
       expect(chartAll.totalCount).toBe(4)
       expect(chartAll.totalDuffs).toBe(750_000_000n)
+      expect(chartAll.averageDuffs).toBe(187_500_000n)
       expect(chartAll.points).toHaveLength(3)
+      expect(chartAll.points.every(point => point.amountDuffs > 0n)).toBe(true)
+    })
+
+    it('returns empty points when there are 0 rewards in the selected period and uses human-readable labels', () => {
+      const nowMs = new Date('2026-12-26T12:00:00Z').getTime()
+      const oldOnly: RewardSourceTransaction[] = [
+        makeRewardTx({ txid: '4'.repeat(64), date: new Date('2026-06-10T12:00:00Z'), transferAmount: 300_000_000n }),
+      ]
+      const empty30d = buildPortfolioRewardsChart(oldOnly, '30d', nowMs)
+      expect(empty30d.points).toEqual([])
+      expect(empty30d.totalCount).toBe(0)
+      expect(empty30d.lifetimeCount).toBe(1)
+      expect(empty30d.averageDuffs).toBe(0n)
+
+      expect(PORTFOLIO_REWARDS_PERIOD_OPTIONS).toEqual([
+        { value: '30d', label: '30 days' },
+        { value: '60d', label: '60 days' },
+        { value: 'all', label: 'All' },
+      ])
     })
   })
 

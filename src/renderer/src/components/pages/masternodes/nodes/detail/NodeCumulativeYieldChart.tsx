@@ -25,12 +25,12 @@ import { useBalanceVisibility } from '@renderer/hooks/useBalanceVisibility'
 import { useNow } from '@renderer/hooks/useNow'
 import type { NodeCumulativeYieldChartProps } from '@renderer/types/MasternodeDetail'
 import { davToDash, davToDashCompact } from '@renderer/utils/balance'
-import { chartDate } from '@renderer/utils/dashboardAnalytics'
 import { formatTimestamp } from '@renderer/utils/date'
 import {
   buildCumulativeYieldData,
   chartPointRatio,
   filterHistoryByPeriod,
+  formatUtcChartDate,
   formatYieldPercent,
   nodeCollateralBasisDuffs,
 } from '@renderer/utils/masternodeDetail'
@@ -59,8 +59,8 @@ export default function NodeCumulativeYieldChart({
   )
   const filtered = useMemo(() => filterHistoryByPeriod(history, period, now), [history, period, now])
   const chart = useMemo(
-    () => buildCumulativeYieldData(filtered?.payouts ?? [], collateralDuffs),
-    [filtered, collateralDuffs],
+    () => buildCumulativeYieldData(filtered?.payouts ?? [], collateralDuffs, { period, nowMs: now }),
+    [filtered, collateralDuffs, period, now],
   )
   const { points } = chart
   const shared = isSharedNode(node)
@@ -70,7 +70,7 @@ export default function NodeCumulativeYieldChart({
   const tickIndexes = points.length <= 1
     ? [0]
     : [...new Set(Array.from({ length: Math.min(3, points.length) }, (_, index) => Math.round(index * (points.length - 1) / (Math.min(3, points.length) - 1))))]
-  const showYear = points.length > 1 && points[0].date.getFullYear() !== points.at(-1)!.date.getFullYear()
+  const showYear = points.length > 1 && points[0].date.getUTCFullYear() !== points.at(-1)!.date.getUTCFullYear()
 
   const linePoints = points.map((point, index) => {
     const x = points.length === 1 ? MN_CHART_WIDTH / 2 : (index + 0.5) / points.length * MN_CHART_WIDTH
@@ -153,7 +153,7 @@ export default function NodeCumulativeYieldChart({
               </SensitiveValue>
             </Text>
             <Text size={12} weight={'medium'} color={'brand'} opacity={50} className={'leading-[120%] tabular-nums'}>
-              {chartDate(readout!.date, true)}
+              {formatUtcChartDate(readout!.date, true)}
             </Text>
           </div>
 
@@ -239,7 +239,9 @@ export default function NodeCumulativeYieldChart({
                   />
                   <div className={`${POPOVER} pointer-events-none absolute ${tooltipAlignClass} top-2 z-10 flex min-w-48 flex-col gap-1 px-3 py-2.5`} role={'status'}>
                     <Text size={10} weight={'medium'} color={'brand'} opacity={50} className={'tabular-nums'}>
-                      {`${NODE_CHARTS_COPY.blockPrefix}${selected.blockHeight.toLocaleString('en-US')}${MASTERNODE_META_SEPARATOR}${formatTimestamp(selected.date)}`}
+                      {selected.blockHeight > 0
+                        ? `${NODE_CHARTS_COPY.blockPrefix}${selected.blockHeight.toLocaleString('en-US')}${MASTERNODE_META_SEPARATOR}${formatTimestamp(selected.date)}`
+                        : formatUtcChartDate(selected.date, true)}
                     </Text>
                     <div className={'flex items-center justify-between gap-3'}>
                       <Text size={10} weight={'medium'} color={'brand'} opacity={60}>
@@ -268,7 +270,7 @@ export default function NodeCumulativeYieldChart({
               {tickIndexes.map(index => (
                 <span key={index} className={'absolute -translate-x-1/2 whitespace-nowrap'} style={{ left: `${points.length === 1 ? 50 : (index + 0.5) / points.length * 100}%` }}>
                   <Text reset size={10} weight={'medium'} color={'brand'} opacity={50}>
-                    {chartDate(points[index].date, showYear)}
+                    {formatUtcChartDate(points[index].date, showYear)}
                   </Text>
                 </span>
               ))}

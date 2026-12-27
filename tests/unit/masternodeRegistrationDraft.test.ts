@@ -166,4 +166,20 @@ describe('masternodeRegistrationDraft', () => {
     expect(reconciled.platformP2PPort).toBe('36656')
     expect(reconciled.platformHttpPort).toBe('1443')
   })
+
+  it('migrates legacy select-coins persisted draft collateralSource to prepare', () => {
+    const legacyState = createInitialRegisterWizardState('testnet', true)
+    saveRegisterWizardState('wallet-a', {
+      ...legacyState,
+      step: 1,
+      draft: {
+        ...legacyState.draft,
+        collateralSource: 'select-coins' as unknown as typeof legacyState.draft.collateralSource,
+      },
+    })
+
+    const restored = getOrCreateRegisterWizardState('wallet-a', 'testnet')
+    expect(restored.draft.collateralSource).toBe('prepare')
+    expect('selectedFundingOutpoints' in restored.draft).toBe(false)
+  })
 })

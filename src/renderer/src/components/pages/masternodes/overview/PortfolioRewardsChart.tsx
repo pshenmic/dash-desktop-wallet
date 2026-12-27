@@ -221,17 +221,19 @@ export default function PortfolioRewardsChart({
                   const isActive = selectedIndex === index
                   return (
                     <g key={point.key}>
-                      <rect
-                        x={x}
-                        y={y}
-                        width={barWidth}
-                        height={barHeight}
-                        rx={MN_CHART_BAR_RADIUS}
-                        ry={MN_CHART_BAR_RADIUS}
-                        className={isActive
-                          ? 'fill-dash-brand dark:fill-dash-mint transition-opacity duration-150'
-                          : 'fill-dash-brand/60 dark:fill-dash-mint/55 transition-opacity duration-150'}
-                      />
+                      {point.amountDuffs > 0n && (
+                        <rect
+                          x={x}
+                          y={y}
+                          width={barWidth}
+                          height={barHeight}
+                          rx={MN_CHART_BAR_RADIUS}
+                          ry={MN_CHART_BAR_RADIUS}
+                          className={isActive
+                            ? 'fill-dash-brand dark:fill-dash-mint transition-opacity duration-150'
+                            : 'fill-dash-brand/60 dark:fill-dash-mint/55 transition-opacity duration-150'}
+                        />
+                      )}
                       <rect
                         x={index * slotWidth}
                         y={0}

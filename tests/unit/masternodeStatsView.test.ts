@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest'
 import type { MasternodeDto, MasternodeStatsDto } from '@renderer/api/types'
 import { DUFFS_PER_DASH } from '@renderer/constants/balance'
 import { REMOVE_IMPORTED_KEYS_COPY } from '@renderer/constants/masternodeNodes'
-import { MASTERNODE_STATS_OVERVIEW_COPY, MASTERNODE_STATS_PLACEHOLDER } from '@renderer/constants/masternodeStats'
+import {
+  MASTERNODE_STATS_OVERVIEW_COPY,
+  MASTERNODE_STATS_PLACEHOLDER,
+  PORTFOLIO_REWARDS_PERIOD_DAYS,
+  PORTFOLIO_REWARDS_PERIOD_OPTIONS,
+} from '@renderer/constants/masternodeStats'
 import {
   buildActiveNetworkTooltipRows,
   formatActiveNetworkBreakdown,
@@ -252,6 +257,15 @@ describe('masternodeStatsView', () => {
   it('chooses singular or plural remove imported key menu label', () => {
     expect(removeImportedKeysMenuLabel(1)).toBe(REMOVE_IMPORTED_KEYS_COPY.triggerSingle)
     expect(removeImportedKeysMenuLabel(2)).toBe(REMOVE_IMPORTED_KEYS_COPY.triggerPlural)
+  })
+
+  it('exposes 30 days, 60 days, and All portfolio rewards period options', () => {
+    expect(PORTFOLIO_REWARDS_PERIOD_DAYS).toEqual({ '30d': 30, '60d': 60 })
+    expect(PORTFOLIO_REWARDS_PERIOD_OPTIONS).toEqual([
+      { value: '30d', label: '30 days' },
+      { value: '60d', label: '60 days' },
+      { value: 'all', label: 'All' },
+    ])
   })
 
   it('builds structured tooltip rows for active network counts', () => {

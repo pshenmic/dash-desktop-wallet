@@ -45,4 +45,5 @@ export interface PrepareCollateralSectionProps {
   onStartCombineMode: (options?: { skipAutoUnlock?: boolean }) => void
   onAutoSelectCollateral?: () => void
   onPrepared: (outpoint: string, refreshedUtxos: SelectableUtxo[]) => void
+  suppressAutoShortfallAlert?: boolean
 }
