@@ -1,4 +1,8 @@
+import { useState } from "react"
 import { Navigate, Route, Routes, useLocation } from "react-router-dom"
+import TitleBar from "./components/titleBar/TitleBar"
+import AboutModal from "./components/titleBar/AboutModal"
+import { useAppMenuCommands } from "./hooks/useAppMenuCommands"
 import DashboardPage from "./pages/Dashboard"
 import TransactionsPage from "./pages/Transactions"
 import SendPage from "./pages/Send"
@@ -24,72 +28,110 @@ import LogsPage from "./pages/Logs"
 import ConnectionSettingsPage from "./pages/ConnectionSettings"
 import { useAuth } from "./contexts/AuthContext"
 import { useDebugMode } from "./hooks/useDebugMode"
-import { ConnectionModeProvider } from "./contexts/ConnectionModeContext"
+import { ConnectionModeProvider, useConnectionModeContext } from "./contexts/ConnectionModeContext"
+import { useWarmupGate } from "./hooks/useWarmupGate"
+import P2pWarmupScreen from "./components/pages/warmup/P2pWarmupScreen"
 import { LOCK_FADE_MS } from "./constants"
 import { DAO_ROUTE } from "./constants/dao"
 import { DASHPAY_ROUTES } from "./constants/dashPay"
 import { IDENTITIES_ROUTES } from "./constants/identities"
 import { MASTERNODES_ROUTE } from "./constants/masternodes"
 
-function App(): React.JSX.Element {
+function AppContent(): React.JSX.Element {
   const { isAuthenticated, isLockingOut } = useAuth()
+  const connectionMode = useConnectionModeContext()
   const location = useLocation()
   const debugMode = useDebugMode()
+  const warmup = useWarmupGate(location.pathname)
+  const [aboutOpen, setAboutOpen] = useState(false)
 
+  useAppMenuCommands(() => setAboutOpen(true))
+
+  let content: React.JSX.Element
   if (location.pathname === '/create-wallet') {
-    return (
+    content = (
       <Routes>
         <Route path="/create-wallet" element={<CreateWalletWrapper />} />
       </Routes>
     )
-  }
-
-  if (!isAuthenticated) {
-    return (
+  } else if (!isAuthenticated) {
+    content = (
       <Routes>
         <Route path="/" element={<LoginPage />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     )
+  } else if (!connectionMode.ready) {
+    content = <></>
+  } else if (warmup.phase === 'active' && location.pathname === '/connection-settings') {
+    content = (
+      <div
+        className={`h-[var(--app-vh)] overflow-auto pt-12 transition-opacity ease-out ${isLockingOut ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}
+        style={{ transitionDuration: `${LOCK_FADE_MS}ms` }}
+      >
+        <ConnectionSettingsPage />
+      </div>
+    )
+  } else {
+    content = (
+      <>
+        {warmup.shouldMountShellUnderneath && (
+          <div
+            className={`flex transition-opacity ease-out ${isLockingOut ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}
+            style={{ transitionDuration: `${LOCK_FADE_MS}ms` }}
+          >
+            <Sidebar />
+            <Layout>
+              <Routes>
+                <Route path={"/"} element={<DashboardPage />} />
+                <Route path={"/transactions"} element={<TransactionsPage />} />
+                <Route path={"/send"} element={<SendPage />} />
+                <Route path={"/receive"} element={<ReceivePage />} />
+                <Route path={"/shielded"} element={debugMode ? <ShieldedPage /> : <Navigate to={"/"} replace />} />
+                <Route path={"/shield"} element={<Navigate to={"/send?from=platformAddress&to=shielded"} replace />} />
+                <Route path={"/send-private"} element={<Navigate to={"/send?from=shielded&to=shielded"} replace />} />
+                <Route path={"/unshield"} element={<Navigate to={"/send?from=shielded&to=platformAddress"} replace />} />
+                <Route path={"/withdraw-l1"} element={<Navigate to={"/send?from=shielded&to=coreAddress"} replace />} />
+                <Route path={"/addresses"} element={<AddressesPage />} />
+                <Route path={IDENTITIES_ROUTES.root} element={<IdentitiesLayout />}>
+                  <Route index element={<IdentitiesPage />} />
+                  <Route path={IDENTITIES_ROUTES.register} element={<IdentityRegistrationPage />} />
+                  <Route path={IDENTITIES_ROUTES.identity} element={<IdentityDetailPage />} />
+                  <Route path={IDENTITIES_ROUTES.addKeys} element={<IdentityAddKeysPage />} />
+                </Route>
+                <Route path={DASHPAY_ROUTES.root} element={<DashPayPage />} />
+                <Route path={DASHPAY_ROUTES.registerUsername} element={<DashPayRegisterUsernamePage />} />
+                <Route path={DASHPAY_ROUTES.addContact} element={<DashPayAddContactPage />} />
+                <Route path={MASTERNODES_ROUTE} element={<MasternodesPage />} />
+                <Route path={DAO_ROUTE} element={<DaoPage />} />
+                <Route path={"/settings"} element={<SettingsPage />} />
+                <Route path={"/settings/logs"} element={<LogsPage />} />
+                <Route path={"/connection-settings"} element={<ConnectionSettingsPage />} />
+              </Routes>
+            </Layout>
+          </div>
+        )}
+        {warmup.showOverlay && <P2pWarmupScreen gatePhase={warmup.phase} onDismiss={warmup.dismiss} />}
+      </>
+    )
   }
 
   return (
-    <ConnectionModeProvider>
-      <div
-        className={`flex transition-opacity ease-out ${isLockingOut ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}
-        style={{ transitionDuration: `${LOCK_FADE_MS}ms` }}
-      >
-        <Sidebar />
-        <Layout>
-          <Routes>
-            <Route path={"/"} element={<DashboardPage />} />
-            <Route path={"/transactions"} element={<TransactionsPage />} />
-            <Route path={"/send"} element={<SendPage />} />
-            <Route path={"/receive"} element={<ReceivePage />} />
-            <Route path={"/shielded"} element={debugMode ? <ShieldedPage /> : <Navigate to={"/"} replace />} />
-            <Route path={"/shield"} element={<Navigate to={"/send?from=platformAddress&to=shielded"} replace />} />
-            <Route path={"/send-private"} element={<Navigate to={"/send?from=shielded&to=shielded"} replace />} />
-            <Route path={"/unshield"} element={<Navigate to={"/send?from=shielded&to=platformAddress"} replace />} />
-            <Route path={"/withdraw-l1"} element={<Navigate to={"/send?from=shielded&to=coreAddress"} replace />} />
-            <Route path={"/addresses"} element={<AddressesPage />} />
-            <Route path={IDENTITIES_ROUTES.root} element={<IdentitiesLayout />}>
-              <Route index element={<IdentitiesPage />} />
-              <Route path={IDENTITIES_ROUTES.register} element={<IdentityRegistrationPage />} />
-              <Route path={IDENTITIES_ROUTES.identity} element={<IdentityDetailPage />} />
-              <Route path={IDENTITIES_ROUTES.addKeys} element={<IdentityAddKeysPage />} />
-            </Route>
-            <Route path={DASHPAY_ROUTES.root} element={<DashPayPage />} />
-            <Route path={DASHPAY_ROUTES.registerUsername} element={<DashPayRegisterUsernamePage />} />
-            <Route path={DASHPAY_ROUTES.addContact} element={<DashPayAddContactPage />} />
-            <Route path={MASTERNODES_ROUTE} element={<MasternodesPage />} />
-            <Route path={DAO_ROUTE} element={<DaoPage />} />
-            <Route path={"/settings"} element={<SettingsPage />} />
-            <Route path={"/settings/logs"} element={<LogsPage />} />
-            <Route path={"/connection-settings"} element={<ConnectionSettingsPage />} />
-          </Routes>
-        </Layout>
+    <div className="flex flex-col h-dvh overflow-hidden">
+      <TitleBar />
+      <div className="relative flex-1 min-h-0 h-[var(--app-vh)] overflow-y-auto overflow-x-hidden">
+        {content}
       </div>
+      <AboutModal open={aboutOpen} onClose={() => setAboutOpen(false)} />
+    </div>
+  )
+}
+
+function App(): React.JSX.Element {
+  return (
+    <ConnectionModeProvider>
+      <AppContent />
     </ConnectionModeProvider>
   )
 }

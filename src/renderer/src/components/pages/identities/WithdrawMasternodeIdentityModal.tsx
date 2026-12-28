@@ -5,10 +5,17 @@ import { HighlightedIdentifier, InfoCircleIcon, Text } from '@renderer/component
 import SignedActionModal from '@renderer/components/modal/SignedActionModal'
 import RecipientInput from '@renderer/components/pages/transfer/RecipientInput'
 import Alert from '@renderer/components/ui/Alert'
+import AmountUnitSwitch from '@renderer/components/ui/AmountUnitSwitch'
 import CreditsAmount from '@renderer/components/ui/CreditsAmount'
 import RetryButton from '@renderer/components/ui/RetryButton'
 import Spinner from '@renderer/components/ui/Spinner'
 import { FIELD_INVALID } from '@renderer/constants/addressField'
+import {
+  FIAT_CURRENCY_PREFIX_CLASS,
+  SECONDARY_EQUIVALENT_BUTTON_CLASS,
+  switchToCurrencyAria,
+  switchToDashAria,
+} from '@renderer/constants/amountInput'
 import { DASH_UNIT } from '@renderer/constants/balance'
 import { MASTERNODE_WITHDRAWAL_COPY } from '@renderer/constants/identities'
 import {
@@ -23,11 +30,13 @@ import { DestinationKind } from '@renderer/enums/DestinationKind'
 import { ModalSize } from '@renderer/enums/ModalSize'
 import { TransferOperation } from '@renderer/enums/TransferOperation'
 import { useFiat } from '@renderer/hooks/useFiat'
+import { useFiatAmountInput } from '@renderer/hooks/useFiatAmountInput'
 import { refreshMasternodeIdentities } from '@renderer/hooks/useMasternodeIdentities'
 import { useOperationFee } from '@renderer/hooks/useOperationFee'
 import { useWalletAddressOptions } from '@renderer/hooks/useWalletAddressOptions'
 import { refreshBalance } from '@renderer/hooks/useWalletBalance'
 import type { WithdrawMasternodeIdentityModalProps } from '@renderer/types/Identities'
+import { formatCreditsDashWithFiat } from '@renderer/utils/amountInput'
 import { formatApproxFiat } from '@renderer/utils/approxFiat'
 import { creditsToDash, creditsToDuffs, dashToDuffs, davToDash, duffsToCredits } from '@renderer/utils/balance'
 import { platformTransactionUrl } from '@renderer/utils/explorer'
@@ -60,12 +69,19 @@ export default function WithdrawMasternodeIdentityModal({
   const [touchedDestination, setTouchedDestination] = useState(false)
   const [amountText, setAmountText] = useState('')
 
+  const amountInput = useFiatAmountInput({
+    dashValue: amountText,
+    onDashChange: setAmountText,
+  })
+  const { resetDraft } = amountInput
+
   useEffect(() => {
     if (!open) return
+    resetDraft()
     setAmountText('')
     setTouchedDestination(false)
     setToAddress(defaultPayoutAddress ?? '')
-  }, [open, identity.identifier])
+  }, [open, identity.identifier, resetDraft])
 
   useEffect(() => {
     if (!open || touchedDestination || toAddress !== '' || defaultPayoutAddress == null) return
@@ -112,8 +128,9 @@ export default function WithdrawMasternodeIdentityModal({
       feeLoading,
       feeErr,
       network,
+      fiatHint: amountInput.fiatHint,
     }),
-    [toAddress, amountText, identity.balance.amount, feeCredits, feeLoading, feeErr, network],
+    [toAddress, amountText, identity.balance.amount, feeCredits, feeLoading, feeErr, network, amountInput.fiatHint],
   )
 
   const recipientCopy = useMemo(
@@ -140,6 +157,10 @@ export default function WithdrawMasternodeIdentityModal({
   const availableApprox = rateReady
     ? formatApproxFiat(formatFiat(creditsToDuffs(identity.balance.amount)), currency)
     : null
+
+  const swapAriaLabel = amountInput.isFiat
+    ? switchToDashAria()
+    : switchToCurrencyAria(amountInput.currencyCode)
 
   const editContent = (
     <div className={'mt-4 flex flex-col gap-3.5'}>
@@ -205,31 +226,58 @@ export default function WithdrawMasternodeIdentityModal({
               {MASTERNODE_WITHDRAWAL_COPY.amountLabel}
             </Text>
           </label>
-          <button
-            type={'button'}
-            disabled={feeLoading || validation.maxWithdrawableDuffs <= 0n}
-            onClick={() => setAmountText(davToDash(validation.maxWithdrawableDuffs))}
-            className={`${CHIP_ACTION} disabled:cursor-not-allowed disabled:opacity-40`}
-          >
-            {MASTERNODE_WITHDRAWAL_COPY.maxButton}
-          </button>
+          <div className={'flex items-center gap-2'}>
+            {amountInput.canToggle && amountInput.secondaryText != null && (
+              <button
+                type={'button'}
+                onClick={amountInput.onToggleMode}
+                aria-label={swapAriaLabel}
+                title={swapAriaLabel}
+                className={SECONDARY_EQUIVALENT_BUTTON_CLASS}
+              >
+                {amountInput.secondaryText}
+              </button>
+            )}
+            <button
+              type={'button'}
+              disabled={feeLoading || validation.maxWithdrawableDuffs <= 0n}
+              onClick={() => {
+                resetDraft()
+                setAmountText(davToDash(validation.maxWithdrawableDuffs))
+              }}
+              className={`${CHIP_ACTION} disabled:cursor-not-allowed disabled:opacity-40`}
+            >
+              {MASTERNODE_WITHDRAWAL_COPY.maxButton}
+            </button>
+          </div>
         </div>
         <div
           className={`flex items-center justify-between gap-3 ${FIELD_COMPACT} ${validation.amountError != null ? FIELD_INVALID : ''}`}
         >
-          <input
-            id={amountInputId}
-            type={'text'}
-            inputMode={'decimal'}
-            value={amountText}
-            onChange={event => setAmountText(event.target.value)}
-            placeholder={MASTERNODE_WITHDRAWAL_COPY.amountPlaceholder}
-            autoComplete={'off'}
-            className={'h-full w-full min-w-0 bg-transparent text-sm font-medium outline-none dash-text-default tabular-nums placeholder:text-current placeholder:opacity-40'}
+          <div className={'flex min-w-0 flex-1 items-center gap-1.5'}>
+            {amountInput.isFiat && (
+              <span className={`text-sm ${FIAT_CURRENCY_PREFIX_CLASS}`}>
+                {amountInput.currencySymbol}
+              </span>
+            )}
+            <input
+              id={amountInputId}
+              type={'text'}
+              inputMode={'decimal'}
+              value={amountInput.displayValue}
+              onChange={event => amountInput.onInputChange(event.target.value)}
+              placeholder={amountInput.placeholder}
+              autoComplete={'off'}
+              className={'h-full w-full min-w-0 bg-transparent text-sm font-medium outline-none dash-text-default tabular-nums placeholder:text-current placeholder:opacity-40'}
+            />
+          </div>
+          <AmountUnitSwitch
+            mode={amountInput.mode}
+            currencyCode={amountInput.currencyCode}
+            canToggle={amountInput.canToggle}
+            onToggle={amountInput.onToggleMode}
+            size={'sm'}
           />
-          <Text size={12} weight={'bold'} color={'brand'} opacity={50} className={'shrink-0'}>
-            {DASH_UNIT}
-          </Text>
         </div>
 
         <div className={'flex flex-wrap items-center justify-between gap-2 px-0.5'}>
@@ -256,7 +304,7 @@ export default function WithdrawMasternodeIdentityModal({
             )}
           </div>
           <Text size={12} weight={'medium'} color={'brand'} opacity={50} className={'tabular-nums'}>
-            {`${MASTERNODE_WITHDRAWAL_COPY.minimumWithdrawalPrefix} ${creditsToDash(MASTERNODE_MIN_WITHDRAWAL_CREDITS)} ${DASH_UNIT}`}
+            {`${MASTERNODE_WITHDRAWAL_COPY.minimumWithdrawalPrefix} ${formatCreditsDashWithFiat(MASTERNODE_MIN_WITHDRAWAL_CREDITS, amountInput.fiatHint)}`}
           </Text>
         </div>
 

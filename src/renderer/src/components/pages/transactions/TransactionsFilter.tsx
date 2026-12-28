@@ -63,7 +63,7 @@ export default function TransactionsFilter(props: TransactionsFilterProps): Reac
       </button>
 
       {open && (
-        <div className={`absolute right-0 top-[calc(100%+.375rem)] z-30 flex max-h-[65vh] w-60 flex-col gap-2 overflow-y-auto ${POPOVER}`}>
+        <div className={`absolute right-0 top-[calc(100%+.375rem)] z-30 flex max-h-[65vh] w-72 flex-col gap-2 overflow-y-auto ${POPOVER}`}>
           {props.active && (
             <div className={'flex justify-end px-1.5 pt-0.5'}>
               <button
@@ -89,7 +89,7 @@ export default function TransactionsFilter(props: TransactionsFilterProps): Reac
           />
           <FilterSection
             label={filters.type.label}
-            options={transactionTypeOptions(props.transactions, props.filter.source)}
+            options={transactionTypeOptions(props.core, props.platform, props.filter.source)}
             selected={props.filter.type}
             onSelect={(type) => props.onChange({ ...props.filter, type })}
           />

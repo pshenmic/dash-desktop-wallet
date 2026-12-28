@@ -6,6 +6,10 @@ import type {PoolServiceEventMap} from './types/pool'
 // Key width of the height-indexed header records in ChainStore.
 export const HEIGHT_KEY_WIDTH = 12
 
+// Entries fetched per LevelDB iterator call while loading a range. classic-level
+// resolves one promise per next(); nextv returns a whole batch from one crossing.
+export const CHAIN_RANGE_READ_BATCH = 1_000
+
 export const HASH_LEN = 32
 
 export const POW_LIMIT_BITS = 0x1e0fffff

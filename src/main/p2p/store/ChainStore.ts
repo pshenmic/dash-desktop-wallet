@@ -4,7 +4,7 @@ import {Network} from '../../src/types/Network'
 import {displayHexToWire} from '../utils/byteOrder'
 import {ChainTipState, GovernanceSyncState, PersistedHeader, StoredState} from '../types/chainStore'
 import type {ProviderRegistration} from '../types/masternodeList'
-import {HEIGHT_KEY_WIDTH} from '../constants'
+import {CHAIN_RANGE_READ_BATCH, HEIGHT_KEY_WIDTH} from '../constants'
 
 function headerKey(height: number): string {
   return `h:${height.toString().padStart(HEIGHT_KEY_WIDTH, '0')}`
@@ -176,9 +176,13 @@ export class ChainStore {
     let n = 0
     const iter = this.db.iterator({gte: hashKey(from), lte: hashKey(to)})
     try {
-      for await (const [key, value] of iter) {
-        cb(parseInt(key.slice(2), 10), value)
-        n++
+      while (true) {
+        const entries = await iter.nextv(CHAIN_RANGE_READ_BATCH)
+        if (entries.length === 0) break
+        for (const [key, value] of entries) {
+          cb(parseInt(key.slice(2), 10), value)
+          n++
+        }
       }
     } finally {
       await iter.close()
@@ -205,9 +209,13 @@ export class ChainStore {
     let n = 0
     const iter = this.db.iterator({gte: filterHeaderKey(from), lte: filterHeaderKey(to)})
     try {
-      for await (const [key, value] of iter) {
-        cb(parseInt(key.slice(2), 10), value)
-        n++
+      while (true) {
+        const entries = await iter.nextv(CHAIN_RANGE_READ_BATCH)
+        if (entries.length === 0) break
+        for (const [key, value] of entries) {
+          cb(parseInt(key.slice(2), 10), value)
+          n++
+        }
       }
     } finally {
       await iter.close()
@@ -248,9 +256,12 @@ export class ChainStore {
       lte: headerKey(to),
     })
     try {
-      for await (const [key, value] of iter) {
-        const height = parseInt(key.slice(2), 10)
-        out.push({height, raw: value})
+      while (true) {
+        const entries = await iter.nextv(CHAIN_RANGE_READ_BATCH)
+        if (entries.length === 0) break
+        for (const [key, value] of entries) {
+          out.push({height: parseInt(key.slice(2), 10), raw: value})
+        }
       }
     } finally {
       await iter.close()

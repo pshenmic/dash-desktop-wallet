@@ -83,8 +83,10 @@ describe('sharing addresses between pools', () => {
   it('counts only spare addresses toward the reserve', () => {
     const service = withAddresses(POOL_ADDRESS_RESERVE + 30)
     const pool = raw(service)
+    expect(service.knownAddresses).toBe(POOL_ADDRESS_RESERVE + 30)
     for (const addr of pool._addrs.slice(0, 20)) pool._connectedPeers[addr.hash] = {}
     for (const addr of pool._addrs.slice(20, 40)) addr.retryTime = Date.now()
+    expect(service.spareAddresses).toBe(POOL_ADDRESS_RESERVE - 10)
 
     expect(service.takeAddresses()).toHaveLength(0)
   })

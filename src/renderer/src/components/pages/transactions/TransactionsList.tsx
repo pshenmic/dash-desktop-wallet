@@ -42,9 +42,10 @@ export default function TransactionsList({
   const { identities } = useIdentities(status?.selectedWalletId ?? undefined)
   const appliedFilter = useDeferredValue(filter)
   const isFiltering = appliedFilter !== filter
+  const coreTransactions = useMemo(() => groups.flatMap((group) => group.transactions), [groups])
   const transactions = useMemo(
-    () => mergeWalletTransactions(groups.flatMap((group) => group.transactions), platform, identities),
-    [groups, platform, identities],
+    () => mergeWalletTransactions(coreTransactions, platform, identities),
+    [coreTransactions, platform, identities],
   )
   const filtered = useMemo(() => filterTransactions(transactions, appliedFilter), [transactions, appliedFilter])
   const view = useMemo(() => windowWalletHistory(filtered, visibleCount), [filtered, visibleCount])
@@ -95,7 +96,7 @@ export default function TransactionsList({
                 </span>
               </div>
             )}
-            <TransactionsFilter active={activeFilters.length > 0} filter={filter} onChange={onFilterChange} transactions={platform} />
+            <TransactionsFilter active={activeFilters.length > 0} filter={filter} onChange={onFilterChange} core={coreTransactions} platform={platform} />
           </div>
         </div>
         {activeFilters.length > 0 && (

@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { DashLogo } from "dash-ui-kit/react";
 import { Button, Text } from "@renderer/components/dash-ui-kit-extended";
 import P2pSyncAlert from "@renderer/components/ui/P2pSyncAlert";
 import PasswordField from "@renderer/components/ui/PasswordField";
@@ -19,6 +18,7 @@ import { toast } from "@renderer/components/ui/Toast";
 import { useAuth } from "@renderer/contexts/AuthContext";
 import { useConnectionModeContext } from "@renderer/contexts/ConnectionModeContext";
 import { useFiat } from "@renderer/hooks/useFiat";
+import { useFiatAmountInput } from "@renderer/hooks/useFiatAmountInput";
 import { useWalletBalance, refreshBalance } from "@renderer/hooks/useWalletBalance";
 import { refreshTransactions } from "@renderer/hooks/useWalletTransactions";
 import { usePlatformAddresses, refreshPlatformAddresses } from "@renderer/hooks/usePlatformAddresses";
@@ -89,6 +89,7 @@ import type { SendPreviewRequest } from "@renderer/types/SendTransactionPreview"
 import { sendPreviewParams, sendPreviewRequestKey } from "@renderer/utils/sendTransactionPreview";
 import { AUTOMATIC_COIN_CONTROL, COIN_CONTROL_INVALID_MESSAGE } from "@renderer/constants/coinControl";
 import { DASH_UNIT } from "@renderer/constants/balance";
+import { SECONDARY_EQUIVALENT_BUTTON_CLASS, switchToCurrencyAria, switchToDashAria } from "@renderer/constants/amountInput";
 import { PAGE_HEADERS } from "@renderer/constants/pageHeaders";
 import { SEND_MODE_LABEL, SEND_MODE_OPTIONS } from "@renderer/constants/sendMode";
 import {
@@ -111,6 +112,7 @@ import { sourceEndpoint } from "@renderer/utils/txSummaryEndpoints";
 import { sendSummary } from "@renderer/utils/sendSummary";
 import { simpleSendSubmit } from "@renderer/utils/simpleSend";
 import AmountField from "./AmountField";
+import AmountUnitSwitch from "@renderer/components/ui/AmountUnitSwitch";
 import AmountSlider from "./AmountSlider";
 import SendRecipientsEditor from "./SendRecipientsEditor";
 import ChangeAddressField from "./ChangeAddressField";
@@ -452,7 +454,6 @@ function WalletTransferHub(): React.JSX.Element {
     shieldedSource: shieldedSpendSource ?? null,
   })
   useErrorToast(feeErr)
-  const recipientErrors = validateSendRecipients({...recipientValidation, feeCredits})
   const quoteReady = (operation === TransferOperation.CoreSend || destinationValid)
     && !feeLoading && !feeErr && (isCoreOperation ? feeDuffs !== null : feeCredits !== null)
   const feeSourceValid = !subtractFee || (platformSource?.kind === 'inputs' && feeOutputIndex != null)
@@ -485,13 +486,6 @@ function WalletTransferHub(): React.JSX.Element {
     return Math.max(0, Math.min(100, Math.round(Number(amountDuffs) * 100 / Number(sliderMaxAmount))))
   }, [sliderMaxAmount, amountDuffs])
 
-  const handleSliderPercent = (percent: number): void => {
-    const maximum = operation === TransferOperation.CoreSend ? allocationBudgetDuffs : sliderMaxAmount
-    if (maximum === null) return
-    const value = (maximum * BigInt(percent)) / 100n
-    setAmount(davToDash(value))
-  }
-
   const sourceReady = {
     [SourceKind.Core]: true,
     [SourceKind.PlatformAddress]: fundedAddresses.length > 0,
@@ -517,6 +511,17 @@ function WalletTransferHub(): React.JSX.Element {
       if (capped !== amount) setAmount(capped)
     }
   }, [operation, usesRecipientEditor, activeRecipients, amount, allocationBudgetDuffs])
+
+  const amountInputDisabled = operation === TransferOperation.CoreSend && allocationBudgetDuffs == null
+  const amountInput = useFiatAmountInput({
+    dashValue: amount,
+    onDashChange: setAmount,
+    forceDash: operation === TransferOperation.IdentityCreateFromShielded,
+    disabled: amountInputDisabled,
+    maxDuffsCap: operation === TransferOperation.CoreSend ? allocationBudgetDuffs : null,
+  })
+  const activeFiatHint = operation === TransferOperation.IdentityCreateFromShielded ? null : amountInput.fiatHint
+  const recipientErrors = validateSendRecipients({ ...recipientValidation, feeCredits, fiatHint: activeFiatHint })
 
   const selfSend =
     (operation === TransferOperation.AddressFundsTransfer && destinationValid
@@ -582,33 +587,33 @@ function WalletTransferHub(): React.JSX.Element {
     onRetry={() => { if (walletId) invalidateAsyncCache('addresses', walletId) }}
   /> : null
 
-  const amountFiat = rateReady ? formatFiat(amountDuffs) : undefined
+  const applyQuickAmount = (duffs: bigint): void => {
+    amountInput.resetDraft()
+    setAmount(davToDash(duffs))
+  }
 
-  const handleAmount = (e: React.ChangeEvent<HTMLInputElement>): void => {
-    const val = e.target.value.replace(/[^0-9.]/g, '')
-    const parts = val.split('.')
-    if (parts.length > 2) return
-    if (parts[1] && parts[1].length > 8) return
-    setAmount(operation === TransferOperation.CoreSend && allocationBudgetDuffs != null
-      ? capSendAmount(val, allocationBudgetDuffs) : val)
+  const handleSliderPercent = (percent: number): void => {
+    const maximum = operation === TransferOperation.CoreSend ? allocationBudgetDuffs : sliderMaxAmount
+    if (maximum === null) return
+    applyQuickAmount((maximum * BigInt(percent)) / 100n)
   }
 
   const handleMax = (): void => {
     if (operation === TransferOperation.CoreSend) {
-      if (allocationBudgetDuffs !== null) setAmount(davToDash(allocationBudgetDuffs))
+      if (allocationBudgetDuffs !== null) applyQuickAmount(allocationBudgetDuffs)
       return
     }
     if (isCoreOperation) {
-      if (coreMaxDuffs !== null) setAmount(davToDash(coreMaxDuffs))
+      if (coreMaxDuffs !== null) applyQuickAmount(coreMaxDuffs)
       return
     }
     if (maxPerTx !== null) {
-      setAmount(davToDash(creditsToDuffs(maxPerTx > 0n ? maxPerTx : 0n)))
+      applyQuickAmount(creditsToDuffs(maxPerTx > 0n ? maxPerTx : 0n))
       return
     }
     if (availableCredits === null || feeCredits === null) return
     const spendable = availableCredits - feeCredits
-    setAmount(davToDash(creditsToDuffs(spendable > 0n ? spendable : 0n)))
+    applyQuickAmount(creditsToDuffs(spendable > 0n ? spendable : 0n))
   }
 
   const destinationPlaceholder = DESTINATION_PLACEHOLDERS[toKind][network ?? 'testnet']
@@ -626,6 +631,7 @@ function WalletTransferHub(): React.JSX.Element {
     feeCredits: subtractFee ? 0n : feeCredits,
     maxPerTx,
     noteLimit,
+    fiatHint: activeFiatHint,
   })
   const editorRecipientErrors = advancedMulti ? recipientErrors : [{address: destinationError, amount: amountError}]
 
@@ -652,6 +658,7 @@ function WalletTransferHub(): React.JSX.Element {
 
   const resetForm = (): void => {
     clearPassword()
+    amountInput.resetDraft()
     setCoinControlOpen(false)
     setRecipientsOpen(false)
     setPreviewOpen(false)
@@ -921,6 +928,24 @@ function WalletTransferHub(): React.JSX.Element {
       </Text>
     </div>
   )
+  const amountSecondaryEquivalent = rateReady
+    ? (amountInput.canToggle ? (
+      <button
+        type="button"
+        onClick={amountInput.onToggleMode}
+        disabled={amountInputDisabled}
+        aria-label={amountInput.isFiat ? switchToDashAria() : switchToCurrencyAria(amountInput.currencyCode)}
+        className={SECONDARY_EQUIVALENT_BUTTON_CLASS}
+      >
+        {amountInput.secondaryText ?? amountInput.emptySecondaryText}
+      </button>
+    ) : amountInput.secondaryText ? (
+      <Text size={12} weight={"medium"} color={"blue-mint"} className={"tabular-nums"}>
+        {amountInput.secondaryText}
+      </Text>
+    ) : undefined)
+    : undefined
+
   const amountStep = (
     <div className="flex flex-col gap-3">
       {withdrawalNotice}
@@ -932,25 +957,39 @@ function WalletTransferHub(): React.JSX.Element {
         />
       )}
       <AmountField
-        value={amount}
-        onChange={handleAmount}
+        prefix={amountInput.isFiat ? amountInput.currencySymbol : undefined}
+        value={amountInput.displayValue}
+        placeholder={amountInput.placeholder}
+        onChange={e => amountInput.onInputChange(e.target.value)}
         onMax={handleMax}
-        disabled={operation === TransferOperation.CoreSend && allocationBudgetDuffs == null}
-        caption={amountFiat && <Text size={12} weight={"medium"} color={"blue-mint"} className={"tabular-nums"}>{formatApproxFiat(amountFiat)}</Text>}
-        unit={<DashLogo size={20} />}
+        disabled={amountInputDisabled}
+        unit={
+          <AmountUnitSwitch
+            mode={amountInput.mode}
+            currencyCode={amountInput.currencyCode}
+            canToggle={amountInput.canToggle}
+            onToggle={amountInput.onToggleMode}
+            disabled={amountInputDisabled}
+          />
+        }
+        secondaryEquivalent={amountSecondaryEquivalent}
       />
       {operation !== TransferOperation.IdentityCreateFromShielded && (
         <AmountSlider
           compact
           percent={sliderPercent}
           onPercentChange={handleSliderPercent}
-          disabled={sliderMaxAmount === null || sliderMaxAmount === 0n || (operation === TransferOperation.CoreSend && allocationBudgetDuffs == null)}
+          disabled={sliderMaxAmount === null || sliderMaxAmount === 0n || amountInputDisabled}
         />
       )}
       <div className="flex flex-col gap-2 rounded-2xl dash-block-3 px-4 py-3">
         <div className={"flex min-h-5 items-center justify-between gap-3"}>
           {sourceBalanceDisplay}
-          {amountFiat && <Text size={12} weight={"medium"} color={"blue-mint"} className={"tabular-nums"}>{formatApproxFiat(amountFiat)}</Text>}
+          {rateReady && totalSourceBalanceDuffs != null && (
+            <Text size={12} weight={"medium"} color={"blue-mint"} className={"tabular-nums"}>
+              {formatApproxFiat(formatFiat(totalSourceBalanceDuffs))}
+            </Text>
+          )}
         </div>
         <div className={"flex min-h-5 items-center justify-between gap-3"}>
           <Text size={12} weight={"medium"} color={"brand"} opacity={50}>{isCoreOperation ? 'Network fee' : 'Reserved for fee'}</Text>
@@ -1215,7 +1254,7 @@ function WalletTransferHub(): React.JSX.Element {
   }
 
   return (
-    <div className={"relative flex flex-col h-[calc(100dvh-8rem)] pb-4"} inert={confirmOpen || verifying || notesUnlockOpen || resumeOpen || dismissConfirmOpen}>
+    <div className={"relative flex flex-col h-[calc(var(--app-vh)-8rem)] pb-4"} inert={confirmOpen || verifying || notesUnlockOpen || resumeOpen || dismissConfirmOpen}>
       {previewOpen && review && <SendTransactionPreview
         data={preview.data}
         loading={preview.loading}
@@ -1249,6 +1288,7 @@ function WalletTransferHub(): React.JSX.Element {
             ownOptionsError={ownRecipientsError}
             onRetryOwnOptions={retryOwnRecipients}
             addressLabels={walletLabels}
+            fiatHint={activeFiatHint}
             headerAction={customChangeControl}
             beforeRecipients={withdrawalNotice || customChangeField ? <div className="flex flex-col gap-3">{withdrawalNotice}{customChangeField}</div> : undefined}
             onChange={recipients => updateAdvancedRoute({recipients})}

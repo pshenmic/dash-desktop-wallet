@@ -8,6 +8,7 @@ import type {Peer} from 'dash-core-p2p'
 // in place as peers connect and drop.
 export class PeerRotation {
   private readonly silent: Set<Peer>
+  private cursor = 0
 
   constructor(private readonly source: () => Iterable<Peer>, sharedSilent?: Set<Peer>) {
     this.silent = sharedSilent ?? new Set()
@@ -40,6 +41,20 @@ export class PeerRotation {
   // dispatching to everything available.
   pick(limit: number, tried?: Set<Peer>): Peer[] {
     return this.candidates(tried).slice(0, limit)
+  }
+
+  // Capped pick that advances one place per call, so consecutive batches spread
+  // over the pool instead of stacking on the same first peers.
+  pickDistributed(limit: number, tried?: Set<Peer>): Peer[] {
+    const candidates = this.candidates(tried)
+    if (candidates.length === 0 || limit <= 0) return []
+    const start = this.cursor % candidates.length
+    this.cursor++
+    const picked: Peer[] = []
+    for (let i = 0; i < limit && i < candidates.length; i++) {
+      picked.push(candidates[(start + i) % candidates.length]!)
+    }
+    return picked
   }
 
   first(exclude: Set<Peer>): Peer | undefined {

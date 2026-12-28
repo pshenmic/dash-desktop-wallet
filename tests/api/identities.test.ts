@@ -237,6 +237,23 @@ describe('listing identities', () => {
     expect(request.mock.calls.filter(([kind]) => kind === 'dashPayContactRequests')).toHaveLength(1)
   })
 
+  it('shares one contact-request refresh between concurrent discovery calls', async () => {
+    let release!: () => void
+    const gate = new Promise<void>(resolve => { release = resolve })
+    request.mockImplementation(async (kind: string, ...rest: [string, never]) => {
+      if (kind === 'dashPayContactRequests') await gate
+      return answer(kind, ...rest)
+    })
+
+    const first = identities.refreshDashPayRequests(walletId)
+    const second = identities.refreshDashPayRequests(walletId)
+    expect(second).toBe(first)
+    release()
+    await Promise.all([first, second])
+
+    expect(request.mock.calls.filter(([kind]) => kind === 'dashPayContactRequests')).toHaveLength(1)
+  })
+
   it('updates nothing for an empty or oversized update, a key listed twice, an identity outside the wallet or a wrong password', async () => {
     const key: IdentityKeyRequest = {purpose: 'AUTHENTICATION', securityLevel: 'HIGH', contractBounds: null}
     const update = (add: IdentityKeyRequest[], disable: number[] = []) => ({add, disable})

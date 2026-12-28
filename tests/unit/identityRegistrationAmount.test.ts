@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { AssetLockFundingPhase } from '../../src/renderer/src/enums/AssetLockFundingPhase'
+import { formatFiatLimitHint } from '../../src/renderer/src/utils/amountInput'
 import {
   identityRegistrationAmountError,
   isUnfinishedAssetLockFunding,
@@ -37,6 +38,16 @@ describe('identityRegistrationAmountError', () => {
   // ceiling nobody has drawn yet.
   it('holds its verdict while the amount is unpriced', () => {
     expect(identityRegistrationAmountError('1', 100_000_000n, null)).toBeNull()
+  })
+
+  it('appends fiat hints to min and max errors when fiatHint is provided and matches 3-arg calls when null', () => {
+    const hint = (duffs: bigint): string => formatFiatLimitHint(duffs, 25, 'usd')
+    expect(identityRegistrationAmountError('0.09999999', 9_999_999n, MAX, null))
+      .toBe('Minimum identity funding is 0.1 Dash.')
+    expect(identityRegistrationAmountError('0.09999999', 9_999_999n, MAX, hint))
+      .toBe('Minimum identity funding is 0.1 Dash (~ $2.50).')
+    expect(identityRegistrationAmountError('1', 100_000_000n, MAX, hint))
+      .toBe('Max available is 0.9999 Dash (~ $25.00) after fees.')
   })
 })
 

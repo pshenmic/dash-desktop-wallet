@@ -36,9 +36,14 @@ they exist:
 | `bulkPool` (relay=false) | headers, cfilters, blocks | `p2p` only |
 | Dashscan REST + SSE | broadcast, the sent tx's islock, lock status, pending/UTXO, masternode list | `rpc`, no p2p process |
 
-`startLockListen(network, walletId)` is called from `WalletBackend` at boot and
-`WalletService` on wallet select; it starts the p2p lock pool or the Dashscan
-polls by mode. `startSync` is a no-op in `rpc`.
+`startLockListen(network)` is called from `WalletBackend` at boot to warm only
+the network lock pool, without a wallet id or watch addresses. Every
+wallet-scoped task — `startLockListen(network, walletId)` with the watch set,
+DashPay/address discovery, prevout/masternode/governance refresh, platform
+history and shielded note prefetch — waits for the first authenticated wallet
+selection, which starts the selected-wallet session. `WalletService` also
+calls `startLockListen` on later wallet selects. `startSync` is a no-op in
+`rpc`.
 
 - **Locally-signed transactions** go over the p2p lock pool, or to
   `POST /transaction/broadcast` in rpc. The rpc client subscribes to

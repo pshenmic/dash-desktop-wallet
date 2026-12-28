@@ -151,4 +151,39 @@ describe('amountErrorFor', () => {
   it('prefers the minimum over the balance complaint', () => {
     expect(amountErrorFor(params({amountCredits: 1n, availableCredits: 0n}))).toBe('Minimum is 0.000005 Dash.')
   })
+
+  it('appends fiatHint equivalents to limit and fee errors when provided', () => {
+    const fiatHint = (duffs: bigint) => `~ $${(Number(duffs) / 1e8 * 30).toFixed(2)}`
+    expect(amountErrorFor(params({
+      isCoreOperation: true,
+      amount: '1',
+      amountDuffs: 100_000_000n,
+      coreMaxDuffs: 99_990_000n,
+      amountCredits: 0n,
+      fiatHint,
+    }))).toBe('Max sendable is 0.9999 Dash (~ $30.00) after fees.')
+    expect(amountErrorFor(params({
+      isCoreOperation: true,
+      operation: TransferOperation.IdentityTopUpL1,
+      amount: '0.0005',
+      amountDuffs: 50_000n,
+      coreMaxDuffs: 99_990_000n,
+      amountCredits: 0n,
+      feeCredits: 50_500_000n,
+      fiatHint,
+    }))).toBe('Amount must exceed the 0.000505 Dash (~ $0.02) Platform fee taken out of it.')
+    expect(amountErrorFor(params({amountCredits: 499_999n, fiatHint}))).toBe('Minimum is 0.000005 Dash (~ $0.00).')
+    expect(amountErrorFor(params({
+      amountCredits: 900_000_000n,
+      feeCredits: 100_000n,
+      availableCredits: 900_000_000n,
+      fiatHint,
+    }))).toBe('Amount plus the 0.000001 Dash (~ $0.00) fee exceeds this balance.')
+    expect(amountErrorFor(params({
+      amountCredits: 800_000_000n,
+      maxPerTx: 700_000_000n,
+      noteLimit: 6,
+      fiatHint,
+    }))).toBe('Max per transaction right now is 0.007 Dash (~ $0.21) (network fee + 6-note limit).')
+  })
 })

@@ -116,10 +116,10 @@ export class HeaderSyncWorker extends Worker {
   }
 
   start = async (): Promise<void> => {
-    await this.window.load(this.chainStore, this.chainTipHash)
-    await this.difficulty.load(
-      this.chainStore, this.chainTipHeight, DIFFICULTY_SEED[this.network],
-    )
+    await Promise.all([
+      this.window.load(this.chainStore, this.chainTipHash),
+      this.difficulty.load(this.chainStore, this.chainTipHeight, DIFFICULTY_SEED[this.network]),
+    ])
     // Before any peer is asked: the branch we resume on may be one a ChainLock
     // has already settled against.
     await this.verifyPendingLock()
