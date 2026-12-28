@@ -8,15 +8,14 @@ import {WalletDAO} from '../../database/WalletDAO'
 import {WalletProvider} from '../../providers/WalletProvider'
 import {WalletProviderFactory} from '../../providers/WalletProviderFactory'
 import {Address} from '../../types/Address'
-import {AddressUsage} from '../../types/AddressDiscovery'
+import {AddressUsage, CoreDiscoveryBatch} from '../../types/AddressDiscovery'
 import {AddressDeriver, DerivedAddress, UsageOracle, AddressWindowStore} from '../../types/AddressWindow'
-import {CORE_ADDRESS_WINDOW, DASHPAY_ADDRESS_WINDOW, DASHPAY_RESCAN_MARGIN_BLOCKS, DASHPAY_WATCH_INDEX, DISCOVERY_INTERVAL_MS, HD_VERSIONS} from '../../constants/addresses'
+import {CORE_ADDRESS_WINDOW, DASHPAY_ADDRESS_WINDOW, DASHPAY_RESCAN_MARGIN_BLOCKS, DASHPAY_WATCH_INDEX, HD_VERSIONS} from '../../constants/addresses'
 import {coreAddressDeriver} from '../../utils/addressDiscovery'
 import {dashPayAddressDeriver, deriveDashPayContactKey} from '../../utils/dashPayKeys'
 import {DashPayAddress, DashPayDirection} from '../../types/DashPay'
 import {Wallet} from '../../types/Wallet'
 import {runAddressWindow} from '../../utils/addressWindow'
-import {WalletSyncService} from './WalletSyncService'
 import {Logger} from '../../utils/logger'
 
 const log = new Logger('discovery')
@@ -27,10 +26,7 @@ export class CoreDiscoveryService {
   private identityDAO: IdentityDAO
   private dashPayCache: DashPayCache
   private transactionDAO: TransactionDAO
-  private walletSyncService: WalletSyncService
   private providers: WalletProviderFactory
-  private discoveryInflight = new Map<string, Promise<void>>()
-  private lastXpubScanAt = new Map<string, number>()
   // Wallets whose initial scan + gap-limit discovery has converged this process.
   // Avoids re-issuing the (idempotent) latch write on every discovery tick.
   private scanCompleteLatched = new Set<string>()
@@ -41,7 +37,6 @@ export class CoreDiscoveryService {
     identityDAO: IdentityDAO,
     dashPayCache: DashPayCache,
     transactionDAO: TransactionDAO,
-    walletSyncService: WalletSyncService,
     providers: WalletProviderFactory,
   ) {
     this.walletDAO = walletDAO
@@ -49,42 +44,10 @@ export class CoreDiscoveryService {
     this.identityDAO = identityDAO
     this.dashPayCache = dashPayCache
     this.transactionDAO = transactionDAO
-    this.walletSyncService = walletSyncService
     this.providers = providers
   }
 
-  discoverCoreAddresses(walletId: string): Promise<void> {
-    const existing = this.discoveryInflight.get(walletId)
-    if (existing) return existing
-    const run = this.runCoreDiscovery(walletId).finally(() => this.discoveryInflight.delete(walletId))
-    this.discoveryInflight.set(walletId, run)
-    return run
-  }
-
-  // A run in flight picked its provider when it started, so it is still asking
-  // the old connection mode which addresses are used. Queue a fresh pass behind
-  // it instead of joining it.
-  rediscoverCoreAddresses(walletId: string): Promise<void> {
-    const existing = this.discoveryInflight.get(walletId)
-    if (existing == null) return this.discoverCoreAddresses(walletId)
-    return existing.catch(() => {}).then(() => this.discoverCoreAddresses(walletId))
-  }
-
-  async ensureXpubAddressWindow(walletId: string): Promise<void> {
-    const lastScan = this.lastXpubScanAt.get(walletId)
-    if (lastScan != null && Date.now() - lastScan < DISCOVERY_INTERVAL_MS) return
-
-    const existing = this.discoveryInflight.get(walletId)
-    if (existing != null) {
-      await existing
-      const completedScan = this.lastXpubScanAt.get(walletId)
-      if (completedScan != null && Date.now() - completedScan < DISCOVERY_INTERVAL_MS) return
-    }
-
-    await this.rediscoverCoreAddresses(walletId)
-  }
-
-  private async runCoreDiscovery(walletId: string): Promise<void> {
+  async *scan(walletId: string): AsyncGenerator<CoreDiscoveryBatch> {
     const wallet = await this.walletDAO.getWalletById(walletId)
     if (wallet == null || wallet.coreXpub == null) return
 
@@ -112,27 +75,17 @@ export class CoreDiscoveryService {
       )
     }
 
-    added.push(...await this.discoverDashPayAddresses(wallet, provider))
+    yield* this.discoverDashPayAddresses(wallet, provider, added)
+    yield {addresses: added, scannedXpub: usage != null}
+  }
 
-    if (added.length > 0) {
-      await this.walletSyncService.addWatchAddresses(walletId, added)
-    } else if (this.walletSyncService.isSyncedFor(walletId) && !this.scanCompleteLatched.has(walletId)) {
-      // Latching convergence lets later frontier-derived addresses skip the
-      // historical rewind (see addWatchAddresses). The gate is "discovery added
-      // nothing", not merely "reached the tip": gap batches still being found must
-      // keep triggering the rewind that finds their history.
-      //
-      // The scan tip is chainTip - SCAN_TIP_DEPTH, so a used address hiding in the
-      // last blocks can latch convergence and later derive an index whose deep
-      // history is skipped.
-      this.scanCompleteLatched.add(walletId)
-      await this.transactionDAO.markInitialScanComplete(walletId).catch(err => {
-        this.scanCompleteLatched.delete(walletId)
-        log.error('markInitialScanComplete failed:', err)
-      })
-    }
-
-    if (usage != null) this.lastXpubScanAt.set(walletId, Date.now())
+  async markInitialScanComplete(walletId: string): Promise<void> {
+    if (this.scanCompleteLatched.has(walletId)) return
+    this.scanCompleteLatched.add(walletId)
+    await this.transactionDAO.markInitialScanComplete(walletId).catch(err => {
+      this.scanCompleteLatched.delete(walletId)
+      log.error('markInitialScanComplete failed:', err)
+    })
   }
 
   // The next address of a contact's chain, marked used before any transaction
@@ -155,12 +108,11 @@ export class CoreDiscoveryService {
 
   // Both DIP-15 chains of each friendship: ours for every request we sent, watched;
   // theirs once their newest request's key is decrypted, holding what we paid.
-  private async discoverDashPayAddresses(wallet: Wallet, provider: WalletProvider): Promise<Address[]> {
+  private async *discoverDashPayAddresses(wallet: Wallet, provider: WalletProvider, added: Address[]): AsyncGenerator<CoreDiscoveryBatch> {
     const ours = new Set((await this.identityDAO.getIdentitiesByWalletId(wallet.walletId)).map(identity => identity.identifier))
     const cache = this.dashPayCache.wallet(wallet.walletId)
     const requests = cache.requests ?? []
 
-    const added: Address[] = []
     if (wallet.dashPayXpub != null) {
       const account = HDKey.fromExtendedKey(wallet.dashPayXpub, HD_VERSIONS[wallet.network])
       const sent = new Map(requests.filter(request => ours.has(request.ownerId)).map(request => [`${request.ownerId}:${request.toUserId}`, request]))
@@ -175,7 +127,9 @@ export class CoreDiscoveryService {
         if (isNewChain) {
           const cursor = await this.transactionDAO.getCursor(wallet.walletId)
           const fromHeight = cursor == null ? coreHeightCreatedAt : Math.max(coreHeightCreatedAt, cursor - DASHPAY_RESCAN_MARGIN_BLOCKS)
-          await this.walletSyncService.addWatchAddresses(wallet.walletId, rows, {fromHeight})
+          // The cache already contains index zero. A later contact can fail,
+          // so hand this chain to sync before deriving the next one.
+          yield {addresses: rows, fromHeight}
         } else {
           added.push(...rows)
         }
@@ -190,7 +144,6 @@ export class CoreDiscoveryService {
       await this.dropRekeyedChain(wallet.walletId, identifier, contactId, deriver)
       await this.dashPayWindow(wallet, provider, identifier, contactId, 'external', deriver)
     }
-    return added
   }
 
   // A contact who re-keys sends a new request; their stored chain then pays a

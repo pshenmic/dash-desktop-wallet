@@ -8,18 +8,22 @@ describe('selectWallet session startup', () => {
       setSelectedWallet: vi.fn().mockImplementation(async () => {
         order.push('select')
       }),
+      getWalletById: vi.fn().mockResolvedValue({network: 'testnet'}),
     }
     const discovery = {
       discoverCoreAddresses: vi.fn().mockImplementation(async () => {
         order.push('discover')
       }),
     }
+    const walletSyncService = {startLockListen: vi.fn().mockResolvedValue(undefined)}
     const startWalletSession = vi.fn().mockImplementation(() => {
       order.push('session')
       return true
     })
     const masternodes = {rediscover: vi.fn().mockResolvedValue(undefined)}
-    const handler = new SelectWallet(walletService as never, discovery as never, masternodes as never, startWalletSession)
+    const handler = new SelectWallet(
+      walletService as never, discovery as never, masternodes as never, walletSyncService as never, startWalletSession,
+    )
 
     await handler.handle(null as never, 'wallet-1')
 
@@ -29,10 +33,16 @@ describe('selectWallet session startup', () => {
   })
 
   it('discovers the newly selected wallet when the session is already running', async () => {
-    const walletService = {setSelectedWallet: vi.fn().mockResolvedValue(undefined)}
+    const walletService = {
+      setSelectedWallet: vi.fn().mockResolvedValue(undefined),
+      getWalletById: vi.fn().mockResolvedValue({network: 'testnet'}),
+    }
     const discovery = {discoverCoreAddresses: vi.fn().mockResolvedValue(undefined)}
     const masternodes = {rediscover: vi.fn().mockResolvedValue(undefined)}
-    const handler = new SelectWallet(walletService as never, discovery as never, masternodes as never, () => false)
+    const walletSyncService = {startLockListen: vi.fn().mockResolvedValue(undefined)}
+    const handler = new SelectWallet(
+      walletService as never, discovery as never, masternodes as never, walletSyncService as never, () => false,
+    )
 
     await handler.handle(null as never, 'wallet-2')
 

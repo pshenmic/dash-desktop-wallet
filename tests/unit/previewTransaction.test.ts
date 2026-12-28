@@ -4,12 +4,11 @@ import {FeeService} from '../../src/main/src/services/wallet/FeeService'
 import {PreviewTransactionHandler} from '../../src/main/src/api/wallet/previewTransaction'
 import {WalletService} from '../../src/main/src/services/wallet/WalletService'
 import {ShieldedService} from '../../src/main/src/services/platform/ShieldedService'
-import {CoreTransactionService} from '../../src/main/src/services/core/CoreTransactionService'
+import {EstimateFeeHandler} from '../../src/main/src/api/wallet/estimateFee'
 import {PlatformAddressService} from '../../src/main/src/services/platform/PlatformAddressService'
 import {PlatformWorkerService} from '../../src/main/src/services/platform/PlatformWorkerService'
 import {WalletProviderFactory} from '../../src/main/src/providers/WalletProviderFactory'
 import {AddressDAO} from '../../src/main/src/database/AddressDAO'
-import {WalletDAO} from '../../src/main/src/database/WalletDAO'
 import {Preferences} from '../../src/main/src/preferences'
 import {UTXO} from '../../src/main/src/types/UTXO'
 import {PlatformSourceCandidate} from '../../src/main/src/types/PlatformTransfer'
@@ -92,23 +91,22 @@ function service(options: {utxos?: UTXO[]; candidates?: PlatformSourceCandidate[
     spendableUtxos: async () => options.utxos ?? [],
   }
 
-  const coreTransactionService = new CoreTransactionService()
-  const svc = new FeeService(
-    walletDAO as unknown as WalletDAO,
+  const fee = new FeeService(
     addressDAO as unknown as AddressDAO,
-    {loadCandidates: async () => options.candidates ?? []} as unknown as PlatformAddressService,
     {request} as unknown as PlatformWorkerService,
-    {planSpend} as unknown as ShieldedService,
-    coreTransactionService,
     providers as unknown as WalletProviderFactory,
     Preferences.default(),
   )
 
-  const handler = new PreviewTransactionHandler(
-    svc,
-    {getWalletById: walletDAO.getWalletById} as unknown as WalletService,
-    coreTransactionService,
-  )
+  const wallets = walletDAO as unknown as WalletService
+  const shielded = {planSpend} as unknown as ShieldedService
+  const addresses = {loadCandidates: async () => options.candidates ?? []} as unknown as PlatformAddressService
+  const handler = new PreviewTransactionHandler(fee, wallets, shielded, addresses)
+  const estimate = new EstimateFeeHandler(fee, wallets, shielded, addresses)
+  const svc = {
+    previewTransaction: handler.handle.bind(handler, null as never),
+    estimateFee: estimate.handle.bind(estimate, null as never),
+  }
 
   return {svc, handler, request, planSpend, ensureReady}
 }
@@ -590,7 +588,7 @@ describe('ShieldedService.planSpend', () => {
     const request = vi.fn(async () => ({feeCredits: curve}))
     const svc = new ShieldedService(
       walletDAO as never, null as never, null as never, null as never, null as never,
-      {request} as never, null as never, {recordShieldedSend: async () => undefined} as never, Preferences.default(),
+      {request} as never, Preferences.default(),
     )
     // Written by the sync path only; a plan reads whatever it last held.
     ;(svc as unknown as {syncStates: Map<string, ShieldedSyncState>}).syncStates.set(WALLET, {

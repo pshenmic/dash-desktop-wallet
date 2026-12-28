@@ -1,4 +1,3 @@
-import { CoreSpendSource } from '../../types/CoinSelection'
 import { Network } from '../../types/Network'
 import { WalletDAO } from '../../database/WalletDAO'
 import { IdentityDAO } from '../../database/IdentityDAO'
@@ -6,16 +5,14 @@ import { ShieldedNoteDAO } from '../../database/ShieldedNoteDAO'
 import { PersistNote } from '../../types/ShieldedNote'
 import { ShieldedPoolDAO } from '../../database/ShieldedPoolDAO'
 import { ShieldedAddressDAO } from '../../database/ShieldedAddressDAO'
-import { AssetLockFundingState } from '../../types/AssetLockFunding'
-import {AssetLockService} from './AssetLockService'
-import {PlatformHistoryService} from './PlatformHistoryService'
 import {SHIELDED_TRANSITION_TYPES} from '../../constants/platformExplorer'
+import {ShieldedSend} from '../../types/PlatformTransaction'
 import { unlockWallet, withUnlockedWallet, zeroSeed } from '../../utils/walletSeed'
 import { UnlockedWallet } from '../../types/UnlockedWallet'
-import { Wallet } from '../../types/Wallet'
 import {SHIELDED_ADDRESS_WINDOW} from '../../constants/addresses'
 import {CREDITS_PER_DUFF, MAX_SPEND_NOTES, SHIELDED_NOTES_FETCH_BATCH} from '../../constants/credits'
-import { findNextIdentityIndex, identityPath } from '../../utils/identityKeys'
+import { identityPath } from '../../utils/identityKeys'
+import { findNextIdentityIndex } from '../../protocol/identityScan'
 import {coreFeePerByte} from '../../utils/coreFeeRate'
 import {platformAccountXpub, platformAddressDeriver} from '../../utils/platformAddress'
 import {shieldedAddressDeriver} from '../../utils/shieldedAddress'
@@ -29,9 +26,8 @@ import {
   ShieldedNoteInfo,
   ShieldedPoolInfo,
   ShieldedNotesInfo,
-  ShieldedSpendPhase,
   ShieldedSpendPlan,
-  ShieldedSpendState,
+  ShieldedSpendRequest,
   ShieldedStatus,
   ShieldedSyncPhase,
   ShieldedSyncState,
@@ -40,7 +36,6 @@ import {OperationFee} from '../../types/Fee'
 import {
   NoteSelectionResult,
   SelectableNote,
-  ShieldedRecipient,
   ShieldedSpendSource,
   SpendFeeForCount,
 } from '../../types/ShieldedNoteSelection'
@@ -52,12 +47,11 @@ import {
 } from '../../utils/shieldedNoteSelection'
 import {requireWallet} from '../../utils/requireWallet'
 import {
-  EncryptedNotePayload,
   PlatformPayload,
   PlatformPhase,
   PoolSpendOperation,
 } from '../../../platform/types/messages'
-import {AssetLockFundingRow, AcquiredAssetLock} from '../../types/AssetLock'
+import {AssetLockFundingRow, FundingContext, FundingRequest, FundingTransition} from '../../types/AssetLock'
 import {Logger} from '../../utils/logger'
 
 const log = new Logger('shielded')
@@ -70,19 +64,6 @@ function syncPhase(phase: PlatformPhase): ShieldedSyncPhase | null {
   return phase === 'recovering' ? 'recovering' : null
 }
 
-function spendPhase(phase: PlatformPhase): ShieldedSpendPhase | null {
-  switch (phase) {
-    case 'proving': return 'proving'
-    case 'broadcasting':
-    case 'awaitingResult': return 'broadcasting'
-    default: return null
-  }
-}
-
-
-// Wallet-domain layer over the platform worker's shielded operations: owns
-// unlocking, display-address derivation, per-wallet sync/spend state and the
-// note DAOs. Anything CPU- or network-bound is a PlatformWorkerService request.
 export class ShieldedService {
   private walletDAO: WalletDAO
   private identityDAO: IdentityDAO
@@ -90,30 +71,25 @@ export class ShieldedService {
   private shieldedPoolDAO: ShieldedPoolDAO
   private shieldedAddressDAO: ShieldedAddressDAO
   private platform: PlatformWorkerService
-  private assetLock: AssetLockService
   private preferences: Preferences
-  private history: PlatformHistoryService
   private notesSynced?: (walletId: string) => void
   private syncStates = new Map<string, ShieldedSyncState>()
-  private spendStates = new Map<string, ShieldedSpendState>()
   private addresses = new Map<string, string[]>()
   private noteFetches = new Map<Network, Promise<void>>()
   private feeCurves = new Map<string, bigint[]>()
   private addQueue = new Map<string, Promise<unknown>>()
 
-  constructor(walletDAO: WalletDAO, identityDAO: IdentityDAO, shieldedNoteDAO: ShieldedNoteDAO, shieldedPoolDAO: ShieldedPoolDAO, shieldedAddressDAO: ShieldedAddressDAO, platform: PlatformWorkerService, assetLock: AssetLockService, history: PlatformHistoryService, preferences: Preferences) {
+  constructor(walletDAO: WalletDAO, identityDAO: IdentityDAO, shieldedNoteDAO: ShieldedNoteDAO, shieldedPoolDAO: ShieldedPoolDAO, shieldedAddressDAO: ShieldedAddressDAO, platform: PlatformWorkerService, preferences: Preferences) {
     this.walletDAO = walletDAO
     this.identityDAO = identityDAO
     this.shieldedNoteDAO = shieldedNoteDAO
     this.shieldedPoolDAO = shieldedPoolDAO
     this.shieldedAddressDAO = shieldedAddressDAO
     this.platform = platform
-    this.assetLock = assetLock
-    this.history = history
     this.preferences = preferences
   }
 
-  private async persistCreatedIdentity(context: {walletId: string; identityIndex: number; network: Network}, identifier: string): Promise<void> {
+  async persistCreatedIdentity(context: {walletId: string; identityIndex: number; network: Network}, identifier: string): Promise<void> {
     const existing = await this.identityDAO.getByIdentifier(context.walletId, identifier)
     if (existing != null) return
     await this.identityDAO.insertIdentity({
@@ -320,25 +296,25 @@ export class ShieldedService {
 
   // Short of the gas and of any change note until a sync reads what the
   // transition did: the row is there the moment the send is.
-  private async recordSpend(
+  async buildSpendRecord(
     walletId: string,
     hash: string,
     payload: SpendPayload,
     spentIndexes: number[],
     identityId: string | null,
-  ): Promise<void> {
+  ): Promise<ShieldedSend | null> {
     const notes = await this.shieldedNoteDAO.getOwnedNotes(walletId)
     const spent = notes.filter(note => spentIndexes.includes(note.index))
     // One address funds a spend in all but the widest selections, and the note
     // side replaces these rows rather than adding to them.
     const from = spent[0]?.address
-    if (from == null) return
+    if (from == null) return null
 
     const paid = payload.recipients[0]
       ?? (identityId == null ? null : {address: identityId, amountCredits: payload.amountCredits})
     const ours = paid != null && await this.ownsShieldedAddress(walletId, paid.address)
 
-    await this.history.recordShieldedSend(walletId, {
+    return {
       hash,
       type: SHIELDED_TRANSITION_TYPES[payload.kind],
       sides: [
@@ -348,19 +324,19 @@ export class ShieldedService {
         ...(ours ? [{address: paid.address, credits: paid.amountCredits}] : []),
       ],
       paid: ours || paid == null ? null : {source: paid.address, amount: paid.amountCredits},
-    }).catch(e => log.error('failed to record a sent shielded transition', e))
+    }
   }
 
   // Shielding to anybody else's address is a payment out, so only the address
   // it spent is this wallet's side of it.
-  async recordShield(
+  async buildShieldRecord(
     walletId: string,
     hash: string,
     shield: {from: string, to: string, credits: bigint},
-  ): Promise<void> {
+  ): Promise<ShieldedSend> {
     const ours = await this.ownsShieldedAddress(walletId, shield.to)
 
-    await this.history.recordShieldedSend(walletId, {
+    return {
       hash,
       type: SHIELDED_TRANSITION_TYPES.shield,
       sides: [
@@ -368,7 +344,7 @@ export class ShieldedService {
         ...(ours ? [{address: shield.to, credits: shield.credits}] : []),
       ],
       paid: ours ? null : {source: shield.to, amount: shield.credits},
-    }).catch(e => log.error('failed to record a sent shield', e))
+    }
   }
 
   private async ownsShieldedAddress(walletId: string, address: string): Promise<boolean> {
@@ -498,230 +474,64 @@ export class ShieldedService {
     await this.revealWindow(walletId, seed, network)
   }
 
-  private idleSpendState(): ShieldedSpendState {
-    return { phase: 'idle', fetched: 0, total: 0, stHash: null, identityId: null, error: null }
-  }
-
-  // The worker rebuilds the commitment tree from the complete pool note set,
-  // so spends ship the DB-cached ciphertexts after a delta top-up (a stale
-  // cache would witness against an expired anchor).
-  private async loadSpendNotes(network: Network, state: ShieldedSpendState): Promise<EncryptedNotePayload[]> {
-    await this.checkForNewNotes(network, (fetched, total) => {
-      state.fetched = fetched
-      state.total = total
-    })
-    return this.shieldedPoolDAO.getAllEncryptedNotes(network)
-  }
-
-  getSpendState(walletId: string): ShieldedSpendState {
-    return this.spendStates.get(walletId) ?? this.idleSpendState()
-  }
-
-  // One bundle pays several Orchard addresses out of one note set, in one proof
-  // and for one fee, which grows with the outputs rather than repeating.
-  startTransfer(walletId: string, password: string, recipients: ShieldedRecipient[], source?: ShieldedSpendSource | null): Promise<ShieldedSpendState> {
-    return this.startSpend(walletId, password, 'shieldedTransfer', recipients, source)
-  }
-
-  startUnshield(walletId: string, password: string, outputAddress: string, amountCredits: bigint, source?: ShieldedSpendSource | null): Promise<ShieldedSpendState> {
-    return this.startSpend(walletId, password, 'unshield', [{address: outputAddress, amountCredits}], source)
-  }
-
-  startWithdrawal(walletId: string, password: string, coreAddress: string, amountCredits: bigint, source?: ShieldedSpendSource | null): Promise<ShieldedSpendState> {
-    return this.startSpend(walletId, password, 'shieldedWithdrawal', [{address: coreAddress, amountCredits}], source)
-  }
-
-  // Returns the in-flight state when a spend is already running for this
-  // wallet, otherwise installs a fresh one.
-  private beginSpend(walletId: string): {state: ShieldedSpendState; running: boolean} {
-    const current = this.spendStates.get(walletId)
-    if (current != null && (current.phase === 'syncing' || current.phase === 'proving' || current.phase === 'broadcasting')) {
-      return {state: current, running: true}
-    }
-    const state: ShieldedSpendState = {phase: 'syncing', fetched: 0, total: 0, stHash: null, identityId: null, error: null}
-    this.spendStates.set(walletId, state)
-    return {state, running: false}
-  }
-
-  private async startSpend(walletId: string, password: string, kind: PoolSpendOperation, recipients: ShieldedRecipient[], source?: ShieldedSpendSource | null): Promise<ShieldedSpendState> {
-    const {state, running} = this.beginSpend(walletId)
-    if (running) return state
-
-    let unlocked: UnlockedWallet | null = null
-    try {
-      const amountCredits = recipients.reduce((sum, recipient) => sum + recipient.amountCredits, 0n)
-
-      unlocked = await unlockWallet(this.walletDAO, walletId, password)
-      const {wallet: {network}, seed} = unlocked
-      await this.revealWindow(walletId, seed, network)
-      const notes = await this.loadSpendNotes(network, state)
-
-      // runSpend owns the seed from here — proving runs for minutes past this
-      // method, and it zeroes on settlement.
-      this.runSpend(walletId, network, state, {
-        seed,
-        kind,
-        recipients,
-        amountCredits,
-        notes,
-        source: source ?? null,
-        identityIndex: null,
-        failureAddress: null,
-        coreFeePerByte: coreFeePerByte(this.preferences.general.coreFeeMultiplier),
-      })
-    } catch (e) {
-      if (unlocked != null) zeroSeed(unlocked)
-      this.failed(state, e)
-    }
-    return state
-  }
-
-  // Fire-and-forget: callers poll getSpendState, so the request settles into
-  // the state object rather than being awaited.
-  private runSpend(
-    walletId: string,
-    network: Network,
-    state: ShieldedSpendState,
-    payload: SpendPayload,
-    identityCreate?: {identityIndex: number},
-  ): void {
-    const spent: number[] = []
-
-    this.platform.request('spend', network, payload, {
-      onProgress: phase => { state.phase = spendPhase(phase) ?? state.phase },
-      onNotesSpent: indexes => {
-        spent.push(...indexes)
-        this.markNotesSpent(walletId, indexes).catch(e =>
-          log.error('failed to record spent notes', e))
-      },
-    }).then(async result => {
-      state.stHash = result.stHash
-      state.identityId = result.identityId
-      state.phase = 'done'
-      await this.recordSpend(walletId, result.stHash, payload, spent, result.identityId)
-      // Awaited: the seed is zeroed the moment this chain settles, and the
-      // refresh trial-decrypts with it.
-      await this.refreshNotes(walletId, network, payload.seed)
-      if (identityCreate != null && result.identityId != null) {
-        this.persistCreatedIdentity({walletId, network, ...identityCreate}, result.identityId).catch(e =>
-          log.error('failed to persist identity created from the pool', e))
+  async prepareSpend(
+    {wallet, seed}: UnlockedWallet,
+    request: ShieldedSpendRequest,
+    onProgress: (fetched: number, total: number) => void,
+  ): Promise<SpendPayload> {
+    const {walletId, network} = wallet
+    await this.revealWindow(walletId, seed, network)
+    // The prover rebuilds the commitment tree from the complete pool at a fresh anchor.
+    await this.checkForNewNotes(network, onProgress)
+    const notes = await this.shieldedPoolDAO.getAllEncryptedNotes(network)
+    const coreFee = coreFeePerByte(this.preferences.general.coreFeeMultiplier)
+    if (request.kind !== 'identityCreateFromShielded') {
+      return {
+        seed, notes, kind: request.kind, recipients: request.recipients,
+        amountCredits: request.recipients.reduce((sum, recipient) => sum + recipient.amountCredits, 0n),
+        source: request.source ?? null, identityIndex: null, failureAddress: null, coreFeePerByte: coreFee,
       }
-    }).catch(e => this.failed(state, e))
-      .finally(() => zeroSeed(payload))
-  }
-
-  async startIdentityCreate(walletId: string, password: string, denominationCredits: bigint): Promise<ShieldedSpendState> {
-    const {state, running} = this.beginSpend(walletId)
-    if (running) return state
-
-    let unlocked: UnlockedWallet | null = null
-    try {
-      unlocked = await unlockWallet(this.walletDAO, walletId, password)
-      const {wallet, seed} = unlocked
-      const network = wallet.network
-      await this.revealWindow(walletId, seed, network)
-      const notes = await this.loadSpendNotes(network, state)
-
-      const localIdentities = await this.identityDAO.getIdentitiesByWalletId(walletId)
-      const startIndex = localIdentities.reduce((max, identity) => Math.max(max, identity.identityIndex + 1), 0)
-      const identityIndex = await findNextIdentityIndex(this.platform, seed, startIndex, network)
-
-      const xpub = await platformAccountXpub(this.walletDAO, wallet, seed)
-      const failureAddress = platformAddressDeriver(xpub, network).derive(0).address
-
-      this.runSpend(walletId, network, state, {
-        seed,
-        kind: 'identityCreateFromShielded',
-        recipients: [],
-        amountCredits: denominationCredits,
-        notes,
-        source: null,
-        identityIndex,
-        failureAddress,
-        coreFeePerByte: coreFeePerByte(this.preferences.general.coreFeeMultiplier),
-      }, {identityIndex})
-    } catch (e) {
-      if (unlocked != null) zeroSeed(unlocked)
-      this.failed(state, e)
     }
-    return state
+
+    const localIdentities = await this.identityDAO.getIdentitiesByWalletId(walletId)
+    const startIndex = localIdentities.reduce((max, identity) => Math.max(max, identity.identityIndex + 1), 0)
+    const identityIndex = await findNextIdentityIndex(this.platform, seed, startIndex, network)
+    const xpub = await platformAccountXpub(this.walletDAO, wallet, seed)
+    return {
+      seed, notes, kind: request.kind, recipients: [], amountCredits: request.denominationCredits,
+      source: null, identityIndex, failureAddress: platformAddressDeriver(xpub, network).derive(0).address,
+      coreFeePerByte: coreFee,
+    }
   }
 
-  // Locks L1 coins and shields the credits straight into the pool, so they
-  // never sit on a transparent platform address.
-  async startShieldFromL1(walletId: string, destination: string, amountDuffs: bigint, password: string, source?: CoreSpendSource): Promise<AssetLockFundingState> {
-    const unlocked = await unlockWallet(this.walletDAO, walletId, password)
-    const {wallet, seed} = unlocked
-    try {
-      // settleShield subtracts the same fee again, so the amount asked for reaches the pool.
-      const lockDuffs = lockedDuffsFor(amountDuffs, await this.shieldFundingFee(wallet.network, amountDuffs, destination))
-      const state = await this.assetLock.begin(walletId, 'shielded', destination, lockDuffs)
-      return this.runFunding(state, unlocked, async () => {
-        const acquired = await this.assetLock.acquire(state, {
-          walletId, kind: 'shielded', destination, amountDuffs: lockDuffs, seed, source,
-        })
-        await this.settleShield(wallet, seed, state, acquired)
+  async prepareFunding(_unlocked: UnlockedWallet, {amountDuffs}: FundingRequest, ctx: FundingContext) {
+    return {amountDuffs: lockedDuffsFor(amountDuffs, ctx.feeCredits)}
+  }
+
+  async prepareFundingTransition({wallet, seed}: UnlockedWallet, row: AssetLockFundingRow, ctx: FundingContext): Promise<FundingTransition> {
+    const {txid, outputIndex, creditDerivationPath, toPlatformAddress: recipient} = row
+    const shieldAmountCredits = creditsAfterFee(row.amountDuffs, ctx.feeCredits)
+    return async assetLockProof => {
+      const {stHash} = await this.platform.request('shieldFromAssetLock', wallet.network, {
+        seed, txid, outputIndex, assetLockProof, creditDerivationPath, recipient, shieldAmountCredits, surplusAddress: null,
       })
-    } catch (error) {
-      zeroSeed(unlocked)
-      throw error
+      return {stHash, shieldAmountCredits}
     }
   }
 
-  async resumeShieldFromL1(walletId: string, row: AssetLockFundingRow, password: string): Promise<AssetLockFundingState> {
-    const unlocked = await unlockWallet(this.walletDAO, walletId, password)
-    const {wallet, seed} = unlocked
-
-    const state = this.assetLock.resume(walletId, row)
-    return this.runFunding(state, unlocked, async () => {
-      const acquired = await this.assetLock.reacquire(state, row)
-      await this.settleShield(wallet, seed, state, acquired)
-    })
-  }
-
-  // The job runs on past the method that started it, so it holds the seed and
-  // zeroes it however it settles.
-  private runFunding(state: AssetLockFundingState, unlocked: {seed: Uint8Array}, work: () => Promise<void>): AssetLockFundingState {
-    void work()
-      .catch(error => this.assetLock.fail(state, error))
-      .finally(() => zeroSeed(unlocked))
-    return state
-  }
-
-  private async settleShield(
-    wallet: Wallet,
-    seed: Uint8Array,
-    state: AssetLockFundingState,
-    {row, proof}: AcquiredAssetLock,
-  ): Promise<void> {
-    await this.assetLock.markBroadcastingSt(state, row)
-
-    const feeCredits = await this.shieldFundingFee(wallet.network, row.amountDuffs, row.toPlatformAddress)
-    const {stHash} = await this.assetLock.broadcastWithProof(state, row, proof, assetLockProof =>
-      this.platform.request('shieldFromAssetLock', wallet.network, {
-        seed,
-        txid: row.txid,
-        outputIndex: row.outputIndex,
-        assetLockProof,
-        creditDerivationPath: row.creditDerivationPath,
-        recipient: row.toPlatformAddress,
-        shieldAmountCredits: creditsAfterFee(row.amountDuffs, feeCredits),
-        surplusAddress: null,
-      }))
-
-    await this.assetLock.done(state, row, stHash)
+  buildFundingRecord(row: AssetLockFundingRow, stHash: string, credits: bigint): ShieldedSend {
     // The L1 lock that funded it is no participant in an L2 transition.
-    await this.history.recordShieldedSend(wallet.walletId, {
+    return {
       hash: stHash,
       type: SHIELDED_TRANSITION_TYPES.shieldFromAssetLock,
-      sides: [{address: row.toPlatformAddress, credits: creditsAfterFee(row.amountDuffs, feeCredits)}],
+      sides: [{address: row.toPlatformAddress, credits}],
       paid: null,
-    }).catch(e => log.error('failed to record a sent shield', e))
-    // Awaited: runFunding zeroes the seed the moment this settles.
-    await this.refreshNotes(wallet.walletId, wallet.network, seed)
+    }
   }
 
-  private async shieldFundingFee(network: Network, amountDuffs: bigint, recipient: string): Promise<bigint> {
+  // The raw pool fee for an asset-lock shield: the orchestrator quotes it and
+  // hands it back in the funding context, so this stays a worker query.
+  async fundingFee(network: Network, amountDuffs: bigint, recipient: string): Promise<bigint> {
     const {feeCredits} = await this.platform.request('transitionFee', network, {
       operation: 'assetLockShield',
       params: {
@@ -852,7 +662,7 @@ export class ShieldedService {
     return this.getSyncState(walletId)
   }
 
-  private async markNotesSpent(walletId: string, indexes: number[]): Promise<void> {
+  async markNotesSpent(walletId: string, indexes: number[]): Promise<void> {
     await this.shieldedNoteDAO.markSpent(walletId, indexes)
     const sync = this.syncStates.get(walletId)
     if (sync == null || sync.phase !== 'done') return

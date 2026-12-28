@@ -63,8 +63,8 @@ yarn-installed `node_modules` and breaks the install; ignore any stray
 ## Adding a new IPC endpoint (all 5 layers — miss one and it silently breaks)
 
 1. Handler class in `src/main/src/api/…` with `handle = async (event, ...args)`.
-2. Construct + register it in `src/main/src/WalletBackend.ts` — `initHandlers`
-   for the `ipcMain.handle`, `start()` to build its service.
+2. Construct and register it in `src/main/src/bootstrap/ipc.ts`. Wire new
+   dependencies in `src/main/src/bootstrap/services.ts`.
 3. Wrapper in `src/preload/definitions.ts`.
 4. Type entry in `src/preload/index.d.ts` (`Window.electronAPI`), which is
    hand-maintained, not generated.
@@ -97,12 +97,18 @@ field in an older DTO is history to fix, not a pattern.
 
 An Electron desktop wallet for Dash: electron-vite, React 19, TypeScript.
 `src/main/src/` is layered `api/` → `services/` → `database/`, with pure helpers
-in `utils/`, NOT `services/`. **API handlers are controllers:** validate and
-normalize request data (types, enums, required fields, ranges, formats) in the
-handler; services own business rules, auth and wallet/chain state. Pure
-validation helpers belong in `utils/`. **`core/` imports nothing from `platform/`.**
-`WalletService` is the only service that answers across L1 and L2 — nothing else
-may copy that. `p2p/` and `platform/` each run in an Electron utility process; a
+in `utils/`, NOT `services/`. Asset-lock funding goes through
+`processes/AssetLockFundingProcess` between handlers and services.
+Keep lifecycle and recovery there, and protocol and destination rules in
+services. **API handlers are controllers:** validate and
+normalize request data (types, enums, required fields, ranges, formats) and
+compose service calls in the handler; services own business rules, auth and
+wallet/chain state over their own DAOs. **A business service does not drive
+another business service.** Compose them in `api/`, `processes/` or
+`bootstrap/walletRuntime`. Services may use the transports `WalletSyncService`,
+`PlatformWorkerService` and `DashscanClient`. Shared SDK operations live in
+`protocol/` and pure validation helpers in `utils/`.
+**`core/` imports nothing from `platform/`.** `p2p/` and `platform/` each run in an Electron utility process; a
 new one must be added to the `input` map in `electron.vite.config.ts`.
 
 → `docs/architecture.md`

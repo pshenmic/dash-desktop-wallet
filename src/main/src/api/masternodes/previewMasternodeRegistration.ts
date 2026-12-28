@@ -1,6 +1,7 @@
 import { IpcMainInvokeEvent } from 'electron/utility'
-import { CoreTransactionService } from '../../services/core/CoreTransactionService'
+import { classifyAddress, requireP2pkhAddress } from '../../utils/coreAddress'
 import { MasternodeService } from '../../services/core/MasternodeService'
+import type { MasternodeDiscoveryProcess } from '../../processes/MasternodeDiscoveryProcess'
 import { WalletService } from '../../services/wallet/WalletService'
 import { MasternodeRegistration, MasternodeRegistrationPreview } from '../../types/Masternode'
 import { requireBasicOperatorKey } from '../../utils/masternodeKeys'
@@ -9,28 +10,26 @@ import { requireRegistrationFields } from '../../utils/providerTx'
 export class PreviewMasternodeRegistrationHandler {
   private masternodes: MasternodeService
   private walletService: WalletService
-  private coreTransactionService: CoreTransactionService
 
   constructor(
     masternodes: MasternodeService,
     walletService: WalletService,
-    coreTransactionService: CoreTransactionService,
+    private readonly discovery: MasternodeDiscoveryProcess,
   ) {
     this.masternodes = masternodes
     this.walletService = walletService
-    this.coreTransactionService = coreTransactionService
   }
 
   handle = async (_event: IpcMainInvokeEvent, walletId: string, registration: MasternodeRegistration): Promise<MasternodeRegistrationPreview> => {
     const wallet = await this.walletService.getWalletById(walletId)
     if (wallet == null) throw new Error('Wallet not found')
     requireRegistrationFields(registration, wallet.network)
-    this.coreTransactionService.classifyAddress(registration.payoutAddress, wallet.network)
+    classifyAddress(registration.payoutAddress, wallet.network)
     if (registration.ownerAddress != null) {
-      this.coreTransactionService.requireP2pkhAddress(registration.ownerAddress, wallet.network, 'owner')
+      requireP2pkhAddress(registration.ownerAddress, wallet.network, 'owner')
     }
     if (registration.votingAddress != null) {
-      this.coreTransactionService.requireP2pkhAddress(registration.votingAddress, wallet.network, 'voting')
+      requireP2pkhAddress(registration.votingAddress, wallet.network, 'voting')
     }
     const operatorPublicKey = registration.operatorPublicKey == null
       ? null
@@ -39,6 +38,7 @@ export class PreviewMasternodeRegistrationHandler {
     if (fundingSource != null && fundingSource.kind !== 'address' && fundingSource.kind !== 'outpoints') {
       throw new Error('Unknown funding source')
     }
+    await this.discovery.ensureDiscovered(walletId)
     return this.masternodes.previewRegistration(walletId, {...registration, operatorPublicKey})
   }
 }

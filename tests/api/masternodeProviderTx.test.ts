@@ -16,10 +16,13 @@ import {SEQUENCE_FINAL} from '../../src/main/src/constants/chain'
 import {MIN_RELAY_FEE_DUFFS} from '../../src/main/src/constants/fee/core'
 import {coreFeeDuffsFor} from '../../src/main/src/utils/coreFeeRate'
 import {WalletProviderFactory} from '../../src/main/src/providers/WalletProviderFactory'
-import {CoreTransactionService} from '../../src/main/src/services/core/CoreTransactionService'
 import {MasternodeService} from '../../src/main/src/services/core/MasternodeService'
+import {MasternodeDiscoveryProcess} from '../../src/main/src/processes/MasternodeDiscoveryProcess'
 import {PreviewMasternodeRegistrationHandler} from '../../src/main/src/api/masternodes/previewMasternodeRegistration'
 import {RevokeMasternodeHandler} from '../../src/main/src/api/masternodes/revokeMasternode'
+import {SignAndBroadcastMasternodeRegistrationHandler} from '../../src/main/src/api/masternodes/signAndBroadcastMasternodeRegistration'
+import {UpdateMasternodeRegistrarHandler} from '../../src/main/src/api/masternodes/updateMasternodeRegistrar'
+import {UpdateMasternodeServiceHandler} from '../../src/main/src/api/masternodes/updateMasternodeService'
 import {WalletSyncService} from '../../src/main/src/services/core/WalletSyncService'
 import {
   MasternodeKeyChain,
@@ -92,7 +95,12 @@ describe('MasternodeService provider transactions', () => {
   let gone: Set<string>
   let v24Active: boolean
   let masternodes: MasternodeService
+  let discovery: MasternodeDiscoveryProcess
   let previewHandler: PreviewMasternodeRegistrationHandler
+  let registerHandler: SignAndBroadcastMasternodeRegistrationHandler
+  let updateRegistrarHandler: UpdateMasternodeRegistrarHandler
+  let updateServiceHandler: UpdateMasternodeServiceHandler
+  let revokeHandler: RevokeMasternodeHandler
   let masternodeIdentities: MasternodeIdentityDAO
 
   const key = (chain: MasternodeKeyChain, index: number): string =>
@@ -115,7 +123,7 @@ describe('MasternodeService provider transactions', () => {
 
   async function register(fields: Partial<MasternodeRegistration> = {}): Promise<{tx: Transaction; payload: ProRegTX; fee: bigint}> {
     const preview = await previewRegistration(registration(fields))
-    const result = await masternodes.signAndBroadcastRegistration(walletId, preview.unsignedHex, PASSWORD)
+    const result = await registerHandler.handle(null as never, walletId, preview.unsignedHex, PASSWORD)
     const tx = Transaction.fromHex(broadcast.at(-1)!)
     expect(result.proTxHash).toBe(tx.hash())
     return {tx, payload: tx.extraPayload as ProRegTX, fee: result.fee}
@@ -167,11 +175,22 @@ describe('MasternodeService provider transactions', () => {
       wired.walletDAO, wired.masternodeKeyDAO, new MasternodeDAO(wired.knex), new MasternodeIdentityDAO(wired.knex),
       wired.transactionDAO,
       {forWallet: () => provider} as unknown as WalletProviderFactory,
-      wired.addressDAO, new CoreTransactionService(), walletSync, Preferences.default(),
+      wired.addressDAO, Preferences.default(),
     )
+    discovery = new MasternodeDiscoveryProcess(masternodes, walletSync)
     previewHandler = new PreviewMasternodeRegistrationHandler(
-      masternodes, wired.walletService, new CoreTransactionService(),
+      masternodes, wired.walletService, discovery,
     )
+    registerHandler = new SignAndBroadcastMasternodeRegistrationHandler(
+      masternodes, wired.walletService, walletSync, discovery,
+    )
+    updateRegistrarHandler = new UpdateMasternodeRegistrarHandler(
+      masternodes, wired.walletService, walletSync, discovery,
+    )
+    updateServiceHandler = new UpdateMasternodeServiceHandler(
+      masternodes, wired.walletService, walletSync, discovery,
+    )
+    revokeHandler = new RevokeMasternodeHandler(masternodes, wired.walletService, walletSync, discovery)
     masternodeIdentities = new MasternodeIdentityDAO(wired.knex)
   })
 
@@ -270,7 +289,7 @@ describe('MasternodeService provider transactions', () => {
     await register({type: 'Evo', ...EVO_FIELDS})
 
     list = []
-    await masternodes.discover(walletId)
+    await discovery.discover(walletId)
 
     expect(await masternodeIdentities.getByWalletId(walletId)).toHaveLength(2)
   })
@@ -289,7 +308,7 @@ describe('MasternodeService provider transactions', () => {
 
     expect(preview.feeDuffs).toBeGreaterThan(0n)
     expect(preview.inputs.map(({reference}) => reference)).toEqual([`${'aa'.repeat(32)}:0`])
-    await expect(masternodes.signAndBroadcastRegistration(walletId, preview.unsignedHex, PASSWORD)).rejects.toThrow('needs a confirmation')
+    await expect(registerHandler.handle(null as never, walletId, preview.unsignedHex, PASSWORD)).rejects.toThrow('needs a confirmation')
     expect(broadcast).toEqual([])
   })
 
@@ -461,7 +480,7 @@ describe('MasternodeService provider transactions', () => {
   describe('signAndBroadcastRegistration', () => {
     it('signs the bytes the preview returned', async () => {
       const preview = await previewRegistration(registration())
-      const result = await masternodes.signAndBroadcastRegistration(walletId, preview.unsignedHex, PASSWORD)
+      const result = await registerHandler.handle(null as never, walletId, preview.unsignedHex, PASSWORD)
       const tx = Transaction.fromHex(broadcast.at(-1)!)
 
       expect(result.proTxHash).toBe(tx.hash())
@@ -474,7 +493,7 @@ describe('MasternodeService provider transactions', () => {
       const forged = Transaction.fromHex(preview.unsignedHex)
       ;(forged.extraPayload as ProRegTX).inputsHash = '00'.repeat(32)
 
-      await expect(masternodes.signAndBroadcastRegistration(walletId, forged.hex(), PASSWORD))
+      await expect(registerHandler.handle(null as never, walletId, forged.hex(), PASSWORD))
         .rejects.toThrow('does not match')
       expect(broadcast).toEqual([])
     })
@@ -487,24 +506,24 @@ describe('MasternodeService provider transactions', () => {
       const output = new Output(DASH / 2n)
       output.generateP2PKH(stranger)
       extra.addOutput(output)
-      await expect(masternodes.signAndBroadcastRegistration(walletId, extra.hex(), PASSWORD))
+      await expect(registerHandler.handle(null as never, walletId, extra.hex(), PASSWORD))
         .rejects.toThrow('pays its change and nothing else')
 
       const swapped = Transaction.fromHex(preview.unsignedHex)
       swapped.outputs[0].script = p2pkhScript(stranger)
-      await expect(masternodes.signAndBroadcastRegistration(walletId, swapped.hex(), PASSWORD))
+      await expect(registerHandler.handle(null as never, walletId, swapped.hex(), PASSWORD))
         .rejects.toThrow("not this wallet's")
 
       const burned = Transaction.fromHex(preview.unsignedHex)
       burned.outputs = []
-      await expect(masternodes.signAndBroadcastRegistration(walletId, burned.hex(), PASSWORD))
+      await expect(registerHandler.handle(null as never, walletId, burned.hex(), PASSWORD))
         .rejects.toThrow('fee does not match')
       expect(broadcast).toEqual([])
     })
 
     it('refuses a transaction that is not a registration', async () => {
-      await expect(masternodes.signAndBroadcastRegistration(walletId, 'not hex', PASSWORD)).rejects.toThrow('Not a transaction')
-      await expect(masternodes.signAndBroadcastRegistration(walletId, new Transaction().hex(), PASSWORD)).rejects.toThrow('Not a registration')
+      await expect(registerHandler.handle(null as never, walletId, 'not hex', PASSWORD)).rejects.toThrow('Not a transaction')
+      await expect(registerHandler.handle(null as never, walletId, new Transaction().hex(), PASSWORD)).rejects.toThrow('Not a registration')
     })
 
     // A custom-fee preview can quote below the relay floor; signing has to
@@ -522,7 +541,7 @@ describe('MasternodeService provider transactions', () => {
       tx.addInput(new Input('aa'.repeat(32), 0, p2pkhScript(owned[1]), SEQUENCE_FINAL))
       payload.inputsHash = tx.providerInputsHash()
 
-      await expect(masternodes.signAndBroadcastRegistration(walletId, tx.hex(), PASSWORD))
+      await expect(registerHandler.handle(null as never, walletId, tx.hex(), PASSWORD))
         .rejects.toThrow('fee does not match')
       expect(broadcast).toEqual([])
     })
@@ -557,7 +576,7 @@ describe('MasternodeService provider transactions', () => {
       expect(preview.inputs.map(({reference}) => reference)).toEqual([`${'cc'.repeat(32)}:0`])
       expect(broadcast).toEqual([])
 
-      const result = await masternodes.signAndBroadcastRegistration(walletId, preview.unsignedHex, PASSWORD)
+      const result = await registerHandler.handle(null as never, walletId, preview.unsignedHex, PASSWORD)
       const tx = Transaction.fromHex(broadcast.at(-1)!)
       const payload = tx.extraPayload as ProRegTX
 
@@ -581,7 +600,7 @@ describe('MasternodeService provider transactions', () => {
       }))
 
       expect(preview.outputs[0]).toMatchObject({amount: 4_000n * DASH})
-      const result = await masternodes.signAndBroadcastRegistration(walletId, preview.unsignedHex, PASSWORD)
+      const result = await registerHandler.handle(null as never, walletId, preview.unsignedHex, PASSWORD)
       const tx = Transaction.fromHex(broadcast.at(-1)!)
       const payload = tx.extraPayload as ProRegTX
 
@@ -616,7 +635,7 @@ describe('MasternodeService provider transactions', () => {
       }))
 
       expect(preview.inputs.map(({reference}) => reference)).toEqual([`${'cc'.repeat(32)}:0`])
-      await masternodes.signAndBroadcastRegistration(walletId, preview.unsignedHex, PASSWORD)
+      await registerHandler.handle(null as never, walletId, preview.unsignedHex, PASSWORD)
       expect(Transaction.fromHex(broadcast.at(-1)!).inputs.map(({txId}) => txId))
         .toEqual(['cc'.repeat(32)])
     })
@@ -652,7 +671,7 @@ describe('MasternodeService provider transactions', () => {
       const tampered = Transaction.fromHex(preview.unsignedHex)
       tampered.outputs[0].satoshis = 999n * DASH
 
-      await expect(masternodes.signAndBroadcastRegistration(walletId, tampered.hex(), PASSWORD))
+      await expect(registerHandler.handle(null as never, walletId, tampered.hex(), PASSWORD))
         .rejects.toThrow('collateral output must be exactly')
       expect(broadcast).toEqual([])
     })
@@ -663,7 +682,7 @@ describe('MasternodeService provider transactions', () => {
       const tampered = Transaction.fromHex(preview.unsignedHex)
       tampered.outputs[0].script = p2pkhScript(key('owner', 7))
 
-      await expect(masternodes.signAndBroadcastRegistration(walletId, tampered.hex(), PASSWORD))
+      await expect(registerHandler.handle(null as never, walletId, tampered.hex(), PASSWORD))
         .rejects.toThrow('does not pay an address of this wallet')
       expect(broadcast).toEqual([])
     })
@@ -674,7 +693,7 @@ describe('MasternodeService provider transactions', () => {
       const tampered = Transaction.fromHex(preview.unsignedHex)
       tampered.outputs[0].script = p2pkhScript(owned[2])
 
-      await expect(masternodes.signAndBroadcastRegistration(walletId, tampered.hex(), PASSWORD))
+      await expect(registerHandler.handle(null as never, walletId, tampered.hex(), PASSWORD))
         .rejects.toThrow('collateral address may not be the owner, voting or payout address')
       expect(broadcast).toEqual([])
     })
@@ -684,7 +703,7 @@ describe('MasternodeService provider transactions', () => {
     it('keeps an unconfirmed internal collateral claimed', async () => {
       utxos = [funding()]
       const first = await previewRegistration(selfCollateral())
-      const result = await masternodes.signAndBroadcastRegistration(walletId, first.unsignedHex, PASSWORD)
+      const result = await registerHandler.handle(null as never, walletId, first.unsignedHex, PASSWORD)
       await recordPending(broadcast.at(-1)!)
 
       utxos = [utxo(owned[1], 1_500n * DASH, 'dd'.repeat(32))]
@@ -746,7 +765,7 @@ describe('MasternodeService provider transactions', () => {
       expect(preview).toMatchObject({ownerKeyIndex: 1, votingKeyIndex: 1, operatorKeyIndex: 1})
       expect(preview.inputs.map(({reference}) => reference)).toEqual([`${BB}:0`])
 
-      const result = await masternodes.signAndBroadcastRegistration(walletId, preview.unsignedHex, PASSWORD)
+      const result = await registerHandler.handle(null as never, walletId, preview.unsignedHex, PASSWORD)
       expect(result.proTxHash).toBe(Transaction.fromHex(broadcast.at(-1)!).hash())
     })
 
@@ -783,7 +802,7 @@ describe('MasternodeService provider transactions', () => {
       const preview = await previewRegistration(registration())
       await recordPending(preview.unsignedHex)
 
-      await expect(masternodes.signAndBroadcastRegistration(walletId, preview.unsignedHex, PASSWORD))
+      await expect(registerHandler.handle(null as never, walletId, preview.unsignedHex, PASSWORD))
         .rejects.toThrow('pending registration already uses this collateral')
       expect(broadcast).toEqual([])
     })
@@ -813,7 +832,7 @@ describe('MasternodeService provider transactions', () => {
     // Production stores the signed bytes, not the preview, so parse those.
     it('claims keys from the signed broadcast', async () => {
       const first = await previewRegistration(registration())
-      await masternodes.signAndBroadcastRegistration(walletId, first.unsignedHex, PASSWORD)
+      await registerHandler.handle(null as never, walletId, first.unsignedHex, PASSWORD)
       await recordPending(broadcast.at(-1)!)
       utxos = live()
 
@@ -856,7 +875,7 @@ describe('MasternodeService provider transactions', () => {
     })
 
     async function update(fields: Partial<MasternodeRegistrarUpdate>): Promise<{tx: Transaction; payload: ProUpRegTx}> {
-      const result = await masternodes.updateRegistrar(walletId, PRO_TX_HASH, {...KEEP, ...fields}, PASSWORD)
+      const result = await updateRegistrarHandler.handle(null as never, walletId, PRO_TX_HASH, {...KEEP, ...fields}, PASSWORD)
       const tx = Transaction.fromHex(broadcast.at(-1)!)
       expect(result.txid).toBe(tx.hash())
       return {tx, payload: tx.extraPayload as ProUpRegTx}
@@ -901,14 +920,14 @@ describe('MasternodeService provider transactions', () => {
     it('refuses an external operator key another node carries', async () => {
       const taken = bytesToHex(bls12_381.G1.Point.BASE.multiply(7n).toBytes(true))
       list!.push(node('22'.repeat(32), {operatorPublicKey: taken}))
-      await expect(masternodes.updateRegistrar(walletId, PRO_TX_HASH, {...KEEP, operator: {kind: 'external', publicKey: taken}}, PASSWORD))
+      await expect(updateRegistrarHandler.handle(null as never, walletId, PRO_TX_HASH, {...KEEP, operator: {kind: 'external', publicKey: taken}}, PASSWORD))
         .rejects.toThrow('already uses this operator key')
       expect(broadcast).toEqual([])
     })
 
     it('refuses a node whose owner key the wallet does not derive', async () => {
       list = [node(PRO_TX_HASH, {votingAddress: key('voting', 0)})]
-      await expect(masternodes.updateRegistrar(walletId, PRO_TX_HASH, KEEP, PASSWORD)).rejects.toThrow("owner key")
+      await expect(updateRegistrarHandler.handle(null as never, walletId, PRO_TX_HASH, KEEP, PASSWORD)).rejects.toThrow("owner key")
     })
 
     it('refuses a shared node, whose updates need every share owner', async () => {
@@ -916,12 +935,12 @@ describe('MasternodeService provider transactions', () => {
         {ownerAddress: key('owner', 0), amountDuffs: 20000000000n},
         {ownerAddress: 'Xother', amountDuffs: 80000000000n},
       ]})]
-      await expect(masternodes.updateRegistrar(walletId, PRO_TX_HASH, KEEP, PASSWORD)).rejects.toThrow('every share owner')
+      await expect(updateRegistrarHandler.handle(null as never, walletId, PRO_TX_HASH, KEEP, PASSWORD)).rejects.toThrow('every share owner')
       expect(broadcast).toEqual([])
     })
 
     it('refuses a payout to the voting key', async () => {
-      await expect(masternodes.updateRegistrar(walletId, PRO_TX_HASH, {...KEEP, payoutAddress: key('voting', 0)}, PASSWORD))
+      await expect(updateRegistrarHandler.handle(null as never, walletId, PRO_TX_HASH, {...KEEP, payoutAddress: key('voting', 0)}, PASSWORD))
         .rejects.toThrow('may not pay the owner or voting key')
     })
   })
@@ -942,7 +961,7 @@ describe('MasternodeService provider transactions', () => {
 
     it('restates a Regular service at v2, signed by the operator key', async () => {
       list = [operated()]
-      const result = await masternodes.updateService(walletId, PRO_TX_HASH, SERVICE, PASSWORD)
+      const result = await updateServiceHandler.handle(null as never, walletId, PRO_TX_HASH, SERVICE, PASSWORD)
       const tx = lastBroadcast()
       const payload = tx.extraPayload as ProUpServTx
 
@@ -959,7 +978,7 @@ describe('MasternodeService provider transactions', () => {
       v24Active = false
       utxos[0] = utxo(owned[0], 4_000n * DASH, 'cc'.repeat(32))
       list = [operated({type: 'Evo'})]
-      await masternodes.updateService(walletId, PRO_TX_HASH, {
+      await updateServiceHandler.handle(null as never, walletId, PRO_TX_HASH, {
         ...SERVICE, platformNodeId: NODE_ID, platformP2PPort: 36656, platformHttpPort: 1443,
       }, PASSWORD)
       const payload = lastBroadcast().extraPayload as ProUpServTx
@@ -970,7 +989,7 @@ describe('MasternodeService provider transactions', () => {
     it('puts an Evo service and its platform endpoints in v3 netInfo once v24 is active', async () => {
       utxos[0] = utxo(owned[0], 4_000n * DASH, 'cc'.repeat(32))
       list = [operated({type: 'Evo'})]
-      await masternodes.updateService(walletId, PRO_TX_HASH, {
+      await updateServiceHandler.handle(null as never, walletId, PRO_TX_HASH, {
         ...SERVICE, platformNodeId: NODE_ID, platformP2PPort: 36656, platformHttpPort: 1443,
       }, PASSWORD)
       const payload = lastBroadcast().extraPayload as ProUpServTx
@@ -983,8 +1002,8 @@ describe('MasternodeService provider transactions', () => {
 
     it('refuses a node whose operator key the wallet does not derive', async () => {
       list = [operated({operatorPublicKey: 'ff'.repeat(48), ownerAddress: key('owner', 0)})]
-      await expect(masternodes.updateService(walletId, PRO_TX_HASH, SERVICE, PASSWORD)).rejects.toThrow('operator key')
-      await expect(masternodes.revoke(walletId, PRO_TX_HASH, 'termination', PASSWORD)).rejects.toThrow('operator key')
+      await expect(updateServiceHandler.handle(null as never, walletId, PRO_TX_HASH, SERVICE, PASSWORD)).rejects.toThrow('operator key')
+      await expect(revokeHandler.handle(null as never, walletId, PRO_TX_HASH, 'termination', PASSWORD)).rejects.toThrow('operator key')
       expect(broadcast).toEqual([])
     })
 
@@ -995,7 +1014,7 @@ describe('MasternodeService provider transactions', () => {
         {ownerAddress: 'Xother1', amountDuffs: 60000000000n},
         {ownerAddress: 'Xother2', amountDuffs: 40000000000n},
       ]})]
-      await masternodes.updateService(walletId, PRO_TX_HASH, SERVICE, PASSWORD)
+      await updateServiceHandler.handle(null as never, walletId, PRO_TX_HASH, SERVICE, PASSWORD)
       const tx = lastBroadcast()
       const payload = tx.extraPayload as ProUpServTx
 
@@ -1016,7 +1035,7 @@ describe('MasternodeService provider transactions', () => {
         {ownerAddress: 'Xother1', amountDuffs: 60000000000n},
         {ownerAddress: 'Xother2', amountDuffs: 40000000000n},
       ]})]
-      await masternodes.updateService(walletId, PRO_TX_HASH, SERVICE, PASSWORD)
+      await updateServiceHandler.handle(null as never, walletId, PRO_TX_HASH, SERVICE, PASSWORD)
       const payload = lastBroadcast().extraPayload as ProUpServTx
 
       expect(bls.blsVerify(hexToBytes(payload.payloadSig), payload.payloadHash(), hexToBytes(publicKey))).toBe(true)
@@ -1027,13 +1046,13 @@ describe('MasternodeService provider transactions', () => {
         {ownerAddress: 'Xother1', amountDuffs: 60000000000n},
         {ownerAddress: 'Xother2', amountDuffs: 40000000000n},
       ]})]
-      await expect(masternodes.revoke(walletId, PRO_TX_HASH, 'termination', PASSWORD)).rejects.toThrow('every share owner')
+      await expect(revokeHandler.handle(null as never, walletId, PRO_TX_HASH, 'termination', PASSWORD)).rejects.toThrow('every share owner')
       expect(broadcast).toEqual([])
     })
 
     it('revokes with the reason code, signed by the operator key', async () => {
       list = [operated()]
-      await masternodes.revoke(walletId, PRO_TX_HASH, 'changeOfKeys', PASSWORD)
+      await revokeHandler.handle(null as never, walletId, PRO_TX_HASH, 'changeOfKeys', PASSWORD)
       const tx = lastBroadcast()
       const payload = tx.extraPayload as ProUpRevTx
 
@@ -1046,7 +1065,7 @@ describe('MasternodeService provider transactions', () => {
     // Core's BadPort: peers would fetch it and drop it without a word.
     it('refuses mainnet\'s port on testnet before unlocking anything', async () => {
       list = [operated()]
-      await expect(masternodes.updateService(walletId, PRO_TX_HASH, {...SERVICE, serviceAddress: '1.2.3.4:9999'}, 'wrong password'))
+      await expect(updateServiceHandler.handle(null as never, walletId, PRO_TX_HASH, {...SERVICE, serviceAddress: '1.2.3.4:9999'}, 'wrong password'))
         .rejects.toThrow("Port 9999 is mainnet's")
       expect(broadcast).toEqual([])
     })
@@ -1054,14 +1073,14 @@ describe('MasternodeService provider transactions', () => {
     it('refuses to revoke a node the network list no longer carries', async () => {
       list = [operated()]
       gone.add(PRO_TX_HASH)
-      await expect(masternodes.revoke(walletId, PRO_TX_HASH, 'termination', PASSWORD)).rejects.toThrow("network's masternode list does not carry")
-      await expect(masternodes.updateService(walletId, PRO_TX_HASH, SERVICE, PASSWORD)).rejects.toThrow("network's masternode list does not carry")
+      await expect(revokeHandler.handle(null as never, walletId, PRO_TX_HASH, 'termination', PASSWORD)).rejects.toThrow("network's masternode list does not carry")
+      await expect(updateServiceHandler.handle(null as never, walletId, PRO_TX_HASH, SERVICE, PASSWORD)).rejects.toThrow("network's masternode list does not carry")
       expect(broadcast).toEqual([])
     })
 
     it('refuses an unknown revocation reason', async () => {
       list = [operated()]
-      await expect(new RevokeMasternodeHandler(masternodes).handle(
+      await expect(revokeHandler.handle(
         null as never, walletId, PRO_TX_HASH, 'bored' as never, PASSWORD,
       )).rejects.toThrow('Unknown revocation reason')
     })

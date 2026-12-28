@@ -1,14 +1,15 @@
 import { IpcMainInvokeEvent } from 'electron/utility'
-import { WalletService } from '../../services/wallet/WalletService'
+import { CoreDiscoveryProcess } from '../../processes/CoreDiscoveryProcess'
+import { IdentityService } from '../../services/platform/IdentityService'
 
 export class RefreshDashPayHandler {
-  private walletService: WalletService
-
-  constructor(walletService: WalletService) {
-    this.walletService = walletService
-  }
+  constructor(
+    private readonly identityService: IdentityService,
+    private readonly discovery: CoreDiscoveryProcess,
+  ) {}
 
   handle = async (_event: IpcMainInvokeEvent, walletId: string): Promise<void> => {
-    return this.walletService.refreshDashPay(walletId)
+    await this.identityService.refreshDashPay(walletId)
+    await this.discovery.rediscoverCoreAddresses(walletId)
   }
 }

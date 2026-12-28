@@ -1,3 +1,9 @@
+import type {Address} from './Address'
+
+export type CoreDiscoveryBatch =
+  | {addresses: Address[]; fromHeight: number}
+  | {addresses: Address[]; scannedXpub: boolean}
+
 export interface GapEntry {
   index: number
   isUsed: boolean

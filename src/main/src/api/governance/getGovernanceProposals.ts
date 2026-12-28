@@ -1,15 +1,17 @@
 import { IpcMainInvokeEvent } from 'electron/utility'
-import { GovernanceService } from '../../services/core/GovernanceService'
+import { WalletProviderFactory } from '../../providers/WalletProviderFactory'
+import { WalletService } from '../../services/wallet/WalletService'
 import { Proposal } from '../../types/Governance'
 
 export class GetGovernanceProposalsHandler {
-  private governance: GovernanceService
-
-  constructor(governance: GovernanceService) {
-    this.governance = governance
-  }
+  constructor(
+    private readonly walletService: WalletService,
+    private readonly providers: WalletProviderFactory,
+  ) {}
 
   handle = async (_event: IpcMainInvokeEvent, walletId: string): Promise<Proposal[] | null> => {
-    return this.governance.getProposals(walletId)
+    const wallet = await this.walletService.getWalletById(walletId)
+    if (wallet == null) throw new Error('Wallet not found')
+    return this.providers.forWallet(walletId, wallet.network).getProposals()
   }
 }

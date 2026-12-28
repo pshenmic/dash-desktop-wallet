@@ -1,4 +1,21 @@
+import type {Network} from './Network'
+
 export type VoteOutcome = 'yes' | 'no' | 'abstain'
+
+export interface PreparedGovernanceVote {
+  network: Network
+  proposalHash: string
+  outcome: VoteOutcome
+  nodes: VotingNode[]
+  ownedPaths: Map<string, string>
+  importedSecrets: Map<string, string>
+  time: number
+}
+
+export interface SignedGovernanceVote {
+  proTxHash: string
+  bytes: Uint8Array
+}
 
 // A governance proposal as its object's data states it. Epochs and createdAt
 // are unix seconds.
@@ -82,6 +99,15 @@ export interface ContestedResourceVoteRequest {
   documentTypeName: string
   indexName: string
   indexValues: string[]
+}
+
+export interface ContestedResourceVoteKey {
+  network: import('./Network').Network
+  proTxHash: string
+  votingKeyIndex: number | null
+  votingAddress: string
+  path: string | null
+  secret: string | null
 }
 
 export type ContestedResourceVoteChoice =

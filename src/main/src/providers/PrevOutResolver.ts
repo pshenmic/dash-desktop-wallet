@@ -1,19 +1,19 @@
 import {Transaction as SDKTransaction} from 'dash-core-sdk'
-import {TransactionDAO} from '../../database/TransactionDAO'
-import {WalletDAO} from '../../database/WalletDAO'
-import {Network} from '../../types/Network'
-import {ParentRead, PrevOutPassResult, PrevOutRef, ResolvedPrevOut} from '../../types/Transaction'
-import {PREVOUT_RESOLVE_BATCH, PREVOUT_RESOLVE_CONCURRENCY} from '../../constants/chain'
-import {chunk} from '../../utils/chunk'
-import {coreSDK} from '../../utils/coreSDK'
-import {Logger} from '../../utils/logger'
+import {TransactionDAO} from '../database/TransactionDAO'
+import {WalletDAO} from '../database/WalletDAO'
+import {Network} from '../types/Network'
+import {ParentRead, PrevOutPassResult, PrevOutRef, ResolvedPrevOut} from '../types/Transaction'
+import {PREVOUT_RESOLVE_BATCH, PREVOUT_RESOLVE_CONCURRENCY} from '../constants/chain'
+import {chunk} from '../utils/chunk'
+import {coreSDK} from '../utils/coreSDK'
+import {Logger} from '../utils/logger'
 
 const log = new Logger('prevout')
 
 // Parents come from DAPI, not our own peers: Dash Core answers getdata(MSG_TX)
 // out of the mempool and the relay pool only, so a confirmed one is `notfound`
 // from every node without -txindex. Evonodes index, so DAPI serves any txid.
-export class CorePrevOutService {
+export class PrevOutResolver {
   constructor(
     private readonly walletDAO: WalletDAO,
     private readonly transactionDAO: TransactionDAO,

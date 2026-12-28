@@ -63,6 +63,10 @@ export class PlatformHistoryService {
     return this.failedRefreshes.has(walletId)
   }
 
+  getTransactions(walletId: string): Promise<PlatformTransaction[]> {
+    return this.platformTransactionDAO.getTransactions(walletId)
+  }
+
   // Fire-and-forget: a send must not carry the explorer's latency, and must not
   // fail because the index is behind it.
   refreshAfterSend(walletId: string): void {

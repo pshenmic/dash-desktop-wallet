@@ -1,8 +1,7 @@
 import {AddressDAO} from '../../database/AddressDAO'
 import {WalletDAO} from '../../database/WalletDAO'
 import {WalletProviderFactory} from '../../providers/WalletProviderFactory'
-import {AssetLockFunder, BuiltAssetLock} from '../../types/AssetLock'
-import {Network} from '../../types/Network'
+import {BuiltAssetLock} from '../../types/AssetLock'
 import {TxLockStatus} from '../../types/TxLockStatus'
 import {pickSecondOutputAddress, selectTransferInputs} from '../../utils/transferInputs'
 import {ASSET_LOCK_PAYLOAD_BYTES} from '../../constants/chain'
@@ -10,35 +9,15 @@ import {CoreSpendSource} from '../../types/CoinSelection'
 import {coreFeeDuffsFor} from '../../utils/coreFeeRate'
 import {Preferences} from '../../preferences'
 import {requireWallet} from '../../utils/requireWallet'
-import {CoreTransactionService} from './CoreTransactionService'
-import {WalletSyncService} from './WalletSyncService'
-import {Logger} from '../../utils/logger'
+import {coreTransactions} from '../../protocol/core/transactions'
 
-const log = new Logger('coreLock')
-
-export class CoreLockService implements AssetLockFunder {
-  private walletDAO: WalletDAO
-  private addressDAO: AddressDAO
-  private walletSyncService: WalletSyncService
-  private coreTransactionService: CoreTransactionService
-  private providers: WalletProviderFactory
-  private preferences: Preferences
-
+export class CoreLockService {
   constructor(
-    walletDAO: WalletDAO,
-    addressDAO: AddressDAO,
-    walletSyncService: WalletSyncService,
-    coreTransactionService: CoreTransactionService,
-    providers: WalletProviderFactory,
-    preferences: Preferences,
-  ) {
-    this.walletDAO = walletDAO
-    this.addressDAO = addressDAO
-    this.walletSyncService = walletSyncService
-    this.coreTransactionService = coreTransactionService
-    this.providers = providers
-    this.preferences = preferences
-  }
+    private readonly walletDAO: WalletDAO,
+    private readonly addressDAO: AddressDAO,
+    private readonly providers: WalletProviderFactory,
+    private readonly preferences: Preferences,
+  ) {}
 
   async buildAssetLock(
     walletId: string,
@@ -64,7 +43,7 @@ export class CoreLockService implements AssetLockFunder {
 
     const creditTarget = credit ?? pickSecondOutputAddress(grouped, changeAddress)
 
-    const tx = await this.coreTransactionService.buildSignedAssetLock({
+    const tx = await coreTransactions.buildSignedAssetLock({
       inputs: transferInputs,
       amountDuffs,
       creditAddress: creditTarget.address,
@@ -84,42 +63,8 @@ export class CoreLockService implements AssetLockFunder {
     }
   }
 
-  async broadcastAssetLock(txHex: string): Promise<void> {
-    try {
-      await this.walletSyncService.broadcastTransaction(txHex)
-    } catch (error) {
-      log.error('asset lock broadcast failed, rawtx:', txHex)
-      throw error
-    }
-  }
-
-  // Builds an InstantAssetLockProof for shield / asset-lock funding without
-  // depending on DAPI islock delivery. Null if none arrives within timeoutMs.
-  waitForInstantLock(txid: string, timeoutMs: number): Promise<string | null> {
-    return this.walletSyncService.waitForInstantLock(txid, timeoutMs)
-  }
-
-  // The clsig counterpart. Null if the pool reports no height that high within
-  // timeoutMs.
-  waitForChainLock(network: Network, minHeight: number, timeoutMs: number): Promise<number | null> {
-    return this.walletSyncService.waitForChainLock(network, minHeight, timeoutMs)
-  }
-
-  chainlockedHeight(network: Network): number {
-    return this.walletSyncService.chainlockedHeight(network)
-  }
-
   async getTxLockStatus(walletId: string, txid: string): Promise<TxLockStatus> {
     const wallet = await requireWallet(this.walletDAO, walletId)
-    const status = await this.providers.forWallet(walletId, wallet.network).getTxLockStatus(txid)
-    if (status.instantLocked) return status
-    // The isdlock arrives on our own pool in both modes, but rpc mode keeps no
-    // local row for markInstantLocked to have written it to.
-    return {...status, instantLocked: this.walletSyncService.hasInstantLock(txid)}
-  }
-
-  async getUsedAddresses(walletId: string, addresses: string[]): Promise<string[]> {
-    const wallet = await requireWallet(this.walletDAO, walletId)
-    return this.providers.forWallet(walletId, wallet.network).getUsedAddresses(addresses)
+    return this.providers.forWallet(walletId, wallet.network).getTxLockStatus(txid)
   }
 }

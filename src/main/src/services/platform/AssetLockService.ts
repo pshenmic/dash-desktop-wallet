@@ -7,15 +7,14 @@ import type {ChainAssetLockProofParams, InstantAssetLockProofParams} from 'dash-
 import {WalletDAO} from '../../database/WalletDAO'
 import {AssetLockDAO} from '../../database/AssetLockDAO'
 import {AssetLockFundingStatus} from '../../enums/AssetLockFundingStatus'
-import {AssetLockFundingState} from '../../types/AssetLockFunding'
 import {Network} from '../../types/Network'
 import {PlatformWorkerService} from './PlatformWorkerService'
+import type {WalletSyncService} from '../core/WalletSyncService'
 import {AssetLockProofParams} from '../../../platform/types/messages'
 import {
   AcquireParams,
   AcquiredAssetLock,
-  AssetLockFunder,
-  AssetLockFundingKind,
+  BuiltAssetLock,
   AssetLockFundingRow,
 } from '../../types/AssetLock'
 import {CHAIN_LOCK_BACKSTOP_MS, IDENTITY_LOCK_TIMEOUT_MS} from '../../constants/chain'
@@ -27,165 +26,43 @@ import {Logger} from '../../utils/logger'
 
 const log = new Logger('assetLock')
 
-// Locks L1 coins and produces the proof that funds a platform state transition.
-// Deliberately knows nothing about what the proof is spent on — identities,
-// shielded notes and platform addresses each own their settlement.
 export class AssetLockService {
-  private walletDAO: WalletDAO
-  private assetLockDAO: AssetLockDAO
-  private funder: AssetLockFunder
-  private platform: PlatformWorkerService
-  private states = new Map<string, AssetLockFundingState>()
-
   constructor(
-    walletDAO: WalletDAO,
-    assetLockDAO: AssetLockDAO,
-    funder: AssetLockFunder,
-    platform: PlatformWorkerService,
-  ) {
-    this.walletDAO = walletDAO
-    this.assetLockDAO = assetLockDAO
-    this.funder = funder
-    this.platform = platform
-  }
-
-  private idleState(): AssetLockFundingState {
-    return {phase: 'idle', kind: 'address', txid: null, txHeight: null, chainLockedHeight: null, lockKind: null, stHash: null, toPlatformAddress: null, identityIdentifier: null, amountDuffs: null, error: null}
-  }
-
-  private isActive(state: AssetLockFundingState | undefined): boolean {
-    return state != null && (state.phase === 'building' || state.phase === 'broadcastingL1' || state.phase === 'waitingChainLock' || state.phase === 'broadcastingST')
-  }
-
-  async getState(walletId: string): Promise<AssetLockFundingState> {
-    const current = this.states.get(walletId)
-    if (current != null && current.phase !== 'idle') {
-      return current
-    }
-    const row = await this.assetLockDAO.getActiveFunding(walletId)
-    if (row != null) {
-      return {
-        ...this.idleState(),
-        phase: 'resumable',
-        kind: row.kind,
-        txid: row.txid,
-        toPlatformAddress: row.toPlatformAddress,
-        amountDuffs: row.amountDuffs,
-      }
-    }
-    return current ?? this.idleState()
-  }
-
-  getActive(walletId: string): AssetLockFundingState | null {
-    const current = this.states.get(walletId)
-    return this.isActive(current) ? current! : null
-  }
+    private readonly walletDAO: WalletDAO,
+    private readonly assetLockDAO: AssetLockDAO,
+    private readonly locks: Pick<WalletSyncService, 'waitForInstantLock' | 'chainlockedHeight' | 'waitForChainLock'>,
+    private readonly platform: PlatformWorkerService,
+  ) {}
 
   getResumable(walletId: string): Promise<AssetLockFundingRow | null> {
     return this.assetLockDAO.getActiveFunding(walletId)
   }
 
-  async dismiss(walletId: string): Promise<AssetLockFundingState> {
+  async dismiss(walletId: string): Promise<void> {
     const row = await this.assetLockDAO.getActiveFunding(walletId)
-    if (this.getActive(walletId) != null) {
-      throw new Error('Cannot dismiss funding while it is running')
-    }
     if (row != null) {
       await this.assetLockDAO.updateStatus(walletId, row.txid, AssetLockFundingStatus.Error, {error: ASSET_LOCK_DISMISSED_ERROR})
     }
-
-    const state = this.idleState()
-    this.states.set(walletId, state)
-    return state
-  }
-  // Installs the job state for a new funding. Throws when one is already
-  // running or a previous one is still resumable.
-  async begin(walletId: string, kind: AssetLockFundingKind, destination: string, amountDuffs: bigint): Promise<AssetLockFundingState> {
-    const pending = await this.assetLockDAO.getActiveFunding(walletId)
-    if (pending != null) {
-      throw new Error('A previous funding is still in progress — resume it first')
-    }
-
-    const state: AssetLockFundingState = {
-      ...this.idleState(),
-      phase: 'building',
-      kind,
-      toPlatformAddress: destination,
-      amountDuffs,
-    }
-    this.states.set(walletId, state)
-    log.info(`${walletId}: begin ${kind} ${amountDuffs} duffs -> ${destination}`)
-    return state
   }
 
-  // Re-installs the job state for a stored funding so a resumed flow reports
-  // progress the same way a fresh one does.
-  resume(walletId: string, row: AssetLockFundingRow): AssetLockFundingState {
-    const state: AssetLockFundingState = {
-      ...this.idleState(),
-      phase: 'waitingChainLock',
-      kind: row.kind,
-      txid: row.txid,
-      toPlatformAddress: row.toPlatformAddress,
-      amountDuffs: row.amountDuffs,
-    }
-    this.states.set(walletId, state)
-    log.info(`${row.txid}: resuming ${row.kind} from ${row.status}`)
-    return state
-  }
-
-  // A funding that reached L1 is resumable; one that never did is a dead end.
-  fail(state: AssetLockFundingState, error: unknown): void {
-    state.error = error instanceof Error ? error.message : String(error)
-    state.phase = state.txid != null ? 'resumable' : 'error'
-    log.error(`${state.txid ?? state.kind}: ${state.phase} — ${state.error}`)
-  }
-
-  async markBroadcastingSt(state: AssetLockFundingState, row: AssetLockFundingRow): Promise<void> {
-    state.phase = 'broadcastingST'
-    log.info(`${row.txid}: broadcasting state transition`)
-    await this.assetLockDAO.updateStatus(row.walletId, row.txid, AssetLockFundingStatus.StBroadcast)
-  }
-
-  // A stale instant lock is rejected for good, so the retry has to go via the
-  // chain lock.
-  async broadcastWithProof<T>(
-    state: AssetLockFundingState,
-    row: AssetLockFundingRow,
-    proof: AssetLockProofParams,
-    broadcast: (proof: AssetLockProofParams) => Promise<T>,
-  ): Promise<T> {
-    try {
-      return await broadcast(proof)
-    } catch (error) {
-      if (proof.type !== 'instantLock' || !isStaleInstantLockProof(error)) throw error
-
-      log.warn(`${row.txid}: instant lock proof rejected as stale — waiting for a chain lock instead`)
-      await this.assetLockDAO.clearProof(row.walletId, row.txid)
-      await this.assetLockDAO.updateStatus(row.walletId, row.txid, AssetLockFundingStatus.L1Broadcast)
-      const chainProof = await this.awaitProof(state, row, {chainLockOnly: true})
-
-      await this.markBroadcastingSt(state, row)
-      return await broadcast(chainProof)
-    }
-  }
-
-  async done(state: AssetLockFundingState, row: AssetLockFundingRow, stHash: string): Promise<void> {
-    state.stHash = stHash
-    state.phase = 'done'
-    log.info(`${row.txid}: done st=${stHash}`)
+  async done(row: AssetLockFundingRow, stHash: string): Promise<void> {
     await this.assetLockDAO.updateStatus(row.walletId, row.txid, AssetLockFundingStatus.Done, {stHash})
+    log.info(`${row.txid}: done st=${stHash}`)
   }
 
-  // The funding row is written before the broadcast: coins committed with no
-  // row on disk cannot be resumed.
-  async acquire(state: AssetLockFundingState, params: AcquireParams): Promise<AcquiredAssetLock> {
-    const {walletId, amountDuffs, seed} = params
+  markTransitionBroadcast(row: AssetLockFundingRow): Promise<void> {
+    return this.assetLockDAO.updateStatus(row.walletId, row.txid, AssetLockFundingStatus.StBroadcast)
+  }
 
-    state.phase = 'broadcastingL1'
-    const built = await this.funder.buildAssetLock(walletId, amountDuffs, seed, params.credit, params.source)
-    state.txid = built.txid
+  async discardStaleProof(row: AssetLockFundingRow, proof: AssetLockProofParams, error: unknown): Promise<void> {
+    if (proof.type !== 'instantLock' || !isStaleInstantLockProof(error)) throw error
+    log.warn(`${row.txid}: instant lock proof rejected as stale — waiting for a chain lock instead`)
+    await this.assetLockDAO.clearProof(row.walletId, row.txid)
+    await this.assetLockDAO.updateStatus(row.walletId, row.txid, AssetLockFundingStatus.L1Broadcast)
+  }
 
+  async recordFunding(params: Omit<AcquireParams, 'seed'>, built: BuiltAssetLock): Promise<void> {
+    const {walletId, amountDuffs} = params
     await this.assetLockDAO.insertFunding({
       walletId,
       txid: built.txid,
@@ -199,23 +76,10 @@ export class AssetLockService {
       txHex: built.tx.hex(),
       createdAt: Math.floor(Date.now() / 1000),
     })
-
-    // Losing the response does not prove peers missed the transaction: the
-    // transport can exit after delivery but before reporting propagation.
-    await this.funder.broadcastAssetLock(built.tx.hex())
-    log.info(`${built.txid}: L1 lock broadcast, credit ${built.creditAddress}`)
-
-    const row = await this.assetLockDAO.getActiveFunding(walletId)
-    if (row == null) {
-      throw new Error('Funding record not found after broadcast')
-    }
-
-    const proof = await this.awaitProof(state, row, {live: built.tx})
-    return {row, proof}
   }
 
   // A resume always proves by chain lock: the instant lock may be stale by now.
-  async reacquire(state: AssetLockFundingState, row: AssetLockFundingRow): Promise<AcquiredAssetLock> {
+  async reacquire(row: AssetLockFundingRow): Promise<AcquiredAssetLock> {
     const network = (await requireWallet(this.walletDAO, row.walletId)).network
     const dapiTx = await coreSDK(network).getTransaction(row.txid).catch(() => null)
     const {chain} = await this.platform.request('nodeStatus', network, {})
@@ -229,21 +93,17 @@ export class AssetLockService {
     }
 
     const proof: AssetLockProofParams = {type: 'chainLock', coreChainLockedHeight: dapiTx.height}
-    this.applyLockKind(state, proof)
     log.info(`${row.txid}: resumed by chain lock at h=${dapiTx.height}`)
     await this.assetLockDAO.saveProof(row.walletId, row.txid, proof)
     await this.assetLockDAO.updateStatus(row.walletId, row.txid, AssetLockFundingStatus.ChainLocked)
     return {row, proof}
   }
 
-  private async awaitProof(
-    state: AssetLockFundingState,
+  async awaitProof(
     row: AssetLockFundingRow,
     options?: {live?: SDKTransaction; chainLockOnly?: boolean},
   ): Promise<AssetLockProofParams> {
     const network = (await requireWallet(this.walletDAO, row.walletId)).network
-
-    state.phase = 'waitingChainLock'
 
     const tx = options?.live ?? (row.txHex != null ? SDKTransaction.fromHex(row.txHex) : null)
     if (tx == null) {
@@ -266,19 +126,11 @@ export class AssetLockService {
       proof = {type: 'chainLock', coreChainLockedHeight: resolved.coreChainLockedHeight}
     }
 
-    this.applyLockKind(state, proof)
     log.info(`${row.txid}: settled by ${proof.type}`)
     await this.assetLockDAO.saveProof(row.walletId, row.txid, proof)
     await this.assetLockDAO.updateStatus(row.walletId, row.txid, AssetLockFundingStatus.ChainLocked)
 
     return proof
-  }
-
-  private applyLockKind(state: AssetLockFundingState, proof: AssetLockProofParams): void {
-    state.lockKind = proof.type === 'instantLock' ? 'instant' : 'chain'
-    if (proof.type === 'chainLock') {
-      state.chainLockedHeight = proof.coreChainLockedHeight
-    }
   }
 
   // Races the instant lock against the chain lock, first to resolve wins. Both
@@ -293,7 +145,7 @@ export class AssetLockService {
     let settled = false
 
     const instantLockRace = async (): Promise<InstantAssetLockProofParams> => {
-      const hex = await this.funder.waitForInstantLock(txid, IDENTITY_LOCK_TIMEOUT_MS)
+      const hex = await this.locks.waitForInstantLock(txid, IDENTITY_LOCK_TIMEOUT_MS)
       if (settled) throw new Error('cancelled')
       if (!hex) {
         // No p2p islock within the window — let chainLockRace settle it.
@@ -340,10 +192,10 @@ export class AssetLockService {
           }
         }
 
-        const seen = this.funder.chainlockedHeight(network)
+        const seen = this.locks.chainlockedHeight(network)
         log.info(`${txid}: not chainlocked yet (tx ${dapiTx == null ? 'not on DAPI' : `h=${dapiTx.height}`}) — waiting past h=${seen}`)
         const remaining = Math.max(0, deadline - Date.now())
-        await this.funder.waitForChainLock(network, seen + 1, Math.min(remaining, CHAIN_LOCK_BACKSTOP_MS))
+        await this.locks.waitForChainLock(network, seen + 1, Math.min(remaining, CHAIN_LOCK_BACKSTOP_MS))
       }
 
       throw new Error(`Timed out waiting for asset lock proof on transaction ${txid} after ${Math.round(IDENTITY_LOCK_TIMEOUT_MS / 1000)}s`)

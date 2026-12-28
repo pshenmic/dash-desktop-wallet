@@ -1,17 +1,13 @@
 import { IpcMainInvokeEvent } from 'electron/utility'
-import {ShieldedService} from '../../services/platform/ShieldedService'
+import {ShieldedSpendProcess} from '../../processes/ShieldedSpendProcess'
 import {ShieldedSpendState} from '../../types/Shielded'
 export class StartShieldedIdentityCreateHandler {
-  private shieldedService: ShieldedService
-
-  constructor(shieldedService: ShieldedService) {
-    this.shieldedService = shieldedService
-  }
+  constructor(private readonly spend: ShieldedSpendProcess) {}
 
   handle = async (_event: IpcMainInvokeEvent, walletId: string, denominationCredits: bigint, password: string): Promise<ShieldedSpendState> => {
     if (denominationCredits <= 0n) {
       throw new Error('Amount must be greater than zero')
     }
-    return this.shieldedService.startIdentityCreate(walletId, password, denominationCredits)
+    return this.spend.start(walletId, password, {kind: 'identityCreateFromShielded', denominationCredits})
   }
 }

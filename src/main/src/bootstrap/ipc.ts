@@ -141,94 +141,166 @@ import {registerHandler} from '../utils/ipcHandler'
 import type {Services} from './services'
 
 export function registerWalletIpc(services: Services, beginWalletSession: () => boolean): void {
-    registerHandler('createWallet', new CreateWalletHandler(services.walletService, services.shieldedService).handle)
-    registerHandler('deleteWallet', new DeleteWalletHandler(services.walletService, services.masternodeService).handle)
+    registerHandler('createWallet', new CreateWalletHandler(
+      services.walletService, services.shieldedService, services.coreDiscovery,
+      services.walletSyncService, services.platformWorkerService,
+    ).handle)
+    registerHandler('deleteWallet', new DeleteWalletHandler(
+      services.walletService, services.masternodeService, services.walletSyncService,
+    ).handle)
     registerHandler('getAllWallets', new GetAllWalletsHandler(services.walletService).handle)
     registerHandler('selectWallet', new SelectWallet(
       services.walletService,
-      services.coreDiscoveryService,
-      services.masternodeService,
+      services.coreDiscovery,
+      services.masternodeDiscovery,
+      services.walletSyncService,
       beginWalletSession,
     ).handle)
-    registerHandler('getWalletBalance', new GetWalletBalance(services.walletService).handle)
+    registerHandler('getWalletBalance', new GetWalletBalance(
+      services.walletService, services.identityService, services.coreDiscovery, services.applicationService.preferences,
+    ).handle)
     registerHandler('getAddresses', new GetWalletAddressesHandler(services.walletService).handle)
-    registerHandler('addWalletAddress', new AddWalletAddressHandler(services.walletService).handle)
+    registerHandler('addWalletAddress', new AddWalletAddressHandler(services.walletService, services.walletSyncService).handle)
     registerHandler('getReceiveAddress', new GetReceiveAddressHandler(services.walletService).handle)
     registerHandler('getStatus', new GetStatusHandler(services.walletService, services.applicationService, services.walletSyncService).handle)
-    registerHandler('getTransactions', new GetTransactionsHandler(services.walletService).handle)
+    registerHandler('getTransactions', new GetTransactionsHandler(
+      services.walletService, services.platformHistoryService, services.shieldedService,
+      services.coreDiscovery, services.applicationService.preferences,
+    ).handle)
     registerHandler('getBalance', new GetBalance(services.walletService).handle)
     registerHandler("getTransactionByHash", new GetTransactionByHashHandler(services.walletService).handle)
     registerHandler('getIdentities', new GetIdentitiesHandler(services.identityService).handle)
     registerHandler('getMasternodes', new GetMasternodesHandler(services.masternodeService).handle)
     registerHandler('getMasternodeStats', new GetMasternodeStatsHandler(services.masternodeService).handle)
-    registerHandler('getMasternodeHistory', new GetMasternodeHistoryHandler(services.masternodeService).handle)
+    registerHandler('getMasternodeHistory', new GetMasternodeHistoryHandler(services.masternodeService, services.masternodeDiscovery).handle)
     registerHandler('getMasternodeCollaterals', new GetMasternodeCollateralsHandler(services.masternodeService).handle)
     registerHandler('getImportedMasternodeKeys', new GetImportedMasternodeKeysHandler(services.masternodeService).handle)
-    registerHandler('getUnmatchedImportedMasternodeKeys', new GetUnmatchedImportedMasternodeKeysHandler(services.masternodeService).handle)
+    registerHandler('getUnmatchedImportedMasternodeKeys', new GetUnmatchedImportedMasternodeKeysHandler(services.masternodeService, services.masternodeDiscovery).handle)
     registerHandler('checkMasternodeKey', new CheckMasternodeKeyHandler(services.masternodeService, services.walletService).handle)
-    registerHandler('importMasternodeKey', new ImportMasternodeKeyHandler(services.masternodeService, services.walletService).handle)
-    registerHandler('removeMasternodeKey', new RemoveMasternodeKeyHandler(services.masternodeService).handle)
+    registerHandler('importMasternodeKey', new ImportMasternodeKeyHandler(services.masternodeService, services.walletService, services.masternodeDiscovery).handle)
+    registerHandler('removeMasternodeKey', new RemoveMasternodeKeyHandler(services.masternodeService, services.masternodeDiscovery).handle)
     registerHandler('previewMasternodeRegistration', new PreviewMasternodeRegistrationHandler(
-      services.masternodeService, services.walletService, services.coreTransactionService,
+      services.masternodeService, services.walletService, services.masternodeDiscovery,
     ).handle)
-    registerHandler('signAndBroadcastMasternodeRegistration', new SignAndBroadcastMasternodeRegistrationHandler(services.masternodeService).handle)
+    registerHandler('signAndBroadcastMasternodeRegistration', new SignAndBroadcastMasternodeRegistrationHandler(
+      services.masternodeService, services.walletService, services.walletSyncService, services.masternodeDiscovery,
+    ).handle)
     registerHandler('previewSharedMasternodeRegistration', new PreviewSharedMasternodeRegistrationHandler(services.masternodeService).handle)
-    registerHandler('signSharedMasternodeRegistrationConsent', new SignSharedMasternodeRegistrationConsentHandler(services.masternodeService).handle)
+    registerHandler('signSharedMasternodeRegistrationConsent', new SignSharedMasternodeRegistrationConsentHandler(
+      services.masternodeService, services.walletService,
+    ).handle)
     registerHandler('getMasternodeIdentities', new GetMasternodeIdentitiesHandler(services.identityService).handle)
     registerHandler('updateMasternodeRegistrar', new UpdateMasternodeRegistrarHandler(
-      services.masternodeService, services.walletService, services.coreTransactionService,
+      services.masternodeService, services.walletService, services.walletSyncService, services.masternodeDiscovery,
     ).handle)
-    registerHandler('updateMasternodeService', new UpdateMasternodeServiceHandler(services.masternodeService).handle)
-    registerHandler('revokeMasternode', new RevokeMasternodeHandler(services.masternodeService).handle)
-    registerHandler('dissolveSharedMasternode', new DissolveSharedMasternodeHandler(services.masternodeService).handle)
-    registerHandler('getGovernanceProposals', new GetGovernanceProposalsHandler(services.governanceService).handle)
-    registerHandler('getProposalTally', new GetProposalTallyHandler(services.governanceService).handle)
-    registerHandler('voteProposal', new VoteProposalHandler(services.governanceService).handle)
-    registerHandler('refreshGovernance', new RefreshGovernanceHandler(services.governanceService).handle)
+    registerHandler('updateMasternodeService', new UpdateMasternodeServiceHandler(
+      services.masternodeService, services.walletService, services.walletSyncService, services.masternodeDiscovery,
+    ).handle)
+    registerHandler('revokeMasternode', new RevokeMasternodeHandler(
+      services.masternodeService, services.walletService, services.walletSyncService, services.masternodeDiscovery,
+    ).handle)
+    registerHandler('dissolveSharedMasternode', new DissolveSharedMasternodeHandler(
+      services.masternodeService, services.walletService, services.walletSyncService, services.masternodeDiscovery,
+    ).handle)
+    registerHandler('getGovernanceProposals', new GetGovernanceProposalsHandler(services.walletService, services.providers).handle)
+    registerHandler('getProposalTally', new GetProposalTallyHandler(services.walletService, services.providers).handle)
+    registerHandler('voteProposal', new VoteProposalHandler(
+      services.governanceService, services.masternodeService, services.walletService, services.walletSyncService,
+    ).handle)
+    registerHandler('refreshGovernance', new RefreshGovernanceHandler(services.walletService, services.providers).handle)
     registerHandler('getContestedResources', new GetContestedResourcesHandler(services.contestedResourceService).handle)
-    registerHandler('voteContestedResource', new VoteContestedResourceHandler(services.contestedResourceService).handle)
+    registerHandler('voteContestedResource', new VoteContestedResourceHandler(
+      services.contestedResourceService, services.masternodeService, services.walletService, services.platformWorkerService,
+    ).handle)
     registerHandler('getUsernames', new GetUsernamesHandler(services.identityService).handle)
-    registerHandler('refreshDashPay', new RefreshDashPayHandler(services.walletService).handle)
-    registerHandler('registerUsername', new RegisterUsernameHandler(services.identityService).handle)
-    registerHandler('deleteUsername', new DeleteUsernameHandler(services.identityService).handle)
-    registerHandler('tombstoneUsername', new TombstoneUsernameHandler(services.identityService).handle)
-    registerHandler('setUsernamePrice', new SetUsernamePriceHandler(services.identityService).handle)
-    registerHandler('delistUsername', new DelistUsernameHandler(services.identityService).handle)
-    registerHandler('transferUsername', new TransferUsernameHandler(services.identityService).handle)
-    registerHandler('buyUsername', new BuyUsernameHandler(services.identityService).handle)
-    registerHandler('updateIdentityKeys', new UpdateIdentityKeysHandler(services.identityService).handle)
-    registerHandler('getIdentityPrivateKeys', new GetIdentityPrivateKeysHandler(services.identityService).handle)
+    registerHandler('refreshDashPay', new RefreshDashPayHandler(
+      services.identityService, services.coreDiscovery,
+    ).handle)
+    registerHandler('registerUsername', new RegisterUsernameHandler(
+      services.identityService, services.walletService, services.platformWorkerService,
+    ).handle)
+    registerHandler('deleteUsername', new DeleteUsernameHandler(
+      services.identityService, services.walletService, services.platformWorkerService,
+    ).handle)
+    registerHandler('tombstoneUsername', new TombstoneUsernameHandler(
+      services.identityService, services.walletService, services.platformWorkerService,
+    ).handle)
+    registerHandler('setUsernamePrice', new SetUsernamePriceHandler(
+      services.identityService, services.walletService, services.platformWorkerService,
+    ).handle)
+    registerHandler('delistUsername', new DelistUsernameHandler(
+      services.identityService, services.walletService, services.platformWorkerService,
+    ).handle)
+    registerHandler('transferUsername', new TransferUsernameHandler(
+      services.identityService, services.walletService, services.platformWorkerService,
+    ).handle)
+    registerHandler('buyUsername', new BuyUsernameHandler(
+      services.identityService, services.walletService, services.platformWorkerService,
+    ).handle)
+    registerHandler('updateIdentityKeys', new UpdateIdentityKeysHandler(
+      services.identityService, services.walletService, services.platformWorkerService,
+    ).handle)
+    registerHandler('getIdentityPrivateKeys', new GetIdentityPrivateKeysHandler(
+      services.identityService, services.walletService, services.platformWorkerService,
+    ).handle)
     registerHandler('searchUsernames', new SearchUsernamesHandler(services.identityService).handle)
     registerHandler('getUsernamesForSale', new GetUsernamesForSaleHandler(services.identityService).handle)
     registerHandler('getDashPayContacts', new GetDashPayContactsHandler(services.identityService).handle)
-    registerHandler('sendDashPayContactRequest', new SendDashPayContactRequestHandler(services.identityService).handle)
-    registerHandler('sendDashPayPayment', new SendDashPayPaymentHandler(services.walletService).handle)
-    registerHandler('getDashPayPayments', new GetDashPayPaymentsHandler(services.walletService).handle)
+    registerHandler('sendDashPayContactRequest', new SendDashPayContactRequestHandler(
+      services.identityService, services.walletService, services.platformWorkerService,
+    ).handle)
+    registerHandler('sendDashPayPayment', new SendDashPayPaymentHandler(
+      services.walletService, services.identityService, services.coreDiscoveryService, services.walletSyncService,
+    ).handle)
+    registerHandler('getDashPayPayments', new GetDashPayPaymentsHandler(
+      services.walletService, services.coreDiscovery, services.coreDiscoveryService, services.applicationService.preferences,
+    ).handle)
     registerHandler('getIdentityBalance', new GetIdentityBalance(services.identityService).handle)
     registerHandler('getIdentityNonce', new GetIdentityNonce(services.identityService).handle)
     registerHandler('getPlatformAddresses', new GetPlatformAddressesHandler(services.platformAddressService).handle)
     registerHandler('addPlatformAddress', new AddPlatformAddressHandler(services.platformAddressService).handle)
     registerHandler('setAddressLabel', new SetAddressLabel(services.walletService).handle)
     registerHandler('setWalletLabel', new SetWalletLabel(services.walletService).handle)
-    registerHandler('sendTransaction', new SendTransactionHandler(services.walletService, services.coreTransactionService).handle)
-    registerHandler('signTransaction', new SignTransactionHandler(services.walletService).handle)
-    registerHandler('getTxLockStatus', new GetTxLockStatusHandler(services.coreLockService).handle)
-    registerHandler('estimateFee', new EstimateFeeHandler(services.feeService).handle)
-    registerHandler('previewTransaction', new PreviewTransactionHandler(
-      services.feeService, services.walletService, services.coreTransactionService,
+    registerHandler('sendTransaction', new SendTransactionHandler(
+      services.walletService, services.walletSyncService,
     ).handle)
-    registerHandler('sendPlatformTransfer', new SendPlatformTransferHandler(services.platformTransferService).handle)
-    registerHandler('topUpIdentityFromAddresses', new TopUpIdentityFromAddressesHandler(services.platformTransferService).handle)
-    registerHandler('withdrawPlatformCredits', new WithdrawPlatformCreditsHandler(services.platformTransferService).handle)
-    registerHandler('sendIdentityCredits', new SendIdentityCreditsHandler(services.platformTransferService).handle)
-    registerHandler('transferIdentityCredits', new TransferIdentityCreditsHandler(services.platformTransferService).handle)
-    registerHandler('withdrawIdentityCredits', new WithdrawIdentityCreditsHandler(services.platformTransferService).handle)
-    registerHandler('createIdentityFromAddresses', new CreateIdentityFromAddressesHandler(services.platformTransferService).handle)
-    registerHandler('startAssetLockFunding', new StartAssetLockFundingHandler(services.platformTransferService, services.shieldedService, services.identityRegistrationService).handle)
-    registerHandler('getAssetLockFundingState', new GetAssetLockFundingStateHandler(services.assetLockService).handle)
-    registerHandler('resumeAssetLockFunding', new ResumeAssetLockFundingHandler(services.assetLockService, services.platformTransferService, services.shieldedService, services.identityRegistrationService).handle)
-    registerHandler('dismissAssetLockFunding', new DismissAssetLockFundingHandler(services.assetLockService).handle)
-    registerHandler('shieldToPool', new ShieldToPoolHandler(services.platformTransferService).handle)
+    registerHandler('signTransaction', new SignTransactionHandler(services.walletService).handle)
+    registerHandler('getTxLockStatus', new GetTxLockStatusHandler(services.coreLockService, services.walletSyncService).handle)
+    registerHandler('estimateFee', new EstimateFeeHandler(
+      services.feeService, services.walletService, services.shieldedService, services.platformAddressService,
+    ).handle)
+    registerHandler('previewTransaction', new PreviewTransactionHandler(
+      services.feeService, services.walletService, services.shieldedService, services.platformAddressService,
+    ).handle)
+    registerHandler('sendPlatformTransfer', new SendPlatformTransferHandler(
+      services.platformTransferService, services.walletService, services.platformWorkerService, services.feeService, services.platformAddressService,
+    ).handle)
+    registerHandler('topUpIdentityFromAddresses', new TopUpIdentityFromAddressesHandler(
+      services.platformTransferService, services.walletService, services.platformWorkerService, services.feeService, services.platformAddressService,
+    ).handle)
+    registerHandler('withdrawPlatformCredits', new WithdrawPlatformCreditsHandler(
+      services.platformTransferService, services.walletService, services.platformWorkerService, services.feeService, services.platformAddressService,
+    ).handle)
+    registerHandler('sendIdentityCredits', new SendIdentityCreditsHandler(
+      services.platformTransferService, services.walletService, services.platformWorkerService, services.feeService,
+    ).handle)
+    registerHandler('transferIdentityCredits', new TransferIdentityCreditsHandler(
+      services.platformTransferService, services.walletService, services.platformWorkerService, services.feeService,
+    ).handle)
+    registerHandler('withdrawIdentityCredits', new WithdrawIdentityCreditsHandler(
+      services.platformTransferService, services.walletService, services.platformWorkerService, services.feeService, services.masternodeService,
+    ).handle)
+    registerHandler('createIdentityFromAddresses', new CreateIdentityFromAddressesHandler(
+      services.platformTransferService, services.walletService, services.platformWorkerService, services.feeService, services.platformAddressService,
+    ).handle)
+    registerHandler('startAssetLockFunding', new StartAssetLockFundingHandler(services.assetLockFunding).handle)
+    registerHandler('getAssetLockFundingState', new GetAssetLockFundingStateHandler(services.assetLockFunding).handle)
+    registerHandler('resumeAssetLockFunding', new ResumeAssetLockFundingHandler(services.assetLockFunding).handle)
+    registerHandler('dismissAssetLockFunding', new DismissAssetLockFundingHandler(services.assetLockFunding).handle)
+    registerHandler('shieldToPool', new ShieldToPoolHandler(
+      services.walletService, services.platformTransferService, services.platformWorkerService,
+      services.shieldedService, services.platformHistoryService, services.feeService, services.platformAddressService,
+    ).handle)
     registerHandler('verifyWalletPassword', new VerifyWalletPasswordHandler(services.walletCredentialsService).handle)
     registerHandler('exportMnemonic', new ExportMnemonicHandler(services.walletCredentialsService).handle)
     registerHandler('exportKeyByAddress', new ExportKeyByAddressHandler(services.walletCredentialsService).handle)
@@ -242,7 +314,7 @@ export function registerWalletIpc(services: Services, beginWalletSession: () => 
     registerHandler('setCoreFeeMultiplier', new SetCoreFeeMultiplierHandler(services.applicationService).handle)
     registerHandler('getCollectMetrics', new GetCollectMetricsHandler(services.applicationService).handle)
     registerHandler('setCollectMetrics', new SetCollectMetricsHandler(services.applicationService).handle)
-    registerHandler('setConnectionType', new SetConnectionTypeHandler(services.applicationService, services.walletService, services.coreDiscoveryService, services.masternodeService, services.walletSyncService).handle)
+    registerHandler('setConnectionType', new SetConnectionTypeHandler(services.applicationService, services.walletService, services.coreDiscovery, services.masternodeDiscovery, services.walletSyncService).handle)
     registerHandler('getConnectedPeers', new GetConnectedPeersHandler(services.walletSyncService, services.geoIPService).handle)
     registerHandler('getGeoInfo', new GetGeoInfoHandler(services.geoIPService).handle)
     registerHandler('setPeerMode', new SetPeerModeHandler(services.applicationService, services.walletSyncService).handle)
@@ -260,7 +332,9 @@ export function registerWalletIpc(services: Services, beginWalletSession: () => 
     registerHandler('getDapiUrls', new GetDapiUrlsHandler(services.applicationService).handle)
     registerHandler('getActiveDapiUrls', new GetActiveDapiUrlsHandler(services.platformWorkerService, services.geoIPService).handle)
     registerHandler('resetPreferences', new ResetPreferencesHandler(services.applicationService).handle)
-    registerHandler('startWalletSync', new StartWalletSyncHandler(services.walletService).handle)
+    registerHandler('startWalletSync', new StartWalletSyncHandler(
+      services.identityService, services.coreDiscovery, services.walletSyncService,
+    ).handle)
     registerHandler('stopWalletSync', new StopWalletSyncHandler(services.walletSyncService).handle)
     registerHandler('resetWalletSync', new ResetWalletSyncHandler(services.walletSyncService).handle)
     registerHandler('getUtxos', new GetUtxosHandler(services.walletService).handle)
@@ -271,7 +345,9 @@ export function registerWalletIpc(services: Services, beginWalletSession: () => 
     registerHandler('getContacts', new GetContactsHandler(services.contactService).handle)
     registerHandler('addContact', new AddContactHandler(services.contactService).handle)
     registerHandler('deleteContact', new DeleteContactHandler(services.contactService).handle)
-    registerHandler('createPaymentRequest', new CreatePaymentRequestHandler(services.paymentRequestService).handle)
+    registerHandler('createPaymentRequest', new CreatePaymentRequestHandler(
+      services.paymentRequestService, services.walletService,
+    ).handle)
     registerHandler('getPaymentRequests', new GetPaymentRequestsHandler(services.paymentRequestService).handle)
     registerHandler('deletePaymentRequest', new DeletePaymentRequestHandler(services.paymentRequestService).handle)
     registerHandler('getShieldedStatus', new GetShieldedStatusHandler(services.shieldedService).handle)
@@ -280,11 +356,11 @@ export function registerWalletIpc(services: Services, beginWalletSession: () => 
     registerHandler('startShieldedSync', new StartShieldedSyncHandler(services.shieldedService).handle)
     registerHandler('getShieldedSyncState', new GetShieldedSyncStateHandler(services.shieldedService).handle)
     registerHandler('refreshShieldedSpentNotes', new RefreshShieldedSpentNotesHandler(services.shieldedService).handle)
-    registerHandler('startShieldedTransfer', new StartShieldedTransferHandler(services.shieldedService).handle)
-    registerHandler('startShieldedUnshield', new StartShieldedUnshieldHandler(services.shieldedService).handle)
-    registerHandler('startShieldedWithdrawal', new StartShieldedWithdrawalHandler(services.shieldedService).handle)
-    registerHandler('startShieldedIdentityCreate', new StartShieldedIdentityCreateHandler(services.shieldedService).handle)
-    registerHandler('getShieldedSpendState', new GetShieldedSpendStateHandler(services.shieldedService).handle)
+    registerHandler('startShieldedTransfer', new StartShieldedTransferHandler(services.shieldedSpend).handle)
+    registerHandler('startShieldedUnshield', new StartShieldedUnshieldHandler(services.shieldedSpend).handle)
+    registerHandler('startShieldedWithdrawal', new StartShieldedWithdrawalHandler(services.shieldedSpend).handle)
+    registerHandler('startShieldedIdentityCreate', new StartShieldedIdentityCreateHandler(services.shieldedSpend).handle)
+    registerHandler('getShieldedSpendState', new GetShieldedSpendStateHandler(services.shieldedSpend).handle)
     registerHandler('getShieldedAddress', new GetShieldedAddressHandler(services.shieldedService).handle)
     registerHandler('getShieldedAddresses', new GetShieldedAddressesHandler(services.shieldedService).handle)
     registerHandler('addShieldedAddress', new AddShieldedAddressHandler(services.shieldedService).handle)

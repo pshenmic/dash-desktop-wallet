@@ -27,6 +27,7 @@ export class SignTransactionHandler {
       if (seen.has(inputIndex)) throw new Error(`Input ${inputIndex} is listed twice`)
       seen.add(inputIndex)
     }
-    return this.walletService.signTransaction(walletId, txHex, inputs, password)
+    return this.walletService.withUnlockedWallet(walletId, password, ({wallet, seed}) =>
+      this.walletService.signTransaction(wallet, txHex, inputs, seed))
   }
 }

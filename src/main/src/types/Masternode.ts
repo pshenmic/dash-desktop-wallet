@@ -2,7 +2,7 @@ import type {Transaction} from 'dash-core-sdk'
 import type {ProRegTX} from 'dash-core-sdk/src/types/ExtraPayload/ProRegTX.js'
 import type {WalletProvider} from '../providers/WalletProvider'
 import type {CoreSpendSource} from './CoinSelection'
-import type {ProviderPayload, ProviderTxSigner} from './CoreTransaction'
+import type {ProviderPayload, ProviderTxSigner, TransferInput} from './CoreTransaction'
 import type {GroupedAddresses} from './GroupedAddresses'
 import type {Network} from './Network'
 import type {PreviewEntry} from './TransactionPreview'
@@ -86,6 +86,11 @@ export interface ProviderTxContext {
   pending: PendingMasternodeRegistration[]
 }
 
+export interface MasternodeUpdateContext extends ProviderTxContext {
+  walletId: string
+  list: ListedMasternodes | null
+}
+
 // spendable is what the fee may come from, before the stored collaterals are taken out.
 // collateralDuffs is what the inputs must also cover when the transaction pays its
 // own collateral; 0n or undefined when it does not.
@@ -94,6 +99,26 @@ export interface ProviderTxPlan {
   signer: ProviderTxSigner
   spendable: UTXO[]
   collateralDuffs?: bigint
+}
+
+export type PreparedProviderSigner =
+  | ProviderTxSigner
+  | {kind: 'encryptedOperatorSecret'; secret: string}
+
+export interface PreparedProviderTx<P extends ProviderPayload = ProviderPayload> {
+  network: Network
+  payload: P
+  signer: PreparedProviderSigner
+  inputs: TransferInput[]
+  changeAddress: string
+  inputTotal: bigint
+  feeDuffs: bigint
+  collateral?: {address: string; duffs: bigint}
+}
+
+export interface SignedProviderTx {
+  txHex: string
+  fee: bigint
 }
 
 // A registration plan plus the keys it resolved: null indexes are keys the
@@ -115,6 +140,24 @@ export interface ListedMasternodes {
   proTxHashes: Set<string>
   askedAt: number
   v24Active: boolean
+}
+
+export interface MasternodeScan {
+  network: Network
+  provider: WalletProvider
+  candidates: Masternode[]
+}
+
+export interface MasternodeWatch {
+  owned: Masternode[]
+  fresh: Masternode[]
+  stored: MasternodeCollateral[]
+}
+
+export class MasternodeNotListedError extends Error {
+  constructor() {
+    super("The network's masternode list does not carry this node: its collateral was spent, or the list is still arriving")
+  }
 }
 
 export interface MasternodeUpdateResult {
@@ -353,6 +396,17 @@ export interface SharedRegistrationBase {
   ownedPaths: Map<string, string>
   importedOwners: Set<string>
   signableShares: number[]
+}
+
+export interface PreparedSharedDissolve {
+  hash: string
+  base: SharedRegistrationBase
+  transaction: Transaction
+  actorIndex: number
+  imported: boolean
+  encryptedOwnerSecret: string | null
+  collateralDuffs: bigint
+  feeDuffs: bigint
 }
 
 // What outlives the list: the coin a send must not spend, and whether the p2p

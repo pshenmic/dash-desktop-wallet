@@ -4,10 +4,9 @@
 
 `src/main/index.ts` creates the `BrowserWindow`, registers the `dark-mode:*` and
 `saveTextFile` handlers, then calls `WalletBackend.start()`.
-`src/main/src/WalletBackend.ts` is the real backend: `start()` runs migrations,
-constructs DAOs/services, and **registers every wallet IPC handler directly**
-via `ipcMain.handle(...)` in `initHandlers()`. There is no `routes.ts`,
-`handlers.ts`, or `backend.ts`.
+`src/main/src/WalletBackend.ts` starts the modules in `bootstrap/`. Storage
+opens the database and runs migrations, `services.ts` wires shared instances,
+`walletRuntime.ts` owns the wallet session and `ipc.ts` registers handlers.
 
 Two subsystems run in their own **Electron utility process**, talking to main by
 message passing. A new utility-process entry must be added to the `input` map in
@@ -18,38 +17,71 @@ message passing. A new utility-process entry must be added to the `input` map in
 - `src/main/platform/` — all L2 work off the main thread: identity, asset lock,
   address, fee, broadcast, and the Orchard shielded engine (Halo2 prover, note
   trial-decryption, proof building, ST broadcast) under `operations/`. The
-  main-process `ShieldedService` and `PlatformWorkerService` are facades that
-  forward commands; `ShieldedService` also persists spent-note bookkeeping.
+  main-process `PlatformWorkerService` forwards commands to the worker.
+  `ShieldedService` handles note sync, spend preparation and building the
+  history records its orchestrators write.
   `platform/types/messages.ts`.
 
 **Layers (`src/main/src/`):** `api/` (one handler class per channel, each
 `handle = async (event, ...args) => …`, constructed and registered in
-`WalletBackend`; controllers validate and normalize request data) → `services/`
-(business logic, auth and wallet/chain state only) → `database/` (Knex DAOs,
+`bootstrap/ipc.ts`; controllers validate, normalize and compose service calls) → `services/`
+(business logic, auth and wallet/chain state over their own DAOs only) →
+`database/` (Knex DAOs,
 plain SQL, plus `DashPayCache`: DashPay and DPNS state held in memory only,
 refetched by `refreshDashPay`). Alongside: `utils/` (pure, unit-tested helpers — a helper-only
 module goes here, NOT in `services/`), `providers/`, `types/` (domain types with
 `fromRow` factories).
+
+The four shielded spend handlers and the state query share one
+`ShieldedSpendProcess`. It tracks one active spend per wallet in memory,
+returns progress while proving runs and keeps the wallet unlocked through
+post-spend note recovery. Preparation failures appear in the spend state.
+
+All four asset-lock IPC handlers share one `AssetLockFundingProcess` in
+`processes/`. It serializes starts, resumes and dismissals per wallet,
+owns the progress visible to IPC, and keeps the wallet unlocked through the
+last seed-dependent step. Preparation errors reject the IPC call. After the
+start returns, errors appear in the funding state.
+
+The process asks `CoreLockService` to build the signed transaction, records it
+through `AssetLockService` before broadcast and sends it via `WalletSyncService`.
+`AssetLockService` obtains and validates proofs. If it recognizes and clears
+a stale instant proof, the process retries once with a chain lock.
+The destination service prepares the funding amount and keys, then supplies a
+transition that can be sent with either proof. It never drives the funding
+lifecycle. A confirmed result awaiting local writes can be retried in memory
+without another broadcast. After a restart only the stored funding row is
+available. Shielded history and note refresh run after the funding is saved
+and have independent error handling.
 
 `services/` has four groups: `wallet/` (the wallet record and the aggregate over
 it), `core/` (L1), `platform/` (L2), `app/` (process-wide, wallet-agnostic).
 
 - **`core/` imports nothing from `platform/`.** That direction is the hard rule;
   keep it.
-- `WalletService` is the only service that reaches across L1 and L2 to *answer*
-  something: `getWalletBalance` is the L1 address total plus the L2 identity
-  credits, which no single layer can answer. Nothing else may copy that.
-  (`FeeService` also spans `wallet/` and `platform/`, in both directions — it
-  quotes fees for L2 operations. That is the one other crossing.)
+- **A service does not drive another service.** Cross-layer answers are composed
+  by the API: the `getWalletBalance` handler adds the L1 total
+  (`WalletService.getCoreBalance`) to the L2 identity credits
+  (`IdentityService.totalCredits`); `getTransactions` folds the core, platform
+  and shielded reads; `getDashPayPayments` pairs core history with the discovery
+  chains. Handlers and processes gather quotes and candidates for transfers.
+- `CoreDiscoveryProcess` and `MasternodeDiscoveryProcess` share in-flight scans
+  between IPC and the wallet runtime. They coordinate watch updates and list
+  refreshes. The services own address derivation and masternode matching.
+  `providers/PrevOutResolver` fills the P2P cache on demand and drains the
+  backlog when invoked by the wallet runtime.
+- Services may use `WalletSyncService`, `PlatformWorkerService` and
+  `DashscanClient` as transports. Keep shared SDK operations in `protocol/`,
+  including Core transaction construction and signing in `protocol/core/transactions.ts`.
+  `tests/unit/serviceBoundaries.test.ts` checks the import boundaries.
 - `WalletCredentialsService` owns the mnemonic and password and touches no
   chain, which is why it is not in `core/`. `IdentityService` reads identities;
   `IdentityRegistrationService` creates them by funding an asset lock.
   `PlatformAddressService` reads — which addresses exist and what they hold;
-  `PlatformTransferService` is every way credits move on L2, the counterpart to
-  `CoreTransactionService`.
+  `PlatformTransferService` prepares L2 transfers.
 - Three kinds share the `Service` suffix and fail differently: **process
   supervisors** (`WalletSyncService`, `PlatformWorkerService`) own a
-  `UtilityProcess`; **job runners** (`AssetLockService`, `ShieldedService`) own
+  `UtilityProcess`; **shielded sync** (`ShieldedService`) owns
   keyed state that outlives the method that started it; the rest are
   request/response.
 - `requireWallet`/`requireSelectedWallet` and `walletSeed` sit in `utils/` but
@@ -81,7 +113,7 @@ directly (`from '../constants/addresses'`), and a name may be exported by only
 one of them. Fee-calculation numbers live in `fee/`, one file per layer:
 `fee/platform` for what a transition costs, `fee/core` for L1 fee rates. Type
 files are named for the domain, not the type: `AssetLock.ts` holds
-`AssetLockFundingRow`, `AssetLockFunder`, `AcquireParams`… A DAO's row type, a
+`AssetLockFundingRow`, `FundingContext`, `AcquireParams`… A DAO's row type, a
 service's params, a worker's event map all go there, not beside the class.
 
 ### What crosses the bundle boundary on purpose

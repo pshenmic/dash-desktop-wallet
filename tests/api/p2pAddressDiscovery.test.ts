@@ -1,6 +1,7 @@
 import {describe, it, expect, beforeEach} from 'vitest'
 import {CreateWalletHandler} from '../../src/main/src/api/wallet/createWallet'
-import {CoreDiscoveryService} from '../../src/main/src/services/core/CoreDiscoveryService'
+import {GetDashPayPaymentsHandler} from '../../src/main/src/api/wallet/getDashPayPayments'
+import {CoreDiscoveryProcess} from '../../src/main/src/processes/CoreDiscoveryProcess'
 import {TransactionDAO} from '../../src/main/src/database/TransactionDAO'
 import {AddressDAO} from '../../src/main/src/database/AddressDAO'
 import {CORE_ADDRESS_WINDOW, DASHPAY_ADDRESS_WINDOW, DASHPAY_RESCAN_MARGIN_BLOCKS} from '../../src/main/src/constants/addresses'
@@ -25,7 +26,7 @@ const receiveTo = (walletId: string, height: number, address: string): AppliedBl
 })
 
 describe('p2p address discovery', () => {
-  let discovery: CoreDiscoveryService
+  let discovery: CoreDiscoveryProcess
   let createWalletHandler: CreateWalletHandler
   let transactionDAO: TransactionDAO
   let addressDAO: AddressDAO
@@ -34,7 +35,7 @@ describe('p2p address discovery', () => {
 
   beforeEach(async () => {
     wired = await harness()
-    discovery = wired.coreDiscoveryService
+    discovery = wired.coreDiscovery
     createWalletHandler = wired.createWalletHandler
     transactionDAO = wired.transactionDAO
     addressDAO = wired.addressDAO
@@ -171,6 +172,20 @@ describe('p2p address discovery', () => {
       expect(change).toHaveLength(CORE_ADDRESS_WINDOW.gapLimit)
     })
 
+    it('starts watching a new chain even if a later contact key fails to decode', async () => {
+      const walletId = await walletWith(
+        {ownerId: OURS, toUserId: THEIRS, coreHeightCreatedAt: 49_990},
+        {ownerId: THEIRS, toUserId: OURS, contactXpub: 'invalid'},
+      )
+      await transactionDAO.markInitialScanComplete(walletId)
+      await transactionDAO.resetCursor(walletId, 50_000)
+
+      await expect(discovery.discoverCoreAddresses(walletId)).rejects.toThrow()
+
+      expect(await transactionDAO.getCursor(walletId)).toBe(49_990)
+      expect((await addressDAO.getAddressesByWalletId(walletId)).dashPay).toHaveLength(DASHPAY_ADDRESS_WINDOW.gapLimit)
+    })
+
     it('extends our chain past a payment at its edge', async () => {
       const walletId = await walletWith({ownerId: OURS, toUserId: THEIRS})
       await discovery.discoverCoreAddresses(walletId)
@@ -190,7 +205,7 @@ describe('p2p address discovery', () => {
       await discovery.discoverCoreAddresses(walletId)
 
       expect((await addressDAO.getAddressesByWalletId(walletId)).dashPay).toEqual([])
-      expect(discovery.dashPayChain(walletId, OURS, THEIRS, 'external')).toHaveLength(DASHPAY_ADDRESS_WINDOW.gapLimit)
+      expect(wired.coreDiscoveryService.dashPayChain(walletId, OURS, THEIRS, 'external')).toHaveLength(DASHPAY_ADDRESS_WINDOW.gapLimit)
     })
 
     it('lists what they paid our chain and what we paid theirs as payments between us', async () => {
@@ -203,7 +218,9 @@ describe('p2p address discovery', () => {
         txs: [{txid: 'paid', raw: new Uint8Array([1]), inputs: [], outputs: [{vout: 0, address: theirAddress(0), satoshis: '7000', isMine: false}]}],
       })
 
-      const payments = await wired.walletService.getDashPayPayments(walletId, OURS, THEIRS)
+      const payments = await new GetDashPayPaymentsHandler(
+        wired.walletService, discovery, wired.coreDiscoveryService, wired.applicationService.preferences,
+      ).handle(null as never, walletId, OURS, THEIRS)
       expect(payments.map(({txid, amountDuffs, direction}) => ({txid, amountDuffs, direction})).sort((a, b) => a.txid.localeCompare(b.txid))).toEqual([
         {txid: 'paid', amountDuffs: 7000n, direction: 'sent'},
         {txid: 'txid-100', amountDuffs: 100_000n, direction: 'received'},
@@ -218,8 +235,8 @@ describe('p2p address discovery', () => {
       })
       const wallet = (await wired.walletDAO.getWalletById(walletId))!
 
-      expect(await discovery.nextDashPayPayAddress(wallet, OURS, THEIRS, THEIR_XPUB)).toBe(theirAddress(1))
-      expect(await discovery.nextDashPayPayAddress(wallet, OURS, THEIRS, THEIR_XPUB)).toBe(theirAddress(2))
+      expect(await wired.coreDiscoveryService.nextDashPayPayAddress(wallet, OURS, THEIRS, THEIR_XPUB)).toBe(theirAddress(1))
+      expect(await wired.coreDiscoveryService.nextDashPayPayAddress(wallet, OURS, THEIRS, THEIR_XPUB)).toBe(theirAddress(2))
     })
   
     // A contact who re-keys sends a new request; paying the old key could land
@@ -232,11 +249,11 @@ describe('p2p address discovery', () => {
 
       await discovery.discoverCoreAddresses(walletId)
 
-      const [first] = discovery.dashPayChain(walletId, OURS, THEIRS, 'external')
+      const [first] = wired.coreDiscoveryService.dashPayChain(walletId, OURS, THEIRS, 'external')
       const newFirst = new KeyPairController().p2pkhAddress(HDKey.fromExtendedKey(newXpub).deriveChild(0).publicKey!, 'testnet')
       expect(first.address).toBe(newFirst)
       const wallet = (await wired.walletDAO.getWalletById(walletId))!
-      expect(await discovery.nextDashPayPayAddress(wallet, OURS, THEIRS, newXpub)).toBe(newFirst)
+      expect(await wired.coreDiscoveryService.nextDashPayPayAddress(wallet, OURS, THEIRS, newXpub)).toBe(newFirst)
     })
 
     it('leaves a never-scanned wallet starting at genesis', async () => {

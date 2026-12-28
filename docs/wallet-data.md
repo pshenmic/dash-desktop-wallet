@@ -11,7 +11,8 @@ call, never cached on a service, because the preference changes at runtime:
   `/xpub/transactions`, `/xpub/utxo`, `/xpub/addresses` — and the provider walks
   every page. `/addresses/info` is the one address-batch endpoint, chunked by
   `DASHSCAN_ADDRESS_CHUNK` (100). Before an RPC balance or history read,
-  `CoreDiscoveryService` materializes a recent xpub usage scan into `addresses`,
+  `CoreDiscoveryProcess` checks the age of the last xpub scan.
+  `CoreDiscoveryService` materializes usage into `addresses` when needed,
   deriving every row locally from the persisted xpub rather than trusting a
   server-supplied address string. Wire shapes live in `types/Dashscan.ts`, the
   mapping to our `Transaction` in `utils/dashscanTransactions.ts`.
@@ -41,7 +42,7 @@ the network lock pool, without a wallet id or watch addresses. Every
 wallet-scoped task — `startLockListen(network, walletId)` with the watch set,
 DashPay/address discovery, prevout/masternode/governance refresh, platform
 history and shielded note prefetch — waits for the first authenticated wallet
-selection, which starts the selected-wallet session. `WalletService` also
+selection, which starts the selected-wallet session. The `SelectWallet` handler also
 calls `startLockListen` on later wallet selects. `startSync` is a no-op in
 `rpc`.
 
@@ -53,7 +54,7 @@ calls `startLockListen` on later wallet selects. `startSync` is a no-op in
   in p2p only; the rpc stream is pre-subscribed.
 - **Never use `coreSDK.subscribeToTransactions`** for a transaction this wallet
   broadcast; DAPI does not deliver that lock in either mode. Use
-  `CoreLockService.waitForInstantLock(txid, timeoutMs)`.
+  `WalletSyncService.waitForInstantLock(txid, timeoutMs)`.
 - **ChainLocks** feed the p2p waiter and `markChainlockedUpTo`; rpc reads
   `chainLocked` for display but its asset-lock proof polls DAPI.
 - **Governance votes** relay over the p2p lock pool or Dashscan's

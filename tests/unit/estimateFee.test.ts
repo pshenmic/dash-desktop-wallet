@@ -3,8 +3,8 @@ import {FeeService} from '../../src/main/src/services/wallet/FeeService'
 import {EstimateFeeHandler} from '../../src/main/src/api/wallet/estimateFee'
 import {PlatformAddressService} from '../../src/main/src/services/platform/PlatformAddressService'
 import {ShieldedService} from '../../src/main/src/services/platform/ShieldedService'
-import {CoreTransactionService} from '../../src/main/src/services/core/CoreTransactionService'
-import {WalletDAO} from '../../src/main/src/database/WalletDAO'
+import type {WalletService} from '../../src/main/src/services/wallet/WalletService'
+import type {Wallet} from '../../src/main/src/types/Wallet'
 import {PlatformWorkerService} from '../../src/main/src/services/platform/PlatformWorkerService'
 import {Preferences} from '../../src/main/src/preferences'
 import {FeeOperation, FeeParams, TransitionFeeOperation} from '../../src/main/platform/types/messages'
@@ -54,19 +54,11 @@ function service(
   candidates: PlatformSourceCandidate[] = [],
   utxos: UTXO[] = [],
   preferences: Preferences = Preferences.default(),
-): {
-  service: FeeService
-  request: ReturnType<typeof vi.fn>
-  estimateSpendFee: ReturnType<typeof vi.fn>
-} {
-  const request = vi.fn(async (kind: string) => (kind === 'addressInfos'
-    ? {infos: candidates.map(c => ({address: c.platformAddress, balance: c.balanceCredits, nonce: c.nonce}))}
-    : {feeCredits: BASE_FEE, metered: true}))
+) {
+  const request = vi.fn<() => Promise<{feeCredits: bigint; metered: boolean; fixedCredits?: bigint}>>()
+    .mockResolvedValue({feeCredits: BASE_FEE, metered: true})
   const estimateSpendFee = vi.fn(async () => ({feeCredits: 7n, feeDuffs: null, maxDuffs: null, maxPerTx: 90n, noteLimit: 6}))
-  const walletDAO = {
-    getWalletById: vi.fn().mockResolvedValue({walletId: WALLET, network: 'testnet', platformXpub: 'xpub-test'}),
-    getPlatformAddressCount: vi.fn().mockResolvedValue(candidates.length),
-  }
+  const wallet = {walletId: WALLET, network: 'testnet', platformXpub: 'xpub-test'} as Wallet
 
   const addressDAO = {
     getAddressesByWalletId: async () => ({receiving: [{address: CORE_ADDRESS}], change: []}),
@@ -74,17 +66,22 @@ function service(
   const providers = {forWallet: () => ({getWalletUtxos: async () => utxos}), spendableUtxos: async () => utxos}
 
   const svc = new FeeService(
-    walletDAO as unknown as WalletDAO,
     addressDAO as unknown as AddressDAO,
-    {loadCandidates: async () => candidates} as unknown as PlatformAddressService,
     {request} as unknown as PlatformWorkerService,
-    {estimateSpendFee} as unknown as ShieldedService,
-    new CoreTransactionService(),
     providers as unknown as WalletProviderFactory,
     preferences,
   )
 
-  return {service: svc, request, estimateSpendFee}
+  const handler = new EstimateFeeHandler(
+    svc,
+    {getWalletById: async () => wallet} as unknown as WalletService,
+    {estimateSpendFee} as unknown as ShieldedService,
+    {loadCandidates: async () => candidates} as unknown as PlatformAddressService,
+  )
+  return {
+    service: {estimateFee: handler.handle.bind(handler, null as never)},
+    fee: svc, wallet, request, estimateSpendFee,
+  }
 }
 
 function params(overrides: Partial<FeeParams> = {}): FeeParams {
@@ -376,7 +373,7 @@ describe('estimateFee', () => {
   it('refuses a platform input pick on an asset lock', async () => {
     const {service: svc} = service([], [utxo(ONE_DASH, 1)])
 
-    await expect(new EstimateFeeHandler(svc).handle(null as never, WALLET, 'identityRegister', params({
+    await expect(svc.estimateFee(WALLET, 'identityRegister', params({
       amountDuffs: 1_000n,
       platformSource: {kind: 'address', address: 'tdash1qsourceplatformaddress'},
     }))).rejects.toThrow('address-funded operations only')
@@ -405,7 +402,7 @@ describe('estimateFee', () => {
     for (const operation of ['identityCreate', 'identityWithdrawal', 'shield', 'shieldedTransfer'] as FeeOperation[]) {
       const {service: svc} = service([candidate('tdash1qsource', 10_000_000n, 1)], [utxo(ONE_DASH, 1)])
 
-      await expect(new EstimateFeeHandler(svc).handle(null as never, WALLET, operation, params({
+      await expect(svc.estimateFee(WALLET, operation, params({
         coreSource: {kind: 'outpoints', outpoints: [outpoint(1)]},
       }))).rejects.toThrow('L1-funded operations only')
     }
@@ -465,8 +462,8 @@ describe('estimateFee', () => {
   // requireFee is what the send paths call, so it must refuse what a quote may
   // legitimately answer.
   it('refuses to hand a send an unpriced fee', async () => {
-    const {service: svc} = service()
-    await expect(svc.requireFee(WALLET, 'identityToIdentity', params({identityId: null})))
+    const {fee, wallet} = service()
+    await expect(fee.requireFee(wallet, 'identityToIdentity', params({identityId: null})))
       .rejects.toThrow(/Could not price/)
   })
 

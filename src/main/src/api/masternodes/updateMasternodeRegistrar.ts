@@ -1,24 +1,28 @@
 import { IpcMainInvokeEvent } from 'electron/utility'
-import { CoreTransactionService } from '../../services/core/CoreTransactionService'
+import { classifyAddress, requireP2pkhAddress } from '../../utils/coreAddress'
 import { MasternodeService } from '../../services/core/MasternodeService'
+import type { MasternodeDiscoveryProcess } from '../../processes/MasternodeDiscoveryProcess'
+import { WalletSyncService } from '../../services/core/WalletSyncService'
 import { WalletService } from '../../services/wallet/WalletService'
 import { MasternodeRegistrarUpdate, MasternodeUpdateResult } from '../../types/Masternode'
 import { requireBasicOperatorKey } from '../../utils/masternodeKeys'
 import { requireProTxHash } from '../../utils/providerTx'
+import { sendProviderTx } from './sendProviderTx'
 
 export class UpdateMasternodeRegistrarHandler {
   private masternodes: MasternodeService
   private walletService: WalletService
-  private coreTransactionService: CoreTransactionService
+  private walletSyncService: WalletSyncService
 
   constructor(
     masternodes: MasternodeService,
     walletService: WalletService,
-    coreTransactionService: CoreTransactionService,
+    walletSyncService: WalletSyncService,
+    private readonly discovery: MasternodeDiscoveryProcess,
   ) {
     this.masternodes = masternodes
     this.walletService = walletService
-    this.coreTransactionService = coreTransactionService
+    this.walletSyncService = walletSyncService
   }
 
   handle = async (_event: IpcMainInvokeEvent, walletId: string, proTxHash: string, update: MasternodeRegistrarUpdate, password: string): Promise<MasternodeUpdateResult> => {
@@ -33,15 +37,19 @@ export class UpdateMasternodeRegistrarHandler {
     }
     const votingKind: string = update.voting.kind
     if (votingKind === 'external') {
-      this.coreTransactionService.requireP2pkhAddress(
+      requireP2pkhAddress(
         (update.voting as {address: string}).address, wallet.network, 'voting',
       )
     } else if (votingKind !== 'keep' && votingKind !== 'wallet') {
       throw new Error(`Unknown voting key choice: ${JSON.stringify(votingKind)}`)
     }
     if (update.payoutAddress != null) {
-      this.coreTransactionService.classifyAddress(update.payoutAddress, wallet.network)
+      classifyAddress(update.payoutAddress, wallet.network)
     }
-    return this.masternodes.updateRegistrar(walletId, proTxHash, update, password)
+    const prepared = await this.discovery.prepareUpdate(walletId, context =>
+      this.masternodes.prepareRegistrarUpdate(context, proTxHash, update))
+    return sendProviderTx(
+      this.masternodes, this.walletService, this.walletSyncService, walletId, password, prepared,
+    )
   }
 }

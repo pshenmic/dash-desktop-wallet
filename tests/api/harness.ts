@@ -11,20 +11,17 @@ import {AddressDAO} from '../../src/main/src/database/AddressDAO'
 import {IdentityDAO} from '../../src/main/src/database/IdentityDAO'
 import {DashPayCache} from '../../src/main/src/database/DashPayCache'
 import {PlatformAddressDAO} from '../../src/main/src/database/PlatformAddressDAO'
-import {PlatformTransactionDAO} from '../../src/main/src/database/PlatformTransactionDAO'
-import {ShieldedAddressDAO} from '../../src/main/src/database/ShieldedAddressDAO'
 import {MasternodeKeyDAO} from '../../src/main/src/database/MasternodeKeyDAO'
 import {MasternodeDAO} from '../../src/main/src/database/MasternodeDAO'
 import {MasternodeIdentityDAO} from '../../src/main/src/database/MasternodeIdentityDAO'
 import {TransactionDAO} from '../../src/main/src/database/TransactionDAO'
 import {PaymentRequestDAO} from '../../src/main/src/database/PaymentRequestDAO'
 import {CoreDiscoveryService} from '../../src/main/src/services/core/CoreDiscoveryService'
-import {CorePrevOutService} from '../../src/main/src/services/core/CorePrevOutService'
+import {CoreDiscoveryProcess} from '../../src/main/src/processes/CoreDiscoveryProcess'
+import {PrevOutResolver} from '../../src/main/src/providers/PrevOutResolver'
 import {WalletCredentialsService} from '../../src/main/src/services/wallet/WalletCredentialsService'
 import {IdentityService} from '../../src/main/src/services/platform/IdentityService'
-import {PlatformHistoryService} from '../../src/main/src/services/platform/PlatformHistoryService'
 import {CoreLockService} from '../../src/main/src/services/core/CoreLockService'
-import {CoreTransactionService} from '../../src/main/src/services/core/CoreTransactionService'
 import {WalletProviderFactory} from '../../src/main/src/providers/WalletProviderFactory'
 import {Preferences} from '../../src/main/src/preferences'
 import {getKnex, migrateKnex} from '../../src/main/src/utils'
@@ -48,10 +45,12 @@ export interface Harness {
   walletSyncService: WalletSyncService
   providers: WalletProviderFactory
   coreDiscoveryService: CoreDiscoveryService
-  prevOutService: CorePrevOutService
+  coreDiscovery: CoreDiscoveryProcess
+  prevOutService: PrevOutResolver
   coreLockService: CoreLockService
   walletCredentialsService: WalletCredentialsService
   identityService: IdentityService
+  platformWorkerService: PlatformWorkerService
   dashPayCache: DashPayCache
   applicationService: ApplicationService
   createWalletHandler: CreateWalletHandler
@@ -83,28 +82,21 @@ export async function harness(): Promise<Harness> {
   const platform = {request} as unknown as PlatformWorkerService
   const shieldedService = {getAddresses: vi.fn().mockResolvedValue([])} as unknown as ShieldedService
 
-  const prevOutService = new CorePrevOutService(walletDAO, transactionDAO)
+  const prevOutService = new PrevOutResolver(walletDAO, transactionDAO)
   const masternodeDAO = new MasternodeDAO(knex)
-  const providers = new WalletProviderFactory(walletDAO, addressDAO, transactionDAO, applicationService, walletSyncService, prevOutService, masternodeDAO, {countryCode: () => null})
-  const coreTransactionService = new CoreTransactionService()
-  const coreDiscoveryService = new CoreDiscoveryService(walletDAO, addressDAO, identityDAO, dashPayCache, transactionDAO, walletSyncService, providers)
-  const coreLockService = new CoreLockService(walletDAO, addressDAO, walletSyncService, coreTransactionService, providers, preferences)
+  const providers = new WalletProviderFactory(walletDAO, addressDAO, transactionDAO, preferences, walletSyncService, prevOutService, masternodeDAO, {countryCode: () => null})
+  const coreDiscoveryService = new CoreDiscoveryService(walletDAO, addressDAO, identityDAO, dashPayCache, transactionDAO, providers)
+  const coreDiscovery = new CoreDiscoveryProcess(coreDiscoveryService, walletSyncService)
+  const coreLockService = new CoreLockService(walletDAO, addressDAO, providers, preferences)
 
   const masternodeKeyDAO = new MasternodeKeyDAO(knex)
   const masternodeIdentityDAO = new MasternodeIdentityDAO(knex)
   const walletCredentialsService = new WalletCredentialsService(walletDAO, addressDAO, new PlatformAddressDAO(knex), masternodeKeyDAO, TEST_PBKDF2_ITERATIONS)
   const identityService = new IdentityService(walletDAO, identityDAO, masternodeIdentityDAO, dashPayCache, platform)
 
-  // Stubbed rather than built: the real one reads the platform explorer, and
-  // nothing in a test may reach the network.
-  const platformHistoryService = {
-    refresh: vi.fn().mockResolvedValue(undefined),
-    lastRefreshFailed: vi.fn().mockReturnValue(false),
-  } as unknown as PlatformHistoryService
-
   const walletService = new WalletService(
-    walletDAO, addressDAO, transactionDAO, paymentRequestDAO, identityDAO, new PlatformTransactionDAO(knex), new ShieldedAddressDAO(knex), masternodeKeyDAO, masternodeDAO, identityService, platformHistoryService, walletSyncService, platform,
-    providers, coreDiscoveryService, coreTransactionService, preferences, TEST_PBKDF2_ITERATIONS,
+    walletDAO, addressDAO, transactionDAO, paymentRequestDAO, identityDAO, masternodeKeyDAO, masternodeDAO,
+    providers, preferences, TEST_PBKDF2_ITERATIONS,
   )
 
   return {
@@ -120,13 +112,15 @@ export async function harness(): Promise<Harness> {
     walletSyncService,
     providers,
     coreDiscoveryService,
+    coreDiscovery,
     prevOutService,
     coreLockService,
     walletCredentialsService,
     identityService,
+    platformWorkerService: platform,
     dashPayCache,
     applicationService,
-    createWalletHandler: new CreateWalletHandler(walletService, shieldedService),
+    createWalletHandler: new CreateWalletHandler(walletService, shieldedService, coreDiscovery, walletSyncService, platform),
     request,
   }
 }

@@ -31,7 +31,7 @@ describe('payment requests', () => {
       {wallet_id: OTHER, network: 'testnet', encrypted_mnemonic: 'n'},
     ])
     const service = new PaymentRequestService(new PaymentRequestDAO(knex))
-    create = new CreatePaymentRequestHandler(service)
+    create = new CreatePaymentRequestHandler(service, {lockAddressUtxos: async () => undefined} as never)
     list = new GetPaymentRequestsHandler(service)
     remove = new DeletePaymentRequestHandler(service)
   })
@@ -131,7 +131,7 @@ describe('receive address reservation', () => {
     const last = receiving[receiving.length - 1]
 
     await wired.paymentRequestDAO.insertRequest(walletId, last.address, null, null, null, Date.now())
-    await wired.coreDiscoveryService.discoverCoreAddresses(walletId)
+    await wired.coreDiscovery.discoverCoreAddresses(walletId)
 
     const after = await wired.walletService.getAddressesByWalletId(walletId)
     expect(after.receiving.length).toBeGreaterThan(receiving.length)
@@ -254,8 +254,8 @@ describe('lock incoming funds', () => {
     const address = (await wired.addressDAO.getAddressesByWalletId(walletId)).receiving[0].address
     const tx = incoming('56'.repeat(32), address)
     await wired.transactionDAO.recordPendingTx(walletId, tx, false)
-    const service = new PaymentRequestService(wired.paymentRequestDAO, wired.walletService.lockAddressUtxos)
-    const create = new CreatePaymentRequestHandler(service)
+    const service = new PaymentRequestService(wired.paymentRequestDAO)
+    const create = new CreatePaymentRequestHandler(service, wired.walletService)
 
     await create.handle(null as never, walletId, address, null, null, null, true)
 
@@ -268,8 +268,8 @@ describe('lock incoming funds', () => {
     const address = (await wired.addressDAO.getAddressesByWalletId(walletId)).receiving[0].address
     const tx = incoming('78'.repeat(32), address)
     await wired.transactionDAO.recordPendingTx(walletId, tx, false)
-    const service = new PaymentRequestService(wired.paymentRequestDAO, wired.walletService.lockAddressUtxos)
-    const create = new CreatePaymentRequestHandler(service)
+    const service = new PaymentRequestService(wired.paymentRequestDAO)
+    const create = new CreatePaymentRequestHandler(service, wired.walletService)
 
     await create.handle(null as never, walletId, address, null, null, null, false)
 

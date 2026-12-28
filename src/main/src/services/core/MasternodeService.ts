@@ -25,6 +25,10 @@ import {MIN_RELAY_FEE_DUFFS} from '../../constants/fee/core'
 import {Preferences} from '../../preferences'
 import {
   ImportedMasternodeKey,
+  ListedMasternodes,
+  MasternodeNotListedError,
+  MasternodeScan,
+  MasternodeWatch,
   Masternode,
   MasternodeCollateral,
   MasternodeKeyChain,
@@ -36,17 +40,20 @@ import {
   MasternodeRegistrationPlan,
   MasternodeHistory,
   MasternodeRegistrationPreview,
-  MasternodeRegistrationResult,
   MasternodeServiceUpdate,
   MasternodeStats,
-  MasternodeUpdateResult,
+  MasternodeUpdateContext,
   NetworkMasternode,
   OperatorKeyChoice,
   OwnedCollateral,
   ParsedMasternodeRegistration,
+  PreparedProviderSigner,
+  PreparedProviderTx,
+  PreparedSharedDissolve,
   ProviderTxContext,
   ProviderTxPlan,
   RevocationReason,
+  SignedProviderTx,
   SharedRegistrationFundingInput,
   SharedRegistrationFundingPreview,
   SharedRegistrationPreview,
@@ -96,8 +103,8 @@ import {
 import {addressPaths, pickSecondOutputAddress, selectTransferInputs} from '../../utils/transferInputs'
 import {coreChangeAndFee, coreInputEntries, previewEntry} from '../../utils/transactionPreview'
 import {withUnlockedWallet} from '../../utils/walletSeed'
-import {CoreTransactionService} from './CoreTransactionService'
-import {WalletSyncService} from './WalletSyncService'
+import {coreTransactions} from '../../protocol/core/transactions'
+import {classifyAddress} from '../../utils/coreAddress'
 import {requireWallet} from '../../utils/requireWallet'
 import {bytesToHex, hexToBytes} from '@noble/hashes/utils.js'
 import createCoreClient from 'dash-core-sdk/src/createCoreClient.js'
@@ -126,8 +133,6 @@ export class MasternodeService {
   private transactionDAO: TransactionDAO
   private providers: WalletProviderFactory
   private addressDAO: AddressDAO
-  private coreTransactionService: CoreTransactionService
-  private walletSyncService: WalletSyncService
   private preferences: Preferences
   // Live network state, so only the last run's answer is kept, in memory.
   private listed = new Map<string, Masternode[]>()
@@ -139,8 +144,6 @@ export class MasternodeService {
   // A preview may run several times in a row; the wallet history a platform
   // node id check walks is cached for a short while.
   private platformNodeIdsCache = new Map<string, {ids: Set<string>; at: number}>()
-  // One run per wallet: a tick, a new list and a key change can all ask at once.
-  private discoveryInflight = new Map<string, Promise<void>>()
   // Wallet ids are random, never reused, so a deleted one can stay here. A run
   // that started before the delete must not publish its answer after it.
   private deletedWallets = new Set<string>()
@@ -156,8 +159,6 @@ export class MasternodeService {
     transactionDAO: TransactionDAO,
     providers: WalletProviderFactory,
     addressDAO: AddressDAO,
-    coreTransactionService: CoreTransactionService,
-    walletSyncService: WalletSyncService,
     preferences: Preferences,
   ) {
     this.walletDAO = walletDAO
@@ -167,8 +168,6 @@ export class MasternodeService {
     this.transactionDAO = transactionDAO
     this.providers = providers
     this.addressDAO = addressDAO
-    this.coreTransactionService = coreTransactionService
-    this.walletSyncService = walletSyncService
     this.preferences = preferences
   }
 
@@ -189,7 +188,6 @@ export class MasternodeService {
 
   async getHistory(walletId: string, proTxHash: string): Promise<MasternodeHistory | null> {
     const wallet = await requireWallet(this.walletDAO, walletId)
-    if (!this.listed.has(walletId)) await this.discover(walletId)
     const node = this.listed.get(walletId)?.find(({proTxHash: hash}) =>
       hash.toLowerCase() === proTxHash.toLowerCase())
     const provider = this.providers.forWallet(walletId, wallet.network)
@@ -264,14 +262,15 @@ export class MasternodeService {
   }
 
   // Saves the key before any node carries it; public keys and addresses stay watch-only.
-  async importKey(walletId: string, role: MasternodeKeyChain, publicKey: string, secret: string | null, password?: string): Promise<Masternode[] | null> {
+  async importKey(walletId: string, role: MasternodeKeyChain, publicKey: string, secret: string | null, password?: string): Promise<void> {
     const key = {role, publicKey}
     const encryptedPrivateKey = secret == null ? null : await this.encryptImportedSecret(walletId, secret, password!)
     await this.masternodeKeyDAO.saveImportedKey(walletId, key, encryptedPrivateKey)
 
     log.info(`wallet ${walletId}: imported a ${role} key`)
-    await this.rediscover(walletId)
+  }
 
+  nodesForKey(walletId: string, key: Pick<ImportedMasternodeKey, 'role' | 'publicKey'>): Masternode[] | null {
     return this.listed.get(walletId)?.filter(node => carriesKey(node, key)) ?? null
   }
 
@@ -283,15 +282,10 @@ export class MasternodeService {
     return provider.getMasternodes(role, masternodeFilterValues(role, publicKey))
   }
 
-  async getImportedKeySecret(walletId: string, role: MasternodeKeyChain, publicKey: string): Promise<string | null> {
-    return this.masternodeKeyDAO.getImportedKeySecret(walletId, role, publicKey)
-  }
-
   // Imported keys no listed node carries, surfaced so the user can remove stale
   // keys. Null while no list has arrived — not "all unmatched". A run in flight
   // answers shortly, and holding the panel for its requests buys nothing.
   async getUnmatchedImportedKeys(walletId: string): Promise<ImportedMasternodeKey[] | null> {
-    if (!this.listed.has(walletId) && !this.discoveryInflight.has(walletId)) await this.discover(walletId)
     const listed = this.listed.get(walletId)
     if (listed == null) return null
     return unmatchedImportedKeys(await this.masternodeKeyDAO.getImportedKeys(walletId), listed)
@@ -308,44 +302,55 @@ export class MasternodeService {
   // Participant-side consent: sign the preparation's consent digest with every
   // share owner key this wallet holds. The coordinator combines these into
   // joinSigs before any funding input is signed.
-  async signSharedRegistrationConsent(walletId: string, txHex: string, password: string): Promise<SharedRegistrationConsentResult> {
-    const {tx, network, shares, keys, ownerIndexes, ownedPaths, importedOwners, signableShares} = await this.sharedRegistrationBase(walletId, txHex)
-    if (signableShares.length === 0) {
+  async prepareSharedRegistrationConsent(walletId: string, txHex: string): Promise<SharedRegistrationBase> {
+    const base = await this.sharedRegistrationBase(walletId, txHex)
+    if (base.signableShares.length === 0) {
       throw new Error('This wallet holds no share owner key for this registration')
     }
+    return base
+  }
 
+  async signSharedRegistrationConsent(
+    walletId: string,
+    base: SharedRegistrationBase,
+    seed: Uint8Array,
+  ): Promise<SharedRegistrationSignature[]> {
+    const {tx, network, shares, keys, ownerIndexes, ownedPaths, importedOwners} = base
+    const root = HDKey.fromMasterSeed(seed, HD_VERSIONS[network])
+    const ownerAccount = keys == null ? null : root.derive(masternodeAccountPath(network, 'owner'))
     const signatures: SharedRegistrationSignature[] = []
-
-    await withUnlockedWallet(this.walletDAO, walletId, password, async ({seed}) => {
-      const root = HDKey.fromMasterSeed(seed, HD_VERSIONS[network])
-      const ownerAccount = keys == null ? null : root.derive(masternodeAccountPath(network, 'owner'))
-      for (const share of shares) {
-        let key: PrivateKey | null = null
-        if (importedOwners.has(share.ownerAddress)) {
-          const secret = await this.masternodeKeyDAO.getImportedKeySecret(walletId, 'owner', share.ownerAddress)
-          if (secret == null) continue
-          key = PrivateKey.fromWIF(decryptImportedKey(secret, seed))
-        } else {
-          const index = ownerIndexes.get(share.ownerAddress)
-          const path = ownedPaths.get(share.ownerAddress)
-          const privateKey = index != null && ownerAccount != null
-            ? ownerAccount.deriveChild(index).privateKey
-            : path == null ? null : derivePath256(root, path).privateKey
-          if (privateKey == null) continue
-          key = PrivateKey.fromBytes(privateKey, network, true)
-        }
-        const signature = signSharedRegistrationConsent(tx, key)
-        const signer = sharedRegistrationConsentSigner(tx, signature, network)
-        if (signer !== share.ownerAddress) {
-          throw new Error(`Consent for share ${share.index} recovers to ${signer}, not ${share.ownerAddress}`)
-        }
-        signatures.push({shareIndex: share.index, signature})
+    for (const share of shares) {
+      let key: PrivateKey | null = null
+      if (importedOwners.has(share.ownerAddress)) {
+        const secret = await this.masternodeKeyDAO.getImportedKeySecret(walletId, 'owner', share.ownerAddress)
+        if (secret == null) continue
+        key = PrivateKey.fromWIF(decryptImportedKey(secret, seed))
+      } else {
+        const index = ownerIndexes.get(share.ownerAddress)
+        const path = ownedPaths.get(share.ownerAddress)
+        const privateKey = index != null && ownerAccount != null
+          ? ownerAccount.deriveChild(index).privateKey
+          : path == null ? null : derivePath256(root, path).privateKey
+        if (privateKey == null) continue
+        key = PrivateKey.fromBytes(privateKey, network, true)
       }
-    })
-
+      const signature = signSharedRegistrationConsent(tx, key)
+      const signer = sharedRegistrationConsentSigner(tx, signature, network)
+      if (signer !== share.ownerAddress) {
+        throw new Error(`Consent for share ${share.index} recovers to ${signer}, not ${share.ownerAddress}`)
+      }
+      signatures.push({shareIndex: share.index, signature})
+    }
     log.info(`wallet ${walletId}: shared registration consent signed ${signatures.length} share(s)`)
+    return signatures
+  }
+
+  sharedRegistrationConsentResult(
+    base: SharedRegistrationBase,
+    signatures: SharedRegistrationSignature[],
+  ): SharedRegistrationConsentResult {
     return {
-      preview: this.sharedRegistrationPreview({tx, shares, signableShares, network}),
+      preview: this.sharedRegistrationPreview({tx: base.tx, shares: base.shares, signableShares: base.signableShares, network: base.network}),
       signatures,
     }
   }
@@ -489,44 +494,57 @@ export class MasternodeService {
   async removeKey(walletId: string, key: ImportedMasternodeKey): Promise<void> {
     await this.masternodeKeyDAO.removeImportedKey(walletId, key)
     log.info(`wallet ${walletId}: removed a ${key.role} key`)
-    await this.rediscover(walletId)
   }
 
   // Rebuilds the registration from this wallet's own coins and refuses unless it
   // reproduces the submitted bytes, so no output or input can hide behind a signature.
-  async signAndBroadcastRegistration(walletId: string, unsignedHex: string, password: string): Promise<MasternodeRegistrationResult> {
+  async prepareRegistration(walletId: string, unsignedHex: string): Promise<PreparedProviderTx<ProRegTX>> {
     const context = await this.providerTxContext(walletId)
     const plan = await this.registrationTxParams(unsignedHex, context, walletId)
     const collateralLabel = plan.collateral == null
       ? `${plan.payload.collateralOutpoint.txId}:${plan.payload.collateralOutpoint.vOut}`
       : 'internal collateral'
     log.info(`register ${plan.payload.type === MASTERNODE_TYPE_CODE.Evo ? 'Evo' : 'Regular'} on ${collateralLabel}: broadcasting`)
-    const {tx, inputTotal} = await withUnlockedWallet(this.walletDAO, walletId, password, async ({seed}) => {
-      const tx = await this.coreTransactionService.buildSignedProviderTx({
-        payload: plan.payload,
-        signer: plan.signer,
-        inputs: plan.inputs,
-        changeAddress: plan.changeAddress,
-        inputTotal: plan.inputTotal,
-        feeDuffs: plan.feeDuffs,
-        collateral: plan.collateral,
+    return {...plan, network: context.network}
+  }
+
+  async signProviderTx(prepared: PreparedProviderTx, seed: Uint8Array): Promise<SignedProviderTx> {
+    const encryptedSecret = prepared.signer.kind === 'encryptedOperatorSecret' ? prepared.signer.secret : null
+    const secretKey = encryptedSecret == null ? null : hexToBytes(decryptImportedKey(encryptedSecret, seed))
+    const signer: ProviderTxSigner = secretKey == null
+      ? prepared.signer as ProviderTxSigner
+      : {kind: 'operatorSecret', secretKey}
+    try {
+      const tx = await coreTransactions.buildSignedProviderTx({
+        payload: prepared.payload,
+        signer,
+        inputs: prepared.inputs,
+        changeAddress: prepared.changeAddress,
+        inputTotal: prepared.inputTotal,
+        feeDuffs: prepared.feeDuffs,
+        collateral: prepared.collateral,
         seed,
-        network: context.network,
+        network: prepared.network,
       })
-      return {tx, inputTotal: plan.inputTotal}
-    })
-    const {txid, fee, peersAcked} = await this.broadcastProviderTx(tx, inputTotal)
-    await this.markPlatformNodeKeyUsed(walletId, plan.payload.platformNodeID ?? null)
+      const fee = prepared.inputTotal - tx.outputs.reduce((sum, output) => sum + output.satoshis, 0n)
+      return {txHex: tx.hex(), fee}
+    } finally {
+      secretKey?.fill(0)
+    }
+  }
+
+  async recordRegistrationBroadcast(walletId: string, prepared: PreparedProviderTx<ProRegTX>, txid: string): Promise<void> {
+    const {payload, network} = prepared
+    await this.markPlatformNodeKeyUsed(walletId, payload.platformNodeID ?? null)
       .catch(err => log.warn(`wallet ${walletId}: platform node key not marked used:`, err))
-    if (plan.payload.type === MASTERNODE_TYPE_CODE.Evo) {
+    if (payload.type === MASTERNODE_TYPE_CODE.Evo) {
       const pending = this.pendingIdentities.get(walletId) ?? new Set<string>()
       pending.add(txid)
       this.pendingIdentities.set(walletId, pending)
       await this.masternodeIdentityDAO.save(walletId, masternodeIdentityRows([{
-        proTxHash: txid, type: 'Evo', votingAddress: plan.payload.getVotingAddress(context.network),
+        proTxHash: txid, type: 'Evo', votingAddress: payload.getVotingAddress(network),
       }])).catch(err => log.warn(`wallet ${walletId}: node identities not stored:`, err))
     }
-    return {proTxHash: txid, fee, peersAcked}
   }
 
   // The registration the wallet would sign, priced and built but unsigned: its
@@ -560,7 +578,7 @@ export class MasternodeService {
         ? change
         : [previewEntry('recipient', collateral.address, collateral.duffs, 'duffs', null), ...change],
       feeDuffs,
-      unsignedHex: this.coreTransactionService.buildProviderTx({
+      unsignedHex: coreTransactions.buildProviderTx({
         payload: plan.payload,
         inputs: selection.transferInputs,
         changeAddress: selection.changeAddress,
@@ -590,7 +608,7 @@ export class MasternodeService {
     const {transaction, payload} = this.requireRegistrationTransaction(unsignedHex)
     const registration = registrationFromPayload(payload, network)
     requireRegistrationFields(registration, network)
-    this.coreTransactionService.classifyAddress(registration.payoutAddress, network)
+    classifyAddress(registration.payoutAddress, network)
     requirePayout(registration.payoutAddress, registration.ownerAddress, registration.votingAddress)
     this.requireNoPendingConflict(registration, pending)
 
@@ -616,7 +634,7 @@ export class MasternodeService {
     const feeDuffs = inputTotal - collateralDuffs - changeDuffs
     if (feeDuffs <= 0n) throw new Error('The registration pays no fee')
 
-    const rebuilt = this.coreTransactionService.proRegPayload(registration, {
+    const rebuilt = coreTransactions.proRegPayload(registration, {
       ownerKeyId: bytesToHex(sdkUtils.addressToPublicKeyHash(registration.ownerAddress)),
       votingKeyId: bytesToHex(sdkUtils.addressToPublicKeyHash(registration.votingAddress)),
       operatorPublicKey: registration.operatorPublicKey,
@@ -634,7 +652,7 @@ export class MasternodeService {
       if (collateralAddress == null) throw new Error('The registration has no collateral output')
       collateral = {address: collateralAddress, duffs: collateralDuffs}
     }
-    const reproduced = this.coreTransactionService.buildProviderTx({
+    const reproduced = coreTransactions.buildProviderTx({
       payload: rebuilt, inputs, changeAddress, inputTotal, feeDuffs, collateral,
     })
     if (reproduced.hex() !== unsignedHex.toLowerCase()) {
@@ -790,7 +808,7 @@ export class MasternodeService {
     requirePayout(registration.payoutAddress, ownerAddress, votingAddress)
     this.requireNoPendingConflict({...resolved, ownerAddress, operatorPublicKey}, pending)
     return {
-      payload: this.coreTransactionService.proRegPayload(resolved, {
+      payload: coreTransactions.proRegPayload(resolved, {
         ownerKeyId: bytesToHex(sdkUtils.addressToPublicKeyHash(ownerAddress)),
         votingKeyId: bytesToHex(sdkUtils.addressToPublicKeyHash(votingAddress)),
         operatorPublicKey,
@@ -821,7 +839,7 @@ export class MasternodeService {
   // payload's signed size — the selection register and its preview share. A
   // registration that pays its own collateral makes the inputs cover it too.
   private selectProviderInputs(
-    plan: ProviderTxPlan,
+    plan: Omit<ProviderTxPlan, 'signer'>,
     {grouped, collaterals, pending}: ProviderTxContext,
     source?: CoreSpendSource,
   ): TransferInputSelection {
@@ -838,79 +856,67 @@ export class MasternodeService {
   }
 
   // A ProUpRegTx restates all three fields, so a kept one is the node's current value.
-  async updateRegistrar(walletId: string, proTxHash: string, update: MasternodeRegistrarUpdate, password: string): Promise<MasternodeUpdateResult> {
-    return this.sendProviderTx(walletId, password, async context => {
-      const {network, keys, owned, utxos, grouped} = context
-      const paths = addressPaths(grouped)
-      const node = ownerNode(owned, proTxHash, paths)
-      const owner = node.ownerKeyIndex != null
-        ? masternodeKeyDeriver(keys, network, 'owner').derive(node.ownerKeyIndex)
-        : {address: node.ownerAddress!, derivationPath: paths.get(node.ownerAddress!)!}
+  async prepareRegistrarUpdate(context: MasternodeUpdateContext, proTxHash: string, update: MasternodeRegistrarUpdate): Promise<PreparedProviderTx> {
+    const {network, keys, owned, utxos, grouped, list} = context
+    this.requireListed(list, proTxHash)
+    const paths = addressPaths(grouped)
+    const node = ownerNode(owned, proTxHash, paths)
+    const owner = node.ownerKeyIndex != null
+      ? masternodeKeyDeriver(keys, network, 'owner').derive(node.ownerKeyIndex)
+      : {address: node.ownerAddress!, derivationPath: paths.get(node.ownerAddress!)!}
 
-      const votingAddress = update.voting.kind === 'keep' ? node.votingAddress
-        : update.voting.kind === 'wallet' ? masternodeKeyDeriver(keys, network, 'voting').derive(unusedKeyIndex(owned, 'voting')).address
-        : update.voting.address
-      if (votingAddress === node.collateralAddress) throw new Error('The voting key may not be the collateral address')
+    const votingAddress = update.voting.kind === 'keep' ? node.votingAddress
+      : update.voting.kind === 'wallet' ? masternodeKeyDeriver(keys, network, 'voting').derive(unusedKeyIndex(owned, 'voting')).address
+      : update.voting.address
+    if (votingAddress === node.collateralAddress) throw new Error('The voting key may not be the collateral address')
 
-      const payoutAddress = requirePayout(update.payoutAddress ?? node.payeeAddress, owner.address, votingAddress)
-      log.info(`update registrar ${proTxHash}: operator ${update.operator.kind}, voting ${update.voting.kind}, ` +
-        `payout ${update.payoutAddress == null ? 'kept' : 'set'}`)
+    const payoutAddress = requirePayout(update.payoutAddress ?? node.payeeAddress, owner.address, votingAddress)
+    log.info(`update registrar ${proTxHash}: operator ${update.operator.kind}, voting ${update.voting.kind}, ` +
+      `payout ${update.payoutAddress == null ? 'kept' : 'set'}`)
 
-      return {
-        payload: this.coreTransactionService.proUpRegPayload(proTxHash, await this.operatorKey(node, update.operator, context), votingAddress, payoutAddress, network),
-        signer: {kind: 'address', derivationPath: owner.derivationPath, address: owner.address},
-        spendable: utxos,
-      }
-    }, proTxHash)
+    return this.prepareProviderPlan(context, {
+      payload: coreTransactions.proUpRegPayload(proTxHash, await this.operatorKey(node, update.operator, context), votingAddress, payoutAddress, network),
+      signer: {kind: 'address', derivationPath: owner.derivationPath, address: owner.address},
+      spendable: utxos,
+    })
   }
 
-  // The operator signs. The key may be derived by this wallet or imported, so a
-// shared node's service update works from the operator's own key. A node run by
-// a hosting provider is updated by that provider.
-  async updateService(walletId: string, proTxHash: string, update: MasternodeServiceUpdate, password: string): Promise<MasternodeUpdateResult> {
-    const {network: walletNetwork} = await requireWallet(this.walletDAO, walletId)
-    serviceAddressParts(update.serviceAddress, walletNetwork)
-    if (update.operatorPayoutAddress != null) this.coreTransactionService.classifyAddress(update.operatorPayoutAddress, walletNetwork)
-    return this.sendProviderTx(walletId, password, async ({network, owned, utxos, imported}, seed) => {
-      const node = operatedNode(owned, proTxHash)
-      const type = node.type === 'Evo' ? 'Evo' : 'Regular'
-      requireServiceUpdate(type, update, network)
-      const v24Active = this.walletSyncService.getListedMasternodes(network)?.v24Active ?? false
-      const signer = await this.operatorSigner(walletId, node, imported, seed)
-      log.info(`update service ${proTxHash}: ${type}, service ${update.serviceAddress}, operator ${signer.kind}`)
-      return {
-        payload: this.coreTransactionService.proUpServPayload(type, proTxHash, update, v24Active, network),
-        signer,
-        spendable: utxos,
-      }
-    }, proTxHash)
+  async prepareServiceUpdate(context: MasternodeUpdateContext, proTxHash: string, update: MasternodeServiceUpdate): Promise<PreparedProviderTx> {
+    const {walletId, network, owned, utxos, imported, list} = context
+    const {v24Active} = this.requireListed(list, proTxHash)
+    const node = operatedNode(owned, proTxHash)
+    const type = node.type === 'Evo' ? 'Evo' : 'Regular'
+    requireServiceUpdate(type, update, network)
+    const signer = await this.operatorSigner(walletId, node, imported)
+    log.info(`update service ${proTxHash}: ${type}, service ${update.serviceAddress}, operator ${signer.kind === 'encryptedOperatorSecret' ? 'operatorSecret' : signer.kind}`)
+    return this.prepareProviderPlan(context, {
+      payload: coreTransactions.proUpServPayload(type, proTxHash, update, v24Active, network),
+      signer,
+      spendable: utxos,
+    })
   }
 
   // Revoking resets the node's service and PoSe-bans it; only the owner's
   // ProUpRegTx with a new operator key brings it back.
-  async revoke(walletId: string, proTxHash: string, reason: RevocationReason, password: string): Promise<MasternodeUpdateResult> {
-    return this.sendProviderTx(walletId, password, async ({owned, utxos, imported}, seed) => {
-      const node = revocableNode(owned, proTxHash)
-      const signer = await this.operatorSigner(walletId, node, imported, seed)
-      log.info(`revoke ${proTxHash}: ${reason}, operator ${signer.kind}`)
-      return {
-        payload: this.coreTransactionService.proUpRevPayload(proTxHash, reason),
-        signer,
-        spendable: utxos,
-      }
-    }, proTxHash)
+  async prepareRevoke(context: MasternodeUpdateContext, proTxHash: string, reason: RevocationReason): Promise<PreparedProviderTx> {
+    this.requireListed(context.list, proTxHash)
+    const node = revocableNode(context.owned, proTxHash)
+    const signer = await this.operatorSigner(context.walletId, node, context.imported)
+    log.info(`revoke ${proTxHash}: ${reason}, operator ${signer.kind === 'encryptedOperatorSecret' ? 'operatorSecret' : signer.kind}`)
+    return this.prepareProviderPlan(context, {
+      payload: coreTransactions.proUpRevPayload(proTxHash, reason),
+      signer,
+      spendable: context.utxos,
+    })
   }
 
-  async dissolveSharedMasternode(walletId: string, proTxHash: string, password: string): Promise<MasternodeUpdateResult> {
+  async prepareSharedDissolve(context: MasternodeUpdateContext, proTxHash: string): Promise<PreparedSharedDissolve> {
+    const {walletId, list} = context
     const hash = proTxHash.toLowerCase()
-    const context = await this.providerTxContext(walletId)
     if (!context.owned.some(entry => entry.proTxHash.toLowerCase() === hash)) {
       throw new Error('Not a masternode of this wallet')
     }
-    if (!this.walletSyncService.getListedMasternodes(context.network)?.proTxHashes.has(hash)) {
-      this.walletSyncService.refreshListedMasternodes()
-      throw new Error("The network's masternode list does not carry this node: its collateral was spent, or the list is still arriving")
-    }
+    this.requireListed(list, hash)
     const dapi = coreSDK(context.network)
     const [dapiTx, best] = await Promise.all([
       dapi.getTransaction(hash),
@@ -939,7 +945,7 @@ export class MasternodeService {
       best.height,
       feeDuffs,
     )
-    const transaction = this.coreTransactionService.buildDissolveTx({
+    const transaction = coreTransactions.buildDissolveTx({
       proTxHash: hash,
       collateralVout: payload.collateralOutpoint.vOut,
       actorIndex,
@@ -947,43 +953,61 @@ export class MasternodeService {
       outputs,
       network: base.network,
     })
-    const signed = await withUnlockedWallet(this.walletDAO, walletId, password, async ({seed}) => {
-      const root = HDKey.fromMasterSeed(seed, HD_VERSIONS[base.network])
-      const share = base.shares[actorIndex]
-      let key: PrivateKey
-      if (base.importedOwners.has(share.ownerAddress)) {
-        const secret = await this.masternodeKeyDAO.getImportedKeySecret(walletId, 'owner', share.ownerAddress)
-        if (secret == null) throw new Error('This wallet does not hold the share owner key for this share')
-        key = PrivateKey.fromWIF(decryptImportedKey(secret, seed))
-      } else {
-        const ownerAccount = base.keys == null ? null : root.derive(masternodeAccountPath(base.network, 'owner'))
-        const index = base.ownerIndexes.get(share.ownerAddress)
-        const path = base.ownedPaths.get(share.ownerAddress)
-        const proposal = index != null && ownerAccount != null
-          ? ownerAccount.deriveChild(index).privateKey
-          : path == null ? null : derivePath256(root, path).privateKey
-        if (proposal == null) throw new Error('This wallet does not hold the share owner key for this share')
-        key = PrivateKey.fromBytes(proposal, base.network, true)
-      }
-      const signature = signSharedDissolve(transaction, key)
-      if (sharedDissolveSigner(transaction, signature, base.network) !== share.ownerAddress) {
-        throw new Error("The share owner key does not match the registration's share owner")
-      }
-      ;(transaction.extraPayload as ProDisTx).sigs = [signature]
-      return transaction
-    })
-    const collateralDuffs = base.shares.reduce((sum, share) => sum + share.amountDuffs, 0n)
-    log.info(`dissolve shared masternode ${hash}: share ${actorIndex + 1}, fee ${feeDuffs}`)
-    return this.broadcastProviderTx(signed, collateralDuffs)
+    const share = base.shares[actorIndex]
+    const imported = base.importedOwners.has(share.ownerAddress)
+    const encryptedOwnerSecret = imported
+      ? await this.masternodeKeyDAO.getImportedKeySecret(walletId, 'owner', share.ownerAddress)
+      : null
+    if (imported && encryptedOwnerSecret == null) {
+      throw new Error('This wallet does not hold the share owner key for this share')
+    }
+    return {
+      hash,
+      base,
+      transaction,
+      actorIndex,
+      imported,
+      encryptedOwnerSecret,
+      collateralDuffs: base.shares.reduce((sum, entry) => sum + entry.amountDuffs, 0n),
+      feeDuffs,
+    }
   }
 
-  private async operatorSigner(walletId: string, node: Masternode, imported: ImportedMasternodeKey[], seed: Uint8Array): Promise<ProviderTxSigner> {
+  async signSharedDissolve(prepared: PreparedSharedDissolve, seed: Uint8Array): Promise<SignedProviderTx> {
+    const {base, transaction, actorIndex, imported, encryptedOwnerSecret, collateralDuffs, hash} = prepared
+    const {network, shares} = base
+    const root = HDKey.fromMasterSeed(seed, HD_VERSIONS[network])
+    const share = shares[actorIndex]
+    let key: PrivateKey
+    if (imported) {
+      key = PrivateKey.fromWIF(decryptImportedKey(encryptedOwnerSecret!, seed))
+    } else {
+      const ownerAccount = base.keys == null ? null : root.derive(masternodeAccountPath(network, 'owner'))
+      const index = base.ownerIndexes.get(share.ownerAddress)
+      const path = base.ownedPaths.get(share.ownerAddress)
+      const proposal = index != null && ownerAccount != null
+        ? ownerAccount.deriveChild(index).privateKey
+        : path == null ? null : derivePath256(root, path).privateKey
+      if (proposal == null) throw new Error('This wallet does not hold the share owner key for this share')
+      key = PrivateKey.fromBytes(proposal, network, true)
+    }
+    const signature = signSharedDissolve(transaction, key)
+    if (sharedDissolveSigner(transaction, signature, network) !== share.ownerAddress) {
+      throw new Error("The share owner key does not match the registration's share owner")
+    }
+    ;(transaction.extraPayload as ProDisTx).sigs = [signature]
+    const fee = collateralDuffs - transaction.outputs.reduce((sum, output) => sum + output.satoshis, 0n)
+    log.info(`dissolve shared masternode ${hash}: share ${actorIndex + 1}, fee ${fee}`)
+    return {txHex: transaction.hex(), fee}
+  }
+
+  private async operatorSigner(walletId: string, node: Masternode, imported: ImportedMasternodeKey[]): Promise<PreparedProviderSigner> {
     if (node.operatorKeyIndex != null) return {kind: 'operator', index: node.operatorKeyIndex}
     const key = imported.find(entry => entry.role === 'operator' && entry.hasPrivateKey && carriesKey(node, entry))
     if (key == null) throw new Error("This wallet does not hold the masternode's operator key")
     const secret = await this.masternodeKeyDAO.getImportedKeySecret(walletId, 'operator', key.publicKey)
     if (secret == null) throw new Error("This wallet does not hold the masternode's operator key")
-    return {kind: 'operatorSecret', secretKey: hexToBytes(decryptImportedKey(secret, seed))}
+    return {kind: 'encryptedOperatorSecret', secret}
   }
 
   // Operator keys are unique across the list, so an external one is checked
@@ -1169,9 +1193,8 @@ export class MasternodeService {
 
   // Everything a provider transaction is planned from. No seed: the provider keys
   // are the stored xpubs, so a preview resolves them too.
-  private async providerTxContext(walletId: string): Promise<ProviderTxContext> {
+  async providerTxContext(walletId: string): Promise<ProviderTxContext> {
     const wallet = await requireWallet(this.walletDAO, walletId)
-    if (!this.listed.has(walletId)) await this.discover(walletId)
     const owned = this.listed.get(walletId)
     if (owned == null) throw new Error('The masternode list has not arrived yet')
     const keys = await this.walletDAO.getMasternodeKeys(walletId)
@@ -1200,71 +1223,26 @@ export class MasternodeService {
     return {network: wallet.network, keys, owned, imported, provider, grouped, utxos, collaterals, pending}
   }
 
-  // The change is the only output, so it is what has to clear dust. `target` is
-  // the node an update names: one no longer listed is dropped by every peer silently.
-  private async sendProviderTx(
-    walletId: string,
-    password: string,
-    plan: (context: ProviderTxContext, seed: Uint8Array) => Promise<ProviderTxPlan>,
-    target?: string,
-  ): Promise<MasternodeUpdateResult> {
-    const context = await this.providerTxContext(walletId)
-    const {network} = context
-    const {tx, inputTotal} = await withUnlockedWallet(this.walletDAO, walletId, password, async ({seed}) => {
-      if (target != null && !this.walletSyncService.getListedMasternodes(network)?.proTxHashes.has(target)) {
-        this.walletSyncService.refreshListedMasternodes()
-        throw new Error("The network's masternode list does not carry this node: its collateral was spent, or the list is still arriving")
-      }
-      const providerPlan = await plan(context, seed)
-      const selection = this.selectProviderInputs(providerPlan, context)
-      const tx = await this.coreTransactionService.buildSignedProviderTx({
-        payload: providerPlan.payload,
-        signer: providerPlan.signer,
-        inputs: selection.transferInputs,
-        changeAddress: selection.changeAddress,
-        inputTotal: selection.inputTotal,
-        feeDuffs: selection.feeDuffs,
-        seed,
-        network,
-      })
-      return {tx, inputTotal: selection.inputTotal}
-    })
-
-    return this.broadcastProviderTx(tx, inputTotal)
+  // Peers silently drop updates for a node that has left the network list.
+  private requireListed(list: ListedMasternodes | null, target: string): ListedMasternodes {
+    if (!list?.proTxHashes.has(target)) throw new MasternodeNotListedError()
+    return list
   }
 
-  private async broadcastProviderTx(tx: Transaction, inputTotal: bigint): Promise<MasternodeUpdateResult> {
-    const fee = inputTotal - tx.outputs.reduce((sum, output) => sum + output.satoshis, 0n)
-    log.info(`provider tx ${tx.hash()} (type ${tx.type}, ${tx.inputs.length} input(s), fee ${fee} duffs): broadcasting`)
-    // Peers drop an invalid tx without a reason, so the bytes are the only trace.
-    const broadcast = await this.walletSyncService.broadcastTransaction(tx.hex()).catch(error => {
-      log.error(`provider tx broadcast failed, rawtx: ${tx.hex()}`)
-      throw error
-    })
-    log.info(`provider tx ${broadcast.txid} delivered to ${broadcast.peersDelivered.length} peer(s)`)
+  private prepareProviderPlan(
+    context: ProviderTxContext,
+    providerPlan: Omit<ProviderTxPlan, 'signer'> & {signer: PreparedProviderSigner},
+  ): PreparedProviderTx {
+    const selection = this.selectProviderInputs(providerPlan, context)
     return {
-      txid: broadcast.txid,
-      fee,
-      peersAcked: broadcast.peersDelivered.length,
+      network: context.network,
+      payload: providerPlan.payload,
+      signer: providerPlan.signer,
+      inputs: selection.transferInputs,
+      changeAddress: selection.changeAddress,
+      inputTotal: selection.inputTotal,
+      feeDuffs: selection.feeDuffs,
     }
-  }
-
-  // A run in flight already answers this ask, so a second one would only repeat
-  // its requests.
-  discover(walletId: string): Promise<void> {
-    const existing = this.discoveryInflight.get(walletId)
-    if (existing != null) return existing
-    const run = this.runDiscovery(walletId).finally(() => this.discoveryInflight.delete(walletId))
-    this.discoveryInflight.set(walletId, run)
-    return run
-  }
-
-  // After a key change or a newly arrived list, the run in flight may have read
-  // the state from before it: queue a fresh pass behind it instead of joining it.
-  rediscover(walletId: string): Promise<void> {
-    const existing = this.discoveryInflight.get(walletId)
-    if (existing == null) return this.discover(walletId)
-    return existing.catch(() => {}).then(() => this.discover(walletId))
   }
 
   forgetWallet(walletId: string): void {
@@ -1272,12 +1250,11 @@ export class MasternodeService {
     this.listed.delete(walletId)
     this.pendingIdentities.delete(walletId)
     this.platformNodeIdsCache.delete(walletId)
-    this.discoveryInflight.delete(walletId)
   }
 
   // Leaves the stored collaterals as they are when the source has no masternode
   // list or a request fails, so a known collateral is never forgotten by an outage.
-  private async runDiscovery(walletId: string): Promise<void> {
+  async scan(walletId: string): Promise<MasternodeScan | null> {
     const wallet = await requireWallet(this.walletDAO, walletId)
     const [keys, imported, paths] = await Promise.all([
       this.walletDAO.getMasternodeKeys(walletId),
@@ -1292,7 +1269,7 @@ export class MasternodeService {
       Promise.all(MASTERNODE_WALKED_CHAINS.map(chain => this.walkKeyChain(provider, wallet.network, keys, imported, chain, paths))),
       this.transactionDAO.getRawSpecialTransactions(walletId),
     ])
-    if (found == null) return
+    if (found == null) return null
     const local = localSharedRegistrations(
       rawSpecialTxs,
       wallet.network,
@@ -1323,14 +1300,26 @@ export class MasternodeService {
     const candidates = ownedMasternodes([...nodes.values()], matches, imported, collateral, ownerIndexes, paths)
     const now = Date.now()
     for (const {proTxHash} of candidates) if (!this.firstSeen.has(proTxHash)) this.firstSeen.set(proTxHash, now)
-    const {existing, unsettled} = existingMasternodes(candidates, this.walletSyncService.getListedMasternodes(wallet.network), this.firstSeen)
-    if (unsettled) this.walletSyncService.refreshListedMasternodes()
-    if (this.deletedWallets.has(walletId)) return
-    const owned = await Promise.all(existing.map(node => this.withEvonodeStatus(node, wallet.network)))
+    return {candidates, network: wallet.network, provider}
+  }
+
+  reconcile(scan: MasternodeScan, list: ListedMasternodes | null) {
+    return existingMasternodes(scan.candidates, list, this.firstSeen)
+  }
+
+  async prepareWatch(walletId: string, network: Network, existing: Masternode[]): Promise<MasternodeWatch | null> {
+    if (this.deletedWallets.has(walletId)) return null
+    const owned = await Promise.all(existing.map(node => this.withEvonodeStatus(node, network)))
     const stored = await this.masternodeDAO.getCollaterals(walletId)
+    if (this.deletedWallets.has(walletId)) return null
     const followed = new Set(stored.filter(row => row.followed).map(({proTxHash}) => proTxHash))
-    const followedNow = await provider.watchMasternodes(owned, owned.filter(({proTxHash}) => !followed.has(proTxHash)))
+    return {owned, stored, fresh: owned.filter(({proTxHash}) => !followed.has(proTxHash))}
+  }
+
+  async saveDiscovery(walletId: string, {owned, stored}: MasternodeWatch, followedNow: string[]): Promise<void> {
+    if (this.deletedWallets.has(walletId)) return
     await this.masternodeDAO.replaceCollaterals(walletId, collateralsToStore(owned, stored, followedNow))
+    if (this.deletedWallets.has(walletId)) return
     this.listed.set(walletId, owned)
     const pending = this.pendingIdentities.get(walletId)
     try {

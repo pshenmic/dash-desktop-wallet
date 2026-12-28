@@ -3,7 +3,6 @@ import {P2PWalletProvider} from '../../src/main/src/providers/P2PWalletProvider'
 import {TransactionDAO} from '../../src/main/src/database/TransactionDAO'
 import {AddressDAO} from '../../src/main/src/database/AddressDAO'
 import {WalletSyncService} from '../../src/main/src/services/core/WalletSyncService'
-import {CorePrevOutService} from '../../src/main/src/services/core/CorePrevOutService'
 import type {Transaction} from '../../src/main/src/types/Transaction'
 
 const TIP = 2_300_010
@@ -38,7 +37,7 @@ const provider = (transactions: Transaction[], tipHeight = TIP): P2PWalletProvid
       transactions.find(tx => tx.txid === txid),
   } as unknown as TransactionDAO
   const walletSyncService = {getStatus: () => ({tipHeight})} as unknown as WalletSyncService
-  const prevOutService = {resolveTransaction: async () => undefined} as unknown as CorePrevOutService
+  const prevOutService = {resolveTransaction: async () => undefined}
 
   return new P2PWalletProvider(transactionDAO, 'w1', walletSyncService, {} as AddressDAO, prevOutService, 'testnet', {countryCode: () => null})
 }

@@ -14,12 +14,13 @@ const platformLog = new Logger('platform')
 export function createWalletRuntime(services: Services) {
   const {
     applicationService,
-    coreDiscoveryService,
-    corePrevOutService,
-    governanceService,
-    masternodeService,
+    coreDiscovery,
+    prevOuts,
+    identityService,
+    masternodeDiscovery,
     platformHistoryService,
     platformWorkerService,
+    providers,
     shieldedService,
     walletService,
     walletSyncService,
@@ -34,7 +35,7 @@ export function createWalletRuntime(services: Services) {
   const resolvePrevOuts = (walletId: string): void => {
     if (applicationService.preferences.general.connectionType !== 'p2p' || resolvingPrevOuts) return
     resolvingPrevOuts = true
-    corePrevOutService.resolveBacklog(walletId)
+    prevOuts.resolveBacklog(walletId)
       .catch(err => prevout.error('input resolution failed:', err))
       .finally(() => { resolvingPrevOuts = false })
   }
@@ -52,19 +53,20 @@ export function createWalletRuntime(services: Services) {
     }
     // Each tick polls for new contact requests too, so a new contact's chain
     // is watched within one interval of its request.
-    await walletService.fetchContactRequestsAndDiscover(selected.walletId)
+    await identityService.tryRefreshDashPayRequests(selected.walletId)
+    await coreDiscovery.discoverCoreAddresses(selected.walletId)
     resolvePrevOuts(selected.walletId)
-    masternodeService.discover(selected.walletId).catch(err =>
+    masternodeDiscovery.discover(selected.walletId).catch(err =>
       discoveryLog.error('masternode discovery failed:', err))
-    governanceService.refresh(selected.walletId).catch(err =>
+    providers.forWallet(selected.walletId, selected.network).refreshGovernance().catch(err =>
       discoveryLog.error('governance refresh failed:', err))
   }
 
   walletSyncService.onWalletActivity = (walletId) => {
-    coreDiscoveryService.discoverCoreAddresses(walletId).catch(err =>
+    coreDiscovery.discoverCoreAddresses(walletId).catch(err =>
       discoveryLog.error('post-sync address discovery failed:', err))
     resolvePrevOuts(walletId)
-    masternodeService.rediscover(walletId).catch(err =>
+    masternodeDiscovery.rediscover(walletId).catch(err =>
       discoveryLog.error('post-sync masternode discovery failed:', err))
   }
 
@@ -72,7 +74,7 @@ export function createWalletRuntime(services: Services) {
   const rediscoverMasternodes = (network: Network): void => {
     if (!walletSessionStarted) return
     walletService.getSelectedWallet()
-      .then(selected => selected?.network === network ? masternodeService.rediscover(selected.walletId) : undefined)
+      .then(selected => selected?.network === network ? masternodeDiscovery.rediscover(selected.walletId) : undefined)
       .catch(err => discoveryLog.error('masternode discovery failed:', err))
   }
   walletSyncService.onMasternodeList = rediscoverMasternodes
@@ -82,8 +84,8 @@ export function createWalletRuntime(services: Services) {
   // run that started before the block that exhausted the gap was persisted.
   const rediscoverAfterGap = async (walletId: string): Promise<void> => {
     try {
-      await coreDiscoveryService.rediscoverCoreAddresses(walletId)
-      await masternodeService.rediscover(walletId)
+      await coreDiscovery.rediscoverCoreAddresses(walletId)
+      await masternodeDiscovery.rediscover(walletId)
     } catch (err) {
       discoveryLog.error('gap-exhausted discovery failed:', err)
     }

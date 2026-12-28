@@ -1,5 +1,6 @@
 import { IpcMainInvokeEvent } from 'electron/utility'
-import { CoreTransactionService } from '../../services/core/CoreTransactionService'
+import { classifyAddress, requireChangeAddress } from '../../utils/coreAddress'
+import { WalletSyncService } from '../../services/core/WalletSyncService'
 import { WalletService } from '../../services/wallet/WalletService'
 import { CoreSpendSource } from '../../types/CoinSelection'
 import { CoreRecipient } from '../../types/CoreTransaction'
@@ -8,11 +9,11 @@ import { requireCoreRecipients } from '../../utils/transferInputs'
 
 export class SendTransactionHandler {
   private walletService: WalletService
-  private coreTransactionService: CoreTransactionService
+  private walletSyncService: WalletSyncService
 
-  constructor(walletService: WalletService, coreTransactionService: CoreTransactionService) {
+  constructor(walletService: WalletService, walletSyncService: WalletSyncService) {
     this.walletService = walletService
-    this.coreTransactionService = coreTransactionService
+    this.walletSyncService = walletSyncService
   }
 
   handle = async (
@@ -27,10 +28,20 @@ export class SendTransactionHandler {
     const wallet = await this.walletService.getWalletById(walletId)
     if (wallet != null) {
       for (const recipient of recipients) {
-        this.coreTransactionService.classifyAddress(recipient.address, wallet.network)
+        classifyAddress(recipient.address, wallet.network)
       }
-      if (changeTo != null) this.coreTransactionService.requireChangeAddress(changeTo, wallet.network)
+      if (changeTo != null) requireChangeAddress(changeTo, wallet.network)
     }
-    return this.walletService.sendTransaction(walletId, recipients, password, source, changeTo)
+    const plan = await this.walletService.prepareTransfer(walletId, recipients, source, changeTo)
+    const signedHex = await this.walletService.withUnlockedWallet(walletId, password, ({wallet, seed}) =>
+      this.walletService.signTransaction(wallet, plan.unsignedHex, plan.inputs, seed))
+    const broadcast = await this.walletSyncService.broadcastTransaction(signedHex)
+    return {
+      txid: broadcast.txid,
+      amount: plan.amount,
+      fee: plan.fee,
+      changeAddress: plan.changeAddress,
+      peersAcked: broadcast.peersDelivered.length,
+    }
   }
 }

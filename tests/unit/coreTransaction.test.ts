@@ -2,51 +2,51 @@ import {describe, it, expect} from 'vitest'
 import {Output, Script, TransactionType, utils as sdkUtils} from 'dash-core-sdk'
 import {KeyPairController} from 'dash-platform-sdk/src/keyPair/index.js'
 import {Base58Check} from 'dash-core-sdk/src/base58check.js'
-import {CoreTransactionService} from '../../src/main/src/services/core/CoreTransactionService'
+import {coreTransactions} from '../../src/main/src/protocol/core/transactions'
+import {classifyAddress, requireChangeAddress} from '../../src/main/src/utils/coreAddress'
 import {TransferInput} from '../../src/main/src/types/CoreTransaction'
 import {ADDRESS_PREFIX} from '../../src/main/src/constants/addresses'
-const service = new CoreTransactionService()
 
 const publicKeyHash = new Uint8Array(20).fill(1)
 const testnetAddress = sdkUtils.publicKeyHashToAddress(publicKeyHash, 'testnet')
 const mainnetAddress = sdkUtils.publicKeyHashToAddress(publicKeyHash, 'mainnet')
 
-describe('CoreTransactionService.classifyAddress', () => {
+describe('classifyAddress', () => {
   it('accepts a well-formed address for the matching network', () => {
-    expect(() => service.classifyAddress(testnetAddress, 'testnet')).not.toThrow()
-    expect(() => service.classifyAddress(mainnetAddress, 'mainnet')).not.toThrow()
+    expect(() => classifyAddress(testnetAddress, 'testnet')).not.toThrow()
+    expect(() => classifyAddress(mainnetAddress, 'mainnet')).not.toThrow()
   })
 
   it('rejects a malformed address', () => {
-    expect(() => service.classifyAddress('not-an-address', 'testnet')).toThrow('Invalid address')
+    expect(() => classifyAddress('not-an-address', 'testnet')).toThrow('Invalid address')
   })
 
   it('rejects an address from the wrong network', () => {
-    expect(() => service.classifyAddress(mainnetAddress, 'testnet')).toThrow('not a valid testnet address')
-    expect(() => service.classifyAddress(testnetAddress, 'mainnet')).toThrow('not a valid mainnet address')
+    expect(() => classifyAddress(mainnetAddress, 'testnet')).toThrow('not a valid testnet address')
+    expect(() => classifyAddress(testnetAddress, 'mainnet')).toThrow('not a valid mainnet address')
   })
 })
 
-describe('CoreTransactionService.requireChangeAddress', () => {
+describe('requireChangeAddress', () => {
   const testnetP2SH = Base58Check.encode(new Uint8Array([ADDRESS_PREFIX.testnet.p2sh, ...publicKeyHash]))
 
   it('accepts a P2PKH address on the send network', () => {
-    expect(() => service.requireChangeAddress(testnetAddress, 'testnet')).not.toThrow()
+    expect(() => requireChangeAddress(testnetAddress, 'testnet')).not.toThrow()
   })
 
   // addChange builds a P2PKH output, which would pay the script hash as if it
   // were a pubkey hash.
   it('refuses a P2SH address', () => {
-    expect(() => service.requireChangeAddress(testnetP2SH, 'testnet')).toThrow('must be a P2PKH address')
+    expect(() => requireChangeAddress(testnetP2SH, 'testnet')).toThrow('must be a P2PKH address')
   })
 
   it('refuses an address the send network cannot pay', () => {
-    expect(() => service.requireChangeAddress(mainnetAddress, 'testnet')).toThrow('not a valid testnet address')
-    expect(() => service.requireChangeAddress('not-an-address', 'testnet')).toThrow('Invalid address')
+    expect(() => requireChangeAddress(mainnetAddress, 'testnet')).toThrow('not a valid testnet address')
+    expect(() => requireChangeAddress('not-an-address', 'testnet')).toThrow('Invalid address')
   })
 })
 
-describe('CoreTransactionService.buildSignedAssetLock', () => {
+describe('coreTransactions.buildSignedAssetLock', () => {
   const SEED = new KeyPairController().mnemonicToSeed('abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about')
   // Valid testnet P2PKH base58 vectors (version byte 140).
   const CREDIT_ADDRESS = 'yLQkj9a5TNjotA96dLkkEuc67JzLvi9DbJ'
@@ -66,7 +66,7 @@ describe('CoreTransactionService.buildSignedAssetLock', () => {
     const lockAmount = 100_000n
     const inputTotal = 200_000n
 
-    const tx = await service.buildSignedAssetLock({
+    const tx = await coreTransactions.buildSignedAssetLock({
       inputs: [input],
       amountDuffs: lockAmount,
       creditAddress: CREDIT_ADDRESS,
@@ -100,7 +100,7 @@ describe('CoreTransactionService.buildSignedAssetLock', () => {
     const lockAmount = 100_000n
     const inputTotal = 200_000n
 
-    const tx = await service.buildSignedAssetLock({
+    const tx = await coreTransactions.buildSignedAssetLock({
       inputs: [input],
       amountDuffs: lockAmount,
       creditAddress: CREDIT_ADDRESS,
@@ -120,7 +120,7 @@ describe('CoreTransactionService.buildSignedAssetLock', () => {
     const inputTotal = 200_000n
     const lockAmount = inputTotal - FEE
 
-    const tx = await service.buildSignedAssetLock({
+    const tx = await coreTransactions.buildSignedAssetLock({
       inputs: [input],
       amountDuffs: lockAmount,
       creditAddress: CREDIT_ADDRESS,
@@ -142,7 +142,7 @@ describe('CoreTransactionService.buildSignedAssetLock', () => {
     const inputTotal = 200_000n
     const lockAmount = inputTotal - FEE - 500n
 
-    const tx = await service.buildSignedAssetLock({
+    const tx = await coreTransactions.buildSignedAssetLock({
       inputs: [input],
       amountDuffs: lockAmount,
       creditAddress: CREDIT_ADDRESS,
@@ -158,7 +158,7 @@ describe('CoreTransactionService.buildSignedAssetLock', () => {
   })
 
   it('refuses inputs that cannot cover the amount and the fee', async () => {
-    await expect(service.buildSignedAssetLock({
+    await expect(coreTransactions.buildSignedAssetLock({
       inputs: [input],
       amountDuffs: 200_000n,
       creditAddress: CREDIT_ADDRESS,

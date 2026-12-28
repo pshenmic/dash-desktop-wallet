@@ -5,7 +5,7 @@ import {bls, recoverHashSigner, recoverMessageSigner, Transaction, utils as sdkU
 import {ProRegTX} from 'dash-core-sdk/src/types/ExtraPayload/ProRegTX.js'
 import {ProUpRegTx} from 'dash-core-sdk/src/types/ExtraPayload/ProUpRegTx.js'
 import {ProUpServTx} from 'dash-core-sdk/src/types/ExtraPayload/ProUpServTx.js'
-import {CoreTransactionService} from '../../src/main/src/services/core/CoreTransactionService'
+import {coreTransactions} from '../../src/main/src/protocol/core/transactions'
 import {
   requireProTxHash,
   requireRegistrationFields,
@@ -138,7 +138,7 @@ describe.each(OPERATOR_SIGNED)('operator-signed $txid', ({hex, operatorPublicKey
 describe('proUpServPayload', () => {
   it('rebuilds a testnet Evo service update byte for byte', () => {
     const mined = Transaction.fromHex(OPERATOR_SIGNED[1].hex).extraPayload as ProUpServTx
-    const built = new CoreTransactionService().proUpServPayload('Evo', mined.proTxHash, {
+    const built = coreTransactions.proUpServPayload('Evo', mined.proTxHash, {
       serviceAddress: '162.35.243.85:19997',
       operatorPayoutAddress: null,
       platformNodeId: mined.platformNodeID!,

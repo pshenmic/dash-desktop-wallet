@@ -1,10 +1,14 @@
 import {describe, it, expect, beforeEach, vi} from 'vitest'
-import {WalletService} from '../../src/main/src/services/wallet/WalletService'
+import {GetWalletBalance} from '../../src/main/src/api/wallet/getWalletBalance'
+import {GetTransactionsHandler} from '../../src/main/src/api/wallet/getTransactions'
 import {CreateWalletHandler} from '../../src/main/src/api/wallet/createWallet'
+import {WalletService} from '../../src/main/src/services/wallet/WalletService'
 import {WalletProvider} from '../../src/main/src/providers/WalletProvider'
 import {WalletProviderFactory} from '../../src/main/src/providers/WalletProviderFactory'
-import {CoreDiscoveryService} from '../../src/main/src/services/core/CoreDiscoveryService'
+import {CoreDiscoveryProcess} from '../../src/main/src/processes/CoreDiscoveryProcess'
 import {ApplicationService} from '../../src/main/src/services/app/ApplicationService'
+import {PlatformHistoryService} from '../../src/main/src/services/platform/PlatformHistoryService'
+import {ShieldedService} from '../../src/main/src/services/platform/ShieldedService'
 import {harness, PASSWORD, VALID_SEEDPHRASE} from './harness'
 
 const providerStub = (walletBalance: bigint): WalletProvider => ({
@@ -37,9 +41,11 @@ const providerStub = (walletBalance: bigint): WalletProvider => ({
 describe('wallet balance', () => {
   let walletService: WalletService
   let providers: WalletProviderFactory
-  let discovery: CoreDiscoveryService
+  let discovery: CoreDiscoveryProcess
   let applicationService: ApplicationService
   let createWalletHandler: CreateWalletHandler
+  let balanceHandler: GetWalletBalance
+  let transactionsHandler: GetTransactionsHandler
   let request: ReturnType<typeof vi.fn>
   let walletId: string
 
@@ -47,10 +53,18 @@ describe('wallet balance', () => {
     const wired = await harness()
     walletService = wired.walletService
     providers = wired.providers
-    discovery = wired.coreDiscoveryService
+    discovery = wired.coreDiscovery
     applicationService = wired.applicationService
     createWalletHandler = wired.createWalletHandler
     request = wired.request
+    const preferences = applicationService.preferences
+    balanceHandler = new GetWalletBalance(walletService, wired.identityService, discovery, preferences)
+    transactionsHandler = new GetTransactionsHandler(
+      walletService,
+      {getTransactions: async () => [], lastRefreshFailed: () => false} as unknown as PlatformHistoryService,
+      {getAddresses: async () => []} as unknown as ShieldedService,
+      discovery, preferences,
+    )
     walletId = await createWalletHandler.handle(null as never, VALID_SEEDPHRASE, 'testnet', PASSWORD)
   })
 
@@ -58,7 +72,7 @@ describe('wallet balance', () => {
     vi.spyOn(providers, 'forWallet').mockReturnValue(providerStub(4_820_046_182_581n))
     request.mockResolvedValue({infos: []})
 
-    const balance = await walletService.getWalletBalance(walletId)
+    const balance = await balanceHandler.handle(null as never, walletId)
 
     expect(balance.dash.amount).toBe(4_820_046_182_581n)
     expect(balance.credits.amount).toBe(0n)
@@ -76,8 +90,8 @@ describe('wallet balance', () => {
     })
     request.mockResolvedValue({infos: []})
 
-    await walletService.getWalletBalance(walletId)
-    await walletService.getTransactions(walletId)
+    await balanceHandler.handle(null as never, walletId)
+    await transactionsHandler.handle(null as never, walletId)
 
     expect(order).toEqual(['discovery', 'provider', 'discovery', 'provider'])
   })
@@ -87,8 +101,8 @@ describe('wallet balance', () => {
     vi.spyOn(providers, 'forWallet').mockReturnValue(providerStub(0n))
     request.mockResolvedValue({infos: []})
 
-    await walletService.getWalletBalance(walletId)
-    await walletService.getTransactions(walletId)
+    await balanceHandler.handle(null as never, walletId)
+    await transactionsHandler.handle(null as never, walletId)
 
     expect(ensureXpubAddressWindow).not.toHaveBeenCalled()
   })
@@ -99,7 +113,7 @@ describe('wallet balance', () => {
     vi.spyOn(providers, 'forWallet').mockReturnValue(providerStub(0n))
     request.mockResolvedValue({infos: []})
 
-    await walletService.getWalletBalance(walletId)
+    await balanceHandler.handle(null as never, walletId)
 
     expect(request).toHaveBeenCalledWith(
       'identityInfos',
@@ -112,7 +126,7 @@ describe('wallet balance', () => {
     vi.spyOn(providers, 'forWallet').mockReturnValue(providerStub(1_000n))
     request.mockResolvedValue({infos: [{balance: 500n}, {balance: 250n}]})
 
-    const balance = await walletService.getWalletBalance(walletId)
+    const balance = await balanceHandler.handle(null as never, walletId)
 
     expect(balance.dash.amount).toBe(1_000n)
     expect(balance.credits.amount).toBe(750n)

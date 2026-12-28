@@ -6,7 +6,6 @@ import {P2PWalletProvider} from '../../src/main/src/providers/P2PWalletProvider'
 import type {TransactionDAO} from '../../src/main/src/database/TransactionDAO'
 import type {AddressDAO} from '../../src/main/src/database/AddressDAO'
 import type {WalletSyncService} from '../../src/main/src/services/core/WalletSyncService'
-import type {CorePrevOutService} from '../../src/main/src/services/core/CorePrevOutService'
 import type {GeoIPLookup} from '../../src/main/src/types/GeoIP'
 import type {NetworkMasternode} from '../../src/main/src/types/Masternode'
 import type {Transaction, TransactionOutput} from '../../src/main/src/types/Transaction'
@@ -79,7 +78,7 @@ const provider = (
     getRawSpecialTransactions: async () => rawSpecial,
     getTransactionsByWallet: async () => walletTransactions,
   } as unknown as TransactionDAO
-  return new P2PWalletProvider(transactionDAO, 'w1', walletSyncService, addressDAO, {} as CorePrevOutService, 'testnet', geoIP)
+  return new P2PWalletProvider(transactionDAO, 'w1', walletSyncService, addressDAO, {resolveTransaction: async () => {}}, 'testnet', geoIP)
 }
 
 describe('masternodes from the p2p list', () => {

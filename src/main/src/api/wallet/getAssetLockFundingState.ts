@@ -1,15 +1,11 @@
 import { IpcMainInvokeEvent } from 'electron/utility'
-import { AssetLockService } from '../../services/platform/AssetLockService'
+import {AssetLockFundingProcess} from '../../processes/AssetLockFundingProcess'
 import { AssetLockFundingState } from '../../types/AssetLockFunding'
 
 export class GetAssetLockFundingStateHandler {
-  private assetLockService: AssetLockService
-
-  constructor(assetLockService: AssetLockService) {
-    this.assetLockService = assetLockService
-  }
+  constructor(private readonly funding: AssetLockFundingProcess) {}
 
   handle = async (_event: IpcMainInvokeEvent, walletId: string): Promise<AssetLockFundingState> => {
-    return this.assetLockService.getState(walletId)
+    return this.funding.getState(walletId)
   }
 }

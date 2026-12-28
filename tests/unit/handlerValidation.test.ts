@@ -1,7 +1,9 @@
 import {describe, expect, it, vi} from 'vitest'
 import type {IpcMainInvokeEvent} from 'electron/utility'
 import {AddContactHandler} from '../../src/main/src/api/contacts/addContact'
+import {DeleteWalletHandler} from '../../src/main/src/api/wallet/deleteWallet'
 import {EstimateFeeHandler} from '../../src/main/src/api/wallet/estimateFee'
+import {RefreshDashPayHandler} from '../../src/main/src/api/wallet/refreshDashPay'
 import {SignTransactionHandler} from '../../src/main/src/api/wallet/signTransaction'
 import {StartAssetLockFundingHandler} from '../../src/main/src/api/wallet/startAssetLockFunding'
 
@@ -23,7 +25,7 @@ describe('controller validation', () => {
 
   it('rejects an unknown fee operation before pricing it', async () => {
     const estimateFee = vi.fn()
-    const handler = new EstimateFeeHandler({estimateFee} as never)
+    const handler = new EstimateFeeHandler({estimateFee} as never, null as never, null as never, null as never)
 
     await expect(handler.handle(EVENT, 'w1', 'bogus' as never, {amountCredits: 0n, recipient: ''}))
       .rejects.toThrow('Unknown fee operation')
@@ -31,7 +33,7 @@ describe('controller validation', () => {
   })
 
   it('rejects a non-positive funding amount and an unknown funding kind', async () => {
-    const handler = new StartAssetLockFundingHandler({} as never, {} as never, {} as never)
+    const handler = new StartAssetLockFundingHandler({} as never)
 
     await expect(handler.handle(EVENT, 'w1', 'tdash1qaddr', 0n, 'password'))
       .rejects.toThrow('Amount must be greater than zero')
@@ -45,5 +47,36 @@ describe('controller validation', () => {
 
     await expect(handler.handle(EVENT, 'w1', '00', [], 'password')).rejects.toThrow('No inputs selected to sign')
     expect(signTransaction).not.toHaveBeenCalled()
+  })
+
+  it('orchestrates DashPay refresh across identity and discovery services', async () => {
+    const identityService = {refreshDashPay: vi.fn().mockResolvedValue(undefined)}
+    const coreDiscoveryService = {rediscoverCoreAddresses: vi.fn().mockResolvedValue(undefined)}
+    const handler = new RefreshDashPayHandler(identityService as never, coreDiscoveryService as never)
+
+    await handler.handle(EVENT, 'w1')
+
+    expect(identityService.refreshDashPay).toHaveBeenCalledWith('w1')
+    expect(coreDiscoveryService.rediscoverCoreAddresses).toHaveBeenCalledWith('w1')
+  })
+
+  it('forgets wallet sync state and re-listens for the surviving selected wallet on delete', async () => {
+    const walletService = {
+      deleteWallet: vi.fn().mockResolvedValue(undefined),
+      getSelectedWallet: vi.fn().mockResolvedValue({network: 'testnet', walletId: 'w2'}),
+    }
+    const walletSyncService = {
+      forgetWallet: vi.fn().mockResolvedValue(undefined),
+      startLockListen: vi.fn().mockResolvedValue(undefined),
+    }
+    const masternodes = {forgetWallet: vi.fn()}
+    const handler = new DeleteWalletHandler(walletService as never, masternodes as never, walletSyncService as never)
+
+    await handler.handle(EVENT, 'w1')
+
+    expect(walletSyncService.forgetWallet).toHaveBeenCalledWith('w1')
+    expect(walletService.deleteWallet).toHaveBeenCalledWith('w1')
+    expect(masternodes.forgetWallet).toHaveBeenCalledWith('w1')
+    expect(walletSyncService.startLockListen).toHaveBeenCalledWith('testnet', 'w2')
   })
 })

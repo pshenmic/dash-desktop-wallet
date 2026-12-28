@@ -1,7 +1,7 @@
 import {describe, it, expect, beforeEach, vi} from 'vitest'
 import {Output, Transaction as SDKTransaction} from 'dash-core-sdk'
 import {CreateWalletHandler} from '../../src/main/src/api/wallet/createWallet'
-import {CorePrevOutService} from '../../src/main/src/services/core/CorePrevOutService'
+import {PrevOutResolver} from '../../src/main/src/providers/PrevOutResolver'
 import {TransactionDAO} from '../../src/main/src/database/TransactionDAO'
 import {AddressDAO} from '../../src/main/src/database/AddressDAO'
 import {WalletDAO} from '../../src/main/src/database/WalletDAO'
@@ -42,7 +42,7 @@ describe('prev-out resolution service', () => {
   let transactionDAO: TransactionDAO
   let addressDAO: AddressDAO
   let walletDAO: WalletDAO
-  let prevOutService: CorePrevOutService
+  let prevOutService: PrevOutResolver
 
   beforeEach(async () => {
     getTransaction.mockReset()
@@ -83,7 +83,7 @@ describe('prev-out resolution service', () => {
     getTransaction.mockResolvedValue(parent(100_000n, 0))
 
     await prevOutService.resolveBacklog(walletId)
-    await new CorePrevOutService(walletDAO, transactionDAO).resolveBacklog(walletId)
+    await new PrevOutResolver(walletDAO, transactionDAO).resolveBacklog(walletId)
 
     expect(getTransaction).toHaveBeenCalledTimes(1)
     expect(await transactionDAO.getUnresolvedInputs(walletId, 10)).toEqual([])

@@ -1,26 +1,18 @@
 import {describe, it, expect, vi} from 'vitest'
 import {KeyPairController} from 'dash-platform-sdk/src/keyPair/index.js'
 import {PrivateKeyWASM} from 'dash-platform-sdk/types.js'
-import {WalletDAO} from '../../src/main/src/database/WalletDAO'
 import {IdentityDAO} from '../../src/main/src/database/IdentityDAO'
-import {AssetLockService} from '../../src/main/src/services/platform/AssetLockService'
 import {PlatformWorkerService} from '../../src/main/src/services/platform/PlatformWorkerService'
-import {AssetLockFunder} from '../../src/main/src/types/AssetLock'
 import {IdentityRegistrationService} from '../../src/main/src/services/platform/IdentityRegistrationService'
-import {FeeService} from '../../src/main/src/services/wallet/FeeService'
-import {findNextIdentityIndex} from '../../src/main/src/utils/identityKeys'
+import {findNextIdentityIndex} from '../../src/main/src/protocol/identityScan'
 import {IDENTITY_KEY_DEFINITIONS} from '../../src/main/src/constants/credits'
 const MNEMONIC = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'
 const SEED = new KeyPairController().mnemonicToSeed(MNEMONIC)
 
 function serviceWith(request = vi.fn()): IdentityRegistrationService {
   return new IdentityRegistrationService(
-    {} as WalletDAO,
     {} as IdentityDAO,
-    {} as AssetLockService,
     {request} as unknown as PlatformWorkerService,
-    {} as unknown as AssetLockFunder,
-    {} as unknown as FeeService,
   )
 }
 
