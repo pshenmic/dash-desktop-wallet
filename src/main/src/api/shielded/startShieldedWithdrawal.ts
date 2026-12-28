@@ -2,6 +2,7 @@ import { IpcMainInvokeEvent } from 'electron/utility'
 import {ShieldedSpendSource} from '../../types/ShieldedNoteSelection'
 import {ShieldedService} from '../../services/platform/ShieldedService'
 import {ShieldedSpendState} from '../../types/Shielded'
+import {requireShieldedRecipients} from '../../utils/shieldedNoteSelection'
 export class StartShieldedWithdrawalHandler {
   private shieldedService: ShieldedService
 
@@ -10,6 +11,7 @@ export class StartShieldedWithdrawalHandler {
   }
 
   handle = async (_event: IpcMainInvokeEvent, walletId: string, coreAddress: string, amountCredits: bigint, password: string, source?: ShieldedSpendSource): Promise<ShieldedSpendState> => {
+    requireShieldedRecipients([{address: coreAddress, amountCredits}])
     return this.shieldedService.startWithdrawal(walletId, password, coreAddress, amountCredits, source)
   }
 }

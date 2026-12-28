@@ -9,7 +9,6 @@ import {decryptImportedKey} from '../../utils/importedKeyEncryption'
 import {Logger} from '../../utils/logger'
 import {signableImportedVotingKeys, votingKeyOf} from '../../utils/governance'
 import {masternodeAccountPath} from '../../utils/masternodeKeys'
-import {requireProTxHash} from '../../utils/providerTx'
 import {requireWallet} from '../../utils/requireWallet'
 import {withUnlockedWallet} from '../../utils/walletSeed'
 import {derivePath256} from '../../utils/dashPayKeys'
@@ -48,7 +47,6 @@ export class ContestedResourceService {
     choice: ContestedResourceVoteChoice,
     password: string,
   ): Promise<{stHash: string}> {
-    requireProTxHash(proTxHash)
     const {network} = await requireWallet(this.walletDAO, walletId)
     const [owned, imported, ownedPaths] = await Promise.all([
       this.masternodes.getMasternodes(walletId),

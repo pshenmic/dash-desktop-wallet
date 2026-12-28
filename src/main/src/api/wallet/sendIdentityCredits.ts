@@ -1,6 +1,7 @@
 import { IpcMainInvokeEvent } from 'electron/utility'
 import { PlatformTransferService } from '../../services/platform/PlatformTransferService'
 import { PlatformSendResult } from '../../types/PlatformSendResult'
+import { requireRecipients } from '../../utils/platformTransfer'
 
 export class SendIdentityCreditsHandler {
   private platformTransferService: PlatformTransferService
@@ -17,10 +18,12 @@ export class SendIdentityCreditsHandler {
     amountCredits: bigint,
     password: string,
   ): Promise<PlatformSendResult> => {
+    const recipients = [{address: toAddress, amountCredits}]
+    requireRecipients(recipients)
     return this.platformTransferService.sendIdentityCreditsToAddresses(
       walletId,
       identityId,
-      [{address: toAddress, amountCredits: amountCredits}],
+      recipients,
       password,
     )
   }

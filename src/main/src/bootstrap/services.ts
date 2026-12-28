@@ -106,6 +106,7 @@ export function createServices(storage: Storage) {
     coreDiscoveryService,
     coreLockService,
     corePrevOutService,
+    coreTransactionService,
     governanceService,
     masternodeService,
     assetLockService,

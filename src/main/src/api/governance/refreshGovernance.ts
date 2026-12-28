@@ -1,5 +1,6 @@
 import { IpcMainInvokeEvent } from 'electron/utility'
 import { GovernanceService } from '../../services/core/GovernanceService'
+import { isHash } from '../../utils/providerTx'
 
 export class RefreshGovernanceHandler {
   private governance: GovernanceService
@@ -9,6 +10,9 @@ export class RefreshGovernanceHandler {
   }
 
   handle = async (_event: IpcMainInvokeEvent, walletId: string, proposalHash?: string): Promise<void> => {
+    if (proposalHash != null && !isHash(proposalHash)) {
+      throw new Error('Not a proposal hash: 64 hex characters')
+    }
     return this.governance.refresh(walletId, proposalHash)
   }
 }

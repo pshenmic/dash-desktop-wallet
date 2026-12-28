@@ -11,6 +11,7 @@ import {encryptMnemonic} from '../../src/main/src/utils'
 import {AssetLockFunder, AssetLockFundingRow} from '../../src/main/src/types/AssetLock'
 import {AssetLockProofParams} from '../../src/main/platform/types/messages'
 import {AssetLockFundingStatus} from '../../src/main/src/enums/AssetLockFundingStatus'
+import {StartAssetLockFundingHandler} from '../../src/main/src/api/wallet/startAssetLockFunding'
 
 const WALLET_ID = 'wallet-1'
 const MNEMONIC = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'
@@ -229,8 +230,9 @@ describe('identity funding from an asset lock', () => {
   })
 
   it('rejects a top-up without an identity identifier', async () => {
+    const handler = new StartAssetLockFundingHandler(null as never, null as never, service)
     await expect(
-      service.startIdentityTopUp(WALLET_ID, '', AMOUNT, PASSWORD),
+      handler.handle(null as never, WALLET_ID, '', AMOUNT, PASSWORD, 'identityTopUp'),
     ).rejects.toThrow('Identity identifier is required')
 
     expect(acquire).not.toHaveBeenCalled()

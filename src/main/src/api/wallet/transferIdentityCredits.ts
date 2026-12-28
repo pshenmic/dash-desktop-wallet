@@ -17,6 +17,12 @@ export class TransferIdentityCreditsHandler {
     amountCredits: bigint,
     password: string,
   ): Promise<PlatformSendResult> => {
+    if (amountCredits <= 0n) {
+      throw new Error('Transfer amount must be greater than zero')
+    }
+    if (toIdentityId === fromIdentityId) {
+      throw new Error('Recipient identity must be different from the source identity')
+    }
     return this.platformTransferService.transferIdentityCredits(
       walletId,
       fromIdentityId,

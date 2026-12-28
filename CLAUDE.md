@@ -97,7 +97,10 @@ field in an older DTO is history to fix, not a pattern.
 
 An Electron desktop wallet for Dash: electron-vite, React 19, TypeScript.
 `src/main/src/` is layered `api/` → `services/` → `database/`, with pure helpers
-in `utils/`, NOT `services/`. **`core/` imports nothing from `platform/`.**
+in `utils/`, NOT `services/`. **API handlers are controllers:** validate and
+normalize request data (types, enums, required fields, ranges, formats) in the
+handler; services own business rules, auth and wallet/chain state. Pure
+validation helpers belong in `utils/`. **`core/` imports nothing from `platform/`.**
 `WalletService` is the only service that answers across L1 and L2 — nothing else
 may copy that. `p2p/` and `platform/` each run in an Electron utility process; a
 new one must be added to the `input` map in `electron.vite.config.ts`.

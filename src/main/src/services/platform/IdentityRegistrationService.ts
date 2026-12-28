@@ -93,9 +93,6 @@ export class IdentityRegistrationService {
   }
 
   async startIdentityTopUp(walletId: string, identityId: string, amountDuffs: bigint, password: string, source?: CoreSpendSource): Promise<AssetLockFundingState> {
-    if (identityId.trim().length === 0) {
-      throw new Error('Identity identifier is required')
-    }
     const unlocked = await unlockWallet(this.walletDAO, walletId, password)
     try {
       const {topUpIndex, credit} = await this.prepareTopUp(walletId, unlocked)

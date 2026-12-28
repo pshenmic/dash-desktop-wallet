@@ -3,6 +3,7 @@ import { PlatformTransferService } from '../../services/platform/PlatformTransfe
 import { PlatformSendResult } from '../../types/PlatformSendResult'
 import { PlatformSpendSource } from '../../types/PlatformTransfer'
 import { Recipient } from '../../../platform/types/messages'
+import { requireRecipients } from '../../utils/platformTransfer'
 
 export class SendPlatformTransferHandler {
   private platformTransferService: PlatformTransferService
@@ -18,6 +19,7 @@ export class SendPlatformTransferHandler {
     recipients: Recipient[],
     password: string,
   ): Promise<PlatformSendResult> => {
+    requireRecipients(recipients)
     return this.platformTransferService.sendPlatformTransfer(walletId, source, recipients, password)
   }
 }

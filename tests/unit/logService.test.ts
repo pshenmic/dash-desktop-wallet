@@ -3,6 +3,7 @@ import fs from 'fs/promises'
 import os from 'os'
 import path from 'path'
 import { LogService } from '../../src/main/src/services/app/LogService'
+import { GetLogFileHandler } from '../../src/main/src/api/logs/getLogFile'
 
 describe('LogService', () => {
   let directory: string
@@ -60,7 +61,7 @@ describe('LogService', () => {
 
   it.each(['../wallet-2026-08-12.log', 'C:\\wallet-2026-08-12.log', 'wallet.log', 'wallet-2026-08-12.log/other'])(
     'rejects unsafe or invalid name %s',
-    async (name) => expect(service.readLogFile(name)).rejects.toThrow('Invalid log file name')
+    async (name) => expect(new GetLogFileHandler(service).handle(null as never, name)).rejects.toThrow('Invalid log file name')
   )
 
   it('returns an empty list when the directory does not exist', async () => {

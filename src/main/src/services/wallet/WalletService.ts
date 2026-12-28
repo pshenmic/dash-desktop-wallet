@@ -56,7 +56,7 @@ import {CoreSpendSource, ListedUtxo} from '../../types/CoinSelection'
 import {withCollateralFlag} from '../../utils/masternodes'
 import {CoreRecipient} from '../../types/CoreTransaction'
 import {SigningKey, SignTransactionInput} from '../../types/SigningKey'
-import {requireCoreRecipients, selectableTransferUtxos, selectTransferInputs} from '../../utils/transferInputs'
+import {selectableTransferUtxos, selectTransferInputs} from '../../utils/transferInputs'
 import {Preferences} from '../../preferences'
 import {ConnectionStatus} from '../../types/ConnectionStatus'
 import {Logger} from '../../utils/logger'
@@ -128,15 +128,6 @@ export class WalletService {
   }
 
   async createWallet(seedphrase: string, network: Network, password: string): Promise<string> {
-    const wordCount = seedphrase.trim().split(/\s+/).length
-    if (![12, 15, 18, 21, 24].includes(wordCount)) {
-      throw new Error('Seedphrase must be 12, 15, 18, 21, or 24 words')
-    }
-
-    if (network !== 'mainnet' && network !== 'testnet') {
-      throw new Error('Invalid network ("mainnet", "testnet")')
-    }
-
     const walletId = randomBytes(4).toString('hex')
     const encryptedMnemonic = encryptMnemonic(seedphrase, password, this.pbkdf2Iterations)
 
@@ -451,10 +442,6 @@ export class WalletService {
   }
 
   async getTransactionByHash(hash: string, network: Network): Promise<Transaction> {
-    if (network !== 'mainnet' && network !== 'testnet') {
-      throw new Error('Invalid network ("mainnet", "testnet")')
-    }
-
     const wallet = await requireSelectedWallet(this.walletDAO)
 
     const provider = this.providers.forWallet(wallet.walletId, network)
@@ -483,10 +470,6 @@ export class WalletService {
   }
 
   async getBalance(address: string | string[], network: Network): Promise<bigint> {
-    if (network !== 'mainnet' && network !== 'testnet') {
-      throw new Error('Invalid network ("mainnet", "testnet")')
-    }
-
     const wallet = await requireSelectedWallet(this.walletDAO)
     const provider = this.providers.forWallet(wallet.walletId, network)
 
@@ -536,19 +519,11 @@ export class WalletService {
   // Signs only the listed inputs of an already-built transaction. The address
   // is read from the spent output when omitted; a given one must match it.
   async signTransaction(walletId: string, txHex: string, inputs: SignTransactionInput[], password: string): Promise<string> {
-    if (inputs.length === 0) throw new Error('No inputs selected to sign')
     return withUnlockedWallet(this.walletDAO, walletId, password, async ({wallet, seed}) => {
       const transaction = SDKTransaction.fromHex(txHex)
       const signers = await this.signingKeys(wallet)
-      const seen = new Set<number>()
 
       for (const {inputIndex, address} of inputs) {
-        if (!Number.isInteger(inputIndex) || inputIndex < 0 || inputIndex >= transaction.inputs.length) {
-          throw new Error(`Input ${inputIndex} is not in the transaction`)
-        }
-        if (seen.has(inputIndex)) throw new Error(`Input ${inputIndex} is listed twice`)
-        seen.add(inputIndex)
-
         const input = transaction.inputs[inputIndex]
         const spentAddress = await this.transactionDAO.getOutputAddress(walletId, input.txId, input.vOut)
         if (address != null && spentAddress != null && address !== spentAddress) {
@@ -616,13 +591,12 @@ export class WalletService {
   ): Promise<SendResult> {
     const {tx, inputTotal, changeAddress, recipients, amountDuffs} = await withUnlockedWallet(this.walletDAO, walletId, password, async ({wallet, seed}) => {
       const recipients = await resolveRecipients(wallet, seed)
-      const amountDuffs = requireCoreRecipients(recipients)
+      const amountDuffs = recipients.reduce((sum, recipient) => sum + recipient.amountDuffs, 0n)
       const network = wallet.network
       const outputs = recipients.map(recipient => ({
         ...recipient,
         recipientType: this.coreTransactionService.classifyAddress(recipient.address, network),
       }))
-      if (changeTo != null) this.coreTransactionService.requireChangeAddress(changeTo, network)
       const grouped = await this.addressDAO.getAddressesByWalletId(walletId)
       const provider = this.providers.forWallet(walletId, network)
       await provider.ensureReady()

@@ -1,4 +1,3 @@
-import { OrchardAddressWASM } from 'dash-platform-shielded'
 import { CoreSpendSource } from '../../types/CoinSelection'
 import { Network } from '../../types/Network'
 import { WalletDAO } from '../../database/WalletDAO'
@@ -48,7 +47,6 @@ import {
 import {
   bundleActions,
   maxSpendableCredits,
-  requireShieldedRecipients,
   selectableNotes,
   selectSpendNotes,
 } from '../../utils/shieldedNoteSelection'
@@ -551,7 +549,7 @@ export class ShieldedService {
 
     let unlocked: UnlockedWallet | null = null
     try {
-      const amountCredits = requireShieldedRecipients(recipients)
+      const amountCredits = recipients.reduce((sum, recipient) => sum + recipient.amountCredits, 0n)
 
       unlocked = await unlockWallet(this.walletDAO, walletId, password)
       const {wallet: {network}, seed} = unlocked
@@ -618,8 +616,6 @@ export class ShieldedService {
 
     let unlocked: UnlockedWallet | null = null
     try {
-      if (denominationCredits <= 0n) throw new Error('Amount must be greater than zero')
-
       unlocked = await unlockWallet(this.walletDAO, walletId, password)
       const {wallet, seed} = unlocked
       const network = wallet.network
@@ -653,17 +649,7 @@ export class ShieldedService {
 
   // Locks L1 coins and shields the credits straight into the pool, so they
   // never sit on a transparent platform address.
-  async startShieldFromL1(walletId: string, recipient: string, amountDuffs: bigint, password: string, source?: CoreSpendSource): Promise<AssetLockFundingState> {
-    const destination = recipient.trim()
-    if (destination.length === 0) {
-      throw new Error('Shielded recipient address is required')
-    }
-    try {
-      OrchardAddressWASM.fromBech32m(destination)
-    } catch {
-      throw new Error('Invalid shielded recipient address')
-    }
-
+  async startShieldFromL1(walletId: string, destination: string, amountDuffs: bigint, password: string, source?: CoreSpendSource): Promise<AssetLockFundingState> {
     const unlocked = await unlockWallet(this.walletDAO, walletId, password)
     const {wallet, seed} = unlocked
     try {

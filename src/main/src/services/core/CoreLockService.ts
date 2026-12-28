@@ -47,10 +47,6 @@ export class CoreLockService implements AssetLockFunder {
     credit?: {address: string; derivationPath: string},
     source?: CoreSpendSource,
   ): Promise<BuiltAssetLock> {
-    if (amountDuffs <= 0n) {
-      throw new Error('Amount must be greater than zero')
-    }
-
     const network = (await requireWallet(this.walletDAO, walletId)).network
 
     const grouped = await this.addressDAO.getAddressesByWalletId(walletId)

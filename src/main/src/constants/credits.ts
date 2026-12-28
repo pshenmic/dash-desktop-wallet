@@ -1,5 +1,5 @@
 import {KeyType, Purpose, SecurityLevel} from 'dash-platform-sdk/types.js'
-import type {TransitionFeeOperation} from '../../platform/types/messages'
+import type {FeeOperation, PoolSpendOperation, TransitionFeeOperation} from '../../platform/types/messages'
 import type {IdentityKeyBounds} from '../types/IdentityKeys'
 
 export const CREDITS_PER_DUFF = 1_000n
@@ -27,6 +27,19 @@ export const TRANSITION_FEE_OPERATIONS = [
   'dashPayContactRequest',
   'identityUpdateKeys',
 ] as const satisfies readonly TransitionFeeOperation[]
+
+export const POOL_SPEND_OPERATIONS = [
+  'shieldedTransfer',
+  'unshield',
+  'shieldedWithdrawal',
+  'identityCreateFromShielded',
+] as const satisfies readonly PoolSpendOperation[]
+
+export const FEE_OPERATIONS = [
+  'coreSend',
+  ...TRANSITION_FEE_OPERATIONS,
+  ...POOL_SPEND_OPERATIONS,
+] as const satisfies readonly FeeOperation[]
 
 export const MIN_FEE_MULTIPLIER = 1
 export const MAX_FEE_MULTIPLIER = 100

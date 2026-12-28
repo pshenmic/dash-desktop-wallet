@@ -2,6 +2,7 @@ import { IpcMainInvokeEvent } from 'electron/utility'
 import { PlatformTransferService } from '../../services/platform/PlatformTransferService'
 import { PlatformSpendSource } from '../../types/PlatformTransfer'
 import { ShieldResult } from '../../types/ShieldResult'
+import { requireShieldedAddress } from '../../utils/shieldedAddress'
 
 export class ShieldToPoolHandler {
   private platformTransferService: PlatformTransferService
@@ -18,6 +19,10 @@ export class ShieldToPoolHandler {
     amountCredits: bigint,
     password: string,
   ): Promise<ShieldResult> => {
-    return this.platformTransferService.shieldToPool(walletId, source, toAddress, amountCredits, password)
+    if (amountCredits <= 0n) {
+      throw new Error('Shield amount must be greater than zero')
+    }
+    const recipient = requireShieldedAddress(toAddress)
+    return this.platformTransferService.shieldToPool(walletId, source, recipient, amountCredits, password)
   }
 }

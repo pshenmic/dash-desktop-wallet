@@ -2,6 +2,8 @@ import {beforeEach, describe, expect, it} from 'vitest'
 import {GovernanceVote as SDKGovernanceVote, PrivateKey} from 'dash-core-sdk'
 import {WalletProviderFactory} from '../../src/main/src/providers/WalletProviderFactory'
 import {GovernanceService} from '../../src/main/src/services/core/GovernanceService'
+import {RefreshGovernanceHandler} from '../../src/main/src/api/governance/refreshGovernance'
+import {VoteProposalHandler} from '../../src/main/src/api/governance/voteProposal'
 import {MasternodeService} from '../../src/main/src/services/core/MasternodeService'
 import {WalletSyncService} from '../../src/main/src/services/core/WalletSyncService'
 import {GovernanceVote, Proposal} from '../../src/main/src/types/Governance'
@@ -131,7 +133,7 @@ describe('GovernanceService.vote', () => {
     await service().refresh(walletId)
     await service().refresh(walletId, PROPOSAL)
     expect(refreshed).toEqual([undefined, PROPOSAL])
-    await expect(service().refresh(walletId, 'nope')).rejects.toThrow('Not a proposal hash')
+    await expect(new RefreshGovernanceHandler(service()).handle(null as never, walletId, 'nope')).rejects.toThrow('Not a proposal hash')
   })
 
   describe('refuses before unlocking', () => {
@@ -156,9 +158,10 @@ describe('GovernanceService.vote', () => {
     })
 
     it('an outcome Core has no code for, an empty or repeated node list', async () => {
-      await expect(service().vote(walletId, PROPOSAL, 'maybe' as never, ['aa'.repeat(32)], PASSWORD)).rejects.toThrow('Unknown vote outcome')
-      await expect(service().vote(walletId, PROPOSAL, 'yes', [], PASSWORD)).rejects.toThrow('at least one')
-      await expect(service().vote(walletId, PROPOSAL, 'yes', ['aa'.repeat(32), 'aa'.repeat(32)], PASSWORD)).rejects.toThrow('twice')
+      const handler = new VoteProposalHandler(service())
+      await expect(handler.handle(null as never, walletId, PROPOSAL, 'maybe' as never, ['aa'.repeat(32)], PASSWORD)).rejects.toThrow('Unknown vote outcome')
+      await expect(handler.handle(null as never, walletId, PROPOSAL, 'yes', [], PASSWORD)).rejects.toThrow('at least one')
+      await expect(handler.handle(null as never, walletId, PROPOSAL, 'yes', ['aa'.repeat(32), 'aa'.repeat(32)], PASSWORD)).rejects.toThrow('twice')
     })
 
     it('a PoSe-banned node, as Core’s wallet does', async () => {

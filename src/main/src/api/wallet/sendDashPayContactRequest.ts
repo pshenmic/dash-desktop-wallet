@@ -16,6 +16,9 @@ export class SendDashPayContactRequestHandler {
     recipient: string,
     password: string,
   ): Promise<DashPayContact[]> => {
+    if (recipient === identifier) {
+      throw new Error('An identity cannot send a contact request to itself')
+    }
     return this.identities.sendDashPayContactRequest(walletId, identifier, recipient, password)
   }
 }

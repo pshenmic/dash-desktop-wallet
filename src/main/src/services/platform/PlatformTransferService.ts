@@ -17,9 +17,9 @@ import {IdentityCreateResult} from '../../types/IdentityCreateResult'
 import {ShieldResult} from '../../types/ShieldResult'
 import {unlockWallet, zeroSeed} from '../../utils/walletSeed'
 import {platformAccountXpub} from '../../utils/platformAddress'
-import {CREDITS_PER_DUFF, MIN_IDENTITY_FUNDING_CREDITS} from '../../constants/credits'
+import {CREDITS_PER_DUFF} from '../../constants/credits'
 import {identityPath} from '../../utils/identityKeys'
-import {fundingRemainderAddress, requireRecipients, selectShieldInputs, toAddressInput} from '../../utils/platformTransfer'
+import {fundingRemainderAddress, selectShieldInputs, toAddressInput} from '../../utils/platformTransfer'
 import {creditsAfterFee, lockedDuffsFor} from '../../utils/assetLockTx'
 import {coreFeePerByte} from '../../utils/coreFeeRate'
 import {Preferences} from '../../preferences'
@@ -82,7 +82,7 @@ export class PlatformTransferService {
     recipients: Recipient[],
     password: string,
   ): Promise<PlatformSendResult> {
-    const amountCredits = requireRecipients(recipients)
+    const amountCredits = recipients.reduce((sum, recipient) => sum + recipient.amountCredits, 0n)
 
     const {wallet, seed} = await this.unlock(walletId, password)
     const network = wallet.network
@@ -116,7 +116,7 @@ export class PlatformTransferService {
     recipients: Array<{address: string; amountCredits: bigint}>,
     password: string,
   ): Promise<PlatformSendResult> {
-    const totalCredits = requireRecipients(recipients)
+    const totalCredits = recipients.reduce((sum, recipient) => sum + recipient.amountCredits, 0n)
 
     const {wallet, seed} = await this.unlock(walletId, password)
     const network = wallet.network
@@ -151,13 +151,6 @@ export class PlatformTransferService {
     amountCredits: bigint,
     password: string,
   ): Promise<PlatformSendResult> {
-    if (amountCredits <= 0n) {
-      throw new Error('Transfer amount must be greater than zero')
-    }
-    if (toIdentityIdentifier === fromIdentityIdentifier) {
-      throw new Error('Recipient identity must be different from the source identity')
-    }
-
     const {wallet, seed} = await this.unlock(walletId, password)
     const network = wallet.network
     const identity = await this.requireIdentity(walletId, fromIdentityIdentifier)
@@ -190,10 +183,6 @@ export class PlatformTransferService {
     amountCredits: bigint,
     password: string,
   ): Promise<IdentityCreateResult> {
-    if (amountCredits < MIN_IDENTITY_FUNDING_CREDITS) {
-      throw new Error(`Minimum identity funding is ${MIN_IDENTITY_FUNDING_CREDITS.toString()} credits`)
-    }
-
     const {wallet, seed} = await this.unlock(walletId, password)
     const network = wallet.network
 
@@ -236,10 +225,6 @@ export class PlatformTransferService {
     amountCredits: bigint,
     password: string,
   ): Promise<PlatformSendResult> {
-    if (amountCredits <= 0n) {
-      throw new Error('Top-up amount must be greater than zero')
-    }
-
     const {wallet, seed} = await this.unlock(walletId, password)
     const network = wallet.network
 
@@ -274,10 +259,6 @@ export class PlatformTransferService {
     amountCredits: bigint,
     password: string,
   ): Promise<PlatformSendResult> {
-    if (amountCredits <= 0n) {
-      throw new Error('Withdrawal amount must be greater than zero')
-    }
-
     const {wallet, seed} = await this.unlock(walletId, password)
     const network = wallet.network
 
@@ -310,10 +291,6 @@ export class PlatformTransferService {
     amountCredits: bigint,
     password: string,
   ): Promise<PlatformSendResult> {
-    if (amountCredits <= 0n) {
-      throw new Error('Withdrawal amount must be greater than zero')
-    }
-
     const {wallet, seed} = await this.unlock(walletId, password)
     const network = wallet.network
     const source = await this.identityKeySource(walletId, identityIdentifier, seed, network)
@@ -349,13 +326,6 @@ export class PlatformTransferService {
     amountCredits: bigint,
     password: string,
   ): Promise<ShieldResult> {
-    if (amountCredits <= 0n) {
-      throw new Error('Shield amount must be greater than zero')
-    }
-    if (toShieldedAddress.length === 0) {
-      throw new Error('Shielded recipient address is required')
-    }
-
     const {wallet, seed} = await this.unlock(walletId, password)
     const network = wallet.network
 

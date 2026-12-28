@@ -165,15 +165,19 @@ export function registerWalletIpc(services: Services, beginWalletSession: () => 
     registerHandler('getMasternodeCollaterals', new GetMasternodeCollateralsHandler(services.masternodeService).handle)
     registerHandler('getImportedMasternodeKeys', new GetImportedMasternodeKeysHandler(services.masternodeService).handle)
     registerHandler('getUnmatchedImportedMasternodeKeys', new GetUnmatchedImportedMasternodeKeysHandler(services.masternodeService).handle)
-    registerHandler('checkMasternodeKey', new CheckMasternodeKeyHandler(services.masternodeService).handle)
-    registerHandler('importMasternodeKey', new ImportMasternodeKeyHandler(services.masternodeService).handle)
+    registerHandler('checkMasternodeKey', new CheckMasternodeKeyHandler(services.masternodeService, services.walletService).handle)
+    registerHandler('importMasternodeKey', new ImportMasternodeKeyHandler(services.masternodeService, services.walletService).handle)
     registerHandler('removeMasternodeKey', new RemoveMasternodeKeyHandler(services.masternodeService).handle)
-    registerHandler('previewMasternodeRegistration', new PreviewMasternodeRegistrationHandler(services.masternodeService).handle)
+    registerHandler('previewMasternodeRegistration', new PreviewMasternodeRegistrationHandler(
+      services.masternodeService, services.walletService, services.coreTransactionService,
+    ).handle)
     registerHandler('signAndBroadcastMasternodeRegistration', new SignAndBroadcastMasternodeRegistrationHandler(services.masternodeService).handle)
     registerHandler('previewSharedMasternodeRegistration', new PreviewSharedMasternodeRegistrationHandler(services.masternodeService).handle)
     registerHandler('signSharedMasternodeRegistrationConsent', new SignSharedMasternodeRegistrationConsentHandler(services.masternodeService).handle)
     registerHandler('getMasternodeIdentities', new GetMasternodeIdentitiesHandler(services.identityService).handle)
-    registerHandler('updateMasternodeRegistrar', new UpdateMasternodeRegistrarHandler(services.masternodeService).handle)
+    registerHandler('updateMasternodeRegistrar', new UpdateMasternodeRegistrarHandler(
+      services.masternodeService, services.walletService, services.coreTransactionService,
+    ).handle)
     registerHandler('updateMasternodeService', new UpdateMasternodeServiceHandler(services.masternodeService).handle)
     registerHandler('revokeMasternode', new RevokeMasternodeHandler(services.masternodeService).handle)
     registerHandler('dissolveSharedMasternode', new DissolveSharedMasternodeHandler(services.masternodeService).handle)
@@ -206,11 +210,13 @@ export function registerWalletIpc(services: Services, beginWalletSession: () => 
     registerHandler('addPlatformAddress', new AddPlatformAddressHandler(services.platformAddressService).handle)
     registerHandler('setAddressLabel', new SetAddressLabel(services.walletService).handle)
     registerHandler('setWalletLabel', new SetWalletLabel(services.walletService).handle)
-    registerHandler('sendTransaction', new SendTransactionHandler(services.walletService).handle)
+    registerHandler('sendTransaction', new SendTransactionHandler(services.walletService, services.coreTransactionService).handle)
     registerHandler('signTransaction', new SignTransactionHandler(services.walletService).handle)
     registerHandler('getTxLockStatus', new GetTxLockStatusHandler(services.coreLockService).handle)
     registerHandler('estimateFee', new EstimateFeeHandler(services.feeService).handle)
-    registerHandler('previewTransaction', new PreviewTransactionHandler(services.feeService).handle)
+    registerHandler('previewTransaction', new PreviewTransactionHandler(
+      services.feeService, services.walletService, services.coreTransactionService,
+    ).handle)
     registerHandler('sendPlatformTransfer', new SendPlatformTransferHandler(services.platformTransferService).handle)
     registerHandler('topUpIdentityFromAddresses', new TopUpIdentityFromAddressesHandler(services.platformTransferService).handle)
     registerHandler('withdrawPlatformCredits', new WithdrawPlatformCreditsHandler(services.platformTransferService).handle)

@@ -1,5 +1,6 @@
 import {describe, it, expect, vi} from 'vitest'
 import {FeeService} from '../../src/main/src/services/wallet/FeeService'
+import {EstimateFeeHandler} from '../../src/main/src/api/wallet/estimateFee'
 import {PlatformAddressService} from '../../src/main/src/services/platform/PlatformAddressService'
 import {ShieldedService} from '../../src/main/src/services/platform/ShieldedService'
 import {CoreTransactionService} from '../../src/main/src/services/core/CoreTransactionService'
@@ -375,7 +376,7 @@ describe('estimateFee', () => {
   it('refuses a platform input pick on an asset lock', async () => {
     const {service: svc} = service([], [utxo(ONE_DASH, 1)])
 
-    await expect(svc.estimateFee(WALLET, 'identityRegister', params({
+    await expect(new EstimateFeeHandler(svc).handle(null as never, WALLET, 'identityRegister', params({
       amountDuffs: 1_000n,
       platformSource: {kind: 'address', address: 'tdash1qsourceplatformaddress'},
     }))).rejects.toThrow('address-funded operations only')
@@ -404,7 +405,7 @@ describe('estimateFee', () => {
     for (const operation of ['identityCreate', 'identityWithdrawal', 'shield', 'shieldedTransfer'] as FeeOperation[]) {
       const {service: svc} = service([candidate('tdash1qsource', 10_000_000n, 1)], [utxo(ONE_DASH, 1)])
 
-      await expect(svc.estimateFee(WALLET, operation, params({
+      await expect(new EstimateFeeHandler(svc).handle(null as never, WALLET, operation, params({
         coreSource: {kind: 'outpoints', outpoints: [outpoint(1)]},
       }))).rejects.toThrow('L1-funded operations only')
     }

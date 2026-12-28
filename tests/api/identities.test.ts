@@ -3,6 +3,7 @@ import {IdentityService} from '../../src/main/src/services/platform/IdentityServ
 import {IdentityDAO} from '../../src/main/src/database/IdentityDAO'
 import {MasternodeIdentityDAO} from '../../src/main/src/database/MasternodeIdentityDAO'
 import {CreateWalletHandler} from '../../src/main/src/api/wallet/createWallet'
+import {UpdateIdentityKeysHandler} from '../../src/main/src/api/wallet/updateIdentityKeys'
 import {UsernameCheck} from '../../src/main/src/types/Username'
 import {DashPayContactRequest} from '../../src/main/src/types/DashPay'
 import {DashPayCache} from '../../src/main/src/database/DashPayCache'
@@ -368,12 +369,13 @@ describe('listing identities', () => {
   it('updates nothing for an empty or oversized update, a key listed twice, an identity outside the wallet or a wrong password', async () => {
     const key: IdentityKeyRequest = {purpose: 'AUTHENTICATION', securityLevel: 'HIGH', contractBounds: null}
     const update = (add: IdentityKeyRequest[], disable: number[] = []) => ({add, disable})
-    await expect(identities.updateIdentityKeys(walletId, IDENTIFIER, update([]), PASSWORD)).rejects.toThrow('add or disable')
-    await expect(identities.updateIdentityKeys(walletId, IDENTIFIER, update(Array(MAX_KEYS_PER_TRANSITION + 1).fill(key)), PASSWORD)).rejects.toThrow('at most')
-    await expect(identities.updateIdentityKeys(walletId, IDENTIFIER, update([], Array.from({length: 11}, (_, i) => i)), PASSWORD)).rejects.toThrow('at most')
-    await expect(identities.updateIdentityKeys(walletId, IDENTIFIER, update([], [1, 1]), PASSWORD)).rejects.toThrow('twice')
-    await expect(identities.updateIdentityKeys(walletId, 'someone-else', update([key]), PASSWORD)).rejects.toThrow('Identity not found')
-    await expect(identities.updateIdentityKeys(walletId, IDENTIFIER, update([key]), 'wrong')).rejects.toThrow('Invalid wallet password')
+    const handler = new UpdateIdentityKeysHandler(identities)
+    await expect(handler.handle(null as never, walletId, IDENTIFIER, update([]), PASSWORD)).rejects.toThrow('add or disable')
+    await expect(handler.handle(null as never, walletId, IDENTIFIER, update(Array(MAX_KEYS_PER_TRANSITION + 1).fill(key)), PASSWORD)).rejects.toThrow('at most')
+    await expect(handler.handle(null as never, walletId, IDENTIFIER, update([], Array.from({length: 11}, (_, i) => i)), PASSWORD)).rejects.toThrow('at most')
+    await expect(handler.handle(null as never, walletId, IDENTIFIER, update([], [1, 1]), PASSWORD)).rejects.toThrow('twice')
+    await expect(handler.handle(null as never, walletId, 'someone-else', update([key]), PASSWORD)).rejects.toThrow('Identity not found')
+    await expect(handler.handle(null as never, walletId, IDENTIFIER, update([key]), 'wrong')).rejects.toThrow('Invalid wallet password')
     expect(request).not.toHaveBeenCalledWith('identityUpdateKeys', expect.anything(), expect.anything())
   })
 

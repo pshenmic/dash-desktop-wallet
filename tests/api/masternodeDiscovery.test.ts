@@ -12,7 +12,9 @@ import {WalletProviderFactory} from '../../src/main/src/providers/WalletProvider
 import {CoreTransactionService} from '../../src/main/src/services/core/CoreTransactionService'
 import {MasternodeService} from '../../src/main/src/services/core/MasternodeService'
 import {WalletSyncService} from '../../src/main/src/services/core/WalletSyncService'
-import {ListedMasternodes, Masternode, MasternodeKeyFilter, MasternodeKeys, MasternodeNetworkSnapshot, NetworkMasternode} from '../../src/main/src/types/Masternode'
+import {CheckMasternodeKeyHandler} from '../../src/main/src/api/masternodes/checkMasternodeKey'
+import {ImportMasternodeKeyHandler} from '../../src/main/src/api/masternodes/importMasternodeKey'
+import {ListedMasternodes, Masternode, MasternodeKeyChain, MasternodeKeyFilter, MasternodeKeys, MasternodeNetworkSnapshot, NetworkMasternode} from '../../src/main/src/types/Masternode'
 import {derivePath256} from '../../src/main/src/utils/dashPayKeys'
 import {UTXO} from '../../src/main/src/types/UTXO'
 import type {Transaction} from '../../src/main/src/types/Transaction'
@@ -110,6 +112,12 @@ describe('MasternodeService.discover', () => {
       wired.addressDAO, new CoreTransactionService(), walletSync, Preferences.default(),
     )
   }
+
+  const checkKey = (walletId: string, role: MasternodeKeyChain, key: string): Promise<NetworkMasternode[] | null> =>
+    new CheckMasternodeKeyHandler(masternodes, wired.walletService).handle({} as never, walletId, role, key)
+
+  const importKey = (walletId: string, role: MasternodeKeyChain, key: string, password?: string): Promise<Masternode[] | null> =>
+    new ImportMasternodeKeyHandler(masternodes, wired.walletService).handle({} as never, walletId, role, key, password)
 
   const key = (chain: MasternodeKeyFilter, index: number): string =>
     masternodeKeyDeriver(keys, 'mainnet', chain).derive(index).address
@@ -270,9 +278,9 @@ describe('MasternodeService.discover', () => {
     const unregistered = PrivateKey.fromBytes(new Uint8Array(32).fill(8), 'mainnet')
     current = source([node('f', {votingAddress: voting.getAddress()})])
 
-    const found = await masternodes.importKey(walletId, 'voting', ` ${voting.toWIF()}\n`, PASSWORD)
+    const found = await importKey(walletId, 'voting', ` ${voting.toWIF()}\n`, PASSWORD)
     expect(found!.map(({proTxHash, importedRoles}) => [proTxHash, importedRoles])).toEqual([['f', ['voting']]])
-    expect(await masternodes.importKey(walletId, 'owner', unregistered.toWIF(), PASSWORD)).toEqual([])
+    expect(await importKey(walletId, 'owner', unregistered.toWIF(), PASSWORD)).toEqual([])
     expect(await masternodes.getImportedKeys(walletId)).toHaveLength(2)
     expect(await masternodes.getImportedKeys(walletId)).toEqual(expect.arrayContaining([
       {role: 'voting', publicKey: voting.getAddress(), hasPrivateKey: true},
@@ -293,7 +301,7 @@ describe('MasternodeService.discover', () => {
     current = source(null)
     const voting = PrivateKey.fromBytes(new Uint8Array(32).fill(7), 'mainnet')
 
-    expect(await masternodes.importKey(walletId, 'voting', voting.toWIF(), PASSWORD)).toBeNull()
+    expect(await importKey(walletId, 'voting', voting.toWIF(), PASSWORD)).toBeNull()
     expect(await masternodes.getImportedKeys(walletId)).toHaveLength(1)
   })
 
@@ -302,7 +310,7 @@ describe('MasternodeService.discover', () => {
     const voting = PrivateKey.fromBytes(new Uint8Array(32).fill(7), 'mainnet')
     current = source([node('f', {votingAddress: voting.getAddress(), status: 'POSE_BANNED'})])
 
-    const found = await masternodes.checkKey(walletId, 'voting', ` ${voting.toWIF()}\n`)
+    const found = await checkKey(walletId, 'voting', ` ${voting.toWIF()}\n`)
 
     expect(found!.map(({proTxHash, status}) => [proTxHash, status])).toEqual([['f', 'POSE_BANNED']])
     expect(await masternodes.getImportedKeys(walletId)).toEqual([])
@@ -316,7 +324,7 @@ describe('MasternodeService.discover', () => {
       shares: [{ownerAddress: owner.getAddress(), amountDuffs: 50000000000n}],
     })])
 
-    const found = await masternodes.checkKey(walletId, 'owner', owner.toWIF())
+    const found = await checkKey(walletId, 'owner', owner.toWIF())
 
     expect(found!.map(({proTxHash, isShared}) => [proTxHash, isShared])).toEqual([['s', true]])
     expect(await masternodes.getImportedKeys(walletId)).toEqual([])
@@ -326,13 +334,13 @@ describe('MasternodeService.discover', () => {
     current = source(null)
     const voting = PrivateKey.fromBytes(new Uint8Array(32).fill(7), 'mainnet')
 
-    expect(await masternodes.checkKey(walletId, 'voting', voting.toWIF())).toBeNull()
+    expect(await checkKey(walletId, 'voting', voting.toWIF())).toBeNull()
   })
 
   it('refuses a check of a key that does not parse, and stores nothing', async () => {
     current = source([])
-    await expect(masternodes.checkKey(walletId, 'operator', 'not hex')).rejects.toThrow()
-    await expect(masternodes.checkKey(walletId, 'collateral' as never, 'x')).rejects.toThrow('Unknown masternode key role')
+    await expect(checkKey(walletId, 'operator', 'not hex')).rejects.toThrow()
+    await expect(checkKey(walletId, 'collateral' as never, 'x')).rejects.toThrow('Unknown masternode key role')
     expect(await masternodes.getImportedKeys(walletId)).toEqual([])
   })
 
@@ -379,9 +387,9 @@ describe('MasternodeService.discover', () => {
       ['voting', votingAddress, ['voting']],
       ['operator', operatorPublicKey.toUpperCase(), ['voting', 'operator']],
     ] as const) {
-      expect((await masternodes.checkKey(walletId, role, key))!.map(({proTxHash}) => proTxHash))
+      expect((await checkKey(walletId, role, key))!.map(({proTxHash}) => proTxHash))
         .toEqual(['w'.repeat(64)])
-      expect(await masternodes.importKey(walletId, role, key))
+      expect(await importKey(walletId, role, key))
         .toMatchObject([{proTxHash: 'w'.repeat(64), importedRoles, importedSigningRoles: []}])
     }
 
@@ -508,7 +516,7 @@ describe('MasternodeService.discover', () => {
     }, false)
     current = source([])
 
-    const found = await masternodes.importKey(walletId, 'owner', owner.toWIF(), PASSWORD)
+    const found = await importKey(walletId, 'owner', owner.toWIF(), PASSWORD)
 
     expect(found?.map(node => [node.proTxHash, node.status, node.isShared])).toEqual([[tx.hash(), 'REGISTERING', true]])
     expect(found?.[0].shares?.map(({ownerAddress, amountDuffs}) => [ownerAddress, amountDuffs])).toEqual([
@@ -523,7 +531,7 @@ describe('MasternodeService.discover', () => {
       {ownerAddress: owner.getAddress(), amountDuffs: 20000000000n},
       {ownerAddress: 'Xother', amountDuffs: 80000000000n},
     ]})])
-    const found = await masternodes.importKey(walletId, 'owner', owner.toWIF(), PASSWORD)
+    const found = await importKey(walletId, 'owner', owner.toWIF(), PASSWORD)
     expect(found!.map(({proTxHash, importedRoles}) => [proTxHash, importedRoles])).toEqual([['s', ['owner']]])
     expect(found![0].shares!.map(({keyIndex, imported}) => [keyIndex, imported])).toEqual([[null, true], [null, false]])
   })
@@ -540,14 +548,14 @@ describe('MasternodeService.discover', () => {
       ],
     })])
 
-    const found = await masternodes.importKey(walletId, 'voting', voting.toWIF(), PASSWORD)
+    const found = await importKey(walletId, 'voting', voting.toWIF(), PASSWORD)
 
     expect(found!.map(({proTxHash, importedRoles, isShared}) => [proTxHash, importedRoles, isShared])).toEqual([['s', ['voting'], true]])
   })
 
   it('refuses a key that does not parse, and stores nothing for it', async () => {
     current = source([])
-    await expect(masternodes.importKey(walletId, 'operator', 'not hex')).rejects.toThrow()
+    await expect(importKey(walletId, 'operator', 'not hex')).rejects.toThrow()
     expect(await masternodes.getImportedKeys(walletId)).toEqual([])
   })
 
@@ -573,7 +581,7 @@ describe('MasternodeService.discover', () => {
     current = gatedSource([node('f', {votingAddress: voting.getAddress()})], gate)
 
     const first = masternodes.discover(walletId)
-    const importing = masternodes.importKey(walletId, 'voting', voting.toWIF(), PASSWORD)
+    const importing = importKey(walletId, 'voting', voting.toWIF(), PASSWORD)
     release()
 
     await first
@@ -618,7 +626,7 @@ describe('MasternodeService.discover', () => {
     const seed = new KeyPairController().mnemonicToSeed(VALID_SEEDPHRASE)
     const imported = PrivateKey.fromBytes(new Uint8Array(32).fill(7), 'mainnet', true)
     current = source([])
-    await masternodes.importKey(walletId, 'owner', imported.toWIF(), PASSWORD)
+    await importKey(walletId, 'owner', imported.toWIF(), PASSWORD)
 
     await expect(masternodes.identityKeyFor(walletId, imported.getPublicKey().bytes(), seed))
       .resolves.toEqual(imported.bytes())

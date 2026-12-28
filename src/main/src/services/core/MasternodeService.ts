@@ -19,7 +19,6 @@ import {
   MASTERNODE_TYPE_CODE,
   PRO_DIS_TX_VERSION,
   PROTX_VERSION,
-  REVOCATION_REASON_CODE,
   SHARED_REGISTRATION_NO_PENALTY_WARNING,
 } from '../../constants/chain'
 import {MIN_RELAY_FEE_DUFFS} from '../../constants/fee/core'
@@ -62,7 +61,7 @@ import {memoryWindowStore, runAddressWindow} from '../../utils/addressWindow'
 import {coreFeeDuffsFor} from '../../utils/coreFeeRate'
 import {derivePath256} from '../../utils/dashPayKeys'
 import {platformNodeId} from '../../utils/platformNodeKeys'
-import {masternodeKeyDeriver, masternodeAccountPath, ownerScanLimit, parseMasternodeKey, requireBasicOperatorKey} from '../../utils/masternodeKeys'
+import {masternodeKeyDeriver, masternodeAccountPath, ownerScanLimit, requireBasicOperatorKey} from '../../utils/masternodeKeys'
 import {masternodeIdentityRows} from '../../utils/masternodeIdentities'
 import {computeMasternodeStats} from '../../utils/masternodeStats'
 import {
@@ -90,7 +89,6 @@ import {
   withoutCollaterals,
 } from '../../utils/masternodes'
 import {
-  requireProTxHash,
   requireRegistrationFields,
   requireServiceUpdate,
   serviceAddressParts,
@@ -191,7 +189,6 @@ export class MasternodeService {
 
   async getHistory(walletId: string, proTxHash: string): Promise<MasternodeHistory | null> {
     const wallet = await requireWallet(this.walletDAO, walletId)
-    requireProTxHash(proTxHash)
     if (!this.listed.has(walletId)) await this.discover(walletId)
     const node = this.listed.get(walletId)?.find(({proTxHash: hash}) =>
       hash.toLowerCase() === proTxHash.toLowerCase())
@@ -267,11 +264,9 @@ export class MasternodeService {
   }
 
   // Saves the key before any node carries it; public keys and addresses stay watch-only.
-  async importKey(walletId: string, role: MasternodeKeyChain, keyInput: string, password?: string): Promise<Masternode[] | null> {
-    const wallet = await requireWallet(this.walletDAO, walletId)
-    const {publicKey, secret} = parseMasternodeKey(role, keyInput, wallet.network)
+  async importKey(walletId: string, role: MasternodeKeyChain, publicKey: string, secret: string | null, password?: string): Promise<Masternode[] | null> {
     const key = {role, publicKey}
-    const encryptedPrivateKey = secret == null ? null : await this.encryptImportedSecret(walletId, secret, password)
+    const encryptedPrivateKey = secret == null ? null : await this.encryptImportedSecret(walletId, secret, password!)
     await this.masternodeKeyDAO.saveImportedKey(walletId, key, encryptedPrivateKey)
 
     log.info(`wallet ${walletId}: imported a ${role} key`)
@@ -282,9 +277,8 @@ export class MasternodeService {
 
   // Reads the list without storing the key, so an import can show what it is
   // first. Null while no list has arrived to search, which is not "no node".
-  async checkKey(walletId: string, role: MasternodeKeyChain, keyInput: string): Promise<NetworkMasternode[] | null> {
+  async checkKey(walletId: string, role: MasternodeKeyChain, publicKey: string): Promise<NetworkMasternode[] | null> {
     const wallet = await requireWallet(this.walletDAO, walletId)
-    const {publicKey} = parseMasternodeKey(role, keyInput, wallet.network)
     const provider = this.providers.forWallet(walletId, wallet.network)
     return provider.getMasternodes(role, masternodeFilterValues(role, publicKey))
   }
@@ -487,8 +481,7 @@ export class MasternodeService {
     return indexes
   }
 
-  private async encryptImportedSecret(walletId: string, privateKey: string, password?: string): Promise<string> {
-    if (password == null || password.length === 0) throw new Error('A wallet password is required to save an imported masternode key')
+  private async encryptImportedSecret(walletId: string, privateKey: string, password: string): Promise<string> {
     return withUnlockedWallet(this.walletDAO, walletId, password, async ({seed}) =>
       encryptImportedKey(privateKey, seed))
   }
@@ -540,11 +533,8 @@ export class MasternodeService {
   // keys are stored xpubs, so no password is asked for.
   async previewRegistration(walletId: string, registration: MasternodeRegistration): Promise<MasternodeRegistrationPreview> {
     const wallet = await requireWallet(this.walletDAO, walletId)
-    requireRegistrationFields(registration, wallet.network)
-    this.coreTransactionService.classifyAddress(registration.payoutAddress, wallet.network)
-    const provided = this.providedKeys(registration, wallet.network)
     const context = await this.providerTxContext(walletId)
-    const plan = await this.registrationPlan(registration, provided, context, walletId)
+    const plan = await this.registrationPlan(registration, registration, context, walletId)
     const selection = this.selectProviderInputs(plan, context, registration.fundingSource ?? undefined)
     const collateralAddress = plan.collateralDuffs > 0n
       ? pickSecondOutputAddress(context.grouped, selection.changeAddress).address
@@ -578,20 +568,6 @@ export class MasternodeService {
         feeDuffs: selection.feeDuffs,
         collateral,
       }).hex(),
-    }
-  }
-
-  private providedKeys(
-    registration: MasternodeRegistration,
-    network: Network,
-  ): Pick<MasternodeRegistration, 'ownerAddress' | 'votingAddress' | 'operatorPublicKey'> {
-    const {ownerAddress, votingAddress} = registration
-    if (ownerAddress != null) this.coreTransactionService.requireP2pkhAddress(ownerAddress, network, 'owner')
-    if (votingAddress != null) this.coreTransactionService.requireP2pkhAddress(votingAddress, network, 'voting')
-    return {
-      ownerAddress,
-      votingAddress,
-      operatorPublicKey: registration.operatorPublicKey == null ? null : requireBasicOperatorKey(registration.operatorPublicKey),
     }
   }
 
@@ -849,11 +825,6 @@ export class MasternodeService {
     {grouped, collaterals, pending}: ProviderTxContext,
     source?: CoreSpendSource,
   ): TransferInputSelection {
-    // IPC can carry a shape the union does not promise; an unknown kind must not
-    // widen the selection to the whole wallet.
-    if (source != null && source.kind !== 'address' && source.kind !== 'outpoints') {
-      throw new Error('Unknown funding source')
-    }
     const pendingCollaterals = new Set(pending.map(({collateral}) => `${collateral.txid}:${collateral.vout}`))
     const spendable = plan.spendable.filter(({txId, vOut}) => !pendingCollaterals.has(`${txId}:${vOut}`))
     const collateralDuffs = plan.collateralDuffs ?? 0n
@@ -868,11 +839,6 @@ export class MasternodeService {
 
   // A ProUpRegTx restates all three fields, so a kept one is the node's current value.
   async updateRegistrar(walletId: string, proTxHash: string, update: MasternodeRegistrarUpdate, password: string): Promise<MasternodeUpdateResult> {
-    requireProTxHash(proTxHash)
-    const {network: walletNetwork} = await requireWallet(this.walletDAO, walletId)
-    if (update.operator.kind === 'external') requireBasicOperatorKey(update.operator.publicKey)
-    if (update.voting.kind === 'external') this.coreTransactionService.requireP2pkhAddress(update.voting.address, walletNetwork, 'voting')
-    if (update.payoutAddress != null) this.coreTransactionService.classifyAddress(update.payoutAddress, walletNetwork)
     return this.sendProviderTx(walletId, password, async context => {
       const {network, keys, owned, utxos, grouped} = context
       const paths = addressPaths(grouped)
@@ -884,7 +850,6 @@ export class MasternodeService {
       const votingAddress = update.voting.kind === 'keep' ? node.votingAddress
         : update.voting.kind === 'wallet' ? masternodeKeyDeriver(keys, network, 'voting').derive(unusedKeyIndex(owned, 'voting')).address
         : update.voting.address
-      this.coreTransactionService.requireP2pkhAddress(votingAddress, network, 'voting')
       if (votingAddress === node.collateralAddress) throw new Error('The voting key may not be the collateral address')
 
       const payoutAddress = requirePayout(update.payoutAddress ?? node.payeeAddress, owner.address, votingAddress)
@@ -903,7 +868,6 @@ export class MasternodeService {
 // shared node's service update works from the operator's own key. A node run by
 // a hosting provider is updated by that provider.
   async updateService(walletId: string, proTxHash: string, update: MasternodeServiceUpdate, password: string): Promise<MasternodeUpdateResult> {
-    requireProTxHash(proTxHash)
     const {network: walletNetwork} = await requireWallet(this.walletDAO, walletId)
     serviceAddressParts(update.serviceAddress, walletNetwork)
     if (update.operatorPayoutAddress != null) this.coreTransactionService.classifyAddress(update.operatorPayoutAddress, walletNetwork)
@@ -925,8 +889,6 @@ export class MasternodeService {
   // Revoking resets the node's service and PoSe-bans it; only the owner's
   // ProUpRegTx with a new operator key brings it back.
   async revoke(walletId: string, proTxHash: string, reason: RevocationReason, password: string): Promise<MasternodeUpdateResult> {
-    requireProTxHash(proTxHash)
-    if (!(reason in REVOCATION_REASON_CODE)) throw new Error(`Unknown revocation reason: ${reason}`)
     return this.sendProviderTx(walletId, password, async ({owned, utxos, imported}, seed) => {
       const node = revocableNode(owned, proTxHash)
       const signer = await this.operatorSigner(walletId, node, imported, seed)
@@ -940,7 +902,6 @@ export class MasternodeService {
   }
 
   async dissolveSharedMasternode(walletId: string, proTxHash: string, password: string): Promise<MasternodeUpdateResult> {
-    requireProTxHash(proTxHash)
     const hash = proTxHash.toLowerCase()
     const context = await this.providerTxContext(walletId)
     if (!context.owned.some(entry => entry.proTxHash.toLowerCase() === hash)) {
@@ -1035,7 +996,7 @@ export class MasternodeService {
       return imported.find(key => key.role === 'operator' && carriesKey(node, key))?.publicKey
         ?? bytesToHex(bls.toBasicPublicKey(hexToBytes(node.operatorPublicKey)))
     }
-    const publicKey = requireBasicOperatorKey(choice.publicKey)
+    const publicKey = choice.publicKey.toLowerCase()
     await this.requireFreeOperatorKey(publicKey, provider, pending, node.proTxHash)
     return publicKey
   }

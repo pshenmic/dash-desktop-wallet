@@ -18,6 +18,9 @@ export class TopUpIdentityFromAddressesHandler {
     amountCredits: bigint,
     password: string,
   ): Promise<PlatformSendResult> => {
+    if (amountCredits <= 0n) {
+      throw new Error('Top-up amount must be greater than zero')
+    }
     return this.platformTransferService.topUpIdentityFromAddresses(walletId, identityId, source, amountCredits, password)
   }
 }

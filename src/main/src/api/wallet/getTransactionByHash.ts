@@ -11,6 +11,9 @@ export class GetTransactionByHashHandler {
   }
 
   handle = async (_event: IpcMainInvokeEvent, hash: string, network: Network): Promise<Transaction> => {
+    if (network !== 'mainnet' && network !== 'testnet') {
+      throw new Error('Invalid network ("mainnet", "testnet")')
+    }
     return this.walletService.getTransactionByHash(hash, network)
   }
 }

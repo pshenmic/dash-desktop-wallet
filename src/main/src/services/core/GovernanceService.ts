@@ -5,9 +5,8 @@ import {WalletProviderFactory} from '../../providers/WalletProviderFactory'
 import {HD_VERSIONS} from '../../constants/addresses'
 import {VOTE_OUTCOME_CODE} from '../../constants/chain'
 import {Proposal, ProposalTally, VoteOutcome, VoteResult} from '../../types/Governance'
-import {requireVoteRequest, requireVotingNode, signableImportedVotingKeys} from '../../utils/governance'
+import {requireVotingNode, signableImportedVotingKeys} from '../../utils/governance'
 import {masternodeAccountPath} from '../../utils/masternodeKeys'
-import {isHash} from '../../utils/providerTx'
 import {decryptImportedKey} from '../../utils/importedKeyEncryption'
 import {requireWallet} from '../../utils/requireWallet'
 import {withUnlockedWallet} from '../../utils/walletSeed'
@@ -32,7 +31,6 @@ export class GovernanceService {
   }
 
   async refresh(walletId: string, proposalHash?: string): Promise<void> {
-    if (proposalHash != null && !isHash(proposalHash)) throw new Error('Not a proposal hash: 64 hex characters')
     const {network} = await requireWallet(this.walletDAO, walletId)
     await this.providers.forWallet(walletId, network).refreshGovernance(proposalHash)
   }
@@ -50,7 +48,6 @@ export class GovernanceService {
   // Refused on the checks Core's own wallet runs before relaying; a vote Core
   // drops anyway comes back with accepted 0.
   async vote(walletId: string, proposalHash: string, outcome: VoteOutcome, proTxHashes: string[], password: string): Promise<VoteResult[]> {
-    requireVoteRequest(proposalHash, outcome, proTxHashes)
     const {network} = await requireWallet(this.walletDAO, walletId)
     const provider = this.providers.forWallet(walletId, network)
     const [proposals, votes, imported, ownedPaths] = await Promise.all([

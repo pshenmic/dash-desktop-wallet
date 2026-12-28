@@ -18,6 +18,9 @@ export class WithdrawPlatformCreditsHandler {
     amountCredits: bigint,
     password: string,
   ): Promise<PlatformSendResult> => {
+    if (amountCredits <= 0n) {
+      throw new Error('Withdrawal amount must be greater than zero')
+    }
     return this.platformTransferService.withdrawPlatformToCore(walletId, source, toCoreAddress, amountCredits, password)
   }
 }

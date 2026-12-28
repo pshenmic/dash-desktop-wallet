@@ -11,15 +11,8 @@ export class PaymentRequestService {
   }
 
   async createRequest(walletId: string, address: string, amountDuffs: bigint | null, label: string | null, message: string | null, lockIncoming = false): Promise<void> {
-    const trimmedAddress = address.trim()
-    if (trimmedAddress.length === 0) {
-      throw new Error('Address is required')
-    }
-    if (amountDuffs != null && amountDuffs <= 0n) {
-      throw new Error('Amount must be positive')
-    }
-    await this.paymentRequestDAO.insertRequest(walletId, trimmedAddress, amountDuffs, label?.trim() || null, message?.trim() || null, Date.now(), lockIncoming)
-    if (lockIncoming) await this.lockUtxos?.(walletId, trimmedAddress)
+    await this.paymentRequestDAO.insertRequest(walletId, address, amountDuffs, label, message, Date.now(), lockIncoming)
+    if (lockIncoming) await this.lockUtxos?.(walletId, address)
   }
 
   async getRequests(walletId: string): Promise<PaymentRequest[]> {

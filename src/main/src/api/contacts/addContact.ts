@@ -15,6 +15,16 @@ export class AddContactHandler {
     address: string,
     network: Network,
   ): Promise<void> => {
-    return this.contactService.addContact(label, address, network)
+    if (typeof label !== 'string' || label.trim().length === 0) {
+      throw new Error('Label is required')
+    }
+    if (typeof address !== 'string' || address.trim().length === 0) {
+      throw new Error('Address is required')
+    }
+    if (network !== 'mainnet' && network !== 'testnet') {
+      throw new Error('Invalid network')
+    }
+
+    return this.contactService.addContact(label.trim(), address.trim(), network)
   }
 }

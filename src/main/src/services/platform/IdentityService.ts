@@ -1,7 +1,6 @@
 import {HDKey} from '@scure/bip32'
 import convertToHomographSafeChars from 'dash-platform-sdk/src/utils/convertToHomographSafeChars.js'
 import {HD_VERSIONS} from '../../constants/addresses'
-import {MAX_KEYS_PER_TRANSITION, MAX_KEYS_TO_DISABLE} from '../../constants/credits'
 import {DashPayCache} from '../../database/DashPayCache'
 import {IdentityDAO} from '../../database/IdentityDAO'
 import {MasternodeIdentityDAO} from '../../database/MasternodeIdentityDAO'
@@ -204,9 +203,6 @@ export class IdentityService {
   // Accepting a request is sending one back, so this does both.
   async sendDashPayContactRequest(walletId: string, identifier: string, recipient: string, password: string): Promise<DashPayContact[]> {
     const identity = await this.requireIdentity(walletId, identifier)
-    if (recipient === identifier) {
-      throw new Error('An identity cannot send a contact request to itself')
-    }
 
     log.info(`contact request ${identifier} -> ${recipient}: sending`)
     await withUnlockedWallet(this.walletDAO, walletId, password, async ({wallet, seed}) => {
@@ -401,19 +397,6 @@ export class IdentityService {
   // Disabling is final: Platform has no way to enable a key again.
   async updateIdentityKeys(walletId: string, identifier: string, {add, disable}: IdentityKeysUpdate, password: string): Promise<string> {
     const identity = await this.requireIdentity(walletId, identifier)
-
-    if (add.length === 0 && disable.length === 0) {
-      throw new Error('Choose a key to add or disable')
-    }
-    if (add.length > MAX_KEYS_PER_TRANSITION) {
-      throw new Error(`Add at most ${MAX_KEYS_PER_TRANSITION} keys at a time`)
-    }
-    if (disable.length > MAX_KEYS_TO_DISABLE) {
-      throw new Error(`Disable at most ${MAX_KEYS_TO_DISABLE} keys at a time`)
-    }
-    if (new Set(disable).size !== disable.length) {
-      throw new Error('A key is listed twice')
-    }
 
     log.info(`${identifier}: adding ${add.map(key => `${key.purpose} ${key.securityLevel}`).join(', ') || 'no keys'}, disabling ${disable.join(', ') || 'none'}`)
     const {stHash} = await withUnlockedWallet(this.walletDAO, walletId, password, ({wallet, seed}) =>
