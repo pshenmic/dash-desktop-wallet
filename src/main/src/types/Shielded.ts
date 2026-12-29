@@ -1,4 +1,5 @@
-import {ProverState} from '../../platform/types/messages'
+import {PoolSpendOperation, ProverState} from '../../platform/types/messages'
+import {ShieldedRecipient, ShieldedSpendSource} from './ShieldedNoteSelection'
 
 export type ShieldedProverState = ProverState
 export type ShieldedSyncPhase = 'idle' | 'syncing' | 'recovering' | 'done' | 'error'
@@ -50,6 +51,14 @@ export interface ShieldedSyncState {
   error: string | null
   syncedAt: number | null
 }
+
+export type ShieldedSpendRequest =
+  | {kind: 'identityCreateFromShielded'; denominationCredits: bigint}
+  | {
+      kind: Exclude<PoolSpendOperation, 'identityCreateFromShielded'>
+      recipients: ShieldedRecipient[]
+      source?: ShieldedSpendSource | null
+    }
 
 export interface ShieldedSpendState {
   phase: ShieldedSpendPhase

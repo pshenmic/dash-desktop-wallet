@@ -1,7 +1,30 @@
 import {describe, it, expect, vi} from 'vitest'
-import {WalletService} from '../../src/main/src/services/wallet/WalletService'
+import {StartWalletSyncHandler} from '../../src/main/src/api/walletSync/startWalletSync'
+import {DASHPAY_START_ATTEMPTS} from '../../src/main/src/constants/addresses'
+import {IdentityService} from '../../src/main/src/services/platform/IdentityService'
 
 describe('wallet sync startup', () => {
+  it('still discovers addresses and starts sync after exhausting contact retries', async () => {
+    vi.useFakeTimers()
+    try {
+      const identities = new IdentityService(null as never, null as never, null as never, null as never, null as never)
+      const refreshDashPayRequests = vi.spyOn(identities, 'refreshDashPayRequests').mockRejectedValue(new Error('offline'))
+      const discoverCoreAddresses = vi.fn()
+      const startSync = vi.fn()
+      const handler = new StartWalletSyncHandler(
+        identities, {discoverCoreAddresses} as never, {startSync} as never,
+      )
+      const starting = handler.handle(null as never, 'wallet-1')
+      await vi.runAllTimersAsync()
+      await starting
+      expect(refreshDashPayRequests).toHaveBeenCalledTimes(DASHPAY_START_ATTEMPTS)
+      expect(discoverCoreAddresses).toHaveBeenCalledWith('wallet-1')
+      expect(startSync).toHaveBeenCalledWith('wallet-1')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('finishes DashPay discovery before starting p2p sync, so no rewind follows the start', async () => {
     const order: string[] = []
     let releaseRequests!: () => void
@@ -12,7 +35,7 @@ describe('wallet sync startup', () => {
       }
     })
     const identities = {
-      refreshDashPayRequests: vi.fn().mockImplementation(async () => {
+      tryRefreshDashPayRequests: vi.fn().mockImplementation(async () => {
         await pendingRequests
       }),
     }
@@ -26,14 +49,8 @@ describe('wallet sync startup', () => {
         order.push('start')
       }),
     }
-    const service = new WalletService(
-      {} as never, {} as never, {} as never, {} as never, {} as never,
-      {} as never, {} as never, {} as never, {} as never, identities as never,
-      {} as never, walletSyncService as never, {} as never, {} as never,
-      discovery as never, {} as never, {} as never, 1,
-    )
-
-    const starting = service.startWalletSync('wallet-1')
+    const handler = new StartWalletSyncHandler(identities as never, discovery as never, walletSyncService as never)
+    const starting = handler.handle(null as never, 'wallet-1')
     await new Promise(resolve => setImmediate(resolve))
     expect(walletSyncService.startSync).not.toHaveBeenCalled()
 

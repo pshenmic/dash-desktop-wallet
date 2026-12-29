@@ -2,9 +2,9 @@ import {IpcMainInvokeEvent} from 'electron/utility'
 import {ConnectionType} from "../preferences/general";
 import {ApplicationService} from "../services/app/ApplicationService";
 import {WalletService} from "../services/wallet/WalletService";
-import {CoreDiscoveryService} from "../services/core/CoreDiscoveryService";
+import {CoreDiscoveryProcess} from "../processes/CoreDiscoveryProcess";
 import {WalletSyncService} from "../services/core/WalletSyncService";
-import {MasternodeService} from '../services/core/MasternodeService'
+import {MasternodeDiscoveryProcess} from '../processes/MasternodeDiscoveryProcess'
 import {Logger} from '../utils/logger'
 
 const log = new Logger('discovery')
@@ -12,15 +12,15 @@ const log = new Logger('discovery')
 export class SetConnectionTypeHandler {
   private applicationService: ApplicationService
   private walletService: WalletService
-  private discovery: CoreDiscoveryService
-  private masternodes: MasternodeService
+  private discovery: CoreDiscoveryProcess
+  private masternodes: MasternodeDiscoveryProcess
   private walletSyncService?: WalletSyncService
 
   constructor(
     applicationService: ApplicationService,
     walletService: WalletService,
-    discovery: CoreDiscoveryService,
-    masternodes: MasternodeService,
+    discovery: CoreDiscoveryProcess,
+    masternodes: MasternodeDiscoveryProcess,
     walletSyncService?: WalletSyncService,
   ) {
     this.applicationService = applicationService

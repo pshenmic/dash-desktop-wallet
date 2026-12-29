@@ -1,13 +1,14 @@
 import {describe, it, expect, vi} from 'vitest'
 import {Script, Transaction, TransactionType} from 'dash-core-sdk'
 import {FeeService} from '../../src/main/src/services/wallet/FeeService'
+import {PreviewTransactionHandler} from '../../src/main/src/api/wallet/previewTransaction'
+import {WalletService} from '../../src/main/src/services/wallet/WalletService'
 import {ShieldedService} from '../../src/main/src/services/platform/ShieldedService'
-import {CoreTransactionService} from '../../src/main/src/services/core/CoreTransactionService'
+import {EstimateFeeHandler} from '../../src/main/src/api/wallet/estimateFee'
 import {PlatformAddressService} from '../../src/main/src/services/platform/PlatformAddressService'
 import {PlatformWorkerService} from '../../src/main/src/services/platform/PlatformWorkerService'
 import {WalletProviderFactory} from '../../src/main/src/providers/WalletProviderFactory'
 import {AddressDAO} from '../../src/main/src/database/AddressDAO'
-import {WalletDAO} from '../../src/main/src/database/WalletDAO'
 import {Preferences} from '../../src/main/src/preferences'
 import {UTXO} from '../../src/main/src/types/UTXO'
 import {PlatformSourceCandidate} from '../../src/main/src/types/PlatformTransfer'
@@ -90,18 +91,24 @@ function service(options: {utxos?: UTXO[]; candidates?: PlatformSourceCandidate[
     spendableUtxos: async () => options.utxos ?? [],
   }
 
-  const svc = new FeeService(
-    walletDAO as unknown as WalletDAO,
+  const fee = new FeeService(
     addressDAO as unknown as AddressDAO,
-    {loadCandidates: async () => options.candidates ?? []} as unknown as PlatformAddressService,
     {request} as unknown as PlatformWorkerService,
-    {planSpend} as unknown as ShieldedService,
-    new CoreTransactionService(),
     providers as unknown as WalletProviderFactory,
     Preferences.default(),
   )
 
-  return {svc, request, planSpend, ensureReady}
+  const wallets = walletDAO as unknown as WalletService
+  const shielded = {planSpend} as unknown as ShieldedService
+  const addresses = {loadCandidates: async () => options.candidates ?? []} as unknown as PlatformAddressService
+  const handler = new PreviewTransactionHandler(fee, wallets, shielded, addresses)
+  const estimate = new EstimateFeeHandler(fee, wallets, shielded, addresses)
+  const svc = {
+    previewTransaction: handler.handle.bind(handler, null as never),
+    estimateFee: estimate.handle.bind(estimate, null as never),
+  }
+
+  return {svc, handler, request, planSpend, ensureReady}
 }
 
 function params(overrides: Partial<PreviewParams> = {}): PreviewParams {
@@ -197,9 +204,9 @@ describe('previewTransaction — Core sends', () => {
   })
 
   it('refuses an output below the dust threshold', async () => {
-    const {svc} = service({utxos: [utxo(ONE_DASH, 1)]})
+    const {handler} = service({utxos: [utxo(ONE_DASH, 1)]})
 
-    await expect(svc.previewTransaction(WALLET, 'coreSend', params({recipients: [{address: TO, amount: 100n}]})))
+    await expect(handler.handle(null as never, WALLET, 'coreSend', params({recipients: [{address: TO, amount: 100n}]})))
       .rejects.toThrow('Minimum amount per recipient')
   })
 })
@@ -534,18 +541,18 @@ describe('previewTransaction — the transaction it previews', () => {
 
 describe('previewTransaction — refusals a send would make', () => {
   it('rejects coin control on an operation L1 does not fund', async () => {
-    const {svc} = service()
+    const {handler} = service()
 
-    await expect(svc.previewTransaction(WALLET, 'identityToAddress', params({
+    await expect(handler.handle(null as never, WALLET, 'identityToAddress', params({
       identityId: IDENTITY,
       coreSource: {kind: 'address', address: RECEIVING},
     }))).rejects.toThrow('Coin control applies to L1-funded operations only')
   })
 
   it('rejects a recipient that is not an address on this network', async () => {
-    const {svc} = service({utxos: [utxo(ONE_DASH, 1)]})
+    const {handler} = service({utxos: [utxo(ONE_DASH, 1)]})
 
-    await expect(svc.previewTransaction(WALLET, 'coreSend', params({
+    await expect(handler.handle(null as never, WALLET, 'coreSend', params({
       recipients: [{address: 'yNotAnAddress', amount: ONE_DASH / 2n}],
     }))).rejects.toThrow('Invalid address')
   })
@@ -553,24 +560,24 @@ describe('previewTransaction — refusals a send would make', () => {
   // Change is paid to a P2PKH output by construction, so a P2SH change address
   // would lock it to a script no one can spend.
   it('rejects a change address the change output cannot pay', async () => {
-    const {svc} = service({utxos: [utxo(ONE_DASH, 1)]})
+    const {handler} = service({utxos: [utxo(ONE_DASH, 1)]})
 
-    await expect(svc.previewTransaction(WALLET, 'coreSend', params({changeTo: P2SH})))
+    await expect(handler.handle(null as never, WALLET, 'coreSend', params({changeTo: P2SH})))
       .rejects.toThrow('Change address must be a P2PKH address')
   })
 
   it('rejects picked platform inputs on a Core send', async () => {
-    const {svc} = service({utxos: [utxo(ONE_DASH, 1)]})
+    const {handler} = service({utxos: [utxo(ONE_DASH, 1)]})
 
-    await expect(svc.previewTransaction(WALLET, 'coreSend', params({
+    await expect(handler.handle(null as never, WALLET, 'coreSend', params({
       platformSource: {kind: 'address', address: PLATFORM_A},
     }))).rejects.toThrow('Input selection applies to address-funded operations only')
   })
 
   it('needs the identity that funds an identity-paid transition', async () => {
-    const {svc} = service()
+    const {handler} = service()
 
-    await expect(svc.previewTransaction(WALLET, 'identityWithdrawal', params({amountCredits: 1_000_000n})))
+    await expect(handler.handle(null as never, WALLET, 'identityWithdrawal', params({amountCredits: 1_000_000n})))
       .rejects.toThrow('needs the identity that funds it')
   })
 })
@@ -581,7 +588,7 @@ describe('ShieldedService.planSpend', () => {
     const request = vi.fn(async () => ({feeCredits: curve}))
     const svc = new ShieldedService(
       walletDAO as never, null as never, null as never, null as never, null as never,
-      {request} as never, null as never, {recordShieldedSend: async () => undefined} as never, Preferences.default(),
+      {request} as never, Preferences.default(),
     )
     // Written by the sync path only; a plan reads whatever it last held.
     ;(svc as unknown as {syncStates: Map<string, ShieldedSyncState>}).syncStates.set(WALLET, {

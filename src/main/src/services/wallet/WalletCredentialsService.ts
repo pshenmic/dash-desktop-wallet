@@ -16,9 +16,8 @@ import {requireWallet} from '../../utils/requireWallet'
 import {withUnlockedWallet} from '../../utils/walletSeed'
 import {Logger} from '../../utils/logger'
 
-// The mnemonic and the password never leave this class. Nothing here reaches a
-// chain: it is the local wallet record, its encryption, and the derivation used
-// to prove a seed belongs to it.
+// Password verification, mnemonic encryption and local key derivation live
+// here. Exported secrets leave only through the explicit export methods.
 const log = new Logger('credentials')
 
 export class WalletCredentialsService {
@@ -97,25 +96,29 @@ export class WalletCredentialsService {
     if (wallet.platformXpub == null || wallet.coreXpub == null || !hasMasternodeKeys ||
         platformKeys.unused < MASTERNODE_PLATFORM_KEY_GAP) {
       const seed = this.keyPair.mnemonicToSeed(decryptedMnemonic)
-      const hdKey = this.keyPair.seedToHdKey(seed, wallet.network)
+      try {
+        const hdKey = this.keyPair.seedToHdKey(seed, wallet.network)
 
-      if (!hasMasternodeKeys) {
-        await this.walletDAO.saveMasternodeKeys(walletId, masternodeKeys(seed, wallet.network))
-      }
+        if (!hasMasternodeKeys) {
+          await this.walletDAO.saveMasternodeKeys(walletId, masternodeKeys(seed, wallet.network))
+        }
 
-      if (platformKeys.unused < MASTERNODE_PLATFORM_KEY_GAP) {
-        await this.masternodeKeyDAO.savePlatformNodeKeys(walletId,
-          platformNodeKeyRows(seed, wallet.network, platformKeys.highest + 1, MASTERNODE_PLATFORM_KEY_BATCH))
-      }
+        if (platformKeys.unused < MASTERNODE_PLATFORM_KEY_GAP) {
+          await this.masternodeKeyDAO.savePlatformNodeKeys(walletId,
+            platformNodeKeyRows(seed, wallet.network, platformKeys.highest + 1, MASTERNODE_PLATFORM_KEY_BATCH))
+        }
 
-      if (wallet.platformXpub == null) {
-        const platformXpub = await this.keyPair.derivePlatformAccountXpub(seed, wallet.network, PLATFORM_ACCOUNT)
-        await this.walletDAO.setPlatformXpub(walletId, platformXpub)
-      }
+        if (wallet.platformXpub == null) {
+          const platformXpub = await this.keyPair.derivePlatformAccountXpub(seed, wallet.network, PLATFORM_ACCOUNT)
+          await this.walletDAO.setPlatformXpub(walletId, platformXpub)
+        }
 
-      if (wallet.coreXpub == null) {
-        const accountNode = await this.keyPair.derivePath(hdKey, coreAccountPath(COIN_TYPE[wallet.network], 0))
-        await this.walletDAO.setCoreXpub(walletId, accountNode.publicExtendedKey)
+        if (wallet.coreXpub == null) {
+          const accountNode = await this.keyPair.derivePath(hdKey, coreAccountPath(COIN_TYPE[wallet.network], 0))
+          await this.walletDAO.setCoreXpub(walletId, accountNode.publicExtendedKey)
+        }
+      } finally {
+        seed.fill(0)
       }
     }
 
@@ -150,15 +153,19 @@ export class WalletCredentialsService {
 
     try {
       const seed = this.keyPair.mnemonicToSeed(mnemonic.trim())
-      const hdKey = this.keyPair.seedToHdKey(seed, network)
-      const coinType = COIN_TYPE[network]
+      try {
+        const hdKey = this.keyPair.seedToHdKey(seed, network)
+        const coinType = COIN_TYPE[network]
 
-      const key = await this.keyPair.derivePath(hdKey, `m/44'/${coinType}'/0'/1/${referenceWalletAddress.index}`)
-      if (!key.publicKey) {
-        return false
+        const key = await this.keyPair.derivePath(hdKey, `m/44'/${coinType}'/0'/1/${referenceWalletAddress.index}`)
+        if (!key.publicKey) {
+          return false
+        }
+
+        return this.keyPair.p2pkhAddress(key.publicKey, network) === referenceWalletAddress.address
+      } finally {
+        seed.fill(0)
       }
-
-      return this.keyPair.p2pkhAddress(key.publicKey, network) === referenceWalletAddress.address
     } catch (err) {
       // The caller reports this as a wrong password, which is what a derivation
       // failure would silently masquerade as.

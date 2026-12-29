@@ -3,6 +3,16 @@ import {IdentityService} from '../../src/main/src/services/platform/IdentityServ
 import {IdentityDAO} from '../../src/main/src/database/IdentityDAO'
 import {MasternodeIdentityDAO} from '../../src/main/src/database/MasternodeIdentityDAO'
 import {CreateWalletHandler} from '../../src/main/src/api/wallet/createWallet'
+import {UpdateIdentityKeysHandler} from '../../src/main/src/api/wallet/updateIdentityKeys'
+import {RegisterUsernameHandler} from '../../src/main/src/api/wallet/registerUsername'
+import {DeleteUsernameHandler} from '../../src/main/src/api/wallet/deleteUsername'
+import {TombstoneUsernameHandler} from '../../src/main/src/api/wallet/tombstoneUsername'
+import {SetUsernamePriceHandler} from '../../src/main/src/api/wallet/setUsernamePrice'
+import {DelistUsernameHandler} from '../../src/main/src/api/wallet/delistUsername'
+import {TransferUsernameHandler} from '../../src/main/src/api/wallet/transferUsername'
+import {BuyUsernameHandler} from '../../src/main/src/api/wallet/buyUsername'
+import {SendDashPayContactRequestHandler} from '../../src/main/src/api/wallet/sendDashPayContactRequest'
+import {SendDashPayPaymentHandler} from '../../src/main/src/api/wallet/sendDashPayPayment'
 import {UsernameCheck} from '../../src/main/src/types/Username'
 import {DashPayContactRequest} from '../../src/main/src/types/DashPay'
 import {DashPayCache} from '../../src/main/src/database/DashPayCache'
@@ -50,6 +60,12 @@ async function answer(kind: string, _network: string, payload: {identifier: stri
         .map(identifier => ({identifier, label}))),
     }
     case 'usernameRegister': return network.status(payload.label)
+    case 'usernameDelete':
+    case 'usernameTombstone':
+    case 'usernameSetPrice':
+    case 'usernameDelist': return undefined
+    case 'usernameTransfer': return network.status(payload.label)
+    case 'usernameBuy': return network.status(payload.label)
     case 'dashPayContactRequestSend': return {stHash: 'hash'}
     case 'dashPayContactKey': return {xpub: network.contactKey}
     default: throw new Error(`unexpected request ${kind}`)
@@ -63,6 +79,15 @@ describe('listing identities', () => {
   let dashPayCache: DashPayCache
   let walletService: WalletService
   let createWalletHandler: CreateWalletHandler
+  let registerUsernameHandler: RegisterUsernameHandler
+  let deleteUsernameHandler: DeleteUsernameHandler
+  let tombstoneUsernameHandler: TombstoneUsernameHandler
+  let setUsernamePriceHandler: SetUsernamePriceHandler
+  let delistUsernameHandler: DelistUsernameHandler
+  let transferUsernameHandler: TransferUsernameHandler
+  let buyUsernameHandler: BuyUsernameHandler
+  let updateIdentityKeysHandler: UpdateIdentityKeysHandler
+  let sendDashPayContactRequestHandler: SendDashPayContactRequestHandler
   let request: ReturnType<typeof vi.fn>
   let walletId: string
 
@@ -74,6 +99,16 @@ describe('listing identities', () => {
     dashPayCache = wired.dashPayCache
     walletService = wired.walletService
     createWalletHandler = wired.createWalletHandler
+    const platform = wired.platformWorkerService
+    registerUsernameHandler = new RegisterUsernameHandler(identities, walletService, platform)
+    deleteUsernameHandler = new DeleteUsernameHandler(identities, walletService, platform)
+    tombstoneUsernameHandler = new TombstoneUsernameHandler(identities, walletService, platform)
+    setUsernamePriceHandler = new SetUsernamePriceHandler(identities, walletService, platform)
+    delistUsernameHandler = new DelistUsernameHandler(identities, walletService, platform)
+    transferUsernameHandler = new TransferUsernameHandler(identities, walletService, platform)
+    buyUsernameHandler = new BuyUsernameHandler(identities, walletService, platform)
+    updateIdentityKeysHandler = new UpdateIdentityKeysHandler(identities, walletService, platform)
+    sendDashPayContactRequestHandler = new SendDashPayContactRequestHandler(identities, walletService, platform)
     request = wired.request
     walletId = await createWalletHandler.handle(null as never, VALID_SEEDPHRASE, 'testnet', PASSWORD)
     await identityDAO.insertIdentities([{
@@ -133,7 +168,7 @@ describe('listing identities', () => {
   it('follows a contested name it registered through its vote to its outcome', async () => {
     const contenders = [{identifier: IDENTIFIER, votes: 4}, {identifier: ALICE, votes: 1}]
     network.status = () => ({...UNCHECKED, status: 'voting', votesLock: 1, votesAbstain: 0, voteEndsAt: 5_400_000, contenders})
-    await identities.registerUsername(walletId, IDENTIFIER, 'owl', PASSWORD)
+    await registerUsernameHandler.handle(null as never, walletId, IDENTIFIER, 'owl', PASSWORD)
     await identities.refreshDashPay(walletId)
     expect(await identities.getUsernames(walletId)).toMatchObject([{status: 'voting', voteEndsAt: 5_400_000, contenders}])
 
@@ -186,7 +221,112 @@ describe('listing identities', () => {
     request.mockImplementation(async (kind: string, ...rest: [string, never]) => kind === 'identityInfos' ? Promise.reject(new Error('DAPI down')) : answer(kind, ...rest))
 
     network.status = () => ({...UNCHECKED, status: 'voting'})
-    expect(await identities.registerUsername(walletId, IDENTIFIER, 'owl', PASSWORD)).toMatchObject({status: 'voting'})
+    expect(await registerUsernameHandler.handle(null as never, walletId, IDENTIFIER, 'owl', PASSWORD)).toMatchObject({status: 'voting'})
+  })
+
+  it('lists names for sale from the network, cheapest first on the worker side', async () => {
+    const listings = [{
+      identifier: ALICE,
+      documentId: 'doc-1',
+      name: 'alice.dash',
+      label: 'alice',
+      normalizedLabel: 'a11ce',
+      price: 100_000_000_000n,
+    }]
+    request.mockResolvedValueOnce({listings})
+
+    expect(await identities.getUsernamesForSale(walletId)).toEqual(listings)
+    expect(request).toHaveBeenCalledWith('usernameListings', 'testnet', {})
+  })
+
+  it('sets a price and delists a name, unlocking with the password', async () => {
+    await setUsernamePriceHandler.handle(null as never, walletId, IDENTIFIER, 'owl', 123_000_000_000n, PASSWORD)
+
+    expect(request).toHaveBeenCalledWith('usernameSetPrice', 'testnet', {
+      seed: expect.any(Uint8Array), identifier: IDENTIFIER, identityIndex: 0, label: 'owl', price: 123_000_000_000n,
+    })
+
+    await delistUsernameHandler.handle(null as never, walletId, IDENTIFIER, 'owl', PASSWORD)
+
+    expect(request).toHaveBeenCalledWith('usernameDelist', 'testnet', {
+      seed: expect.any(Uint8Array), identifier: IDENTIFIER, identityIndex: 0, label: 'owl',
+    })
+    await expect(setUsernamePriceHandler.handle(null as never, walletId, IDENTIFIER, 'owl', 1n, 'wrong')).rejects.toThrow('Invalid wallet password')
+    await expect(delistUsernameHandler.handle(null as never, walletId, 'someone-else', 'owl', PASSWORD)).rejects.toThrow('Identity not found')
+  })
+
+  it('transfers a name, unlocking with the password, and moves the cache entry to a local recipient', async () => {
+    await identityDAO.insertIdentities([{
+      walletId, identityIndex: 1, derivationPath: "m/9'/1'/5'/0'/0'/1'", identifier: ALICE,
+    }])
+    network.names.set(IDENTIFIER, ['owl.dash', 'frog.dash'])
+    network.status = () => ({...UNCHECKED, status: 'registered', documentId: 'doc'})
+    await identities.getUsernames(walletId)
+    request.mockClear()
+
+    await transferUsernameHandler.handle(null as never, walletId, IDENTIFIER, 'owl', ALICE, PASSWORD)
+
+    expect(request).toHaveBeenCalledWith('usernameTransfer', 'testnet', {
+      seed: expect.any(Uint8Array), identifier: IDENTIFIER, identityIndex: 0, label: 'owl', recipient: ALICE,
+    })
+    expect((await identities.getUsernames(walletId)).map(username => `${username.identifier}:${username.label}`))
+      .toEqual([`${IDENTIFIER}:frog`, `${ALICE}:owl`])
+  })
+
+  it('buys a name, returns it and puts it in the wallet name cache', async () => {
+    network.names.set(IDENTIFIER, ['frog.dash'])
+    network.status = () => ({...UNCHECKED, status: 'registered', documentId: 'doc'})
+    await identities.getUsernames(walletId)
+    request.mockClear()
+
+    const bought = await buyUsernameHandler.handle(null as never, walletId, IDENTIFIER, 'owl', PASSWORD)
+
+    expect(request).toHaveBeenCalledWith('usernameBuy', 'testnet', {
+      seed: expect.any(Uint8Array), identifier: IDENTIFIER, identityIndex: 0, label: 'owl',
+    })
+    expect(bought).toMatchObject({identifier: IDENTIFIER, label: 'owl', normalizedLabel: '0w1', status: 'registered'})
+    expect((await identities.getUsernames(walletId)).map(username => username.label)).toEqual(['frog', 'owl'])
+  })
+
+  it('deletes a name, unlocking with the password, and drops only that name from the cache', async () => {
+    network.names.set(IDENTIFIER, ['owl.dash', 'frog.dash'])
+    network.status = () => ({...UNCHECKED, status: 'registered', documentId: 'doc'})
+    await identities.getUsernames(walletId)
+    request.mockClear()
+
+    await deleteUsernameHandler.handle(null as never, walletId, IDENTIFIER, 'owl', PASSWORD)
+
+    expect(request).toHaveBeenCalledWith('usernameDelete', 'testnet', {
+      seed: expect.any(Uint8Array), identifier: IDENTIFIER, identityIndex: 0, label: 'owl',
+    })
+    expect((await identities.getUsernames(walletId)).map(username => username.label)).toEqual(['frog'])
+  })
+
+  it('tombstones a name, unlocking with the password, and drops it from the cache', async () => {
+    network.names.set(IDENTIFIER, ['owl.dash'])
+    network.status = () => ({...UNCHECKED, status: 'registered', documentId: 'doc'})
+    await identities.getUsernames(walletId)
+    request.mockClear()
+
+    await tombstoneUsernameHandler.handle(null as never, walletId, IDENTIFIER, 'owl', PASSWORD)
+
+    expect(request).toHaveBeenCalledWith('usernameTombstone', 'testnet', {
+      seed: expect.any(Uint8Array), identifier: IDENTIFIER, identityIndex: 0, label: 'owl',
+    })
+    expect(await identities.getUsernames(walletId)).toEqual([])
+  })
+
+  it('keeps the name listed when a give-up is rejected before or during broadcast', async () => {
+    network.names.set(IDENTIFIER, ['owl.dash'])
+    network.status = () => ({...UNCHECKED, status: 'registered', documentId: 'doc'})
+    await identities.getUsernames(walletId)
+
+    await expect(deleteUsernameHandler.handle(null as never, walletId, IDENTIFIER, 'owl', 'wrong')).rejects.toThrow('Invalid wallet password')
+    await expect(tombstoneUsernameHandler.handle(null as never, walletId, 'someone-else', 'owl', PASSWORD)).rejects.toThrow('Identity not found')
+    request.mockImplementationOnce(async () => { throw new Error('DAPI down') })
+    await expect(deleteUsernameHandler.handle(null as never, walletId, IDENTIFIER, 'owl', PASSWORD)).rejects.toThrow('DAPI down')
+
+    expect((await identities.getUsernames(walletId)).map(username => username.label)).toEqual(['owl'])
   })
 
   it('keeps what was known of a name whose check fails', async () => {
@@ -257,12 +397,13 @@ describe('listing identities', () => {
   it('updates nothing for an empty or oversized update, a key listed twice, an identity outside the wallet or a wrong password', async () => {
     const key: IdentityKeyRequest = {purpose: 'AUTHENTICATION', securityLevel: 'HIGH', contractBounds: null}
     const update = (add: IdentityKeyRequest[], disable: number[] = []) => ({add, disable})
-    await expect(identities.updateIdentityKeys(walletId, IDENTIFIER, update([]), PASSWORD)).rejects.toThrow('add or disable')
-    await expect(identities.updateIdentityKeys(walletId, IDENTIFIER, update(Array(MAX_KEYS_PER_TRANSITION + 1).fill(key)), PASSWORD)).rejects.toThrow('at most')
-    await expect(identities.updateIdentityKeys(walletId, IDENTIFIER, update([], Array.from({length: 11}, (_, i) => i)), PASSWORD)).rejects.toThrow('at most')
-    await expect(identities.updateIdentityKeys(walletId, IDENTIFIER, update([], [1, 1]), PASSWORD)).rejects.toThrow('twice')
-    await expect(identities.updateIdentityKeys(walletId, 'someone-else', update([key]), PASSWORD)).rejects.toThrow('Identity not found')
-    await expect(identities.updateIdentityKeys(walletId, IDENTIFIER, update([key]), 'wrong')).rejects.toThrow('Invalid wallet password')
+    const handler = updateIdentityKeysHandler
+    await expect(handler.handle(null as never, walletId, IDENTIFIER, update([]), PASSWORD)).rejects.toThrow('add or disable')
+    await expect(handler.handle(null as never, walletId, IDENTIFIER, update(Array(MAX_KEYS_PER_TRANSITION + 1).fill(key)), PASSWORD)).rejects.toThrow('at most')
+    await expect(handler.handle(null as never, walletId, IDENTIFIER, update([], Array.from({length: 11}, (_, i) => i)), PASSWORD)).rejects.toThrow('at most')
+    await expect(handler.handle(null as never, walletId, IDENTIFIER, update([], [1, 1]), PASSWORD)).rejects.toThrow('twice')
+    await expect(handler.handle(null as never, walletId, 'someone-else', update([key]), PASSWORD)).rejects.toThrow('Identity not found')
+    await expect(handler.handle(null as never, walletId, IDENTIFIER, update([key]), 'wrong')).rejects.toThrow('Invalid wallet password')
     expect(request).not.toHaveBeenCalledWith('identityUpdateKeys', expect.anything(), expect.anything())
   })
 
@@ -273,7 +414,7 @@ describe('listing identities', () => {
     }
     request.mockResolvedValueOnce({stHash: 'hash'})
 
-    await identities.updateIdentityKeys(walletId, IDENTIFIER, {add: [key], disable: []}, PASSWORD)
+    await updateIdentityKeysHandler.handle(null as never, walletId, IDENTIFIER, {add: [key], disable: []}, PASSWORD)
 
     expect(request).toHaveBeenCalledWith('identityUpdateKeys', 'testnet', expect.objectContaining({add: [key]}))
   })
@@ -296,7 +437,7 @@ describe('listing identities', () => {
   it("decrypts the key of a contact's request when accepting it, and keeps it across refreshes", async () => {
     network.requests = [dashPayContactRequest('theirs', ALICE, IDENTIFIER, 10)]
 
-    await identities.sendDashPayContactRequest(walletId, IDENTIFIER, ALICE, PASSWORD)
+    await sendDashPayContactRequestHandler.handle(null as never, walletId, IDENTIFIER, ALICE, PASSWORD)
     await identities.refreshDashPay(walletId)
 
     expect(dashPayCache.wallet(walletId).contactKeys.get('theirs')).toBe('tpub-alice')
@@ -315,9 +456,10 @@ describe('listing identities', () => {
   it('refuses to pay someone who never sent this identity a contact request', async () => {
     network.requests = [dashPayContactRequest('ours', IDENTIFIER, ALICE, 10)]
 
-    await expect(walletService.sendDashPayPayment(walletId, IDENTIFIER, ALICE, 100_000n, PASSWORD))
+    const pay = new SendDashPayPaymentHandler(walletService, identities, {} as never, {} as never)
+    await expect(pay.handle(null as never, walletId, IDENTIFIER, ALICE, 100_000n, PASSWORD))
       .rejects.toThrow('This contact has not sent this identity a contact request')
-    await expect(walletService.sendDashPayPayment(walletId, IDENTIFIER, ALICE, 100_000n, 'wrong'))
+    await expect(pay.handle(null as never, walletId, IDENTIFIER, ALICE, 100_000n, 'wrong'))
       .rejects.toThrow('Invalid wallet password')
   })
 

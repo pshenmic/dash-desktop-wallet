@@ -1,14 +1,20 @@
 import { IpcMainInvokeEvent } from 'electron/utility'
+import { PlatformAddressService } from '../../services/platform/PlatformAddressService'
 import { PlatformTransferService } from '../../services/platform/PlatformTransferService'
+import { PlatformWorkerService } from '../../services/platform/PlatformWorkerService'
+import { FeeService } from '../../services/wallet/FeeService'
+import { WalletService } from '../../services/wallet/WalletService'
 import { PlatformSendResult } from '../../types/PlatformSendResult'
 import { PlatformSpendSource } from '../../types/PlatformTransfer'
 
 export class TopUpIdentityFromAddressesHandler {
-  private platformTransferService: PlatformTransferService
-
-  constructor(platformTransferService: PlatformTransferService) {
-    this.platformTransferService = platformTransferService
-  }
+  constructor(
+    private readonly transfers: PlatformTransferService,
+    private readonly wallets: WalletService,
+    private readonly platform: PlatformWorkerService,
+    private readonly fee: FeeService,
+    private readonly addresses: PlatformAddressService,
+  ) {}
 
   handle = async (
     _event: IpcMainInvokeEvent,
@@ -18,6 +24,24 @@ export class TopUpIdentityFromAddressesHandler {
     amountCredits: bigint,
     password: string,
   ): Promise<PlatformSendResult> => {
-    return this.platformTransferService.topUpIdentityFromAddresses(walletId, identityId, source, amountCredits, password)
+    if (amountCredits <= 0n) {
+      throw new Error('Top-up amount must be greater than zero')
+    }
+    return this.wallets.withUnlockedWallet(walletId, password, async ({wallet, seed}) => {
+      const candidates = await this.addresses.loadCandidates(wallet)
+      const {plan, error} = await this.fee.planInputs(wallet, 'identityTopUp', {
+        amountCredits, recipient: identityId, platformSource: source,
+      }, candidates)
+      if (plan === null) throw new Error(error)
+      const prepared = await this.transfers.prepareIdentityTopUp(wallet, identityId, amountCredits, plan)
+      const {stHash} = await this.platform.request('identityTopUpFromAddresses', prepared.network, {seed, ...prepared.request})
+      return {
+        stHash,
+        amountCredits: prepared.amountCredits,
+        feeCredits: prepared.feeCredits,
+        fromAddress: prepared.fromAddress,
+        toAddress: prepared.toAddress,
+      }
+    })
   }
 }

@@ -1,108 +1,71 @@
 import {WalletDAO} from '../../database/WalletDAO'
 import {IdentityDAO} from '../../database/IdentityDAO'
 import {MasternodeIdentityDAO} from '../../database/MasternodeIdentityDAO'
-import {MasternodeService} from '../core/MasternodeService'
-import {AssetLockService} from './AssetLockService'
 import {PlatformWorkerService} from './PlatformWorkerService'
-import {ShieldedService} from './ShieldedService'
-import {PlatformAddressService} from './PlatformAddressService'
-import {AssetLockFundingState} from '../../types/AssetLockFunding'
-import {CoreSpendSource} from '../../types/CoinSelection'
-import {PlatformSpendSource} from '../../types/PlatformTransfer'
+import {UnlockedWallet} from '../../types/UnlockedWallet'
 import {Network} from '../../types/Network'
 import {Wallet} from '../../types/Wallet'
 import {Identity} from '../../types/Identity'
-import {PlatformSendResult} from '../../types/PlatformSendResult'
-import {IdentityCreateResult} from '../../types/IdentityCreateResult'
-import {ShieldResult} from '../../types/ShieldResult'
-import {unlockWallet, zeroSeed} from '../../utils/walletSeed'
-import {platformAccountXpub} from '../../utils/platformAddress'
-import {CREDITS_PER_DUFF, MIN_IDENTITY_FUNDING_CREDITS} from '../../constants/credits'
 import {identityPath} from '../../utils/identityKeys'
-import {fundingRemainderAddress, requireRecipients, selectShieldInputs, toAddressInput} from '../../utils/platformTransfer'
+import {fundingRemainderAddress, selectShieldInputs, toAddressInput} from '../../utils/platformTransfer'
 import {creditsAfterFee, lockedDuffsFor} from '../../utils/assetLockTx'
 import {coreFeePerByte} from '../../utils/coreFeeRate'
 import {Preferences} from '../../preferences'
-import {AcquiredAssetLock, AssetLockFundingRow} from '../../types/AssetLock'
-import {FeeService} from '../wallet/FeeService'
-import {IdentityKeySource, Recipient} from '../../../platform/types/messages'
+import {requireWallet} from '../../utils/requireWallet'
+import {AssetLockFundingRow, FundingContext, FundingRequest, FundingTransition} from '../../types/AssetLock'
+import {PlatformInputPlan, ShieldInputPlan} from '../../types/PlatformTransfer'
+import {Recipient} from '../../../platform/types/messages'
 import {hexToBytes} from '@noble/hashes/utils.js'
 
+type IdentitySource =
+  | {kind: 'identity'; identityIndex: number}
+  | {kind: 'masternode'; publicKey: Uint8Array}
 
 // Every way credits move on L2: between platform addresses, to and from
 // identities, out to L1, into the shielded pool, and in from an L1 asset lock.
-// The L1 counterpart is CoreTransactionService.
+// The L1 counterpart is protocol/core/transactions.ts.
 //
-// This class owns the wallet side only — unlocking, input selection, fee policy
-// and DAO writes. Which addresses exist and what they hold is
-// PlatformAddressService. Every key derivation for signing, transition build,
-// broadcast and wait is a platform worker request; no state transition is built
-// on the main event loop.
+// This class owns the wallet side only — mapping a chosen input plan to a
+// transition request, balance checks and DAO writes. The plan and fee arrive
+// from the API (FeeService over PlatformAddressService candidates); every key
+// derivation for signing, transition build, broadcast and wait is a platform
+// worker request; no state transition is built on the main event loop.
 export class PlatformTransferService {
   private walletDAO: WalletDAO
   private identityDAO: IdentityDAO
-  private masternodes: MasternodeService
   private masternodeIdentities: MasternodeIdentityDAO
-  private assetLock: AssetLockService
   private platform: PlatformWorkerService
-  private shielded: ShieldedService
-  private addresses: PlatformAddressService
-  private fee: FeeService
   private preferences: Preferences
 
   constructor(
     walletDAO: WalletDAO,
     identityDAO: IdentityDAO,
-    masternodes: MasternodeService,
     masternodeIdentities: MasternodeIdentityDAO,
-    assetLock: AssetLockService,
     platform: PlatformWorkerService,
-    shielded: ShieldedService,
-    addresses: PlatformAddressService,
-    fee: FeeService,
     preferences: Preferences,
   ) {
     this.walletDAO = walletDAO
     this.identityDAO = identityDAO
-    this.masternodes = masternodes
     this.masternodeIdentities = masternodeIdentities
-    this.assetLock = assetLock
     this.platform = platform
-    this.shielded = shielded
-    this.addresses = addresses
-    this.fee = fee
     this.preferences = preferences
   }
 
   // One transition pays many addresses: consensus keys its outputs by address,
   // and every extra one costs another balance write rather than another fee.
-  async sendPlatformTransfer(
-    walletId: string,
-    source: PlatformSpendSource | null,
+  async preparePlatformTransfer(
+    wallet: Wallet,
     recipients: Recipient[],
-    password: string,
-  ): Promise<PlatformSendResult> {
-    const amountCredits = requireRecipients(recipients)
-
-    const {wallet, seed} = await this.unlock(walletId, password)
-    const network = wallet.network
-
-    const {plan, error} = await this.fee.planInputs(wallet, 'addressFundsTransfer', {
-      amountCredits,
-      recipient: recipients.map(recipient => recipient.address),
-      platformSource: source,
-    })
-    if (plan === null) throw new Error(error)
-
-    const {stHash} = await this.platform.request('addressTransfer', network, {
-      seed,
-      inputs: plan.inputs.map(({candidate, credits}) => toAddressInput(candidate, credits)),
-      feeStrategy: plan.feeStrategy,
-      recipients,
-    })
-
+    plan: PlatformInputPlan,
+  ) {
+    const amountCredits = recipients.reduce((sum, recipient) => sum + recipient.amountCredits, 0n)
     return {
-      stHash,
+      network: wallet.network,
+      request: {
+        inputs: plan.inputs.map(({candidate, credits}) => toAddressInput(candidate, credits)),
+        feeStrategy: plan.feeStrategy,
+        recipients,
+      },
       amountCredits,
       feeCredits: plan.feeCredits,
       fromAddress: plan.inputs[0].candidate.platformAddress,
@@ -110,33 +73,24 @@ export class PlatformTransferService {
     }
   }
 
-  async sendIdentityCreditsToAddresses(
+  async prepareIdentityCreditsToAddresses(
     walletId: string,
     identityIdentifier: string,
     recipients: Array<{address: string; amountCredits: bigint}>,
-    password: string,
-  ): Promise<PlatformSendResult> {
-    const totalCredits = requireRecipients(recipients)
-
-    const {wallet, seed} = await this.unlock(walletId, password)
-    const network = wallet.network
+    feeCredits: bigint,
+  ) {
+    const {network} = await requireWallet(this.walletDAO, walletId)
+    const totalCredits = recipients.reduce((sum, recipient) => sum + recipient.amountCredits, 0n)
     const identity = await this.requireIdentity(walletId, identityIdentifier)
-    const feeCredits = await this.fee.requireFee(walletId, 'identityToAddress', {
-      amountCredits: totalCredits,
-      recipient: recipients.map(entry => entry.address),
-      identityId: identityIdentifier,
-    })
     await this.requireIdentityBalance(network, identityIdentifier, totalCredits + feeCredits, 'transfer')
 
-    const {stHash} = await this.platform.request('identityCreditsToAddresses', network, {
-      seed,
-      identifier: identityIdentifier,
-      identityIndex: identity.identityIndex,
-      recipients,
-    })
-
     return {
-      stHash,
+      network,
+      request: {
+        identifier: identityIdentifier,
+        identityIndex: identity.identityIndex,
+        recipients,
+      },
       amountCredits: totalCredits,
       feeCredits,
       fromAddress: identityIdentifier,
@@ -144,39 +98,25 @@ export class PlatformTransferService {
     }
   }
 
-  async transferIdentityCredits(
+  async prepareIdentityCreditTransfer(
     walletId: string,
     fromIdentityIdentifier: string,
     toIdentityIdentifier: string,
     amountCredits: bigint,
-    password: string,
-  ): Promise<PlatformSendResult> {
-    if (amountCredits <= 0n) {
-      throw new Error('Transfer amount must be greater than zero')
-    }
-    if (toIdentityIdentifier === fromIdentityIdentifier) {
-      throw new Error('Recipient identity must be different from the source identity')
-    }
-
-    const {wallet, seed} = await this.unlock(walletId, password)
-    const network = wallet.network
+    feeCredits: bigint,
+  ) {
+    const {network} = await requireWallet(this.walletDAO, walletId)
     const identity = await this.requireIdentity(walletId, fromIdentityIdentifier)
-
-    const feeCredits = await this.fee.requireFee(walletId, 'identityToIdentity', {
-      amountCredits, recipient: toIdentityIdentifier, identityId: fromIdentityIdentifier,
-    })
     await this.requireIdentityBalance(network, fromIdentityIdentifier, amountCredits + feeCredits, 'transfer')
 
-    const {stHash} = await this.platform.request('identityCreditTransfer', network, {
-      seed,
-      identifier: fromIdentityIdentifier,
-      identityIndex: identity.identityIndex,
-      recipientIdentifier: toIdentityIdentifier,
-      amountCredits,
-    })
-
     return {
-      stHash,
+      network,
+      request: {
+        identifier: fromIdentityIdentifier,
+        identityIndex: identity.identityIndex,
+        recipientIdentifier: toIdentityIdentifier,
+        amountCredits,
+      },
       amountCredits,
       feeCredits,
       fromAddress: fromIdentityIdentifier,
@@ -184,157 +124,102 @@ export class PlatformTransferService {
     }
   }
 
-  async createIdentityFromAddresses(
-    walletId: string,
-    source: PlatformSpendSource | null,
+  async prepareIdentityCreate(
+    wallet: Wallet,
     amountCredits: bigint,
-    password: string,
-  ): Promise<IdentityCreateResult> {
-    if (amountCredits < MIN_IDENTITY_FUNDING_CREDITS) {
-      throw new Error(`Minimum identity funding is ${MIN_IDENTITY_FUNDING_CREDITS.toString()} credits`)
-    }
-
-    const {wallet, seed} = await this.unlock(walletId, password)
-    const network = wallet.network
-
+    plan: PlatformInputPlan,
+  ) {
+    const walletId = wallet.walletId
     const existing = await this.identityDAO.getIdentitiesByWalletId(walletId)
     const identityIndex = existing.reduce((max, identity) => Math.max(max, identity.identityIndex), -1) + 1
 
-    const {plan, error} = await this.fee.planInputs(wallet, 'identityCreate', {
-      amountCredits, recipient: '', platformSource: source,
-    })
-    if (plan === null) throw new Error(error)
-
-    const {stHash, identifier} = await this.platform.request('identityCreateFromAddresses', network, {
-      seed,
+    return {
+      network: wallet.network,
       identityIndex,
-      inputs: plan.inputs.map(({candidate, credits}) => toAddressInput(candidate, credits)),
-      feeStrategy: plan.feeStrategy,
-    })
+      request: {
+        identityIndex,
+        inputs: plan.inputs.map(({candidate, credits}) => toAddressInput(candidate, credits)),
+        feeStrategy: plan.feeStrategy,
+      },
+      amountCredits,
+      feeCredits: plan.feeCredits,
+      fromAddress: plan.inputs[0].candidate.platformAddress,
+    }
+  }
 
+  async recordCreatedIdentity(walletId: string, network: Network, identityIndex: number, identifier: string): Promise<void> {
     await this.identityDAO.insertIdentities([{
       walletId,
       identityIndex,
       derivationPath: identityPath(network, identityIndex),
       identifier,
     }])
-
-    return {
-      identifier,
-      identityIndex,
-      stHash,
-      amountCredits: amountCredits,
-      feeCredits: plan.feeCredits,
-      fromAddress: plan.inputs[0].candidate.platformAddress,
-    }
   }
 
-  async topUpIdentityFromAddresses(
-    walletId: string,
+  async prepareIdentityTopUp(
+    wallet: Wallet,
     identityId: string,
-    source: PlatformSpendSource | null,
     amountCredits: bigint,
-    password: string,
-  ): Promise<PlatformSendResult> {
-    if (amountCredits <= 0n) {
-      throw new Error('Top-up amount must be greater than zero')
-    }
-
-    const {wallet, seed} = await this.unlock(walletId, password)
-    const network = wallet.network
-
-    const {exists} = await this.platform.request('identityExists', network, {identifier: identityId})
+    plan: PlatformInputPlan,
+  ) {
+    const {exists} = await this.platform.request('identityExists', wallet.network, {identifier: identityId})
     if (!exists) throw new Error('Identity not found on Platform')
 
-    const {plan, error} = await this.fee.planInputs(wallet, 'identityTopUp', {
-      amountCredits, recipient: identityId, platformSource: source,
-    })
-    if (plan === null) throw new Error(error)
-
-    const {stHash} = await this.platform.request('identityTopUpFromAddresses', network, {
-      seed,
-      identifier: identityId,
-      inputs: plan.inputs.map(({candidate, credits}) => toAddressInput(candidate, credits)),
-      feeStrategy: plan.feeStrategy,
-    })
-
     return {
-      stHash,
-      amountCredits: amountCredits,
+      network: wallet.network,
+      request: {
+        identifier: identityId,
+        inputs: plan.inputs.map(({candidate, credits}) => toAddressInput(candidate, credits)),
+        feeStrategy: plan.feeStrategy,
+      },
+      amountCredits,
       feeCredits: plan.feeCredits,
       fromAddress: plan.inputs[0].candidate.platformAddress,
       toAddress: identityId,
     }
   }
 
-  async withdrawPlatformToCore(
-    walletId: string,
-    source: PlatformSpendSource | null,
+  async preparePlatformWithdrawal(
+    wallet: Wallet,
     toCoreAddress: string,
     amountCredits: bigint,
-    password: string,
-  ): Promise<PlatformSendResult> {
-    if (amountCredits <= 0n) {
-      throw new Error('Withdrawal amount must be greater than zero')
-    }
-
-    const {wallet, seed} = await this.unlock(walletId, password)
-    const network = wallet.network
-
-    const {plan, error} = await this.fee.planInputs(wallet, 'addressWithdrawal', {
-      amountCredits, recipient: toCoreAddress, platformSource: source,
-    })
-    if (plan === null) throw new Error(error)
-
-    const {stHash} = await this.platform.request('addressWithdrawal', network, {
-      seed,
-      inputs: plan.inputs.map(({candidate, credits}) => toAddressInput(candidate, credits)),
-      feeStrategy: plan.feeStrategy,
-      coreAddress: toCoreAddress,
-      coreFeePerByte: coreFeePerByte(this.preferences.general.coreFeeMultiplier),
-    })
-
+    plan: PlatformInputPlan,
+  ) {
     return {
-      stHash,
-      amountCredits: amountCredits,
+      network: wallet.network,
+      request: {
+        inputs: plan.inputs.map(({candidate, credits}) => toAddressInput(candidate, credits)),
+        feeStrategy: plan.feeStrategy,
+        coreAddress: toCoreAddress,
+        coreFeePerByte: coreFeePerByte(this.preferences.general.coreFeeMultiplier),
+      },
+      amountCredits,
       feeCredits: plan.feeCredits,
       fromAddress: plan.inputs[0].candidate.platformAddress,
       toAddress: toCoreAddress,
     }
   }
 
-  async withdrawIdentityToCore(
+  async prepareIdentityWithdrawal(
     walletId: string,
     identityIdentifier: string,
     toCoreAddress: string,
     amountCredits: bigint,
-    password: string,
-  ): Promise<PlatformSendResult> {
-    if (amountCredits <= 0n) {
-      throw new Error('Withdrawal amount must be greater than zero')
-    }
-
-    const {wallet, seed} = await this.unlock(walletId, password)
-    const network = wallet.network
-    const source = await this.identityKeySource(walletId, identityIdentifier, seed, network)
-
-    const feeCredits = await this.fee.requireFee(walletId, 'identityWithdrawal', {
-      amountCredits, recipient: toCoreAddress, identityId: identityIdentifier,
-    })
+    feeCredits: bigint,
+  ) {
+    const {network} = await requireWallet(this.walletDAO, walletId)
+    const source = await this.identityKeySource(walletId, identityIdentifier, network)
     await this.requireIdentityBalance(network, identityIdentifier, amountCredits + feeCredits, 'withdrawal')
 
-    const {stHash} = await this.platform.request('identityWithdrawal', network, {
-      source,
-      identifier: identityIdentifier,
-      amountCredits,
-      coreAddress: toCoreAddress,
-      coreFeePerByte: coreFeePerByte(this.preferences.general.coreFeeMultiplier),
-    }).finally(() => {
-      if ('privateKey' in source) source.privateKey.fill(0)
-    })
-
     return {
-      stHash,
+      network,
+      source,
+      request: {
+        identifier: identityIdentifier,
+        amountCredits,
+        coreAddress: toCoreAddress,
+        coreFeePerByte: coreFeePerByte(this.preferences.general.coreFeeMultiplier),
+      },
       amountCredits,
       feeCredits,
       fromAddress: identityIdentifier,
@@ -342,138 +227,46 @@ export class PlatformTransferService {
     }
   }
 
-  async shieldToPool(
-    walletId: string,
-    source: PlatformSpendSource | null,
-    toShieldedAddress: string,
+  async prepareShield(
+    recipient: string,
     amountCredits: bigint,
-    password: string,
-  ): Promise<ShieldResult> {
-    if (amountCredits <= 0n) {
-      throw new Error('Shield amount must be greater than zero')
-    }
-    if (toShieldedAddress.length === 0) {
-      throw new Error('Shielded recipient address is required')
-    }
-
-    const {wallet, seed} = await this.unlock(walletId, password)
-    const network = wallet.network
-
-    const {plan} = await this.fee.shieldPlan(wallet, {amountCredits, recipient: toShieldedAddress, platformSource: source})
+    plan: ShieldInputPlan,
+  ) {
     const inputs = selectShieldInputs(plan, amountCredits)
-
-    const {stHash} = await this.platform.request('shield', network, {
-      seed,
-      inputs: inputs.map(({candidate, credits}) => toAddressInput(candidate, credits)),
-      recipient: toShieldedAddress,
-      amountCredits,
-    })
-
-    // The list carries the shield from the moment it is sent, not from the
-    // block the explorer lists it in.
-    await this.shielded.recordShield(walletId, stHash, {
-      from: inputs[0].candidate.platformAddress,
-      to: toShieldedAddress,
-      credits: amountCredits,
-    })
-    void this.shielded.refreshNotes(walletId, network, seed)
-
     return {
-      stHash,
-      amountCredits: amountCredits,
       fromAddress: inputs[0].candidate.platformAddress,
+      request: {
+        inputs: inputs.map(({candidate, credits}) => toAddressInput(candidate, credits)),
+        recipient,
+        amountCredits,
+      },
     }
   }
 
-  // Locks L1 coins and credits them to one of this wallet's platform addresses.
-  // amountDuffs is what arrives, so the lock also carries the funding
-  // transition's fee.
-  async startFundingFromL1(walletId: string, toPlatformAddress: string, amountDuffs: bigint, password: string, source?: CoreSpendSource): Promise<AssetLockFundingState> {
-    const unlocked = await this.unlock(walletId, password)
-    const {wallet, seed} = unlocked
-
-    try {
-      const feeCredits = await this.fee.lockTransitionFee(wallet, 'assetLockFunding', {
-        amountCredits: amountDuffs * CREDITS_PER_DUFF,
-        recipient: toPlatformAddress,
-      })
-      const lockDuffs = lockedDuffsFor(amountDuffs, feeCredits)
-
-      const state = await this.assetLock.begin(walletId, 'address', toPlatformAddress, lockDuffs)
-      return this.runFunding(state, unlocked, async () => {
-        const acquired = await this.assetLock.acquire(state, {
-          walletId, kind: 'address', destination: toPlatformAddress, amountDuffs: lockDuffs, seed, source,
-        })
-        await this.settleFunding(seed, wallet, state, acquired)
-      })
-    } catch (error) {
-      zeroSeed(unlocked)
-      throw error
-    }
-  }
-
-  async resumeFundingFromL1(walletId: string, row: AssetLockFundingRow, password: string): Promise<AssetLockFundingState> {
-    const unlocked = await this.unlock(walletId, password)
-    const {wallet, seed} = unlocked
-
-    const state = this.assetLock.resume(walletId, row)
-    return this.runFunding(state, unlocked, async () => {
-      const acquired = await this.assetLock.reacquire(state, row)
-      await this.settleFunding(seed, wallet, state, acquired)
-    })
-  }
-
-  // The job runs on past the method that started it, so it holds the seed and
-  // zeroes it however it settles.
-  private runFunding(state: AssetLockFundingState, unlocked: {seed: Uint8Array}, work: () => Promise<void>): AssetLockFundingState {
-    void work()
-      .catch(error => this.assetLock.fail(state, error))
-      .finally(() => zeroSeed(unlocked))
-    return state
+  async prepareFunding(_unlocked: UnlockedWallet, {amountDuffs}: FundingRequest, ctx: FundingContext) {
+    return {amountDuffs: lockedDuffsFor(amountDuffs, ctx.feeCredits)}
   }
 
   // The row keeps only what was locked, so the recipient's share is the lock
   // less the fee re-quoted now.
-  private async settleFunding(
-    seed: Uint8Array,
-    wallet: Wallet,
-    state: AssetLockFundingState,
-    {row, proof}: AcquiredAssetLock,
-  ): Promise<void> {
-    await this.assetLock.markBroadcastingSt(state, row)
-
-    const feeCredits = await this.fee.lockTransitionFee(wallet, 'assetLockFunding', {
-      amountCredits: row.amountDuffs * CREDITS_PER_DUFF,
-      recipient: row.toPlatformAddress,
+  async prepareFundingTransition({wallet, seed}: UnlockedWallet, row: AssetLockFundingRow, ctx: FundingContext): Promise<FundingTransition> {
+    const {txid, outputIndex, creditDerivationPath, toPlatformAddress: recipient} = row
+    const recipientCredits = creditsAfterFee(row.amountDuffs, ctx.feeCredits)
+    const remainderAddress = fundingRemainderAddress(ctx.candidates, recipient)
+    return assetLockProof => this.platform.request('addressFundingFromAssetLock', wallet.network, {
+      seed, txid, outputIndex, assetLockProof, creditDerivationPath, recipient, recipientCredits, remainderAddress,
     })
-    const candidates = await this.addresses.loadCandidates(wallet)
-
-    const {stHash} = await this.assetLock.broadcastWithProof(state, row, proof, assetLockProof =>
-      this.platform.request('addressFundingFromAssetLock', wallet.network, {
-        seed,
-        txid: row.txid,
-        outputIndex: row.outputIndex,
-        assetLockProof,
-        creditDerivationPath: row.creditDerivationPath,
-        recipient: row.toPlatformAddress,
-        recipientCredits: creditsAfterFee(row.amountDuffs, feeCredits),
-        remainderAddress: fundingRemainderAddress(candidates, row.toPlatformAddress),
-      }))
-
-    await this.assetLock.done(state, row, stHash)
   }
-
 
   // A normal identity signs from the seed; a masternode owner identity signs
   // with the Core key Platform set as its transfer key, which is its payout key.
   private async identityKeySource(
     walletId: string,
     identifier: string,
-    seed: Uint8Array,
     network: Network,
-  ): Promise<IdentityKeySource> {
+  ): Promise<IdentitySource> {
     const identity = await this.identityDAO.getByIdentifier(walletId, identifier)
-    if (identity != null) return {seed, identityIndex: identity.identityIndex}
+    if (identity != null) return {kind: 'identity', identityIndex: identity.identityIndex}
 
     const node = (await this.masternodeIdentities.getByWalletId(walletId))
       .find(entry => entry.identifier === identifier)
@@ -485,10 +278,7 @@ export class PlatformTransferService {
     if (transfer == null) {
       throw new Error('This masternode identity has no active transfer key: its payout is split or not a single P2PKH address')
     }
-
-    const privateKey = await this.masternodes.identityKeyFor(walletId, hexToBytes(transfer.data), seed)
-    if (privateKey == null) throw new Error('This wallet does not hold the key that controls this masternode identity')
-    return {privateKey}
+    return {kind: 'masternode', publicKey: hexToBytes(transfer.data)}
   }
 
   private async requireIdentity(walletId: string, identifier: string): Promise<Identity> {
@@ -505,13 +295,5 @@ export class PlatformTransferService {
     if (credits < needed) {
       throw new Error(`Identity has insufficient credits for this ${action} plus fee`)
     }
-  }
-
-  // Decrypts the mnemonic, derives the seed, and backfills the persisted DIP-17
-  // account xpub for wallets created before the column existed.
-  private async unlock(walletId: string, password: string): Promise<{wallet: Wallet; seed: Uint8Array}> {
-    const {wallet, seed} = await unlockWallet(this.walletDAO, walletId, password)
-    const platformXpub = await platformAccountXpub(this.walletDAO, wallet, seed)
-    return {wallet: {...wallet, platformXpub}, seed}
   }
 }

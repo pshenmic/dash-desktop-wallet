@@ -4,7 +4,7 @@ import {AddressInfo} from '../types/AddressInfo'
 import {Transaction} from '../types/Transaction'
 import {TransactionDAO} from '../database/TransactionDAO'
 import {AddressDAO} from '../database/AddressDAO'
-import {CorePrevOutService} from '../services/core/CorePrevOutService'
+import type {PrevOutResolver} from './PrevOutResolver'
 import {WalletSyncService} from '../services/core/WalletSyncService'
 import {WalletProvider} from './WalletProvider'
 import {TxLockStatus} from '../types/TxLockStatus'
@@ -63,7 +63,7 @@ export class P2PWalletProvider implements WalletProvider {
     private readonly walletId: string,
     private readonly walletSyncService: WalletSyncService,
     private readonly addressDAO: AddressDAO,
-    private readonly prevOutService: CorePrevOutService,
+    private readonly prevOuts: Pick<PrevOutResolver, 'resolveTransaction'>,
     private readonly network: Network,
     private readonly geoIP: GeoIPLookup,
   ) {}
@@ -94,7 +94,7 @@ export class P2PWalletProvider implements WalletProvider {
   async getTransactionByHash(txId: string): Promise<Transaction> {
     // The list view can live with blank senders until the sweep reaches them;
     // this is the view that cannot.
-    await this.prevOutService.resolveTransaction(this.walletId, txId).catch(err =>
+    await this.prevOuts.resolveTransaction(this.walletId, txId).catch(err =>
       log.warn(`on-demand resolution for ${txId} failed:`, err))
 
     const tx = await this.transactionDAO.getTransactionByTxid(this.walletId, txId)

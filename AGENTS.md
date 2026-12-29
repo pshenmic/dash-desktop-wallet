@@ -19,6 +19,11 @@ the complete project guidance in `CLAUDE.md`; treat it as part of this file.
   the result and cannot be resolved from the codebase.
 - Keep `AGENTS.md` and `CLAUDE.md` aligned when repository conventions change.
   Do not silently weaken or omit a rule when porting guidance between them.
+- Asset-lock funding goes through `AssetLockFundingProcess`. Keep lifecycle
+  and recovery there, and protocol and destination rules in services.
+- Compose business services in `api/`, `processes/` or `bootstrap/walletRuntime`.
+  Services may use the transports `WalletSyncService`, `PlatformWorkerService`
+  and `DashscanClient`. Keep Core independent of Platform.
 - Use Yarn for dependency operations. Do not use pnpm, even though a
   `pnpm-lock.yaml` may exist.
 - Before declaring an implementation complete, run the full green gate from

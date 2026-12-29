@@ -1,17 +1,16 @@
 import {AddressDAO} from '../../database/AddressDAO'
-import {WalletDAO} from '../../database/WalletDAO'
 import {WalletProviderFactory} from '../../providers/WalletProviderFactory'
-import {CoreTransactionService} from '../core/CoreTransactionService'
-import {PlatformAddressService} from '../platform/PlatformAddressService'
+import {coreTransactions} from '../../protocol/core/transactions'
+import {classifyAddress} from '../../utils/coreAddress'
 import {PlatformWorkerService} from '../platform/PlatformWorkerService'
-import {ShieldedService} from '../platform/ShieldedService'
 import {Preferences} from '../../preferences'
 import {Network} from '../../types/Network'
 import {Wallet} from '../../types/Wallet'
 import {GroupedAddresses} from '../../types/GroupedAddresses'
 import {OperationFee} from '../../types/Fee'
 import {CoreSpendSource} from '../../types/CoinSelection'
-import {PlatformInputOutcome, ShieldInputPlan} from '../../types/PlatformTransfer'
+import {PlatformInputOutcome, PlatformSourceCandidate, ShieldInputPlan} from '../../types/PlatformTransfer'
+import {ShieldedSpendPlan} from '../../types/Shielded'
 import {TransferInputSelection, TransferOutput} from '../../types/CoreTransaction'
 import {PreviewParams, TransactionPreview} from '../../types/TransactionPreview'
 import {UTXO} from '../../types/UTXO'
@@ -26,16 +25,13 @@ import {
 import {ASSET_LOCK_PAYLOAD_BYTES} from '../../constants/chain'
 import {CREDITS_PER_DUFF} from '../../constants/credits'
 import {IDENTITY_TRANSFER_MIN_FEE_CREDITS} from '../../constants/fee/platform'
-import {requireWallet} from '../../utils/requireWallet'
-import {maxSelectableAmount, requireAutomaticSelection, selectCoins} from '../../utils/coinSelection'
+import {maxSelectableAmount, selectCoins} from '../../utils/coinSelection'
 import {
   PlatformFeeForInputs,
   automaticWithdrawal,
   maxPlatformCredits,
   maxWithdrawalCredits,
   planWithdrawalInputs,
-  requireAutomaticInputs,
-  requireRecipients,
   selectPlatformInputsWithFee,
   planShieldInputs,
   selectShieldInputs,
@@ -45,7 +41,6 @@ import {coreFeeDuffsFor, coreFeePerByte} from '../../utils/coreFeeRate'
 import {lockedDuffsFor, locksFeeOnTop, requireAboveFee} from '../../utils/assetLockTx'
 import {
   pickSecondOutputAddress,
-  requireCoreRecipients,
   selectTransferInputs,
   selectableTransferUtxos,
 } from '../../utils/transferInputs'
@@ -56,7 +51,6 @@ import {
   coreRecipients,
   identityFundedTransition,
   platformInputEntries,
-  platformRecipients,
   previewEntry,
   previewFeeParams,
   recipientEntries,
@@ -66,62 +60,43 @@ import {
   shieldedInputEntries,
 } from '../../utils/transactionPreview'
 
-// Every fee a quote can be asked for, L1 and L2, is answered here, and every
-// preview of the transaction that would pay it: a price and the selection it
-// was quoted over are one answer, and reporting them apart is what would let
-// them drift.
+// The fee model: every quote and the preview of the transaction that would pay
+// it. A price and the selection it was quoted over are one answer — reporting
+// them apart is what would let a quote and its send disagree. Funding selection
+// lives here for the same reason: an address-funded fee scales with the inputs
+// the selection takes, so pricing and choosing them is one computation.
 //
-// It is an aggregate for the same reason WalletService is one: a fee spans core
-// sends, platform transitions and shielded spends, and no single service group
-// can answer for all three. Funding selection lives here too, because the fee
-// for an address-funded transition scales with the inputs the selection takes
-// — pricing it and choosing them is one computation, and splitting them is what
-// let a quote and its send disagree.
+// Candidates and the shielded spend plan arrive as parameters: gathering them
+// (PlatformAddressService, ShieldedService) and routing shielded quotes is the
+// API's job, so this computes over its own DAOs and the worker only.
 //
-// The L1 rate is the one thing that does not route through here: core/ may not
-// import platform/, and this service does. It stays a pure function of the
-// multiplier in coreFeeRate.ts, called with the preference wherever it is
-// charged, so there is still only one place it is computed.
+// The L1 rate stays a pure function of the multiplier in coreFeeRate.ts: core/
+// may not import platform/, and this service does.
 export class FeeService {
-  private walletDAO: WalletDAO
   private addressDAO: AddressDAO
-  private addresses: PlatformAddressService
   private platform: PlatformWorkerService
-  private shielded: ShieldedService
-  private core: CoreTransactionService
   private providers: WalletProviderFactory
   private preferences: Preferences
 
   constructor(
-    walletDAO: WalletDAO,
     addressDAO: AddressDAO,
-    addresses: PlatformAddressService,
     platform: PlatformWorkerService,
-    shielded: ShieldedService,
-    core: CoreTransactionService,
     providers: WalletProviderFactory,
     preferences: Preferences,
   ) {
-    this.walletDAO = walletDAO
     this.addressDAO = addressDAO
-    this.addresses = addresses
     this.platform = platform
-    this.shielded = shielded
-    this.core = core
     this.providers = providers
     this.preferences = preferences
   }
 
   // The whole fee model, in six groups. Which group an operation is in decides
   // how it is priced; what that price is belongs to the worker, not here.
-  async estimateFee(walletId: string, operation: FeeOperation, params: FeeParams): Promise<OperationFee> {
-    const wallet = await requireWallet(this.walletDAO, walletId)
-
+  async estimateFee(wallet: Wallet, operation: FeeOperation, params: FeeParams, candidates: PlatformSourceCandidate[]): Promise<OperationFee> {
     switch (operation) {
       // Paid in Dash on L1, per byte, so the quote runs the selection the send
       // will run rather than a floor the send is free to exceed.
       case 'coreSend': {
-        requireAutomaticInputs(params.platformSource)
         const outputsCount = Array.isArray(params.recipient) ? Math.max(params.recipient.length, 1) : 1
         return {feeCredits: null, ...await this.coreQuote(wallet, params, outputsCount, 0), maxPerTx: null, noteLimit: null}
       }
@@ -133,7 +108,6 @@ export class FeeService {
       case 'assetLockShield':
       case 'identityRegister':
       case 'identityTopUpL1':
-        requireAutomaticInputs(params.platformSource)
         return {
           feeCredits: await this.protocolFee(wallet, operation, params, 1),
           // A lock pays its burn output whatever the recipient list names.
@@ -142,17 +116,12 @@ export class FeeService {
           noteLimit: null,
         }
 
-      // Priced by the pool, which carves the fee to the credit.
+      // Priced by the pool; the API routes these to ShieldedService directly.
       case 'shieldedTransfer':
       case 'unshield':
       case 'shieldedWithdrawal':
-      case 'identityCreateFromShielded': {
-        requireAutomaticSelection(params.coreSource)
-        requireAutomaticInputs(params.platformSource)
-        const outputCount = Array.isArray(params.recipient) ? Math.max(params.recipient.length, 1) : 1
-        return this.shielded.estimateSpendFee(
-          walletId, operation, params.amountCredits, params.shieldedSource ?? null, outputCount)
-      }
+      case 'identityCreateFromShielded':
+        throw new Error(`${operation} is priced by the shielded pool`)
 
       // Funded by platform addresses: the fee scales with the inputs, so the
       // selection has to run before the price is known.
@@ -160,8 +129,7 @@ export class FeeService {
       case 'addressWithdrawal':
       case 'identityCreate':
       case 'identityTopUp':
-        requireAutomaticSelection(params.coreSource)
-        return this.platformQuote(wallet, operation, params)
+        return this.platformQuote(wallet, operation, params, candidates)
 
       // Spends an identity's balance, so there is no price until one is picked.
       // null rather than zero: nothing charges zero.
@@ -169,18 +137,21 @@ export class FeeService {
       case 'identityToIdentity':
       case 'identityWithdrawal':
       case 'usernameRegister':
+      case 'usernameDelete':
+      case 'usernameTombstone':
+      case 'usernameSetPrice':
+      case 'usernameDelist':
+      case 'usernameTransfer':
+      case 'usernameBuy':
       case 'dashPayContactRequest':
       case 'identityUpdateKeys':
-        requireAutomaticSelection(params.coreSource)
-        requireAutomaticInputs(params.platformSource)
         return this.credits(params.identityId == null
           ? null
           : await this.protocolFee(wallet, operation, params, 1))
 
       // maxPerTx is what the addresses can shield once input 0 keeps the reserve.
       case 'shield': {
-        requireAutomaticSelection(params.coreSource)
-        const {feeCredits, plan} = await this.shieldPlan(wallet, params)
+        const {feeCredits, plan} = await this.shieldPlan(wallet, params, candidates)
         return {...this.credits(feeCredits), maxPerTx: plan.maxShieldableCredits}
       }
     }
@@ -188,8 +159,8 @@ export class FeeService {
 
   // A send has everything a quote might still be missing, so an unpriced answer
   // here is a bug rather than a state the caller has to render.
-  async requireFee(walletId: string, operation: FeeOperation, params: FeeParams): Promise<bigint> {
-    const {feeCredits} = await this.estimateFee(walletId, operation, params)
+  async requireFee(wallet: Wallet, operation: FeeOperation, params: FeeParams): Promise<bigint> {
+    const {feeCredits} = await this.estimateFee(wallet, operation, params, [])
     if (feeCredits === null) throw new Error(`Could not price ${operation}`)
     return feeCredits
   }
@@ -202,33 +173,31 @@ export class FeeService {
   // a persisted xpub, an address balance or our own note flags. A refusal is the
   // send's own — an amount the coins cannot fund has no transaction to preview.
   async previewTransaction(
-    walletId: string,
+    wallet: Wallet,
     operation: FeeOperation,
     params: PreviewParams,
+    candidates: PlatformSourceCandidate[],
+    shieldedPlan: ShieldedSpendPlan | null,
   ): Promise<TransactionPreview> {
-    const wallet = await requireWallet(this.walletDAO, walletId)
     // Every operation pays something, even where the something is an identity
     // that does not exist yet, so the first recipient always names a payee.
-    if (params.recipients.length === 0) throw new Error('A preview needs the recipients the send would pay')
     const feeParams = previewFeeParams(params)
 
     switch (operation) {
       case 'coreSend': {
-        requireAutomaticInputs(params.platformSource)
         const recipients = coreRecipients(params.recipients)
-        const amountDuffs = requireCoreRecipients(recipients)
-        if (params.changeTo != null) this.core.requireChangeAddress(params.changeTo, wallet.network)
+        const amountDuffs = recipientTotal(params.recipients)
         // Which script an output takes is decided by the network the send runs
         // on, and deciding it is what refuses an address that is neither kind.
         const outputs: TransferOutput[] = recipients.map(recipient => ({
           ...recipient,
-          recipientType: this.core.classifyAddress(recipient.address, wallet.network),
+          recipientType: classifyAddress(recipient.address, wallet.network),
         }))
 
         const {selection, utxos} = await this.corePlan(
           wallet, params.coreSource ?? undefined, amountDuffs, outputs.length, 0, params.changeTo ?? undefined)
         const {change, feeDuffs} = coreChangeAndFee(selection, amountDuffs)
-        const unsigned = this.core.buildTransfer({
+        const unsigned = coreTransactions.buildTransfer({
           inputs: selection.transferInputs,
           outputs,
           changeAddress: selection.changeAddress,
@@ -251,7 +220,6 @@ export class FeeService {
       case 'assetLockShield':
       case 'identityRegister':
       case 'identityTopUpL1': {
-        requireAutomaticInputs(params.platformSource)
         const amountDuffs = recipientTotal(params.recipients)
         // The credits the lock will create, which is what the funding prices
         // itself against — an L1 form carries no amount in credits.
@@ -266,7 +234,7 @@ export class FeeService {
           await this.corePlan(wallet, params.coreSource ?? undefined, lockDuffs, 1, ASSET_LOCK_PAYLOAD_BYTES)
         const {change, feeDuffs} = coreChangeAndFee(selection, lockDuffs)
         const creditAddress = pickSecondOutputAddress(grouped, selection.changeAddress).address
-        const unsigned = this.core.buildAssetLock({
+        const unsigned = coreTransactions.buildAssetLock({
           inputs: selection.transferInputs,
           amountDuffs: lockDuffs,
           creditAddress,
@@ -292,10 +260,8 @@ export class FeeService {
       case 'unshield':
       case 'shieldedWithdrawal':
       case 'identityCreateFromShielded': {
-        requireAutomaticSelection(params.coreSource)
-        requireAutomaticInputs(params.platformSource)
-        const plan = await this.shielded.planSpend(
-          walletId, operation, params.amountCredits, params.shieldedSource ?? null, params.recipients.length)
+        if (shieldedPlan === null) throw new Error(`${operation} preview needs the shielded spend plan`)
+        const plan = shieldedPlan
 
         // A create is funded by the denomination itself: the fee comes out of
         // what the identity is left with, rather than out of the pool beside it.
@@ -320,11 +286,7 @@ export class FeeService {
       case 'addressWithdrawal':
       case 'identityCreate':
       case 'identityTopUp': {
-        requireAutomaticSelection(params.coreSource)
-        // The one address-funded transition that fans out, and so the only one
-        // whose recipient list its send validates.
-        if (operation === 'addressFundsTransfer') requireRecipients(platformRecipients(params.recipients))
-        const {plan, error} = await this.planInputs(wallet, operation, feeParams)
+        const {plan, error} = await this.planInputs(wallet, operation, feeParams, candidates)
         if (plan === null) throw new Error(error)
         const coreRate = coreFeePerByte(this.preferences.general.coreFeeMultiplier)
         const transition = addressFundedTransition(operation, params, plan, coreRate)
@@ -341,12 +303,7 @@ export class FeeService {
       case 'identityToAddress':
       case 'identityToIdentity':
       case 'identityWithdrawal': {
-        requireAutomaticSelection(params.coreSource)
-        requireAutomaticInputs(params.platformSource)
-        const identifier = params.identityId
-        if (identifier == null || identifier.length === 0) {
-          throw new Error(`${operation} needs the identity that funds it`)
-        }
+        const identifier = params.identityId!
         const feeCredits = await this.protocolFee(wallet, operation, feeParams, 1)
         // A transition is ordered by the identity's next nonce, which is the one
         // the send will submit it under.
@@ -365,13 +322,18 @@ export class FeeService {
 
       // Each is built and signed in one worker call, from keys only the seed derives.
       case 'usernameRegister':
+      case 'usernameDelete':
+      case 'usernameTombstone':
+      case 'usernameSetPrice':
+      case 'usernameDelist':
+      case 'usernameTransfer':
+      case 'usernameBuy':
       case 'dashPayContactRequest':
       case 'identityUpdateKeys':
         throw new Error(`${operation} has no transaction to preview before the wallet is unlocked`)
 
       case 'shield': {
-        requireAutomaticSelection(params.coreSource)
-        const {feeCredits, plan} = await this.shieldPlan(wallet, feeParams)
+        const {feeCredits, plan} = await this.shieldPlan(wallet, feeParams, candidates)
         const inputs = selectShieldInputs(plan, params.amountCredits)
 
         return {
@@ -392,8 +354,8 @@ export class FeeService {
     wallet: Wallet,
     operation: SelectionFeeOperation,
     params: FeeParams,
+    candidates: PlatformSourceCandidate[],
   ): Promise<PlatformInputOutcome> {
-    const candidates = await this.addresses.loadCandidates(wallet)
     if (automaticWithdrawal(operation, params)) {
       return planWithdrawalInputs(
         selectablePlatformInputs(candidates), params.amountCredits, this.inputFee(wallet, operation, params))
@@ -409,11 +371,10 @@ export class FeeService {
 
   // The shield quote is exact, so its multiplier sizes the reserve instead, as
   // rs-platform-wallet's shield_fee_reserve_credits does.
-  async shieldPlan(wallet: Wallet, params: FeeParams): Promise<{feeCredits: bigint; plan: ShieldInputPlan}> {
+  async shieldPlan(wallet: Wallet, params: FeeParams, candidates: PlatformSourceCandidate[]): Promise<{feeCredits: bigint; plan: ShieldInputPlan}> {
     const {platformSource} = params
     const feeCredits = await this.protocolFee(wallet, 'shield', params, 1)
     const reserveCredits = feeCredits * BigInt(this.preferences.general.platformFeeMultiplier.shield)
-    const candidates = await this.addresses.loadCandidates(wallet)
     if (platformSource != null) {
       const named = platformSource.kind === 'address' ? [platformSource.address] : platformSource.inputs.map(input => input.address)
       const missing = named.find(address => !candidates.some(candidate => candidate.platformAddress === address))
@@ -451,8 +412,8 @@ export class FeeService {
     wallet: Wallet,
     operation: SelectionFeeOperation,
     params: FeeParams,
+    candidates: PlatformSourceCandidate[],
   ): Promise<OperationFee> {
-    const candidates = await this.addresses.loadCandidates(wallet)
     const selectable = selectablePlatformInputs(candidates, params.platformSource)
     const feeForInputs = this.inputFee(wallet, operation, params)
     const withdrawal = automaticWithdrawal(operation, params)

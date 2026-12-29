@@ -20,8 +20,9 @@ import {MasternodeDAO} from '../../src/main/src/database/MasternodeDAO'
 import {MasternodeIdentityDAO} from '../../src/main/src/database/MasternodeIdentityDAO'
 import {Preferences} from '../../src/main/src/preferences'
 import {WalletProviderFactory} from '../../src/main/src/providers/WalletProviderFactory'
-import {CoreTransactionService} from '../../src/main/src/services/core/CoreTransactionService'
 import {MasternodeService} from '../../src/main/src/services/core/MasternodeService'
+import {MasternodeDiscoveryProcess} from '../../src/main/src/processes/MasternodeDiscoveryProcess'
+import {DissolveSharedMasternodeHandler} from '../../src/main/src/api/masternodes/dissolveSharedMasternode'
 import {WalletSyncService} from '../../src/main/src/services/core/WalletSyncService'
 import {MasternodeKeyFilter, MasternodeKeys, NetworkMasternode} from '../../src/main/src/types/Masternode'
 import {masternodeKeyDeriver} from '../../src/main/src/utils/masternodeKeys'
@@ -110,6 +111,7 @@ describe('MasternodeService shared dissolution', () => {
   let broadcast: string[]
   let refreshListed: ReturnType<typeof vi.fn>
   let masternodes: MasternodeService
+  let dissolveHandler: DissolveSharedMasternodeHandler
 
   async function setUpRegistration(owner: string): Promise<void> {
     keys = (await wired.walletDAO.getMasternodeKeys(walletId))!
@@ -153,12 +155,14 @@ describe('MasternodeService shared dissolution', () => {
       wired.walletDAO, wired.masternodeKeyDAO, new MasternodeDAO(wired.knex), new MasternodeIdentityDAO(wired.knex),
       wired.transactionDAO,
       {forWallet: () => provider} as unknown as WalletProviderFactory,
-      wired.addressDAO, new CoreTransactionService(), walletSync, Preferences.default(),
+      wired.addressDAO, Preferences.default(),
     )
+    const discovery = new MasternodeDiscoveryProcess(masternodes, walletSync)
+    dissolveHandler = new DissolveSharedMasternodeHandler(masternodes, wired.walletService, walletSync, discovery)
   })
 
   it('builds, signs and broadcasts a unilateral dissolution', async () => {
-    const result = await masternodes.dissolveSharedMasternode(walletId, proTxHash, PASSWORD)
+    const result = await dissolveHandler.handle(null as never, walletId, proTxHash, PASSWORD)
 
     expect(broadcast).toHaveLength(1)
     const tx = Transaction.fromHex(broadcast[0])
@@ -186,18 +190,18 @@ describe('MasternodeService shared dissolution', () => {
 
   it('drops the penalty after the early period', async () => {
     getBestBlockHeight.mockResolvedValue({height: REGISTERED_HEIGHT + EARLY_BLOCKS + 5})
-    const result = await masternodes.dissolveSharedMasternode(walletId, proTxHash, PASSWORD)
+    const result = await dissolveHandler.handle(null as never, walletId, proTxHash, PASSWORD)
     const tx = Transaction.fromHex(broadcast[0])
     expect(tx.outputs.map(output => output.satoshis)).toEqual([SHARE_1, SHARE_0 - result.fee])
   })
 
   it('refuses a wrong password and an unlisted node', async () => {
-    await expect(masternodes.dissolveSharedMasternode(walletId, proTxHash, 'wrong-password'))
+    await expect(dissolveHandler.handle(null as never, walletId, proTxHash, 'wrong-password'))
       .rejects.toThrow('Invalid wallet password')
     expect(broadcast).toEqual([])
 
     listed.clear()
-    await expect(masternodes.dissolveSharedMasternode(walletId, proTxHash, PASSWORD))
+    await expect(dissolveHandler.handle(null as never, walletId, proTxHash, PASSWORD))
       .rejects.toThrow("network's masternode list does not carry")
     expect(refreshListed).toHaveBeenCalled()
     expect(broadcast).toEqual([])
@@ -207,7 +211,7 @@ describe('MasternodeService shared dissolution', () => {
     const {address} = (await wired.addressDAO.getAddressesByWalletId(walletId)).receiving[0]
     await setUpRegistration(address)
 
-    await expect(masternodes.dissolveSharedMasternode(walletId, proTxHash, PASSWORD)).resolves.toMatchObject({peersAcked: 1})
+    await expect(dissolveHandler.handle(null as never, walletId, proTxHash, PASSWORD)).resolves.toMatchObject({peersAcked: 1})
     const tx = Transaction.fromHex(broadcast.at(-1)!)
     const payload = tx.extraPayload as ProDisTx
     const recovered = recoverHashSigner(

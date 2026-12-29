@@ -17,9 +17,9 @@ import {WalletDAO} from '../../src/main/src/database/WalletDAO'
 import {AssetLockDAO} from '../../src/main/src/database/AssetLockDAO'
 import {AssetLockService} from '../../src/main/src/services/platform/AssetLockService'
 import {PlatformWorkerService} from '../../src/main/src/services/platform/PlatformWorkerService'
-import {AssetLockFundingState} from '../../src/main/src/types/AssetLockFunding'
 import {AssetLockProofParams} from '../../src/main/platform/types/messages'
-import {AssetLockFundingRow, AssetLockFunder} from '../../src/main/src/types/AssetLock'
+import {AssetLockFundingRow} from '../../src/main/src/types/AssetLock'
+import {broadcastWithProof} from '../../src/main/src/processes/AssetLockFundingProcess'
 import {AssetLockFundingStatus} from '../../src/main/src/enums/AssetLockFundingStatus'
 
 const TXID = 'assetlock-txid'
@@ -45,12 +45,6 @@ const row = (): AssetLockFundingRow => ({
   createdAt: 0,
 })
 
-const state = (): AssetLockFundingState => ({
-  phase: 'broadcastingST', kind: 'identity', txid: TXID, txHeight: null, chainLockedHeight: null,
-  lockKind: 'instant', stHash: null, toPlatformAddress: null, identityIdentifier: null,
-  amountDuffs: null, error: null,
-})
-
 function wire(): {
   service: AssetLockService
   dao: {clearProof: ReturnType<typeof vi.fn>; saveProof: ReturnType<typeof vi.fn>; updateStatus: ReturnType<typeof vi.fn>}
@@ -61,8 +55,7 @@ function wire(): {
     waitForInstantLock,
     waitForChainLock: vi.fn().mockResolvedValue(5_000),
     chainlockedHeight: vi.fn().mockReturnValue(4_999),
-    broadcastAssetLock: vi.fn(),
-  } as unknown as AssetLockFunder
+  }
 
   const dao = {clearProof: vi.fn(), saveProof: vi.fn(), updateStatus: vi.fn()}
 
@@ -96,7 +89,7 @@ describe('a state transition Drive rejects for a stale instant lock', () => {
       .mockRejectedValueOnce(STALE)
       .mockResolvedValue({stHash: 'st-hash'})
 
-    const result = await service.broadcastWithProof(state(), row(), INSTANT_PROOF, broadcast)
+    const result = await broadcastWithProof(service, vi.fn(), row(), INSTANT_PROOF, broadcast)
 
     expect(result).toEqual({stHash: 'st-hash'})
     expect(broadcast).toHaveBeenNthCalledWith(1, INSTANT_PROOF)
@@ -108,7 +101,7 @@ describe('a state transition Drive rejects for a stale instant lock', () => {
   it('does not wait for another instant lock', async () => {
     const {service, waitForInstantLock} = wire()
 
-    await service.broadcastWithProof(state(), row(), INSTANT_PROOF, vi.fn()
+    await broadcastWithProof(service, vi.fn(), row(), INSTANT_PROOF, vi.fn()
       .mockRejectedValueOnce(STALE)
       .mockResolvedValue({stHash: 'st-hash'}))
 
@@ -120,13 +113,14 @@ describe('a state transition Drive rejects for a stale instant lock', () => {
   it('drops the stored proof and stores the chain lock in its place', async () => {
     const {service, dao} = wire()
 
-    await service.broadcastWithProof(state(), row(), INSTANT_PROOF, vi.fn()
+    await broadcastWithProof(service, vi.fn(), row(), INSTANT_PROOF, vi.fn()
       .mockRejectedValueOnce(STALE)
       .mockResolvedValue({stHash: 'st-hash'}))
 
     expect(dao.clearProof).toHaveBeenCalledWith('wallet-1', TXID)
     expect(dao.saveProof).toHaveBeenCalledWith('wallet-1', TXID, {type: 'chainLock', coreChainLockedHeight: TX_HEIGHT})
     expect(dao.updateStatus.mock.calls.map(([, , status]) => status)).toEqual([
+      AssetLockFundingStatus.StBroadcast,
       AssetLockFundingStatus.L1Broadcast,
       AssetLockFundingStatus.ChainLocked,
       AssetLockFundingStatus.StBroadcast,
@@ -135,22 +129,24 @@ describe('a state transition Drive rejects for a stale instant lock', () => {
 
   it('leaves the state on the state transition it is broadcasting', async () => {
     const {service} = wire()
-    const s = state()
+    const report = vi.fn()
 
-    await service.broadcastWithProof(s, row(), INSTANT_PROOF, vi.fn()
+    await broadcastWithProof(service, report, row(), INSTANT_PROOF, vi.fn()
       .mockRejectedValueOnce(STALE)
       .mockResolvedValue({stHash: 'st-hash'}))
 
-    expect(s.phase).toBe('broadcastingST')
-    expect(s.lockKind).toBe('chain')
-    expect(s.chainLockedHeight).toBe(TX_HEIGHT)
+    expect(report.mock.calls.map(([event]) => event)).toEqual([
+      {phase: 'broadcastingST', proof: INSTANT_PROOF},
+      {phase: 'waitingChainLock'},
+      {phase: 'broadcastingST', proof: {type: 'chainLock', coreChainLockedHeight: TX_HEIGHT}},
+    ])
   })
 
   it('passes any other rejection straight through', async () => {
     const {service, dao} = wire()
     const broadcast = vi.fn().mockRejectedValue(new Error('Asset lock transaction output is already spent'))
 
-    await expect(service.broadcastWithProof(state(), row(), INSTANT_PROOF, broadcast))
+    await expect(broadcastWithProof(service, vi.fn(), row(), INSTANT_PROOF, broadcast))
       .rejects.toThrow('already spent')
     expect(broadcast).toHaveBeenCalledTimes(1)
     expect(dao.clearProof).not.toHaveBeenCalled()
@@ -160,7 +156,7 @@ describe('a state transition Drive rejects for a stale instant lock', () => {
     const {service} = wire()
     const broadcast = vi.fn().mockRejectedValue(STALE)
 
-    await expect(service.broadcastWithProof(state(), row(), {type: 'chainLock', coreChainLockedHeight: 10}, broadcast))
+    await expect(broadcastWithProof(service, vi.fn(), row(), {type: 'chainLock', coreChainLockedHeight: 10}, broadcast))
       .rejects.toThrow('created recently')
     expect(broadcast).toHaveBeenCalledTimes(1)
   })

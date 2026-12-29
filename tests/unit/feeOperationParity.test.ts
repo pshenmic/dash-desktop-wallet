@@ -26,6 +26,12 @@ const FEE_OPERATIONS: Record<FeeOperation, TransferOperation> = {
   shieldedWithdrawal: TransferOperation.ShieldedWithdrawal,
   identityCreateFromShielded: TransferOperation.IdentityCreateFromShielded,
   usernameRegister: TransferOperation.UsernameRegister,
+  usernameDelete: TransferOperation.UsernameDelete,
+  usernameTombstone: TransferOperation.UsernameTombstone,
+  usernameSetPrice: TransferOperation.UsernameSetPrice,
+  usernameDelist: TransferOperation.UsernameDelist,
+  usernameTransfer: TransferOperation.UsernameTransfer,
+  usernameBuy: TransferOperation.UsernameBuy,
   dashPayContactRequest: TransferOperation.DashPayContactRequest,
   identityUpdateKeys: TransferOperation.IdentityUpdateKeys,
 }

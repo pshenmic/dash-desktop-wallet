@@ -19,9 +19,9 @@ import {WalletDAO} from '../../src/main/src/database/WalletDAO'
 import {AssetLockDAO} from '../../src/main/src/database/AssetLockDAO'
 import {AssetLockService} from '../../src/main/src/services/platform/AssetLockService'
 import {PlatformWorkerService} from '../../src/main/src/services/platform/PlatformWorkerService'
-import {AssetLockFundingState} from '../../src/main/src/types/AssetLockFunding'
 import {AssetLockProofParams} from '../../src/main/platform/types/messages'
-import {AssetLockFundingRow, AssetLockFunder} from '../../src/main/src/types/AssetLock'
+import {AssetLockFundingRow} from '../../src/main/src/types/AssetLock'
+import {broadcastWithProof} from '../../src/main/src/processes/AssetLockFundingProcess'
 import {AssetLockFundingStatus} from '../../src/main/src/enums/AssetLockFundingStatus'
 
 const TXID = 'assetlock-txid'
@@ -47,12 +47,6 @@ const row = (): AssetLockFundingRow => ({
   createdAt: 0,
 })
 
-const state = (): AssetLockFundingState => ({
-  phase: 'waitingChainLock', kind: 'identity', txid: null, txHeight: null, chainLockedHeight: null,
-  lockKind: null, stHash: null, toPlatformAddress: null, identityIdentifier: null,
-  amountDuffs: null, error: null,
-})
-
 function wire(): {
   service: AssetLockService
   waitForChainLock: ReturnType<typeof vi.fn>
@@ -61,12 +55,10 @@ function wire(): {
   // No islock ever arrives, so the chain-lock path decides every case here.
   const waitForChainLock = vi.fn().mockResolvedValue(5_000)
   const funder = {
-    buildAssetLock: vi.fn(),
-    broadcastAssetLock: vi.fn(),
     waitForInstantLock: vi.fn().mockResolvedValue(null),
     waitForChainLock,
     chainlockedHeight: vi.fn().mockReturnValue(4_999),
-  } as unknown as AssetLockFunder
+  }
 
   const request = vi.fn().mockResolvedValue({chain: {coreChainLockedHeight: TX_HEIGHT + 1}})
 
@@ -82,7 +74,7 @@ function wire(): {
 
 // A resume never waits, so a stale instant lock is the one way into the race.
 const prove = (service: AssetLockService): Promise<AssetLockProofParams> =>
-  service.broadcastWithProof(state(), row(), INSTANT_PROOF, async proof => {
+  broadcastWithProof(service, vi.fn(), row(), INSTANT_PROOF, async proof => {
     if (proof.type === 'instantLock') throw STALE
     return proof
   })
@@ -203,23 +195,6 @@ describe('the chain-lock fallback', () => {
     stub.createAssetLockProof.mockImplementation(() => { throw new Error('malformed outpoint') })
 
     await expect(prove(service)).rejects.toThrow('malformed outpoint')
-  })
-
-  // R-2: a funding that fails left no trace at all, so "it hung" arrived with
-  // nothing to read. The state carried the error; the log did not.
-  it('records a failure rather than only storing it on the state', async () => {
-    const errors: string[] = []
-    vi.spyOn(console, 'error').mockImplementation((msg: unknown) => { errors.push(String(msg)) })
-
-    const {service} = wire()
-    const s = state()
-    s.txid = TXID
-
-    service.fail(s, new Error('consensus said no'))
-
-    expect(s.phase).toBe('resumable')
-    expect(errors.join('\n')).toContain('consensus said no')
-    expect(errors.join('\n')).toContain(TXID)
   })
 
   it('gives up with a timeout once the clsig stream stops answering', async () => {

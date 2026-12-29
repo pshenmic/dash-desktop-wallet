@@ -3,15 +3,15 @@ import {SetConnectionTypeHandler} from '../../src/main/src/api/setConnectionType
 import {CreateWalletHandler} from '../../src/main/src/api/wallet/createWallet'
 import {SelectWallet} from '../../src/main/src/api/wallet/selectWallet'
 import {WalletService} from '../../src/main/src/services/wallet/WalletService'
-import {CoreDiscoveryService} from '../../src/main/src/services/core/CoreDiscoveryService'
-import type {MasternodeService} from '../../src/main/src/services/core/MasternodeService'
+import {CoreDiscoveryProcess} from '../../src/main/src/processes/CoreDiscoveryProcess'
+import type {MasternodeDiscoveryProcess} from '../../src/main/src/processes/MasternodeDiscoveryProcess'
 import {ApplicationService} from '../../src/main/src/services/app/ApplicationService'
 import {WalletDAO} from '../../src/main/src/database/WalletDAO'
 import {harness, PASSWORD, VALID_SEEDPHRASE} from './harness'
 
 describe('connection type switch', () => {
   let walletService: WalletService
-  let discovery: CoreDiscoveryService
+  let discovery: CoreDiscoveryProcess
   let applicationService: ApplicationService
   let createWalletHandler: CreateWalletHandler
   let walletDAO: WalletDAO
@@ -22,19 +22,22 @@ describe('connection type switch', () => {
   beforeEach(async () => {
     const wired = await harness()
     walletService = wired.walletService
-    discovery = wired.coreDiscoveryService
+    discovery = wired.coreDiscovery
     applicationService = wired.applicationService
     createWalletHandler = wired.createWalletHandler
     walletDAO = wired.walletDAO
     // Discovery under 'rpc' would reach the Dashscan API.
     rediscover = vi.spyOn(discovery, 'rediscoverCoreAddresses').mockResolvedValue(undefined)
     rediscoverNodes.mockClear()
-    handler = new SetConnectionTypeHandler(applicationService, walletService, discovery, {rediscover: rediscoverNodes} as unknown as MasternodeService)
+    handler = new SetConnectionTypeHandler(applicationService, walletService, discovery, {rediscover: rediscoverNodes} as unknown as MasternodeDiscoveryProcess)
   })
 
   it('refreshes nodes after loading the selected wallet addresses', async () => {
     const walletId = await createWalletHandler.handle(null as never, VALID_SEEDPHRASE, 'testnet', PASSWORD)
-    const select = new SelectWallet(walletService, discovery, {rediscover: rediscoverNodes} as unknown as MasternodeService)
+    const select = new SelectWallet(
+      walletService, discovery, {rediscover: rediscoverNodes} as unknown as MasternodeDiscoveryProcess,
+      {startLockListen: vi.fn().mockResolvedValue(undefined)} as never,
+    )
     await select.handle(null as never, walletId)
     await vi.waitFor(() => expect(rediscoverNodes).toHaveBeenCalledWith(walletId))
   })

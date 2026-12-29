@@ -32,8 +32,6 @@ export function zeroSeed(unlocked: {seed: Uint8Array}): void {
   unlocked.seed.fill(0)
 }
 
-// For work that finishes before the caller returns. A funding job outlives its
-// entry method, so it unlocks directly and zeroes in its own settlement.
 export async function withUnlockedWallet<T>(
   walletDAO: WalletDAO,
   walletId: string,

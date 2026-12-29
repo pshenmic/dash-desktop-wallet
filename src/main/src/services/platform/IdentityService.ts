@@ -1,23 +1,21 @@
 import {HDKey} from '@scure/bip32'
 import convertToHomographSafeChars from 'dash-platform-sdk/src/utils/convertToHomographSafeChars.js'
-import {HD_VERSIONS} from '../../constants/addresses'
-import {MAX_KEYS_PER_TRANSITION, MAX_KEYS_TO_DISABLE} from '../../constants/credits'
+import {DASHPAY_START_RETRY_MS, HD_VERSIONS} from '../../constants/addresses'
 import {DashPayCache} from '../../database/DashPayCache'
 import {IdentityDAO} from '../../database/IdentityDAO'
 import {MasternodeIdentityDAO} from '../../database/MasternodeIdentityDAO'
 import {WalletDAO} from '../../database/WalletDAO'
-import {Username, UsernameSearchResult} from '../../types/Username'
+import {Username, UsernameCheck, UsernameListing, UsernameSearchResult} from '../../types/Username'
+import {Wallet} from '../../types/Wallet'
 import {DashPayContact} from '../../types/DashPay'
 import {Identity, IdentityInfo, PlatformIdentityInfo} from '../../types/Identity'
 import {MasternodeIdentityInfo} from '../../types/MasternodeIdentity'
-import {IdentityKeysUpdate, IdentityPrivateKey} from '../../types/IdentityKeys'
 import {Network} from '../../types/Network'
 import {dashPayContacts} from '../../utils/dashPayContacts'
 import {dashPayAccountPath} from '../../utils/dashPayKeys'
 import {Logger} from '../../utils/logger'
 import {requireSelectedWallet, requireWallet} from '../../utils/requireWallet'
 import {unverifiedUsername} from '../../utils/username'
-import {withUnlockedWallet} from '../../utils/walletSeed'
 import {PlatformWorkerService} from './PlatformWorkerService'
 
 const log = new Logger('identities')
@@ -107,6 +105,18 @@ export class IdentityService {
     return identity
   }
 
+  async tryRefreshDashPayRequests(walletId: string, attempts = 1): Promise<void> {
+    for (let attempt = 1; attempt <= attempts; attempt++) {
+      try {
+        await this.refreshDashPayRequests(walletId)
+        return
+      } catch (err) {
+        log.warn(`${walletId}: contact requests not fetched, attempt ${attempt} of ${attempts}:`, err)
+        if (attempt < attempts) await new Promise(resolve => setTimeout(resolve, DASHPAY_START_RETRY_MS))
+      }
+    }
+  }
+
   // Requests never change, so only those since the newest known are fetched.
   refreshDashPayRequests(walletId: string): Promise<void> {
     const running = this.dashPayRequestRefreshes.get(walletId)
@@ -151,7 +161,7 @@ export class IdentityService {
     const cache = this.dashPayCache.wallet(walletId)
 
     // A contact request that does not arrive must not hold back names and contests.
-    await this.refreshDashPayRequests(walletId).catch(err => log.warn(`${walletId}: contact requests not refreshed:`, err))
+    await this.tryRefreshDashPayRequests(walletId)
     const requests = cache.requests ?? []
     const contactIds = [...new Set(dashPayContacts(requests, identifiers, cache.contactKeys).map(contact => contact.contactId))]
 
@@ -201,36 +211,37 @@ export class IdentityService {
       .map(contact => ({...contact, usernames: cache.contactNames.get(contact.contactId) ?? []}))
   }
 
-  // Accepting a request is sending one back, so this does both.
-  async sendDashPayContactRequest(walletId: string, identifier: string, recipient: string, password: string): Promise<DashPayContact[]> {
+  async prepareIdentity(walletId: string, identifier: string): Promise<{network: Network; identityIndex: number}> {
+    const wallet = await requireWallet(this.walletDAO, walletId)
     const identity = await this.requireIdentity(walletId, identifier)
-    if (recipient === identifier) {
-      throw new Error('An identity cannot send a contact request to itself')
-    }
+    return {network: wallet.network, identityIndex: identity.identityIndex}
+  }
 
-    log.info(`contact request ${identifier} -> ${recipient}: sending`)
-    await withUnlockedWallet(this.walletDAO, walletId, password, async ({wallet, seed}) => {
-      const {stHash} = await this.platform.request('dashPayContactRequestSend', wallet.network, {
-        seed, identifier, identityIndex: identity.identityIndex, recipient,
-      })
-      log.info(`contact request ${identifier} -> ${recipient}: sent ${stHash}`)
+  async prepareUsernameTransfer(walletId: string, identifier: string, recipient: string) {
+    const prepared = await this.prepareIdentity(walletId, identifier)
+    const recipientIdentity = await this.identityDAO.getByIdentifier(walletId, recipient)
+    return {...prepared, recipientIdentifier: recipientIdentity?.identifier ?? null}
+  }
 
-      // Our chain for them derives from this key; a wallet older than the column has none yet.
-      if (wallet.dashPayXpub == null) {
-        const account = HDKey.fromMasterSeed(seed, HD_VERSIONS[wallet.network]).derive(dashPayAccountPath(wallet.network))
-        await this.walletDAO.setDashPayXpub(walletId, account.publicExtendedKey)
-      }
-      // Sent by now, so a failed refresh must not report the request as not sent.
-      await this.refreshDashPay(walletId).catch(err => log.warn(`contact request ${identifier} -> ${recipient}: not refreshed:`, err))
+  // Accepting a request is sending one back, so the handler sends it and then
+  // records the xpub and decrypted contact key while the seed is still held.
+  async recordDashPayXpub(walletId: string, wallet: Wallet, seed: Uint8Array): Promise<void> {
+    if (wallet.dashPayXpub != null) return
+    const account = HDKey.fromMasterSeed(seed, HD_VERSIONS[wallet.network]).derive(dashPayAccountPath(wallet.network))
+    await this.walletDAO.setDashPayXpub(walletId, account.publicExtendedKey)
+  }
 
-      // Accepting holds the seed anyway, so the key they sent us is decrypted now.
-      const theirs = this.dashPayCache.wallet(walletId).requests?.some(request => request.ownerId === recipient && request.toUserId === identifier)
-      if (theirs) {
-        await this.dashPayContactXpub(walletId, wallet.network, seed, identifier, recipient)
-          .catch(err => log.warn(`contact request ${recipient} -> ${identifier}: key not decrypted:`, err))
-      }
-    })
-    return this.getDashPayContacts(walletId)
+  async decryptContactRequestKey(
+    walletId: string,
+    network: Network,
+    seed: Uint8Array,
+    identifier: string,
+    recipient: string,
+  ): Promise<void> {
+    const theirs = this.dashPayCache.wallet(walletId).requests?.some(request => request.ownerId === recipient && request.toUserId === identifier)
+    if (!theirs) return
+    await this.dashPayContactXpub(walletId, network, seed, identifier, recipient)
+      .catch(err => log.warn(`contact request ${recipient} -> ${identifier}: key not decrypted:`, err))
   }
 
   // The key a contact sent us to pay them on is encrypted to our DECRYPTION key,
@@ -271,13 +282,13 @@ export class IdentityService {
     return results
   }
 
-  async registerUsername(walletId: string, identifier: string, label: string, password: string): Promise<Username> {
-    const identity = await this.requireIdentity(walletId, identifier)
+  async getUsernamesForSale(walletId: string): Promise<UsernameListing[]> {
+    const wallet = await requireWallet(this.walletDAO, walletId)
+    const {listings} = await this.platform.request('usernameListings', wallet.network, {})
+    return listings
+  }
 
-    log.info(`${label}: registering for ${identifier}`)
-    const check = await withUnlockedWallet(this.walletDAO, walletId, password, ({wallet, seed}) =>
-      this.platform.request('usernameRegister', wallet.network, {seed, identifier, identityIndex: identity.identityIndex, label}))
-
+  async recordRegisteredUsername(walletId: string, identifier: string, label: string, check: UsernameCheck): Promise<Username> {
     const username: Username = {...check, identifier, label, normalizedLabel: convertToHomographSafeChars(label)}
 
     // Paid for by now, so a failed refresh must not report it as not registered.
@@ -289,37 +300,48 @@ export class IdentityService {
     return username
   }
 
-  async getIdentityPrivateKeys(walletId: string, identifier: string, password: string): Promise<IdentityPrivateKey[]> {
-    const identity = await this.requireIdentity(walletId, identifier)
+  async recordTransferredUsername(
+    walletId: string,
+    identifier: string,
+    label: string,
+    recipient: string,
+    recipientIdentifier: string | null,
+    check: UsernameCheck,
+  ): Promise<void> {
+    const normalizedLabel = convertToHomographSafeChars(label)
+    const cache = this.dashPayCache.wallet(walletId)
+    if (cache.usernames == null) await this.refreshDashPay(walletId).catch(err => log.warn(`${label}: names not refreshed:`, err))
+    const remaining = (cache.usernames ?? []).filter(known =>
+      !(known.identifier === identifier && known.normalizedLabel === normalizedLabel))
+    cache.usernames = recipientIdentifier == null
+      ? remaining
+      : [
+        ...remaining.filter(known => !(known.identifier === recipientIdentifier && known.normalizedLabel === normalizedLabel)),
+        {...check, identifier: recipientIdentifier, label, normalizedLabel},
+      ]
 
-    log.info(`${identifier}: revealing its private keys`)
-    const {keys} = await withUnlockedWallet(this.walletDAO, walletId, password, ({wallet, seed}) =>
-      this.platform.request('identityPrivateKeys', wallet.network, {seed, identifier, identityIndex: identity.identityIndex}))
-    return keys
+    log.info(`${label}: transferred to ${recipient}`)
   }
 
-  // Disabling is final: Platform has no way to enable a key again.
-  async updateIdentityKeys(walletId: string, identifier: string, {add, disable}: IdentityKeysUpdate, password: string): Promise<string> {
-    const identity = await this.requireIdentity(walletId, identifier)
+  async recordBoughtUsername(walletId: string, identifier: string, label: string, check: UsernameCheck): Promise<Username> {
+    const username: Username = {...check, identifier, label, normalizedLabel: convertToHomographSafeChars(label)}
 
-    if (add.length === 0 && disable.length === 0) {
-      throw new Error('Choose a key to add or disable')
-    }
-    if (add.length > MAX_KEYS_PER_TRANSITION) {
-      throw new Error(`Add at most ${MAX_KEYS_PER_TRANSITION} keys at a time`)
-    }
-    if (disable.length > MAX_KEYS_TO_DISABLE) {
-      throw new Error(`Disable at most ${MAX_KEYS_TO_DISABLE} keys at a time`)
-    }
-    if (new Set(disable).size !== disable.length) {
-      throw new Error('A key is listed twice')
-    }
+    // Paid for by now, so a failed refresh must not report the purchase as not made.
+    const cache = this.dashPayCache.wallet(walletId)
+    if (cache.usernames == null) await this.refreshDashPay(walletId).catch(err => log.warn(`${label}: names not refreshed:`, err))
+    cache.usernames = [
+      ...(cache.usernames ?? []).filter(known => known.normalizedLabel !== username.normalizedLabel),
+      username,
+    ]
 
-    log.info(`${identifier}: adding ${add.map(key => `${key.purpose} ${key.securityLevel}`).join(', ') || 'no keys'}, disabling ${disable.join(', ') || 'none'}`)
-    const {stHash} = await withUnlockedWallet(this.walletDAO, walletId, password, ({wallet, seed}) =>
-      this.platform.request('identityUpdateKeys', wallet.network, {seed, identifier, identityIndex: identity.identityIndex, add, disable}))
-    log.info(`${identifier}: keys updated in ${stHash}`)
-    return stHash
+    log.info(`${label}: bought, ${username.status}`)
+    return username
+  }
+
+  forgetUsername(walletId: string, identifier: string, label: string): void {
+    const normalizedLabel = convertToHomographSafeChars(label)
+    const cache = this.dashPayCache.wallet(walletId)
+    cache.usernames = cache.usernames?.filter(username => username.identifier !== identifier || username.normalizedLabel !== normalizedLabel) ?? null
   }
 
   // Feeds the credits half of the wallet balance, so it skips the DPNS lookup

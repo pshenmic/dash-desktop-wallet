@@ -8,7 +8,6 @@ import {
   TransactionType,
   utils as sdkUtils,
 } from 'dash-core-sdk'
-import {Base58Check} from 'dash-core-sdk/src/base58check.js'
 import {ProRegTX} from 'dash-core-sdk/src/types/ExtraPayload/ProRegTX.js'
 import {ProUpRegTx} from 'dash-core-sdk/src/types/ExtraPayload/ProUpRegTx.js'
 import {ProUpRevTx} from 'dash-core-sdk/src/types/ExtraPayload/ProUpRevTx.js'
@@ -21,7 +20,7 @@ import {bytesToHex} from '@noble/hashes/utils.js'
 import {secp256k1} from '@noble/curves/secp256k1.js'
 import {KeyPairController} from 'dash-platform-sdk/src/keyPair/index.js'
 import {Network} from '../../types/Network'
-import {ADDRESS_DECODED_LENGTH, ADDRESS_PREFIX} from '../../constants/addresses'
+import {classifyAddress} from '../../utils/coreAddress'
 import {
   DUST_THRESHOLD_DUFFS,
   MASTERNODE_TYPE_CODE,
@@ -40,7 +39,6 @@ import {
   BuildTransferParams,
   ProviderPayload,
   ProviderTxSigner,
-  RecipientType,
   TransferInput,
 } from '../../types/CoreTransaction'
 import {MasternodeRegistration, MasternodeServiceUpdate, MasternodeType, ProviderKeyIds, RevocationReason} from '../../types/Masternode'
@@ -49,42 +47,10 @@ import {derivePath256} from '../../utils/dashPayKeys'
 import {serviceAddressParts} from '../../utils/providerTx'
 
 
-export class CoreTransactionService {
+class CoreTransactions {
   // Derivation only — a DashPlatformSDK would build a gRPC pool and fetch the
   // evonode list to do local maths.
-  private keyPair = new KeyPairController()
-
-  classifyAddress(address: string, network: Network): RecipientType {
-    let decoded: Uint8Array
-    try {
-      decoded = Base58Check.decode(address)
-    } catch {
-      throw new Error(`Invalid address: ${address}`)
-    }
-    if (decoded.length !== ADDRESS_DECODED_LENGTH) {
-      throw new Error(`Invalid address: ${address}`)
-    }
-    const prefixes = ADDRESS_PREFIX[network]
-    const version = decoded[0]
-    if (version === prefixes.p2pkh) return 'p2pkh'
-    if (version === prefixes.p2sh) return 'p2sh'
-    throw new Error(`${address} is not a valid ${network} address`)
-  }
-
-  // Change is paid to a P2PKH output by construction, so a P2SH address named
-  // as change would lock the change to a pubkey-hash script no one can spend.
-  requireChangeAddress(address: string, network: Network): void {
-    if (this.classifyAddress(address, network) !== 'p2pkh') {
-      throw new Error('Change address must be a P2PKH address')
-    }
-  }
-
-  // A provider key travels as its hash160, so only P2PKH addresses fit.
-  requireP2pkhAddress(address: string, network: Network, role: 'owner' | 'voting'): void {
-    if (this.classifyAddress(address, network) !== 'p2pkh') {
-      throw new Error(`The ${role} key must be a P2PKH address`)
-    }
-  }
+  private readonly keyPair = new KeyPairController()
 
   // An input carries the script of the output it spends, which is what sighash
   // reads; signing replaces each one with the signature script. So an unsigned
@@ -302,7 +268,7 @@ export class CoreTransactionService {
   }
 
   private payoutScript(address: string, network: Network): Script {
-    return this.classifyAddress(address, network) === 'p2sh' ? this.p2shScript(address) : Output.createP2PKH(0n, address).script
+    return classifyAddress(address, network) === 'p2sh' ? this.p2shScript(address) : Output.createP2PKH(0n, address).script
   }
 
   private addChange(transaction: SDKTransaction, change: bigint, changeAddress: string): void {
@@ -352,3 +318,5 @@ export class CoreTransactionService {
     return script
   }
 }
+
+export const coreTransactions = new CoreTransactions()

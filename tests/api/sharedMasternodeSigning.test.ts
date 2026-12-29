@@ -25,9 +25,10 @@ import {MasternodeDAO} from '../../src/main/src/database/MasternodeDAO'
 import {MasternodeIdentityDAO} from '../../src/main/src/database/MasternodeIdentityDAO'
 import {Preferences} from '../../src/main/src/preferences'
 import {WalletProviderFactory} from '../../src/main/src/providers/WalletProviderFactory'
-import {CoreTransactionService} from '../../src/main/src/services/core/CoreTransactionService'
 import {MasternodeService} from '../../src/main/src/services/core/MasternodeService'
-import {WalletSyncService} from '../../src/main/src/services/core/WalletSyncService'
+import {SignSharedMasternodeRegistrationConsentHandler} from '../../src/main/src/api/masternodes/signSharedMasternodeRegistrationConsent'
+import {SignTransactionHandler} from '../../src/main/src/api/wallet/signTransaction'
+import {MasternodeDiscoveryProcess} from '../../src/main/src/processes/MasternodeDiscoveryProcess'
 import {MasternodeKeyFilter, NetworkMasternode} from '../../src/main/src/types/Masternode'
 import {UTXO} from '../../src/main/src/types/UTXO'
 import {encryptImportedKey} from '../../src/main/src/utils/importedKeyEncryption'
@@ -73,6 +74,8 @@ describe('shared registration participant signing', () => {
   let utxos: UTXO[]
   let network: NetworkMasternode[]
   let masternodes: MasternodeService
+  let consentHandler: SignSharedMasternodeRegistrationConsentHandler
+  let signTransactionHandler: SignTransactionHandler
 
   beforeEach(async () => {
     wired = await harness()
@@ -90,12 +93,13 @@ describe('shared registration participant signing', () => {
       watchMasternodes: async () => [],
     }
     const providers = {forWallet: () => provider} as unknown as WalletProviderFactory
-    const walletSync = {getListedMasternodes: () => null, refreshListedMasternodes: () => undefined} as unknown as WalletSyncService
     masternodes = new MasternodeService(
       wired.walletDAO, wired.masternodeKeyDAO, new MasternodeDAO(wired.knex), new MasternodeIdentityDAO(wired.knex),
       wired.transactionDAO,
-      providers, wired.addressDAO, new CoreTransactionService(), walletSync, Preferences.default(),
+      providers, wired.addressDAO, Preferences.default(),
     )
+    consentHandler = new SignSharedMasternodeRegistrationConsentHandler(masternodes, wired.walletService)
+    signTransactionHandler = new SignTransactionHandler(wired.walletService)
   })
 
   it('consents with an imported owner key and signs only this wallet\'s funding input', async () => {
@@ -140,12 +144,12 @@ describe('shared registration participant signing', () => {
       return expected.inputs[0].scriptSig.hex()
     })
 
-    const consent = await masternodes.signSharedRegistrationConsent(walletId, tx.hex(), PASSWORD)
+    const consent = await consentHandler.handle(null as never, walletId, tx.hex(), PASSWORD)
     expect(consent.signatures).toHaveLength(1)
     expect(consent.signatures[0].shareIndex).toBe(0)
     expect(sharedRegistrationConsentSigner(tx, consent.signatures[0].signature, 'mainnet')).toBe(owner.getAddress())
 
-    const signedHex = await wired.walletService.signTransaction(walletId, tx.hex(), [{inputIndex: 0, address}], PASSWORD)
+    const signedHex = await signTransactionHandler.handle(null as never, walletId, tx.hex(), [{inputIndex: 0, address}], PASSWORD)
     const signedTx = Transaction.fromHex(signedHex)
     expect(signedTx.inputs[0].scriptSig.hex()).toBe(expectedScript)
     expect(sharedRegistrationConsentSigner(signedTx, consent.signatures[0].signature, 'mainnet')).toBe(owner.getAddress())
@@ -163,7 +167,7 @@ describe('shared registration participant signing', () => {
     utxos = [{address: funder.getAddress(), satoshis: 100_000_000_000n, script, txId: FUNDING_TXID, vOut: 0, height: 1, timestamp: null, confirmations: 1, isLocked: false}]
     const tx = sharedRegistration(owner, other)
 
-    const signedHex = await wired.walletService.signTransaction(walletId, tx.hex(), [{inputIndex: 0, address: funder.getAddress()}], PASSWORD)
+    const signedHex = await signTransactionHandler.handle(null as never, walletId, tx.hex(), [{inputIndex: 0, address: funder.getAddress()}], PASSWORD)
 
     const expected = Transaction.fromHex(tx.hex())
     expected.inputs[0].scriptSig = script
@@ -199,13 +203,13 @@ describe('shared registration participant signing', () => {
         {ownerAddress: other.getAddress(), amountDuffs: 40_000_000_000n},
       ]}),
     ]
-    await masternodes.discover(walletId)
+    await new MasternodeDiscoveryProcess(masternodes, wired.walletSyncService).discover(walletId)
 
     const tx = sharedRegistration(deep, other)
     expect((await masternodes.getMasternodes(walletId))?.map(node => [node.proTxHash, node.ownerKeyIndex]))
       .toEqual([['a', 0], ['s', 55]])
     expect(await masternodes.previewSharedRegistration(walletId, tx.hex())).toMatchObject({signableShares: [0]})
-    const consent = await masternodes.signSharedRegistrationConsent(walletId, tx.hex(), PASSWORD)
+    const consent = await consentHandler.handle(null as never, walletId, tx.hex(), PASSWORD)
     expect(consent.signatures).toHaveLength(1)
     expect(sharedRegistrationConsentSigner(tx, consent.signatures[0].signature, 'mainnet')).toBe(deep.getAddress())
   })
@@ -221,7 +225,7 @@ describe('shared registration participant signing', () => {
 
     expect(owner.getAddress()).toBe(address)
     expect(await masternodes.previewSharedRegistration(walletId, tx.hex())).toMatchObject({signableShares: [0]})
-    const consent = await masternodes.signSharedRegistrationConsent(walletId, tx.hex(), PASSWORD)
+    const consent = await consentHandler.handle(null as never, walletId, tx.hex(), PASSWORD)
     expect(consent.signatures).toHaveLength(1)
     expect(sharedRegistrationConsentSigner(tx, consent.signatures[0].signature, 'mainnet')).toBe(address)
   })

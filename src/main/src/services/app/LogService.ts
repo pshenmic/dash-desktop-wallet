@@ -39,7 +39,7 @@ export class LogService {
   }
 
   async readLogFile(name: string): Promise<LogFileContent> {
-    const source = this.resolveFile(name)
+    const source = path.join(this.logsDir, name)
     const stats = await fs.lstat(source)
     if (!stats.isFile() || stats.isSymbolicLink()) throw new Error('Log file is not a regular file')
     const content = await fs.readFile(source, 'utf8')
@@ -47,14 +47,9 @@ export class LogService {
   }
 
   async getFilePath(name: string): Promise<string> {
-    const source = this.resolveFile(name)
+    const source = path.join(this.logsDir, name)
     const stats = await fs.lstat(source)
     if (!stats.isFile() || stats.isSymbolicLink()) throw new Error('Log file is not a regular file')
     return source
-  }
-
-  private resolveFile(name: string): string {
-    if (!LOG_FILE_NAME_PATTERN.test(name)) throw new Error('Invalid log file name')
-    return path.join(this.logsDir, name)
   }
 }

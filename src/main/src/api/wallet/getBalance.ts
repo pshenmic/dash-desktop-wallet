@@ -10,6 +10,9 @@ export class GetBalance {
   }
 
   handle = async (_event: IpcMainInvokeEvent, address: string | string[], network: Network): Promise<bigint> => {
+    if (network !== 'mainnet' && network !== 'testnet') {
+      throw new Error('Invalid network ("mainnet", "testnet")')
+    }
     return this.walletService.getBalance(address, network)
   }
 }

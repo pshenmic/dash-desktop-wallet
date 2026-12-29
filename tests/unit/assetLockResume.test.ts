@@ -11,9 +11,8 @@ import {WalletDAO} from '../../src/main/src/database/WalletDAO'
 import {AssetLockDAO} from '../../src/main/src/database/AssetLockDAO'
 import {AssetLockService} from '../../src/main/src/services/platform/AssetLockService'
 import {PlatformWorkerService} from '../../src/main/src/services/platform/PlatformWorkerService'
-import {AssetLockFundingState} from '../../src/main/src/types/AssetLockFunding'
 import {AssetLockProofParams} from '../../src/main/platform/types/messages'
-import {AssetLockFundingRow, AssetLockFunder} from '../../src/main/src/types/AssetLock'
+import {AssetLockFundingRow} from '../../src/main/src/types/AssetLock'
 import {AssetLockFundingStatus} from '../../src/main/src/enums/AssetLockFundingStatus'
 
 const TXID = 'assetlock-txid'
@@ -39,12 +38,6 @@ const row = (overrides: Partial<AssetLockFundingRow> = {}): AssetLockFundingRow 
   ...overrides,
 })
 
-const state = (): AssetLockFundingState => ({
-  phase: 'waitingChainLock', kind: 'identity', txid: TXID, txHeight: null, chainLockedHeight: null,
-  lockKind: null, stHash: null, toPlatformAddress: null, identityIdentifier: null,
-  amountDuffs: null, error: null,
-})
-
 function wire(): {
   service: AssetLockService
   funder: Record<string, ReturnType<typeof vi.fn>>
@@ -52,7 +45,8 @@ function wire(): {
   request: ReturnType<typeof vi.fn>
 } {
   const funder = {
-    broadcastAssetLock: vi.fn(),
+    broadcastTransaction: vi.fn(),
+    chainlockedHeight: vi.fn(),
     waitForInstantLock: vi.fn(),
     waitForChainLock: vi.fn(),
   }
@@ -62,7 +56,7 @@ function wire(): {
   const service = new AssetLockService(
     {getWalletById: vi.fn().mockResolvedValue({walletId: 'wallet-1', network: 'testnet'})} as unknown as WalletDAO,
     dao as unknown as AssetLockDAO,
-    funder as unknown as AssetLockFunder,
+    funder,
     {request} as unknown as PlatformWorkerService,
   )
   return {service, funder, dao, request}
@@ -79,12 +73,9 @@ describe('resuming a funding', () => {
 
   it('proves by chain lock at the block holding the tx once platform reaches it', async () => {
     const {service, funder, dao} = wire()
-    const job = state()
-
-    const {proof} = await service.reacquire(job, row())
+    const {proof} = await service.reacquire(row())
 
     expect(proof).toEqual({type: 'chainLock', coreChainLockedHeight: TX_HEIGHT})
-    expect(job.chainLockedHeight).toBe(TX_HEIGHT)
     expect(dao.saveProof).toHaveBeenCalledWith('wallet-1', TXID, proof)
     expect(funder.waitForInstantLock).not.toHaveBeenCalled()
     expect(funder.waitForChainLock).not.toHaveBeenCalled()
@@ -93,7 +84,7 @@ describe('resuming a funding', () => {
   it('replaces a stored instant lock, which may be stale by now', async () => {
     const {service} = wire()
 
-    const {proof} = await service.reacquire(state(), row({status: AssetLockFundingStatus.StBroadcast, assetLockProof: INSTANT_PROOF}))
+    const {proof} = await service.reacquire(row({status: AssetLockFundingStatus.StBroadcast, assetLockProof: INSTANT_PROOF}))
 
     expect(proof).toEqual({type: 'chainLock', coreChainLockedHeight: TX_HEIGHT})
   })
@@ -102,22 +93,22 @@ describe('resuming a funding', () => {
     const {service, funder} = wire()
     stub.getTransaction.mockResolvedValue({height: 0, confirmations: 0})
 
-    await expect(service.reacquire(state(), row())).rejects.toThrow(/please wait/)
+    await expect(service.reacquire(row())).rejects.toThrow(/please wait/)
 
-    expect(funder.broadcastAssetLock).not.toHaveBeenCalled()
+    expect(funder.broadcastTransaction).not.toHaveBeenCalled()
   })
 
   it('asks to wait while platform is behind the block holding the tx', async () => {
     const {service, request} = wire()
     request.mockResolvedValue({chain: {coreChainLockedHeight: TX_HEIGHT - 1}})
 
-    await expect(service.reacquire(state(), row())).rejects.toThrow(/please wait/)
+    await expect(service.reacquire(row())).rejects.toThrow(/please wait/)
   })
 
   it('reports the transaction as not found when DAPI cannot see it', async () => {
     const {service} = wire()
     stub.getTransaction.mockRejectedValue(new Error('No such mempool or blockchain transaction'))
 
-    await expect(service.reacquire(state(), row())).rejects.toThrow(/could not be found/)
+    await expect(service.reacquire(row())).rejects.toThrow(/could not be found/)
   })
 })

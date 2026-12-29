@@ -1,10 +1,40 @@
 import {Transaction as SDKTransaction} from 'dash-core-sdk'
 import {AssetLockProofParams} from '../../platform/types/messages'
 import {CoreSpendSource} from './CoinSelection'
+import {PlatformSourceCandidate} from './PlatformTransfer'
 import {AssetLockFundingStatus} from '../enums/AssetLockFundingStatus'
-import {Network} from './Network'
 
 export type AssetLockFundingKind = 'address' | 'shielded' | 'identity' | 'identityTopUp'
+
+// Funding inputs the orchestrator gathers so a destination service prices and
+// selects over them without calling another service.
+export interface FundingContext {
+  feeCredits: bigint
+  candidates: PlatformSourceCandidate[]
+  getUsedAddresses: (addresses: string[]) => Promise<string[]>
+}
+
+export interface FundingRequest {
+  kind: AssetLockFundingKind
+  destination: string
+  amountDuffs: bigint
+  source?: CoreSpendSource
+}
+
+export type AssetLockProgressEvent =
+  | {phase: 'broadcastingL1'; txid: string}
+  | {phase: 'waitingChainLock'}
+  | {phase: 'broadcastingST'; proof: AssetLockProofParams}
+
+export type AssetLockProgress = (event: AssetLockProgressEvent) => void
+
+export interface FundingResult {
+  stHash: string
+  identifier?: string
+  shieldAmountCredits?: bigint
+}
+
+export type FundingTransition = (proof: AssetLockProofParams) => Promise<FundingResult>
 
 export interface AssetLockFundingRow {
   id: number
@@ -32,42 +62,14 @@ export interface BuiltAssetLock {
   inputAddresses: string[]
 }
 
-// What the asset-lock primitive needs from the wallet's L1 side, implemented by
-// CoreLockService.
-export interface AssetLockFunder {
-  // Separate so the funding row can be written between them: a spend nobody
-  // recorded cannot be resumed.
-  buildAssetLock(
-    walletId: string,
-    amountDuffs: bigint,
-    seed: Uint8Array,
-    credit?: {address: string; derivationPath: string},
-    // Which L1 coins fund the lock. The link it writes between them and the L2
-    // destination is permanent, so leaving the choice to the caller matters
-    // more here than on a plain send.
-    source?: CoreSpendSource,
-  ): Promise<BuiltAssetLock>
-  broadcastAssetLock(txHex: string): Promise<void>
-  waitForInstantLock(txid: string, timeoutMs: number): Promise<string | null>
-  waitForChainLock(network: Network, minHeight: number, timeoutMs: number): Promise<number | null>
-  chainlockedHeight(network: Network): number
-  // Which of these have on-chain history. Provider-backed, so it answers in
-  // both connection modes.
-  getUsedAddresses(walletId: string, addresses: string[]): Promise<string[]>
-}
-
 export interface AcquiredAssetLock {
   row: AssetLockFundingRow
   proof: AssetLockProofParams
 }
 
-export interface AcquireParams {
+export interface AcquireParams extends FundingRequest {
   walletId: string
-  kind: AssetLockFundingKind
-  destination: string
-  amountDuffs: bigint
   seed: Uint8Array
   credit?: {address: string; derivationPath: string}
-  source?: CoreSpendSource
   identityIndex?: number | null
 }

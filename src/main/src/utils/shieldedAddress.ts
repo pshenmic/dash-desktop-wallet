@@ -2,9 +2,22 @@ import {KeyPairController} from 'dash-platform-sdk/src/keyPair/index.js'
 import {Network} from '../types/Network'
 import {AddressDeriver} from '../types/AddressWindow'
 import {COIN_TYPE, SHIELDED_ACCOUNT} from '../constants/addresses'
-import {DashPlatformShielded} from 'dash-platform-shielded'
+import {DashPlatformShielded, OrchardAddressWASM} from 'dash-platform-shielded'
 
 const keyPair = new KeyPairController(new DashPlatformShielded())
+
+export function requireShieldedAddress(input: string): string {
+  const destination = input.trim()
+  if (destination.length === 0) {
+    throw new Error('Shielded recipient address is required')
+  }
+  try {
+    OrchardAddressWASM.fromBech32m(destination)
+  } catch {
+    throw new Error('Invalid shielded recipient address')
+  }
+  return destination
+}
 
 // ZIP-32 diversified addresses of one Orchard account. Unlike DIP-17 and BIP-44
 // there is no watch-only key to derive from, so this needs the seed and can only

@@ -5,6 +5,7 @@ import {HD_VERSIONS} from '../../src/main/src/constants/addresses'
 import {WalletDAO} from '../../src/main/src/database/WalletDAO'
 import {MasternodeService} from '../../src/main/src/services/core/MasternodeService'
 import {ContestedResourceService} from '../../src/main/src/services/platform/ContestedResourceService'
+import {VoteContestedResourceHandler} from '../../src/main/src/api/governance/voteContestedResource'
 import {PlatformWorkerService} from '../../src/main/src/services/platform/PlatformWorkerService'
 import {ImportedMasternodeKey, Masternode} from '../../src/main/src/types/Masternode'
 import {encryptImportedKey} from '../../src/main/src/utils/importedKeyEncryption'
@@ -34,6 +35,7 @@ type SentVote = {
 
 describe('reading contested resources', () => {
   let service: ContestedResourceService
+  let handler: VoteContestedResourceHandler
   let wired: Harness
   let walletDAO: WalletDAO
   let request: ReturnType<typeof vi.fn>
@@ -55,10 +57,13 @@ describe('reading contested resources', () => {
     const masternodes = {
       getMasternodes: async () => [node as Masternode],
       getImportedKeys: async () => imported,
-      getImportedKeySecret: async (_walletId: string, _role: string, address: string) => secrets.get(address) ?? null,
       getOwnedAddressPaths: async () => ownedPaths,
     } as unknown as MasternodeService
-    service = new ContestedResourceService(walletDAO, masternodes, {request} as unknown as PlatformWorkerService)
+    const platform = {request} as unknown as PlatformWorkerService
+    service = new ContestedResourceService(walletDAO, platform, {
+      getImportedKeySecret: async (_walletId, _role, address) => secrets.get(address) ?? null,
+    })
+    handler = new VoteContestedResourceHandler(service, masternodes, wired.walletService, platform)
   })
 
   it('asks Platform for the polls still open on the wallet network', async () => {
@@ -82,7 +87,7 @@ describe('reading contested resources', () => {
     })
 
     const choice = {kind: 'towardsIdentity' as const, identifier: 'contender'}
-    expect(await service.vote(walletId, PRO_TX_HASH, RESOURCE, choice, PASSWORD)).toEqual({stHash: 'st-hash'})
+    expect(await handler.handle(null as never, walletId, PRO_TX_HASH, RESOURCE, choice, PASSWORD)).toEqual({stHash: 'st-hash'})
     expect(sent).toMatchObject({proTxHash: PRO_TX_HASH, ...RESOURCE, choice})
     expect(Buffer.from(sent!.votingKey)).toEqual(Buffer.from(key.bytes()))
   })
@@ -91,7 +96,7 @@ describe('reading contested resources', () => {
     node.status = 'POSE_BANNED'
     node.votingKeyIndex = 0
 
-    await expect(service.vote(walletId, PRO_TX_HASH, RESOURCE, {kind: 'lock'}, PASSWORD)).rejects.toThrow('PoSe-banned')
+    await expect(handler.handle(null as never, walletId, PRO_TX_HASH, RESOURCE, {kind: 'lock'}, PASSWORD)).rejects.toThrow('PoSe-banned')
   })
 
   it('derives a wallet voting key at its key index', async () => {
@@ -102,7 +107,7 @@ describe('reading contested resources', () => {
       return {stHash: 'st-hash'}
     })
 
-    await service.vote(walletId, PRO_TX_HASH, RESOURCE, {kind: 'lock'}, PASSWORD)
+    await handler.handle(null as never, walletId, PRO_TX_HASH, RESOURCE, {kind: 'lock'}, PASSWORD)
 
     const seed = await withUnlockedWallet(walletDAO, walletId, PASSWORD, async ({seed}) => seed.slice())
     const account = HDKey.fromMasterSeed(seed, HD_VERSIONS.testnet).derive(masternodeAccountPath('testnet', 'voting'))
@@ -121,7 +126,7 @@ describe('reading contested resources', () => {
       return {stHash: 'st-hash'}
     })
 
-    await service.vote(walletId, PRO_TX_HASH, RESOURCE, {kind: 'lock'}, PASSWORD)
+    await handler.handle(null as never, walletId, PRO_TX_HASH, RESOURCE, {kind: 'lock'}, PASSWORD)
 
     const seed = await withUnlockedWallet(walletDAO, walletId, PASSWORD, async ({seed}) => seed.slice())
     const derived = derivePath256(HDKey.fromMasterSeed(seed, HD_VERSIONS.testnet), receive.derivationPath).privateKey!

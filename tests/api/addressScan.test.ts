@@ -1,5 +1,5 @@
 import {describe, it, expect, beforeEach, vi} from 'vitest'
-import {CoreDiscoveryService} from '../../src/main/src/services/core/CoreDiscoveryService'
+import {CoreDiscoveryProcess} from '../../src/main/src/processes/CoreDiscoveryProcess'
 import {WalletProviderFactory} from '../../src/main/src/providers/WalletProviderFactory'
 import {Knex} from 'knex'
 import {WalletDAO} from '../../src/main/src/database/WalletDAO'
@@ -41,7 +41,7 @@ const providerStub = (scan: AddressUsage[] | null): WalletProvider => ({
 })
 
 describe('address discovery from an xpub scan', () => {
-  let discovery: CoreDiscoveryService
+  let discovery: CoreDiscoveryProcess
   let providers: WalletProviderFactory
   let walletDAO: WalletDAO
   let addressDAO: AddressDAO
@@ -51,7 +51,7 @@ describe('address discovery from an xpub scan', () => {
 
   beforeEach(async () => {
     const wired = await harness()
-    discovery = wired.coreDiscoveryService
+    discovery = wired.coreDiscovery
     providers = wired.providers
     walletDAO = wired.walletDAO
     addressDAO = wired.addressDAO
