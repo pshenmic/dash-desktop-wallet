@@ -50,6 +50,12 @@ async function answer(kind: string, _network: string, payload: {identifier: stri
         .map(identifier => ({identifier, label}))),
     }
     case 'usernameRegister': return network.status(payload.label)
+    case 'usernameDelete':
+    case 'usernameTombstone':
+    case 'usernameSetPrice':
+    case 'usernameDelist': return undefined
+    case 'usernameTransfer': return network.status(payload.label)
+    case 'usernameBuy': return network.status(payload.label)
     case 'dashPayContactRequestSend': return {stHash: 'hash'}
     case 'dashPayContactKey': return {xpub: network.contactKey}
     default: throw new Error(`unexpected request ${kind}`)
@@ -187,6 +193,111 @@ describe('listing identities', () => {
 
     network.status = () => ({...UNCHECKED, status: 'voting'})
     expect(await identities.registerUsername(walletId, IDENTIFIER, 'owl', PASSWORD)).toMatchObject({status: 'voting'})
+  })
+
+  it('lists names for sale from the network, cheapest first on the worker side', async () => {
+    const listings = [{
+      identifier: ALICE,
+      documentId: 'doc-1',
+      name: 'alice.dash',
+      label: 'alice',
+      normalizedLabel: 'a11ce',
+      price: 100_000_000_000n,
+    }]
+    request.mockResolvedValueOnce({listings})
+
+    expect(await identities.getUsernamesForSale(walletId)).toEqual(listings)
+    expect(request).toHaveBeenCalledWith('usernameListings', 'testnet', {})
+  })
+
+  it('sets a price and delists a name, unlocking with the password', async () => {
+    await identities.setUsernamePrice(walletId, IDENTIFIER, 'owl', 123_000_000_000n, PASSWORD)
+
+    expect(request).toHaveBeenCalledWith('usernameSetPrice', 'testnet', {
+      seed: expect.any(Uint8Array), identifier: IDENTIFIER, identityIndex: 0, label: 'owl', price: 123_000_000_000n,
+    })
+
+    await identities.delistUsername(walletId, IDENTIFIER, 'owl', PASSWORD)
+
+    expect(request).toHaveBeenCalledWith('usernameDelist', 'testnet', {
+      seed: expect.any(Uint8Array), identifier: IDENTIFIER, identityIndex: 0, label: 'owl',
+    })
+    await expect(identities.setUsernamePrice(walletId, IDENTIFIER, 'owl', 1n, 'wrong')).rejects.toThrow('Invalid wallet password')
+    await expect(identities.delistUsername(walletId, 'someone-else', 'owl', PASSWORD)).rejects.toThrow('Identity not found')
+  })
+
+  it('transfers a name, unlocking with the password, and moves the cache entry to a local recipient', async () => {
+    await identityDAO.insertIdentities([{
+      walletId, identityIndex: 1, derivationPath: "m/9'/1'/5'/0'/0'/1'", identifier: ALICE,
+    }])
+    network.names.set(IDENTIFIER, ['owl.dash', 'frog.dash'])
+    network.status = () => ({...UNCHECKED, status: 'registered', documentId: 'doc'})
+    await identities.getUsernames(walletId)
+    request.mockClear()
+
+    await identities.transferUsername(walletId, IDENTIFIER, 'owl', ALICE, PASSWORD)
+
+    expect(request).toHaveBeenCalledWith('usernameTransfer', 'testnet', {
+      seed: expect.any(Uint8Array), identifier: IDENTIFIER, identityIndex: 0, label: 'owl', recipient: ALICE,
+    })
+    expect((await identities.getUsernames(walletId)).map(username => `${username.identifier}:${username.label}`))
+      .toEqual([`${IDENTIFIER}:frog`, `${ALICE}:owl`])
+  })
+
+  it('buys a name, returns it and puts it in the wallet name cache', async () => {
+    network.names.set(IDENTIFIER, ['frog.dash'])
+    network.status = () => ({...UNCHECKED, status: 'registered', documentId: 'doc'})
+    await identities.getUsernames(walletId)
+    request.mockClear()
+
+    const bought = await identities.buyUsername(walletId, IDENTIFIER, 'owl', PASSWORD)
+
+    expect(request).toHaveBeenCalledWith('usernameBuy', 'testnet', {
+      seed: expect.any(Uint8Array), identifier: IDENTIFIER, identityIndex: 0, label: 'owl',
+    })
+    expect(bought).toMatchObject({identifier: IDENTIFIER, label: 'owl', normalizedLabel: '0w1', status: 'registered'})
+    expect((await identities.getUsernames(walletId)).map(username => username.label)).toEqual(['frog', 'owl'])
+  })
+
+  it('deletes a name, unlocking with the password, and drops only that name from the cache', async () => {
+    network.names.set(IDENTIFIER, ['owl.dash', 'frog.dash'])
+    network.status = () => ({...UNCHECKED, status: 'registered', documentId: 'doc'})
+    await identities.getUsernames(walletId)
+    request.mockClear()
+
+    await identities.deleteUsername(walletId, IDENTIFIER, 'owl', PASSWORD)
+
+    expect(request).toHaveBeenCalledWith('usernameDelete', 'testnet', {
+      seed: expect.any(Uint8Array), identifier: IDENTIFIER, identityIndex: 0, label: 'owl',
+    })
+    expect((await identities.getUsernames(walletId)).map(username => username.label)).toEqual(['frog'])
+  })
+
+  it('tombstones a name, unlocking with the password, and drops it from the cache', async () => {
+    network.names.set(IDENTIFIER, ['owl.dash'])
+    network.status = () => ({...UNCHECKED, status: 'registered', documentId: 'doc'})
+    await identities.getUsernames(walletId)
+    request.mockClear()
+
+    await identities.tombstoneUsername(walletId, IDENTIFIER, 'owl', PASSWORD)
+
+    expect(request).toHaveBeenCalledWith('usernameTombstone', 'testnet', {
+      seed: expect.any(Uint8Array), identifier: IDENTIFIER, identityIndex: 0, label: 'owl',
+    })
+    expect(await identities.getUsernames(walletId)).toEqual([])
+  })
+
+  it('keeps the name listed when a give-up is rejected before or during broadcast', async () => {
+    network.names.set(IDENTIFIER, ['owl.dash'])
+    network.status = () => ({...UNCHECKED, status: 'registered', documentId: 'doc'})
+    await identities.getUsernames(walletId)
+
+    await expect(identities.deleteUsername(walletId, IDENTIFIER, 'owl', 'wrong')).rejects.toThrow('Invalid wallet password')
+    await expect(identities.tombstoneUsername(walletId, 'someone-else', 'owl', PASSWORD)).rejects.toThrow('Identity not found')
+    request.mockImplementationOnce(async () => { throw new Error('DAPI down') })
+    await expect(identities.deleteUsername(walletId, IDENTIFIER, 'owl', PASSWORD)).rejects.toThrow('DAPI down')
+
+    expect((await identities.getUsernames(walletId)).map(username => username.label)).toEqual(['owl'])
   })
 
   it('keeps what was known of a name whose check fails', async () => {

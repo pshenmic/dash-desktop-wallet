@@ -74,6 +74,12 @@ const OPERATION_INFO: Record<TransferOperation, OperationInfo> = {
   [TransferOperation.ShieldedWithdrawal]: {title: 'Withdraw to Core', submitLabel: 'Withdraw', minCredits: 500_000n, spendKind: ShieldedSpendKind.Withdrawal},
   [TransferOperation.IdentityCreateFromShielded]: {title: 'Create identity from pool', submitLabel: 'Create', minCredits: 10_000_000_000n, spendKind: ShieldedSpendKind.IdentityCreate},
   [TransferOperation.UsernameRegister]: {title: 'Register username', submitLabel: 'Register', minCredits: null, spendKind: null},
+  [TransferOperation.UsernameDelete]: {title: 'Delete username', submitLabel: 'Delete', minCredits: null, spendKind: null},
+  [TransferOperation.UsernameTombstone]: {title: 'Tombstone username', submitLabel: 'Tombstone', minCredits: null, spendKind: null},
+  [TransferOperation.UsernameSetPrice]: {title: 'List username for sale', submitLabel: 'List', minCredits: null, spendKind: null},
+  [TransferOperation.UsernameDelist]: {title: 'Remove username from sale', submitLabel: 'Remove', minCredits: null, spendKind: null},
+  [TransferOperation.UsernameTransfer]: {title: 'Transfer username', submitLabel: 'Transfer', minCredits: null, spendKind: null},
+  [TransferOperation.UsernameBuy]: {title: 'Buy username', submitLabel: 'Buy', minCredits: null, spendKind: null},
   [TransferOperation.DashPayContactRequest]: {title: 'Send contact request', submitLabel: 'Send', minCredits: null, spendKind: null},
   [TransferOperation.IdentityUpdateKeys]: {title: 'Update identity keys', submitLabel: 'Update', minCredits: null, spendKind: null},
 }
