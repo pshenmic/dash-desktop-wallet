@@ -23,7 +23,7 @@ import { shieldedBalancesByAddress } from '@renderer/utils/shieldedBalances'
 import { creditsToDuffs } from '@renderer/utils/balance'
 import { ShieldedSyncPhase } from '@renderer/enums/ShieldedSyncPhase'
 import { CHIP_ACTION, SURFACE_SECTION } from '@renderer/constants/surfaces'
-import { SEARCH_CLEAR_LABEL, TOOLBAR_SEARCH_CLASS } from '@renderer/constants/listToolbar'
+import { SEARCH_CLEAR_LABEL } from '@renderer/constants/listToolbar'
 import {
   addressesPage,
   ADDRESSES_SEARCH_COPY,
@@ -107,7 +107,7 @@ export default function ShieldedAddressTab({ walletId, query, onQueryChange }: S
   }
 
   if (checking && addresses === null) {
-    return <ListSkeleton rows={3} rowClassName="h-[2.5rem] rounded-[.875rem]" />
+    return <ListSkeleton rows={3} rowClassName="h-[3.875rem] rounded-xl" className="flex flex-col gap-2" />
   }
 
   if (addresses === null) {
@@ -154,10 +154,10 @@ export default function ShieldedAddressTab({ walletId, query, onQueryChange }: S
           onChange={onQueryChange}
           placeholder={ADDRESSES_SEARCH_COPY.placeholder}
           ariaLabel={ADDRESSES_SEARCH_COPY.label}
-          className={TOOLBAR_SEARCH_CLASS}
+          className={'w-full min-w-0 max-w-[21.25rem]'}
         />
       )}
-      <div className={"flex flex-col gap-[.625rem] w-full"}>
+      <div className={"flex flex-col gap-2 w-full"}>
         <ShieldedNotesAlert walletId={walletId} onSync={() => setSyncOpen(true)} syncing={syncRunning} />
         {addresses.length === 0 && <NoResults noResults={"No shielded addresses found"} />}
         {addresses.length > 0 && visibleAddresses.length === 0 && (

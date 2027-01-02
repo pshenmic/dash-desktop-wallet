@@ -7,7 +7,11 @@ import type {
 import { VOTE_CONTEST_COPY } from '@renderer/constants/dao'
 import { DPNS_PARENT_DOMAIN } from '@renderer/constants/dpns'
 import { VOTE_PROPOSAL_COPY } from '@renderer/constants/governanceProposals'
-import { POSE_BANNED_MASTERNODE_STATUS, REGISTERING_MASTERNODE_STATUS } from '@renderer/constants/masternodes'
+import {
+  DISSOLVING_MASTERNODE_STATUS,
+  POSE_BANNED_MASTERNODE_STATUS,
+  REGISTERING_MASTERNODE_STATUS,
+} from '@renderer/constants/masternodes'
 import { UsernameStatus, UsernameVoteOutcome } from '@renderer/enums/DashPay'
 import type { MergedNameContest, PlatformVotingEligibility } from '@renderer/types/Dao'
 import type { NameContest } from '@renderer/types/NameContests'
@@ -111,6 +115,8 @@ export function classifyPlatformVotingMasternodes(
   for (const node of nodes) {
     if (node.status === REGISTERING_MASTERNODE_STATUS) {
       ineligible.push({ node, reason: VOTE_PROPOSAL_COPY.pendingRegistrationReason })
+    } else if (node.status === DISSOLVING_MASTERNODE_STATUS) {
+      ineligible.push({ node, reason: VOTE_PROPOSAL_COPY.pendingDissolutionReason })
     } else if (!hasSignableVotingKey(node, walletAddresses)) {
       ineligible.push({
         node,

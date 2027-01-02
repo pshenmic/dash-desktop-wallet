@@ -9,6 +9,7 @@ export function InfoTooltip({
   side = 'right',
   className = '',
   tooltipClassName = '',
+  icon,
 }: InfoTooltipProps): React.JSX.Element {
   const [anchorRect, setAnchorRect] = useState<DOMRect | null>(null)
   const [position, setPosition] = useState<{left: number; top: number} | null>(null)
@@ -93,7 +94,7 @@ export function InfoTooltip({
           ${className}
         `}
       >
-        <InfoCircleIcon size={18} color="currentColor" />
+        {icon ?? <InfoCircleIcon size={18} color="currentColor" />}
       </button>
 
       {anchorRect && createPortal(

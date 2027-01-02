@@ -1,9 +1,23 @@
 import type { Network, UsernameDto } from '@renderer/api/types'
-import { CONTEST_ROW_COPY, ENDING_SOON_MS, PERCENT_SCALE } from '@renderer/constants/nameContests'
+import {
+  CONTEST_LIST_SEPARATOR,
+  CONTEST_ROW_COPY,
+  CONTEST_VOTE_FORMS,
+  ENDING_SOON_MS,
+  PERCENT_SCALE,
+} from '@renderer/constants/nameContests'
 import { UsernameStatus, UsernameVoteOutcome } from '@renderer/enums/DashPay'
 import { ContestSegment, ContestSort, ContestStatus } from '@renderer/enums/Masternodes'
-import type { ContestDisplayStatus, ContestFilter, ContestLeader, NameContest } from '@renderer/types/NameContests'
+import type {
+  ContestDisplayStatus,
+  ContestFilter,
+  ContestLeader,
+  ContestRowSecondary,
+  NameContest,
+} from '@renderer/types/NameContests'
+import { countLabel } from './countLabel'
 import { matchesDpnsLabel, stripDpnsInput } from './dpnsLabel'
+import { formatTimeLeft } from './timeLeft'
 
 export function walletNameContests(usernames: UsernameDto[]): NameContest[] {
   const contests = new Map<string, NameContest>()
@@ -68,6 +82,29 @@ export function contestLeader(contest: NameContest): ContestLeader {
     votes: first.votes,
     share: voteShare(first.votes, totalContestVotes(contest)),
   }
+}
+
+export function contestRowSecondary(contest: NameContest, leader: ContestLeader): ContestRowSecondary {
+  if (contest.voteWinner != null && contest.voteWinner !== '') {
+    return { text: contest.voteWinner, copyable: true }
+  }
+  if (leader.label != null) {
+    const isContender = contest.contenders.some(contender => contender.identifier === leader.label)
+    return { text: leader.label, copyable: isContender }
+  }
+  if (contest.contenders.length > 0) {
+    return { text: contest.contenders[0].identifier, copyable: true }
+  }
+  return { text: CONTEST_ROW_COPY.none, copyable: false }
+}
+
+export function contestRowMetaLabel(contest: NameContest, now: number): string {
+  const votesPart = countLabel(totalContestVotes(contest), CONTEST_VOTE_FORMS)
+  const { status, waitingForOutcome } = contestStatus(contest, now)
+  if (status === ContestStatus.Open && !waitingForOutcome && contest.voteEndsAt != null) {
+    return `${votesPart}${CONTEST_LIST_SEPARATOR}${CONTEST_ROW_COPY.endsIn} ${formatTimeLeft(contest.voteEndsAt, now)}`
+  }
+  return votesPart
 }
 
 export function sortContests<T extends NameContest>(contests: T[], sort: ContestSort, segment: ContestSegment): T[] {

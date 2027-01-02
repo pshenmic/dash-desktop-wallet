@@ -2,7 +2,11 @@ import { Fragment, useState } from "react";
 import { Button, Text, CheckIcon } from "@renderer/components/dash-ui-kit-extended";
 import { ProgressStepBar } from "@renderer/components/dash-ui-kit-extended/progressStepBar";
 import Spinner from "@renderer/components/ui/Spinner";
-import { TRANSFER_WIZARD_CTA_CLASS, TRANSFER_WIZARD_LABELS } from "@renderer/constants/transferWizard";
+import {
+  TRANSFER_WIZARD_CTA_CLASS,
+  TRANSFER_WIZARD_LABELS,
+  TRANSFER_WIZARD_PANEL_CLASSES,
+} from "@renderer/constants/transferWizard";
 import type { TransferWizardProps } from "@renderer/types/TransferWizard";
 
 export default function TransferWizard({
@@ -15,6 +19,7 @@ export default function TransferWizard({
   allowStepClick = false,
   footerNotice,
   fullWidth = false,
+  variant = 'default',
   onStepChange,
 }: TransferWizardProps): React.JSX.Element {
   const [internalStep, setInternalStep] = useState(0)
@@ -26,6 +31,99 @@ export default function TransferWizard({
   const goTo = (index: number): void => {
     if (currentStep === undefined) setInternalStep(index)
     onStepChange?.(index)
+  }
+
+  if (variant === 'panel') {
+    return (
+      <div className={"flex-1 min-h-0 flex justify-center"}>
+        <div className={`w-full ${fullWidth ? '' : 'max-w-170'} min-w-0 ${TRANSFER_WIZARD_PANEL_CLASSES.shell}`}>
+          <ol className={TRANSFER_WIZARD_PANEL_CLASSES.stepper}>
+            {steps.map((s, i) => {
+              const reached = i <= current
+              const done = i < current
+              const active = i === current
+              const clickable = allowStepClick && done && !submitBusy
+              const stepBody = (
+                <>
+                  <span className={reached ? TRANSFER_WIZARD_PANEL_CLASSES.stepCircleActive : TRANSFER_WIZARD_PANEL_CLASSES.stepCircleUpcoming}>
+                    {i + 1}
+                  </span>
+                  <span className={reached ? TRANSFER_WIZARD_PANEL_CLASSES.stepLabelActive : TRANSFER_WIZARD_PANEL_CLASSES.stepLabelUpcoming}>
+                    {s.label}
+                  </span>
+                </>
+              )
+              return (
+                <Fragment key={s.label}>
+                  <li className={"flex shrink-0 items-center gap-2"} aria-current={active ? 'step' : undefined}>
+                    {clickable ? (
+                      <button
+                        type={"button"}
+                        onClick={() => goTo(i)}
+                        className={"flex items-center gap-2 cursor-pointer hover:opacity-80 transition-opacity"}
+                      >
+                        {stepBody}
+                      </button>
+                    ) : stepBody}
+                  </li>
+                  {i < steps.length - 1 && (
+                    <li aria-hidden={"true"} className={TRANSFER_WIZARD_PANEL_CLASSES.stepLine} />
+                  )}
+                </Fragment>
+              )
+            })}
+          </ol>
+
+          <div className={"flex flex-1 flex-col gap-5"} key={current}>
+            {step.content}
+          </div>
+
+          <div className={"flex flex-col gap-2 w-full"}>
+            {footerNotice}
+            <div className={"flex gap-2 w-full"}>
+              {current > 0 && (
+                <button
+                  type={"button"}
+                  disabled={submitBusy}
+                  onClick={() => goTo(current - 1)}
+                  className={TRANSFER_WIZARD_PANEL_CLASSES.ctaBack}
+                >
+                  {TRANSFER_WIZARD_LABELS.back}
+                </button>
+              )}
+              {isLast ? (
+                <button
+                  type={"button"}
+                  onClick={onSubmit}
+                  disabled={submitDisabled || submitBusy}
+                  className={TRANSFER_WIZARD_PANEL_CLASSES.ctaPrimary}
+                >
+                  {submitBusy && <Spinner size={16} className={"text-current"} />}
+                  {submitLabel}
+                </button>
+              ) : (
+                <button
+                  type={"button"}
+                  onClick={() => goTo(current + 1)}
+                  disabled={step.canAdvance === false}
+                  className={current === 0 ? TRANSFER_WIZARD_PANEL_CLASSES.ctaSoft : TRANSFER_WIZARD_PANEL_CLASSES.ctaPrimary}
+                >
+                  {TRANSFER_WIZARD_LABELS.continue}
+                </button>
+              )}
+            </div>
+            <div className={TRANSFER_WIZARD_PANEL_CLASSES.progressTrack} aria-hidden={"true"}>
+              {steps.map((s, index) => (
+                <div
+                  key={s.label}
+                  className={index <= current ? TRANSFER_WIZARD_PANEL_CLASSES.progressActive : TRANSFER_WIZARD_PANEL_CLASSES.progressInactive}
+                />
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    )
   }
 
   return (

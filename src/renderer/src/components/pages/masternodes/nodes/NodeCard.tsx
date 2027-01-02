@@ -1,55 +1,52 @@
-import {
-  HighlightedIdentifier,
-  Text,
-  Tooltip,
-} from '@renderer/components/dash-ui-kit-extended'
-import {
-  ChevronIcon,
-  CopyIcon2,
-  ExternalLinkIcon,
-} from '@renderer/components/dash-ui-kit-extended/icons'
+import { DeleteIcon, HighlightedIdentifier } from '@renderer/components/dash-ui-kit-extended'
+import { CopyIcon2, ExternalLinkIcon } from '@renderer/components/dash-ui-kit-extended/icons'
 import ContextMenu from '@renderer/components/ui/ContextMenu'
 import CopyButton from '@renderer/components/ui/CopyButton'
-import CustomBadge from '@renderer/components/ui/CustomBadge'
-import ShareBar from '@renderer/components/ui/ShareBar'
-import StatusPill from '@renderer/components/ui/StatusPill'
+import CountryFlag from '@renderer/components/ui/CountryFlag'
+import { normalizeCountryCode } from '@renderer/utils/countryFlag'
 import {
+  MASTERNODE_LIST_COPY,
+  MASTERNODE_META_SEPARATOR,
   NODE_CARD_COPY,
-  NODE_DETAIL_COPY,
+  NODE_PAYOUT_COPY,
+  NODE_POSE_PENALTY_PILL_CLASS,
   NODE_ROW_COPY,
-  NODE_SHARES_COPY,
-  NODE_SHARES_FORMS,
 } from '@renderer/constants/masternodeNodes'
-import type { NodeCardProps } from '@renderer/types/MasternodeNodes'
+import { ENABLED_MASTERNODE_STATUS } from '@renderer/constants/masternodes'
+import type { MasternodesNodeCardProps } from '@renderer/types/MasternodeStats'
 import {
-  calculateShareSummary,
-  formatOwnedShareStake,
-  formatServiceAddress,
   isSharedNode,
-  masternodeChainBadge,
   masternodeStatus,
-  nodeCardTitle,
-  nodeCollateralDisplay,
-  nodeLastPaidAgo,
-  nodeLastPaidDisplay,
-  nodeRolePills,
-  nodeVotingWeightDisplay,
-  roleDotToneClass,
-  rolePillToneClass,
-  sharedOwnershipBadgeText,
+  masternodeStatusPillClass,
+  masternodeType,
+  nodeCustomLabel,
+  nodeLastPayoutLabel,
+  nodePosePenaltyLabel,
+  nodeStakeDisplay,
+  splitServiceDisplay,
 } from '@renderer/utils/masternodeNodes'
+import { removeImportedKeysMenuLabel } from '@renderer/utils/masternodeStatsView'
 import MasternodeTypeIcon from './MasternodeTypeIcon'
 
-export default function NodeCard({ node, labelsByAddress, walletAddresses, now, onOpen }: NodeCardProps): React.JSX.Element {
+export default function NodeCard({
+  node,
+  labelsByAddress,
+  walletAddresses,
+  now,
+  onOpen,
+  onRemoveImportedKeys,
+}: MasternodesNodeCardProps): React.JSX.Element {
   const status = masternodeStatus(node.status)
-  const chainBadge = masternodeChainBadge(node.type)
+  const typeBadge = masternodeType(node.type)
+  const isEnabled = node.status === ENABLED_MASTERNODE_STATUS
   const shared = isSharedNode(node)
-  const title = nodeCardTitle(node, labelsByAddress, walletAddresses)
-  const serviceLabel = formatServiceAddress(node.serviceAddress)
-  const hasAssignedService = serviceLabel !== NODE_DETAIL_COPY.unassignedService
-  const summary = shared ? calculateShareSummary(node.shares, walletAddresses) : null
-  const lastPaidAgo = nodeLastPaidAgo(node, now)
-  const rolePills = nodeRolePills(node, walletAddresses)
+  const service = splitServiceDisplay(node.serviceAddress)
+  const customLabel = nodeCustomLabel(node, labelsByAddress, walletAddresses)
+  const subtitle = customLabel != null ? `${customLabel}${MASTERNODE_META_SEPARATOR}${typeBadge.text}` : typeBadge.text
+  const stake = nodeStakeDisplay(node, walletAddresses)
+  const fillPercent = Math.min(100, Math.max(0, stake.ratio * 100))
+  const lastPayout = nodeLastPayoutLabel(node, now)
+  const posePenalty = nodePosePenaltyLabel(node.posePenaltyScore)
 
   return (
     <ContextMenu
@@ -67,186 +64,108 @@ export default function NodeCard({ node, labelsByAddress, walletAddresses, now, 
           icon: <CopyIcon2 size={10} color={'currentColor'} />,
           onSelect: () => { void navigator.clipboard.writeText(node.proTxHash) },
         },
+        ...(onRemoveImportedKeys != null && node.importedRoles.length > 0 ? [{
+          id: 'remove-imported-keys',
+          label: removeImportedKeysMenuLabel(node.importedRoles.length),
+          icon: <DeleteIcon size={10} color={'currentColor'} />,
+          tone: 'danger' as const,
+          onSelect: () => onRemoveImportedKeys(node.proTxHash),
+        }] : []),
       ]}
     >
-      <div className={'relative flex flex-col justify-between gap-3 rounded-[.9375rem] border border-dash-primary-dark-blue/10 dark:border-white/10 dash-block-5 hover:border-dash-brand/50 dark:hover:border-dash-mint/50 hover:dash-block-accent-5 transition-colors p-4'}>
+      <div className={'relative flex cursor-pointer flex-col justify-between gap-4 rounded-[1.25rem] bg-dash-primary-dark-blue/4 px-[0.9375rem] py-3 text-left transition-colors hover:bg-dash-primary-dark-blue/8 dark:bg-white/6 dark:hover:bg-white/10'}>
         <button
           type={'button'}
           onClick={() => onOpen(node.proTxHash)}
           aria-label={`${NODE_ROW_COPY.open} ${node.proTxHash}`}
-          className={'absolute inset-0 cursor-pointer rounded-[.9375rem] outline-none focus-visible:ring-2 focus-visible:ring-dash-brand/60 dark:focus-visible:ring-dash-mint/60'}
+          className={'absolute inset-0 cursor-pointer rounded-[1.25rem] outline-none focus-visible:ring-2 focus-visible:ring-dash-brand/60 dark:focus-visible:ring-dash-mint/60'}
         />
 
-        <div className={'pointer-events-none flex items-start justify-between gap-3'}>
-          <div className={'flex min-w-0 flex-1 items-start gap-3'}>
+        <div className={'pointer-events-none flex items-start justify-between gap-2'}>
+          <div className={'flex min-w-0 flex-1 items-center gap-2.5'}>
             <MasternodeTypeIcon type={node.type} size={'md'} />
             <div className={'flex min-w-0 flex-1 flex-col gap-1'}>
-              <Text reset size={14} weight={'extrabold'} color={'brand'} className={'truncate'}>
-                {title}
-              </Text>
-              <div className={'flex min-w-0 flex-wrap items-center gap-1.5'}>
-                <Tooltip label={chainBadge.label}>
-                  <span
-                    className={'pointer-events-auto relative z-10 inline-flex shrink-0 cursor-pointer'}
-                    title={''}
-                    onClick={() => onOpen(node.proTxHash)}
-                  >
-                    <CustomBadge text={chainBadge.text} size={'s'} className={`w-11 shrink-0 ${chainBadge.className}`} />
-                  </span>
-                </Tooltip>
-                {shared && (
-                  <CustomBadge variant={'accent'} size={'xs'} text={sharedOwnershipBadgeText(summary)} className={'shrink-0'} />
+              <div className={'flex flex-wrap items-baseline text-sm leading-[1.25] tabular-nums dash-text-default'}>
+                {service.assigned ? (
+                  <>
+                    <span className={'inline-flex items-center gap-1.5 whitespace-nowrap'}>
+                      {normalizeCountryCode(node.countryCode) !== null && (
+                        <span className={'pointer-events-auto relative z-10 inline-flex shrink-0'}>
+                          <CountryFlag code={node.countryCode} size={'sm'} />
+                        </span>
+                      )}
+                      <span className={'font-extrabold'}>{service.host}</span>
+                    </span>
+                    {service.port != null && <span className={'font-normal whitespace-nowrap'}>{service.port}</span>}
+                  </>
+                ) : (
+                  <span className={'font-extrabold text-dash-primary-dark-blue/48 dark:text-white/48'}>{service.host}</span>
                 )}
               </div>
+              <span className={'truncate text-xs font-medium leading-[1.2] text-dash-primary-dark-blue/48 dark:text-white/48'}>
+                {subtitle}
+              </span>
             </div>
           </div>
 
           <div className={'flex shrink-0 flex-col items-end gap-1'}>
-            <StatusPill tone={status.tone}>{status.label}</StatusPill>
-            {node.posePenaltyScore != null && node.posePenaltyScore > 0 && (
-              <CustomBadge
-                variant={'warning'}
-                size={'xs'}
-                text={`${NODE_CARD_COPY.posePenaltyPrefix} ${node.posePenaltyScore}`}
-                className={'shrink-0 tabular-nums'}
-              />
+            <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-2 py-1 text-[0.625rem] font-medium leading-[1.2] whitespace-nowrap ${masternodeStatusPillClass(node.status)}`}>
+              {isEnabled && <span aria-hidden={'true'} className={'size-1 shrink-0 rounded-full bg-current'} />}
+              <span>{status.label}</span>
+            </span>
+            {posePenalty != null && (
+              <span className={`inline-flex shrink-0 items-center rounded-xl px-2 py-0.5 text-[0.625rem] font-medium leading-[1.2] whitespace-nowrap tabular-nums ${NODE_POSE_PENALTY_PILL_CLASS}`}>
+                {posePenalty}
+              </span>
             )}
           </div>
+        </div>
+
+        <div className={'pointer-events-none flex flex-col gap-2'}>
+          <span className={'text-[0.625rem] font-medium leading-[1.2] text-dash-primary-dark-blue/48 dark:text-white/48'}>
+            {shared ? NODE_CARD_COPY.yourStakeLabel : NODE_CARD_COPY.collateralLabel}
+          </span>
+          <div className={'flex items-baseline justify-between gap-2 leading-none tabular-nums'}>
+            <span className={'truncate text-base font-extrabold dash-text-default'}>
+              {stake.amountLabel}
+            </span>
+            <span className={'shrink-0 text-xs font-medium text-dash-brand dark:text-dash-mint'}>
+              {stake.percentLabel}
+            </span>
+          </div>
+          <div className={'h-1.5 w-full overflow-hidden rounded-[4px] bg-dash-brand/12 dark:bg-dash-mint/12'}>
+            <div
+              className={'h-full rounded-[4px] bg-dash-brand dark:bg-dash-mint'}
+              style={{ width: `${fillPercent}%` }}
+            />
+          </div>
+        </div>
+
+        <div className={'pointer-events-none flex items-center justify-between gap-2 text-xs leading-[1.2]'}>
+          <span className={'font-medium text-dash-primary-dark-blue/48 dark:text-white/48'}>
+            {NODE_PAYOUT_COPY.lastPayoutLabel}
+          </span>
+          <span className={'font-medium whitespace-nowrap tabular-nums text-dash-primary-dark-blue/72 dark:text-white/72'}>
+            {lastPayout}
+          </span>
         </div>
 
         <div className={'pointer-events-none flex min-w-0 flex-col gap-1'}>
-          <Text reset size={10} weight={'medium'} color={'brand'} opacity={50} transform={'uppercase'} className={'tracking-wider'}>
+          <span className={'text-[0.625rem] font-medium leading-[1.2] text-dash-primary-dark-blue/48 dark:text-white/48'}>
             {NODE_CARD_COPY.proTxHashLabel}
-          </Text>
-          <div className={'flex min-w-0 items-start gap-1.5'}>
-            <HighlightedIdentifier className={'min-w-0 flex-1 font-mono text-xs! leading-[1.15rem]! break-all font-medium!'}>
+          </span>
+          <div className={'flex min-w-0 items-center gap-2'}>
+            <HighlightedIdentifier className={'min-w-0 flex-1 text-xs! leading-4! [&>div]:leading-4! font-medium! break-all text-dash-primary-dark-blue dark:text-white'}>
               {node.proTxHash}
             </HighlightedIdentifier>
-            <span className={'pointer-events-auto relative z-10 mt-0.5 inline-flex shrink-0'}>
-              <CopyButton text={node.proTxHash} label={NODE_ROW_COPY.copy} />
+            <span className={'pointer-events-auto relative z-10 inline-flex shrink-0'}>
+              <CopyButton
+                text={node.proTxHash}
+                label={NODE_ROW_COPY.copy}
+                className={MASTERNODE_LIST_COPY.copyButtonClass}
+              />
             </span>
           </div>
-        </div>
-
-        <div className={'pointer-events-none flex flex-col gap-1.5'}>
-          <div className={'flex items-baseline justify-between gap-3'}>
-            <Text reset size={10} weight={'medium'} color={'brand'} opacity={50} transform={'uppercase'} className={'shrink-0 tracking-wider'}>
-              {NODE_CARD_COPY.serviceLabel}
-            </Text>
-            <div className={'flex min-w-0 flex-col items-end gap-0.5'}>
-              <div className={'flex min-w-0 items-center justify-end gap-1.5'}>
-                <Text reset size={12} weight={'medium'} color={'brand'} className={'tabular-nums text-right break-all'}>
-                  {serviceLabel}
-                </Text>
-                {hasAssignedService && (
-                  <span className={'pointer-events-auto relative z-10 inline-flex shrink-0'}>
-                    <CopyButton text={serviceLabel} />
-                  </span>
-                )}
-              </div>
-              {node.platformP2PPort != null && node.platformHttpPort != null && (
-                <Text reset size={10} weight={'medium'} color={'brand'} opacity={50} className={'tabular-nums text-right'}>
-                  {`${NODE_DETAIL_COPY.platformPorts} ${node.platformP2PPort} / ${node.platformHttpPort}`}
-                </Text>
-              )}
-            </div>
-          </div>
-
-          <div className={'flex items-start justify-between gap-3'}>
-            <Text reset size={10} weight={'medium'} color={'brand'} opacity={50} transform={'uppercase'} className={'mt-0.5 shrink-0 tracking-wider'}>
-              {NODE_CARD_COPY.payoutLabel}
-            </Text>
-            {shared ? (
-              <Text reset size={12} weight={'medium'} color={'brand'} opacity={80} className={'text-right'}>
-                {NODE_DETAIL_COPY.sharedPayoutValue}
-              </Text>
-            ) : node.payeeAddress ? (
-              <div className={'flex min-w-0 flex-1 items-start justify-end gap-1.5'}>
-                <HighlightedIdentifier className={'min-w-0 font-mono text-xs! leading-[1.15rem]! break-all text-right'}>
-                  {node.payeeAddress}
-                </HighlightedIdentifier>
-                <span className={'pointer-events-auto relative z-10 mt-0.5 inline-flex shrink-0'}>
-                  <CopyButton text={node.payeeAddress} />
-                </span>
-              </div>
-            ) : (
-              <Text reset size={12} weight={'medium'} color={'brand'} opacity={50} className={'text-right'}>
-                {NODE_DETAIL_COPY.pendingIndex}
-              </Text>
-            )}
-          </div>
-        </div>
-
-        <div className={'pointer-events-none rounded-[.75rem] border border-dash-primary-dark-blue/[0.07] dark:border-white/[0.08] bg-dash-primary-dark-blue/[0.025] dark:bg-white/[0.03] px-3 py-2.5'}>
-          {shared ? (
-            <div className={'flex flex-col gap-2'}>
-              <div className={'flex min-w-0 items-baseline justify-between gap-2'}>
-                <Text reset size={10} weight={'medium'} color={'brand'} opacity={50} transform={'uppercase'} className={'shrink-0 tracking-wider'}>
-                  {NODE_CARD_COPY.yourStakeLabel}
-                </Text>
-                {summary != null && (
-                  <Text reset size={10} weight={'medium'} color={'brand'} opacity={50} className={'shrink-0 tabular-nums'}>
-                    {`${summary.ownedCount}/${summary.totalCount} ${summary.totalCount === 1 ? NODE_SHARES_FORMS.one : NODE_SHARES_FORMS.other}`}
-                  </Text>
-                )}
-              </div>
-              <Text reset size={12} weight={'bold'} color={'brand'} className={'truncate tabular-nums'}>
-                {summary != null && summary.ownedDuffs > 0n
-                  ? formatOwnedShareStake(summary)
-                  : NODE_SHARES_COPY.sharedCollateral}
-              </Text>
-              <ShareBar share={summary?.ownedRatio ?? 0} />
-            </div>
-          ) : (
-            <div className={'grid grid-cols-3 gap-2.5'}>
-              <div className={'flex min-w-0 flex-col gap-0.5'}>
-                <Text reset size={10} weight={'medium'} color={'brand'} opacity={50} transform={'uppercase'} className={'tracking-wider'}>
-                  {NODE_CARD_COPY.collateralLabel}
-                </Text>
-                <Text reset size={12} weight={'bold'} color={'brand'} className={'truncate tabular-nums'}>
-                  {nodeCollateralDisplay(node.type)}
-                </Text>
-              </div>
-              <div className={'flex min-w-0 flex-col gap-0.5'}>
-                <Text reset size={10} weight={'medium'} color={'brand'} opacity={50} transform={'uppercase'} className={'tracking-wider'}>
-                  {NODE_CARD_COPY.votingWeightLabel}
-                </Text>
-                <Text reset size={12} weight={'bold'} color={'brand'} className={'truncate tabular-nums'}>
-                  {nodeVotingWeightDisplay(node.type)}
-                </Text>
-              </div>
-              <div className={'flex min-w-0 flex-col gap-0.5'}>
-                <Text reset size={10} weight={'medium'} color={'brand'} opacity={50} transform={'uppercase'} className={'tracking-wider'}>
-                  {NODE_CARD_COPY.lastPaidLabel}
-                </Text>
-                <Text reset size={12} weight={'bold'} color={'brand'} className={'truncate tabular-nums'}>
-                  {nodeLastPaidDisplay(node)}
-                </Text>
-                {lastPaidAgo != null && (
-                  <Text reset size={10} weight={'medium'} color={'brand'} className={'truncate tabular-nums opacity-55!'}>
-                    {lastPaidAgo}
-                  </Text>
-                )}
-              </div>
-            </div>
-          )}
-        </div>
-
-        <div className={'pointer-events-none flex items-center justify-between gap-2'}>
-          <div className={'flex min-w-0 flex-wrap items-center gap-1.5'} aria-label={NODE_CARD_COPY.rolesLabel}>
-            {rolePills.map(pill => (
-              <span
-                key={pill.role}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 ${rolePillToneClass(pill.origin)}`}
-              >
-                <span aria-hidden={'true'} className={`size-1.5 shrink-0 rounded-full ${roleDotToneClass(pill.origin)}`} />
-                <Text reset size={10} weight={'medium'} className={'whitespace-nowrap text-inherit!'}>
-                  {pill.label}
-                </Text>
-              </span>
-            ))}
-          </div>
-          <ChevronIcon size={12} color={'currentColor'} className={'shrink-0 -rotate-90 dash-text-default opacity-50'} />
         </div>
       </div>
     </ContextMenu>

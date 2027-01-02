@@ -83,7 +83,7 @@ export default function ContactRow({ model, now, canSend, onOpen, onAccept, onPa
             {extraNames > 0 && <CustomBadge variant={'muted'} text={extraNamesLabel(extraNames)} className={'shrink-0'} />}
             {isWalletIdentity && <CustomBadge variant={'accent'} text={CONTACT_ROW_COPY.yourIdentity} className={'shrink-0 whitespace-nowrap'} />}
           </div>
-          <Text reset size={10} weight={'medium'} color={'brand'} opacity={50} className={'min-w-0 wrap-anywhere'}>
+          <Text reset size={12} weight={'medium'} color={'brand'} opacity={50} className={'min-w-0 wrap-anywhere'}>
             {contactRowCaption(model, now)}
           </Text>
         </div>

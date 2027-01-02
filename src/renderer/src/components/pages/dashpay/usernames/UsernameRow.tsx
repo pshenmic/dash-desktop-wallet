@@ -52,7 +52,7 @@ export default function UsernameRow({ row, now, onOpen, onRegister }: UsernameRo
           {row.isContested && <CustomBadge variant={"premium"} text={USERNAME_TYPE_COPY.premium} className={"shrink-0"} />}
         </div>
         {caption != null && (
-          <Text reset size={10} weight={"medium"} color={"brand"} opacity={50} className={"min-w-0 truncate"}>{caption}</Text>
+          <Text reset size={12} weight={"medium"} color={"brand"} opacity={50} className={"min-w-0 truncate"}>{caption}</Text>
         )}
       </div>
       <div className={"relative z-10 flex items-center gap-3"}>

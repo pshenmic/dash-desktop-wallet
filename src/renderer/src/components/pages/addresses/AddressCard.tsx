@@ -37,7 +37,7 @@ export default function AddressCard({
         onSaveLabel={onSaveLabel}
         meta={
           <div className={"flex items-center gap-[.3125rem]"}>
-            <Text size={10} weight={"medium"} color={"brand"} opacity={50}>
+            <Text size={12} weight={"medium"} color={"brand"} opacity={50}>
               Tx count: <span className={"font-bold"}>{txCount}</span>
             </Text>
             {isUsedCoreAddress({ isUsed, txCount }) && <CustomBadge text={addressesPage.usedBadge} variant="muted" size="xs" />}

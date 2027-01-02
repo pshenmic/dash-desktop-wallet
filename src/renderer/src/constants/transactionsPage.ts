@@ -62,6 +62,7 @@ interface TransactionsPage {
         received: string
         sent: string
       }
+      clearFilters: string
       noMatch: string
     }
     showMore: string
@@ -106,7 +107,7 @@ export const transactionsPage: TransactionsPage = {
     comparedToYesterday: 'Compared to yesterday'
   },
   transactions: {
-    filter: 'Filter',
+    filter: 'Filters',
     types: {
       receive: {
         title: 'Receive',
@@ -134,6 +135,7 @@ export const transactionsPage: TransactionsPage = {
         received: 'Increase',
         sent: 'Decrease',
       },
+      clearFilters: 'Clear',
       noMatch: 'No matching transactions'
     },
     showMore: 'Show more',

@@ -1,15 +1,18 @@
 import type { ConnectionType, ImportedMasternodeKeyDto, MasternodeDto, MasternodeKeyRole, OwnedMasternodeShareDto } from '@renderer/api/types'
-import { DASH_UNIT } from '@renderer/constants/balance'
+import { DASH_UNIT, DUFFS_PER_DASH } from '@renderer/constants/balance'
 import {
   MANAGE_KEYS_COPY,
   MASTERNODE_CHAIN_BADGES,
   MASTERNODE_KEY_ROLE_LABELS,
+  MASTERNODE_LIST_COPY,
   MASTERNODE_META_SEPARATOR,
+  MASTERNODE_TYPE_FILTER_OPTIONS,
   MASTERNODE_TYPE_ICON_TONES,
   NODES_TAB_COPY,
   NODE_CARD_COPY,
   NODE_DETAIL_COPY,
   NODE_MATCHED_FORMS,
+  NODE_PAYOUT_COPY,
   NODE_ROLE_DOT_TONE_CLASSES,
   NODE_ROLE_PILL_TONE_CLASSES,
   NODE_SHARES_COPY,
@@ -18,10 +21,16 @@ import {
   UNMATCHED_IMPORTED_KEYS_COPY,
 } from '@renderer/constants/masternodeNodes'
 import {
+  DISSOLVED_MASTERNODE_STATUS,
+  DISSOLVING_MASTERNODE_STATUS,
   ENABLED_MASTERNODE_STATUS,
   EVO_MASTERNODE_TYPE,
+  MASTERNODE_COLLATERAL_DUFFS,
   MASTERNODE_STATUS_PILLS,
+  MASTERNODE_STATUS_PILL_CLASSES,
+  MASTERNODE_TYPE_PILL_CLASSES,
   NODE_SEGMENT_LABELS,
+  POSE_BANNED_MASTERNODE_STATUS,
   REGISTERING_MASTERNODE_STATUS,
   REGULAR_MASTERNODE_TYPE,
   SHARE_BASIS_DIVISOR,
@@ -35,7 +44,16 @@ import {
 import { MasternodeViewMode, NodeSegment } from '@renderer/enums/Masternodes'
 import { StatusPillTone } from '@renderer/enums/StatusPillTone'
 import type { CustomBadgeProps } from '@renderer/types/CustomBadge'
-import type { MasternodeShareSummary, NodeAccessDisplay, NodeDetailCollateralDisplay, NodeRoleOrigin, NodeRolePill } from '@renderer/types/MasternodeNodes'
+import type {
+  MasternodeShareSummary,
+  MasternodeTypeFilter,
+  NodeAccessDisplay,
+  NodeDetailCollateralDisplay,
+  NodeRoleOrigin,
+  NodeRolePill,
+  NodeStakeDisplay,
+  ServiceDisplayParts,
+} from '@renderer/types/MasternodeNodes'
 import type { SegmentOption } from '@renderer/types/SegmentedControl'
 import { davToDash } from './balance'
 import { countLabel } from './countLabel'
@@ -216,20 +234,131 @@ export function formatServiceAddress(serviceAddress: string | null): string {
   return trimmed
 }
 
+export function splitServiceDisplay(serviceAddress: string | null): ServiceDisplayParts {
+  const formatted = formatServiceAddress(serviceAddress)
+  if (formatted === NODE_DETAIL_COPY.unassignedService) {
+    return { host: formatted, port: null, assigned: false }
+  }
+  const colonIndex = formatted.lastIndexOf(':')
+  if (colonIndex > 0 && colonIndex > formatted.lastIndexOf(']')) {
+    return {
+      host: formatted.slice(0, colonIndex),
+      port: formatted.slice(colonIndex),
+      assigned: true,
+    }
+  }
+  return { host: formatted, port: null, assigned: true }
+}
+
+function soloCollateralDuffs(type: string): bigint {
+  if (type === EVO_MASTERNODE_TYPE) return MASTERNODE_COLLATERAL_DUFFS.Evo
+  if (type === REGULAR_MASTERNODE_TYPE) return MASTERNODE_COLLATERAL_DUFFS.Regular
+  return 0n
+}
+
+export function isOwnedSoloNode(node: MasternodeDto, walletAddresses?: ReadonlySet<string>): boolean {
+  if (hasRoleInWallet(node, 'owner', walletAddresses)) return true
+  if (node.collateralAddress != null && (walletAddresses?.has(node.collateralAddress) ?? false)) return true
+  return node.importedRoles.length === 0
+    && node.ownerKeyIndex == null
+    && node.votingKeyIndex == null
+    && node.operatorKeyIndex == null
+}
+
+export function calculateTabStakeDuffs(
+  nodes: MasternodeDto[],
+  isSharedTab: boolean,
+  walletAddresses?: ReadonlySet<string>,
+): bigint {
+  let total = 0n
+  for (const node of nodes) {
+    if (isSharedTab) {
+      total += calculateShareSummary(node.shares, walletAddresses)?.ownedDuffs ?? 0n
+    } else if (isOwnedSoloNode(node, walletAddresses)) {
+      total += soloCollateralDuffs(node.type)
+    }
+  }
+  return total
+}
+
+export function formatStakeDashLabel(duffs: bigint): string {
+  const sign = duffs < 0n ? '-' : ''
+  const abs = duffs < 0n ? -duffs : duffs
+  const whole = abs / DUFFS_PER_DASH
+  const frac = abs % DUFFS_PER_DASH
+  const wholeLabel = whole.toLocaleString('en-US')
+  if (frac === 0n) return `${sign}${wholeLabel} ${DASH_UNIT}`
+  const fracLabel = frac.toString().padStart(8, '0').replace(/0+$/, '')
+  return `${sign}${wholeLabel}.${fracLabel} ${DASH_UNIT}`
+}
+
+export function nodeStakeDisplay(node: MasternodeDto, walletAddresses?: ReadonlySet<string>): NodeStakeDisplay {
+  if (isSharedNode(node)) {
+    const summary = calculateShareSummary(node.shares, walletAddresses)
+    if (summary != null) {
+      return {
+        percentLabel: formatSharePercent(summary.ownedRatio),
+        amountLabel: formatStakeDashLabel(summary.ownedDuffs),
+        ratio: summary.ownedRatio,
+        isStake: true,
+      }
+    }
+    return {
+      percentLabel: MASTERNODE_LIST_COPY.watchOnlyStakePercent,
+      amountLabel: NODE_DETAIL_COPY.pendingIndex,
+      ratio: 0,
+      isStake: true,
+    }
+  }
+  if (isOwnedSoloNode(node, walletAddresses)) {
+    const duffs = soloCollateralDuffs(node.type)
+    return {
+      percentLabel: MASTERNODE_LIST_COPY.fullStakePercent,
+      amountLabel: duffs > 0n ? formatStakeDashLabel(duffs) : NODE_DETAIL_COPY.unavailable,
+      ratio: 1,
+      isStake: false,
+    }
+  }
+  const firstRole = nodeWalletRoles(node, walletAddresses)[0]
+  return {
+    percentLabel: MASTERNODE_LIST_COPY.watchOnlyStakePercent,
+    amountLabel: firstRole != null ? MASTERNODE_KEY_ROLE_LABELS[firstRole] : NODE_CARD_COPY.watchOnlyOriginShort,
+    ratio: 0,
+    isStake: false,
+  }
+}
+
 export function nodeSegmentOptions(
   nodes: MasternodeDto[],
   query: string,
-  walletAddresses?: ReadonlySet<string>,
+  typeFilter: MasternodeTypeFilter = 'all',
 ): SegmentOption<NodeSegment>[] {
   return Object.values(NodeSegment).map(value => ({
     value,
-    label: `${NODE_SEGMENT_LABELS[value]}${MASTERNODE_META_SEPARATOR}${filterNodes(nodes, query, value, walletAddresses).length}`,
+    label: `${NODE_SEGMENT_LABELS[value]}${MASTERNODE_META_SEPARATOR}${filterNodes(nodes, query, value, typeFilter).length}`,
   }))
+}
+
+export function nodeTypeFilterOptions(
+  nodes: MasternodeDto[],
+  query: string,
+  segment: NodeSegment = NodeSegment.All,
+): SegmentOption<MasternodeTypeFilter>[] {
+  return MASTERNODE_TYPE_FILTER_OPTIONS.map(option => ({
+    value: option.value,
+    label: `${option.label}${MASTERNODE_META_SEPARATOR}${filterNodes(nodes, query, segment, option.value).length}`,
+  }))
+}
+
+export function isActiveMasternode(node: Pick<MasternodeDto, 'status'>): boolean {
+  return node.status === ENABLED_MASTERNODE_STATUS
 }
 
 export function isBannedMasternode(node: Pick<MasternodeDto, 'status'>): boolean {
   return node.status !== ENABLED_MASTERNODE_STATUS
     && node.status !== REGISTERING_MASTERNODE_STATUS
+    && node.status !== DISSOLVING_MASTERNODE_STATUS
+    && node.status !== DISSOLVED_MASTERNODE_STATUS
     && node.status !== UNKNOWN_MASTERNODE_STATUS
 }
 
@@ -237,10 +366,11 @@ export function filterNodes(
   nodes: MasternodeDto[],
   query: string,
   segment: NodeSegment = NodeSegment.All,
-  walletAddresses?: ReadonlySet<string>,
+  typeFilter: MasternodeTypeFilter = 'all',
 ): MasternodeDto[] {
   const needle = query.trim().toLowerCase()
   return nodes.filter(node => {
+    if (typeFilter !== 'all' && node.type !== typeFilter) return false
     if (needle !== '') {
       const fields = [
         node.proTxHash,
@@ -253,8 +383,7 @@ export function filterNodes(
       if (!fields.some(value => value != null && value.toLowerCase().includes(needle))) return false
     }
     switch (segment) {
-      case NodeSegment.VotingKey: return hasVotingKey(node, walletAddresses)
-      case NodeSegment.NoVotingKey: return !hasVotingKey(node, walletAddresses)
+      case NodeSegment.Active: return isActiveMasternode(node)
       case NodeSegment.Banned: return isBannedMasternode(node)
       default: return true
     }
@@ -270,9 +399,26 @@ export function masternodeStatus(status: string) {
   return MASTERNODE_STATUS_PILLS.get(status) ?? { tone: StatusPillTone.Inactive, label: status }
 }
 
+export function masternodeStatusPillClass(status: string): string {
+  switch (status) {
+    case ENABLED_MASTERNODE_STATUS: return MASTERNODE_STATUS_PILL_CLASSES[ENABLED_MASTERNODE_STATUS]
+    case POSE_BANNED_MASTERNODE_STATUS: return MASTERNODE_STATUS_PILL_CLASSES[POSE_BANNED_MASTERNODE_STATUS]
+    case REGISTERING_MASTERNODE_STATUS: return MASTERNODE_STATUS_PILL_CLASSES[REGISTERING_MASTERNODE_STATUS]
+    case DISSOLVING_MASTERNODE_STATUS: return MASTERNODE_STATUS_PILL_CLASSES[DISSOLVING_MASTERNODE_STATUS]
+    case DISSOLVED_MASTERNODE_STATUS: return MASTERNODE_STATUS_PILL_CLASSES[DISSOLVED_MASTERNODE_STATUS]
+    default: return MASTERNODE_STATUS_PILL_CLASSES.default
+  }
+}
+
 export function masternodeType(type: string): Pick<CustomBadgeProps, 'variant' | 'text'> {
-  if (type === EVO_MASTERNODE_TYPE) return { variant: 'accent', text: 'Evonode' }
-  return { variant: 'muted', text: type === REGULAR_MASTERNODE_TYPE ? 'Masternode' : type }
+  if (type === EVO_MASTERNODE_TYPE) return { variant: 'accent', text: MASTERNODE_LIST_COPY.evoTypeLabel }
+  return { variant: 'muted', text: type === REGULAR_MASTERNODE_TYPE ? MASTERNODE_LIST_COPY.regularTypeLabel : type }
+}
+
+export function masternodeTypePillClass(type: string): string {
+  return type === EVO_MASTERNODE_TYPE
+    ? MASTERNODE_TYPE_PILL_CLASSES[EVO_MASTERNODE_TYPE]
+    : MASTERNODE_TYPE_PILL_CLASSES.default
 }
 
 export function masternodeTypeIconToneClass(type: string): string {
@@ -309,6 +455,11 @@ export function emptyNodesDescription(connectionMode: ConnectionType, discovered
   return NODES_TAB_COPY.emptyDescription
 }
 
+export function emptySharedNodesDescription(connectionMode: ConnectionType, discovered: boolean): string {
+  if (connectionMode === 'p2p' && !discovered) return NODES_TAB_COPY.p2pSyncing
+  return MASTERNODE_LIST_COPY.sharedEmptyDescription
+}
+
 export function importedKeyStatusMessage(matched: MasternodeDto[] | null, connectionMode: ConnectionType, role: MasternodeKeyRole): string {
   if (connectionMode === 'rpc' && role === 'owner' && matched != null && matched.length === 0) return MANAGE_KEYS_COPY.keySavedForP2PNotice
   if (matched == null) return MANAGE_KEYS_COPY.keyImportedNotice
@@ -316,7 +467,14 @@ export function importedKeyStatusMessage(matched: MasternodeDto[] | null, connec
 }
 
 export function canUpdateNodeRegistrar(node: MasternodeDto, walletAddresses?: ReadonlySet<string>): boolean {
-  if (isSharedNode(node) || node.status === REGISTERING_MASTERNODE_STATUS) return false
+  if (
+    isSharedNode(node)
+    || node.status === REGISTERING_MASTERNODE_STATUS
+    || node.status === DISSOLVING_MASTERNODE_STATUS
+    || node.status === DISSOLVED_MASTERNODE_STATUS
+  ) {
+    return false
+  }
   return node.ownerKeyIndex != null
     || node.importedSigningRoles.includes('owner')
     || (node.ownerAddress != null && (walletAddresses?.has(node.ownerAddress) ?? false))
@@ -324,25 +482,33 @@ export function canUpdateNodeRegistrar(node: MasternodeDto, walletAddresses?: Re
 
 export function updateRegistrarDisabledReason(node: MasternodeDto, walletAddresses?: ReadonlySet<string>): string | undefined {
   if (canUpdateNodeRegistrar(node, walletAddresses)) return undefined
+  if (node.status === DISSOLVED_MASTERNODE_STATUS) return NODE_DETAIL_COPY.dissolvedDisabledReason
+  if (node.status === DISSOLVING_MASTERNODE_STATUS) return NODE_DETAIL_COPY.pendingDissolutionSecondary
   if (isSharedNode(node)) return NODE_DETAIL_COPY.sharedUpdateRegistrarUnsupported
   if (node.status === REGISTERING_MASTERNODE_STATUS) return NODE_DETAIL_COPY.pendingRegistrationSecondary
   return NODE_DETAIL_COPY.ownerKeyRequired
 }
 
 export function canUpdateNodeService(node: MasternodeDto): boolean {
+  if (node.status === DISSOLVING_MASTERNODE_STATUS || node.status === DISSOLVED_MASTERNODE_STATUS) return false
   return node.operatorKeyIndex != null || node.importedSigningRoles.includes('operator')
 }
 
 export function updateServiceDisabledReason(node: MasternodeDto): string | undefined {
+  if (node.status === DISSOLVED_MASTERNODE_STATUS) return NODE_DETAIL_COPY.dissolvedDisabledReason
+  if (node.status === DISSOLVING_MASTERNODE_STATUS) return NODE_DETAIL_COPY.pendingDissolutionSecondary
   return canUpdateNodeService(node) ? undefined : NODE_DETAIL_COPY.operatorKeyRequired
 }
 
 export function canRevokeNode(node: MasternodeDto): boolean {
+  if (node.status === DISSOLVING_MASTERNODE_STATUS || node.status === DISSOLVED_MASTERNODE_STATUS) return false
   return !isSharedNode(node) && (node.operatorKeyIndex != null || node.importedSigningRoles.includes('operator'))
 }
 
 export function revokeNodeDisabledReason(node: MasternodeDto): string | undefined {
   if (canRevokeNode(node)) return undefined
+  if (node.status === DISSOLVED_MASTERNODE_STATUS) return NODE_DETAIL_COPY.dissolvedDisabledReason
+  if (node.status === DISSOLVING_MASTERNODE_STATUS) return NODE_DETAIL_COPY.pendingDissolutionSecondary
   return isSharedNode(node) ? NODE_DETAIL_COPY.sharedRevokeUnsupported : NODE_DETAIL_COPY.operatorKeyRequired
 }
 
@@ -443,6 +609,25 @@ export function nodeLastPaidAgo(node: MasternodeDto, now: number): string | null
   if (node.lastPaidBlock != null && node.lastPaidBlock <= 0) return null
   if (node.lastPaidTime == null || !Number.isFinite(node.lastPaidTime) || node.lastPaidTime <= 0) return null
   return formatAgo(node.lastPaidTime * UNIX_SECOND_MS, now)
+}
+
+export function nodeLastPayoutLabel(
+  node: Pick<MasternodeDto, 'lastPaidTime' | 'lastPaidBlock'>,
+  now: number,
+): string {
+  if (node.lastPaidTime != null && Number.isFinite(node.lastPaidTime) && node.lastPaidTime > 0) {
+    return `${NODE_PAYOUT_COPY.paidPrefix} ${formatAgo(node.lastPaidTime * UNIX_SECOND_MS, now)}`
+  }
+  if (node.lastPaidBlock === 0) return NODE_PAYOUT_COPY.neverPaid
+  if (node.lastPaidBlock != null && node.lastPaidBlock > 0) {
+    return `${NODE_PAYOUT_COPY.paidPrefix} ${formatBlockHeight(node.lastPaidBlock)}`
+  }
+  return NODE_PAYOUT_COPY.noPayoutsYet
+}
+
+export function nodePosePenaltyLabel(posePenaltyScore: number | null | undefined): string | null {
+  if (posePenaltyScore == null || !Number.isFinite(posePenaltyScore) || posePenaltyScore <= 0) return null
+  return `${NODE_CARD_COPY.posePenaltyPrefix} ${posePenaltyScore}`
 }
 
 function resolveRoleOrigin(

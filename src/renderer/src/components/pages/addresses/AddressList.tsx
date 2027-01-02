@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import PageTabs from '@renderer/components/ui/PageTabs'
 import SearchField from '@renderer/components/ui/SearchField'
 import { addressesPage, ADDRESSES_SEARCH_COPY } from '@renderer/constants'
-import { SEARCH_CLEAR_LABEL, TOOLBAR_SEARCH_CLASS } from '@renderer/constants/listToolbar'
+import { SEARCH_CLEAR_LABEL } from '@renderer/constants/listToolbar'
 import { CHIP_ACTION, SURFACE_PANEL } from '@renderer/constants/surfaces'
 import AddressCard from './AddressCard'
 import PlatformAddressCard from './PlatformAddressCard'
@@ -14,6 +14,7 @@ import SyncGateNotice from '@renderer/components/ui/SyncGateNotice'
 import { refreshAddresses, useAdresses } from '@renderer/hooks/useAdresses'
 import { refreshPlatformAddresses, usePlatformAddresses } from '@renderer/hooks/usePlatformAddresses'
 import { useReceiveRequests } from '@renderer/hooks/useReceiveRequests'
+import { useMasternodeAddressLabels } from '@renderer/hooks/useMasternodeAddressLabels'
 import { useAuth } from '@renderer/contexts/AuthContext'
 import ListSkeleton from '@renderer/components/ui/Skeleton'
 import NoResults from '@renderer/components/ui/NoResults'
@@ -23,7 +24,7 @@ import type { AddressTabContentProps } from '@renderer/types/Addresses'
 import type { AddressListProps } from '@renderer/types/ExportKey'
 import { API } from '@renderer/api'
 import { WalletAddressDto } from '@renderer/api/types'
-import { matchesAddressQuery, resolveAddressLabel } from '@renderer/utils/addressLabels'
+import { matchesAddressQuery, resolveDisplayAddressLabel } from '@renderer/utils/addressLabels'
 
 function TabContent<T>({
   items,
@@ -49,11 +50,11 @@ function TabContent<T>({
           onChange={onQueryChange}
           placeholder={ADDRESSES_SEARCH_COPY.placeholder}
           ariaLabel={ADDRESSES_SEARCH_COPY.label}
-          className={TOOLBAR_SEARCH_CLASS}
+          className={'w-full min-w-0 max-w-[21.25rem]'}
         />
       )}
-      <div className={"flex flex-col gap-[.625rem] w-full"}>
-        {loading && <ListSkeleton rows={6} rowClassName="h-[2.5rem] rounded-[.875rem]" />}
+      <div className={"flex flex-col gap-2 w-full"}>
+        {loading && <ListSkeleton rows={6} rowClassName="h-[3.875rem] rounded-xl" className="flex flex-col gap-2" />}
         {!loading && err && (
           <NoResults
             tone={NoResultsTone.Error}
@@ -109,6 +110,7 @@ export default function AddressList({ coreGated = false, onExportKey }: AddressL
     err: platformErr,
   } = usePlatformAddresses(walletId)
   const { labelsByAddress } = useReceiveRequests(walletId)
+  const mnRolesByAddress = useMasternodeAddressLabels(walletId)
   const retryAddresses = walletId === undefined ? undefined : () => refreshAddresses(walletId)
   const retryPlatformAddresses = walletId === undefined ? undefined : () => refreshPlatformAddresses(walletId)
 
@@ -118,15 +120,23 @@ export default function AddressList({ coreGated = false, onExportKey }: AddressL
 
   const visibleReceiving = useMemo(
     () => receiving.filter(item =>
-      matchesAddressQuery(item.address, resolveAddressLabel(item.label, labelsByAddress.get(item.address)).label, query),
+      matchesAddressQuery(
+        item.address,
+        resolveDisplayAddressLabel(item.label, labelsByAddress.get(item.address), mnRolesByAddress.get(item.address)).label,
+        query,
+      ),
     ),
-    [receiving, labelsByAddress, query],
+    [receiving, labelsByAddress, mnRolesByAddress, query],
   )
   const visibleChange = useMemo(
     () => change.filter(item =>
-      matchesAddressQuery(item.address, resolveAddressLabel(item.label, labelsByAddress.get(item.address)).label, query),
+      matchesAddressQuery(
+        item.address,
+        resolveDisplayAddressLabel(item.label, labelsByAddress.get(item.address), mnRolesByAddress.get(item.address)).label,
+        query,
+      ),
     ),
-    [change, labelsByAddress, query],
+    [change, labelsByAddress, mnRolesByAddress, query],
   )
   const visiblePlatform = useMemo(
     () => platformAddresses.filter(item =>
@@ -142,7 +152,11 @@ export default function AddressList({ coreGated = false, onExportKey }: AddressL
   }
 
   const renderAddress = (item: WalletAddressDto): React.JSX.Element => {
-    const resolved = resolveAddressLabel(item.label, labelsByAddress.get(item.address))
+    const resolved = resolveDisplayAddressLabel(
+      item.label,
+      labelsByAddress.get(item.address),
+      mnRolesByAddress.get(item.address),
+    )
     return (
       <AddressCard
         key={item.address}
@@ -159,6 +173,7 @@ export default function AddressList({ coreGated = false, onExportKey }: AddressL
     {
       value: 'receiving',
       label: tabs.receiving,
+      count: coreGated ? undefined : receiving.length,
       content: coreGated ? <SyncGateNotice /> : (
         <TabContent
           items={receiving}
@@ -178,6 +193,7 @@ export default function AddressList({ coreGated = false, onExportKey }: AddressL
     {
       value: 'change',
       label: tabs.change,
+      count: coreGated ? undefined : change.length,
       content: coreGated ? <SyncGateNotice /> : (
         <TabContent
           items={change}
@@ -197,6 +213,7 @@ export default function AddressList({ coreGated = false, onExportKey }: AddressL
     {
       value: 'platform',
       label: tabs.platform,
+      count: platformAddresses.length,
       content: !platformLoading && !platformErr && platformAddresses.length === 0 ? (
         <PlatformUnlockTab walletId={walletId} />
       ) : (
@@ -230,7 +247,7 @@ export default function AddressList({ coreGated = false, onExportKey }: AddressL
   ]
 
   return (
-    <div className={"px-12 pb-8"}>
+    <div className={"px-12"}>
       <div className={`relative flex ${SURFACE_PANEL}`}>
         <PageTabs
           items={tabItems}

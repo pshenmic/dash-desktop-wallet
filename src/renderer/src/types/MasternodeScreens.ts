@@ -13,6 +13,8 @@ export interface NodesTabProps extends MasternodesPageProps {
   visibleCount: number
   onShowMore: () => void
   onOpenNode: (proTxHash: string) => void
+  onImport: () => void
+  onPrimaryAction: () => void
 }
 
 export interface NodeDetailProps extends MasternodesPageProps {

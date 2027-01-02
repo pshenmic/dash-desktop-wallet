@@ -19,8 +19,8 @@ import {
   ADDRESS_ROW_LABEL_PLACEHOLDER,
   ADDRESS_ROW_LABEL_SAVE_ERROR,
 } from '@renderer/constants/addressRow'
+import { LIST_ROW_CLASS } from '@renderer/constants/listToolbar'
 import { RECEIVE_LABEL_MAX_LENGTH } from '@renderer/constants/receivePage'
-import { SURFACE_ROW } from '@renderer/constants/surfaces'
 import { useFiat } from '@renderer/hooks/useFiat'
 import type { AddressRowProps } from '@renderer/types/AddressRow'
 import { formatApproxFiat } from '@renderer/utils/approxFiat'
@@ -75,7 +75,7 @@ export default function AddressRow({
   }
 
   return (
-    <div className={`flex items-center justify-between gap-4 ${SURFACE_ROW}`}>
+    <div className={`flex min-h-[3.875rem] items-center justify-between gap-4 ${LIST_ROW_CLASS}`}>
       <div className={"flex min-w-0 flex-1 items-center gap-2"}>
         {leading}
         <div className={"flex min-w-0 flex-1 flex-col gap-1"}>

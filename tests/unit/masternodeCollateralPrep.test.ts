@@ -21,11 +21,14 @@ vi.mock('@renderer/hooks/useAsyncWithCache', () => ({
 }))
 
 import {
+  analyzeRegistrationLockedCoins,
   autoSelectCollateralPrepUtxos,
+  buildEffectiveLockedCoinsSummary,
   defaultCollateralLabel,
   displayedCollateralCoinsSelection,
   ensurePreparedCollateralUtxo,
   fallbackCollateralTargetAddress,
+  formatRegistrationLockedCoinsNotice,
   isExactCollateralCoin,
   isSufficientPrepCoin,
   isSuitableGreenUtxo,
@@ -502,5 +505,33 @@ describe('masternodeCollateralPrep', () => {
         { selectedCount: 2, selectedTotal: 150_000_000_000n },
       ),
     ).toEqual({ count: 2, totalDuffs: 150_000_000_000n })
+  })
+
+  it('recomputes effective locked coins summary and formats all three shortfall notice variants', () => {
+    const unlocked = coin('1'.repeat(64), 0, 20_000_000_000n, { isLocked: false })
+    const lockedSafe = coin('2'.repeat(64), 0, 80_000_000_000n, { isLocked: true })
+    const lockedActive = coin('3'.repeat(64), 0, 100_000_000_000n, { isLocked: true, collateral: true })
+    const base = analyzeRegistrationLockedCoins([unlocked, lockedSafe, lockedActive], requiredCollateralDuffs('Regular'))
+
+    const nonCollatCovers = buildEffectiveLockedCoinsSummary(base, 80_000_000_000n)
+    expect(nonCollatCovers.nonCollateralCoversShortfall).toBe(true)
+    expect(nonCollatCovers.totalLockedCoversShortfall).toBe(true)
+    expect(formatRegistrationLockedCoinsNotice(nonCollatCovers)).toBe(
+      '1800 Dash is locked in Coin Control — unlocking covers the 800 Dash needed.',
+    )
+
+    const needsActive = buildEffectiveLockedCoinsSummary(base, 90_000_000_000n)
+    expect(needsActive.nonCollateralCoversShortfall).toBe(false)
+    expect(needsActive.totalLockedCoversShortfall).toBe(true)
+    expect(formatRegistrationLockedCoinsNotice(needsActive)).toBe(
+      '1800 Dash is locked in Coin Control (including active masternode collateral) — unlocking covers the 900 Dash needed.',
+    )
+
+    const partialBase = analyzeRegistrationLockedCoins([unlocked, coin('4'.repeat(64), 0, 25_000_000_000n, { isLocked: true })], requiredCollateralDuffs('Regular'))
+    const partial = buildEffectiveLockedCoinsSummary(partialBase, 80_000_000_000n)
+    expect(partial.totalLockedCoversShortfall).toBe(false)
+    expect(formatRegistrationLockedCoinsNotice(partial)).toBe(
+      '250 Dash is locked in Coin Control — unlocking leaves 550 Dash more needed in this wallet.',
+    )
   })
 })

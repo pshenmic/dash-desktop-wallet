@@ -12,8 +12,9 @@ import type { CollateralPrepCoinMode } from './MasternodeCollateralPrep'
 export type MasternodeType = MasternodeRegistrationDto['type']
 
 export type RegistrationKeySource = 'wallet' | 'external'
-export type ResolvedRegistrationCollateralSource = 'prepare' | 'manual'
-export type RegistrationCollateralSource = 'auto' | 'wallet' | ResolvedRegistrationCollateralSource
+export type ManualRegistrationCollateralSubMode = 'prepare' | 'manual'
+export type ResolvedRegistrationCollateralSource = 'auto' | ManualRegistrationCollateralSubMode
+export type RegistrationCollateralSource = 'wallet' | ResolvedRegistrationCollateralSource
 export type RegistrationFeeSource = 'auto' | 'address'
 export type RegistrationServiceMode = 'now' | 'later'
 
@@ -70,10 +71,14 @@ export interface RegisterWizardStepMeta {
 export interface MasternodeTypeCardMeta {
   type: MasternodeType
   title: string
+  pillLabel: string
   amount: string
+  collateralSublabel: string
   estimatedApy: string
   layerBadge: string
   votingWeight: string
+  rewardsValue: string
+  networkValue: string
   summary: string
   highlights: readonly string[]
 }
@@ -85,6 +90,14 @@ export interface RegisterWizardValidation {
   dto: MasternodeRegistrationDto | null
   selectedCoin: SelectableUtxo | null
   manualOutpointMissingFromWallet: boolean
+  autoNeedsCollateralCreation?: boolean
+  unlockedSpendableDuffs?: bigint
+  autoCollateralShortfallDuffs?: bigint
+}
+
+export interface ValidateRegistrationWizardOptions {
+  singleTxAuto?: boolean
+  feeEstimateDuffs?: bigint | null
 }
 
 export interface RegisterStepSharedProps {
@@ -109,9 +122,13 @@ export interface RegisterStepAddressesProps extends RegisterStepSharedProps {
   keyPreview: MasternodeRegistrationPreviewDto | null
   keyPreviewLoading: boolean
   keyPreviewError: string | null
+  autoCollateralAddress?: string | null
 }
 
 export interface RegisterStepNetworkProps extends RegisterStepSharedProps {
+  keyPreview: MasternodeRegistrationPreviewDto | null
+  keyPreviewLoading: boolean
+  keyPreviewError: string | null
   platformNodeIdMode: RegistrationKeySource
   derivedPlatformNodeId: string | null
   platformNodeIdLoading: boolean
@@ -126,6 +143,7 @@ export interface BuildKeyPreviewRegistrationInput {
   defaultPayoutAddress: string | null
   network: Network | null
   fallbackPayoutAddresses?: readonly string[]
+  walletUtxos?: readonly SelectableUtxo[]
 }
 
 export interface RegistrationBroadcastGateInput {
@@ -153,11 +171,49 @@ export interface RegistrationBroadcastGate {
 export interface RegisterStepCollateralProps extends RegisterStepSharedProps {
   resolvedCollateralSource: ResolvedRegistrationCollateralSource
   activeCollateral: string
+  walletUtxos?: readonly FeeSelectableUtxo[]
+  collateralCoins?: readonly SelectableUtxo[]
+  keyPreview?: MasternodeRegistrationPreviewDto | null
+  keyPreviewLoading?: boolean
+  keyPreviewError?: string | null
   utxosLoading: boolean
   utxosError: string | null
   preparedOutpoint: string | null
   prepareSection: ReactNode
   onRetryUtxos: () => void
+  onSelectManualMode?: () => void
+  onOpenUnlockModal?: () => void
+}
+
+export interface RegistrationLockedCoinsSummary {
+  unlockedSpendableDuffs: bigint
+  lockedNonCollateralDuffs: bigint
+  lockedCollateralDuffs: bigint
+  totalLockedDuffs: bigint
+  requiredDuffs: bigint
+  shortfallDuffs: bigint
+  lockedUtxos: FeeSelectableUtxo[]
+  lockedNonCollateralUtxos: FeeSelectableUtxo[]
+  lockedCollateralUtxos: FeeSelectableUtxo[]
+  nonCollateralCoversShortfall: boolean
+  totalLockedCoversShortfall: boolean
+  shouldShowNotice: boolean
+}
+
+export interface RegistrationCoinsUnlockResult {
+  unlockedCoins: FeeSelectableUtxo[]
+  unlockedDuffs: bigint
+  failed: Array<{ coin: FeeSelectableUtxo; error: string }>
+}
+
+export interface UnlockRegistrationCoinsModalProps {
+  open: boolean
+  walletId: string
+  utxos: readonly FeeSelectableUtxo[]
+  shortfallDuffs: bigint
+  badgeFor: (address: string) => string | undefined
+  onClose: () => void
+  onUnlocked: () => void
 }
 
 export interface CustomFeeProRegPreviewResult {

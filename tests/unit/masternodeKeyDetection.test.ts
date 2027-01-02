@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import { secp256k1 } from '@noble/curves/secp256k1.js'
+import { bytesToHex } from '@noble/hashes/utils.js'
 import { PrivateKey } from 'dash-core-sdk'
 import type { ImportedMasternodeKeyDto, NetworkMasternodeDto } from '@renderer/api/types'
 import { KEY_IMPORT_COPY } from '@renderer/constants/masternodeKeys'
 import { MANAGE_KEYS_COPY } from '@renderer/constants/masternodeNodes'
+import { blsLegacyHexFromBasicHex } from '@renderer/utils/masternodeBls'
 import {
   appendUniqueKeyTokens,
   areAllMatchedRolesImported,
@@ -17,7 +20,10 @@ import {
   importMatchedKeysButtonLabel,
   importRoleButtonLabel,
   isRedMasternodeKeyItem,
+  isRoleAlreadyImported,
+  isRoleAlreadyImportedForMode,
   isRoleAlreadyImportedWithSecret,
+  isRoleUpgradeFromWatchOnly,
   isValidMasternodeKeyItem,
   matchedKeyIdentifierLabel,
   normalizePastedMasternodeKey,
@@ -26,6 +32,7 @@ import {
   removeInvalidKeysButtonLabel,
   resolveVerifiedMasternodeMatches,
   shortNetworkMismatchLabel,
+  shouldAssignOperatorPayoutLabel,
 } from '@renderer/utils/masternodeKeyDetection'
 
 function makeNetworkNode(overrides: Partial<NetworkMasternodeDto> = {}): NetworkMasternodeDto {
@@ -60,8 +67,12 @@ const testnetWif = PrivateKey.fromBytes(sampleSecretBytes, 'testnet', true).toWI
 const testnetAddress = PrivateKey.fromWIF(testnetWif).getAddress()
 const mainnetWif = PrivateKey.fromBytes(sampleSecretBytes, 'mainnet', true).toWIF()
 const mainnetAddress = PrivateKey.fromWIF(mainnetWif).getAddress()
+const compressedPubKeyHex = bytesToHex(secp256k1.getPublicKey(sampleSecretBytes, true))
+const uncompressedPubKeyHex = bytesToHex(secp256k1.getPublicKey(sampleSecretBytes, false))
 
 const sampleBlsHex = '00'.repeat(31) + '01'
+const sampleBlsBasicPub = '97f1d3a73197d7942695638c4fa9ac0fc3688c4f9774b905a14e3a3f171bac586c55e83ff97a1aeffb3af00adb22c6bb'
+const sampleBlsLegacyPub = blsLegacyHexFromBasicHex(sampleBlsBasicPub)!
 
 describe('normalizePastedMasternodeKey', () => {
   it('trims whitespace and strips optional dash.conf masternodeblsprivkey prefix', () => {
@@ -99,7 +110,83 @@ describe('detectMasternodePrivateKey', () => {
       keyNetwork: 'testnet',
       address: testnetAddress,
       networkMismatch: false,
+      hasSecret: true,
     })
+  })
+
+  it('detects Dash P2PKH addresses as watch-only and flags network mismatch', () => {
+    expect(detectMasternodePrivateKey(testnetAddress, 'testnet')).toEqual({
+      kind: 'address',
+      normalizedKey: testnetAddress,
+      keyNetwork: 'testnet',
+      address: testnetAddress,
+      networkMismatch: false,
+      hasSecret: false,
+    })
+
+    expect(detectMasternodePrivateKey(mainnetAddress, 'testnet')).toEqual({
+      kind: 'address',
+      normalizedKey: mainnetAddress,
+      keyNetwork: 'mainnet',
+      address: mainnetAddress,
+      networkMismatch: true,
+      hasSecret: false,
+    })
+
+    expect(shortNetworkMismatchLabel('mainnet', 'address')).toBe('Mainnet address')
+    expect(shortNetworkMismatchLabel('testnet', 'address')).toBe('Testnet address')
+  })
+
+  it('detects compressed (66-hex) and uncompressed (130-hex) secp256k1 public keys as watch-only', () => {
+    expect(detectMasternodePrivateKey(compressedPubKeyHex.toUpperCase(), 'testnet')).toEqual({
+      kind: 'pubkey',
+      normalizedKey: compressedPubKeyHex,
+      keyNetwork: 'testnet',
+      address: testnetAddress,
+      networkMismatch: false,
+      hasSecret: false,
+    })
+
+    const uncompressed = detectMasternodePrivateKey(uncompressedPubKeyHex, 'mainnet')
+    expect(uncompressed.kind).toBe('pubkey')
+    if (uncompressed.kind !== 'pubkey') throw new Error('expected pubkey')
+    expect(uncompressed.hasSecret).toBe(false)
+    expect(uncompressed.address).toMatch(/^X/)
+
+    const noNetwork = detectMasternodePrivateKey(compressedPubKeyHex, null)
+    expect(noNetwork).toEqual({
+      kind: 'pubkey',
+      normalizedKey: compressedPubKeyHex,
+      keyNetwork: null,
+      address: null,
+      networkMismatch: false,
+      hasSecret: false,
+    })
+
+    expect(detectMasternodePrivateKey('02' + 'ff'.repeat(32), 'testnet').kind).toBe('invalid')
+  })
+
+  it('detects 96-hex BLS public keys in basic and legacy encoding as watch-only operator keys', () => {
+    const basicRes = detectMasternodePrivateKey(sampleBlsBasicPub.toUpperCase(), 'testnet')
+    expect(basicRes).toEqual({
+      kind: 'bls-pub',
+      normalizedKey: sampleBlsBasicPub,
+      role: 'operator',
+      publicKey: sampleBlsBasicPub,
+      hasSecret: false,
+    })
+
+    const legacyRes = detectMasternodePrivateKey(sampleBlsLegacyPub, 'testnet')
+    expect(legacyRes).toEqual({
+      kind: 'bls-pub',
+      normalizedKey: sampleBlsLegacyPub,
+      role: 'operator',
+      publicKey: sampleBlsBasicPub,
+      hasSecret: false,
+    })
+
+    expect(detectMasternodePrivateKey('c0' + '00'.repeat(47), 'testnet').kind).toBe('invalid')
+    expect(detectMasternodePrivateKey('00'.repeat(48), 'testnet').kind).toBe('invalid')
   })
 
   it('flags networkMismatch when pasting mainnet WIF on testnet wallet or vice versa', () => {
@@ -270,7 +357,33 @@ describe('imported key checks and batch import entries', () => {
     }
 
     expect(buildImportableKeyEntries(items, verifications, importedKeys)).toEqual([
-      { keyId: wifItem.id, role: 'voting', normalizedKey: testnetWif },
+      { keyId: wifItem.id, role: 'voting', normalizedKey: testnetWif, hasSecret: true },
+    ])
+
+    expect(isRoleAlreadyImported('voting', testnetAddress, importedKeys)).toBe(true)
+    expect(isRoleAlreadyImportedForMode('voting', testnetAddress, false, importedKeys)).toBe(true)
+    expect(isRoleAlreadyImportedForMode('voting', testnetAddress, true, importedKeys)).toBe(false)
+    expect(isRoleUpgradeFromWatchOnly('voting', testnetAddress, true, importedKeys)).toBe(true)
+    expect(isRoleUpgradeFromWatchOnly('voting', testnetAddress, false, importedKeys)).toBe(false)
+    expect(isRoleUpgradeFromWatchOnly('owner', testnetAddress, true, importedKeys)).toBe(false)
+    expect(areAllMatchedRolesImported(['voting'], testnetAddress, importedKeys, false)).toBe(true)
+    expect(areAllMatchedRolesImported(['voting'], testnetAddress, importedKeys, true)).toBe(false)
+  })
+
+  it('skips duplicate watch-only entries while allowing signing key upgrades', () => {
+    const items = detectMasternodePrivateKeys(`${testnetAddress}\n${sampleBlsBasicPub}\n${testnetWif}`, 'testnet')
+    const [addrItem, blsPubItem, wifItem] = items
+    const importedKeys: ImportedMasternodeKeyDto[] = [
+      { role: 'owner', publicKey: testnetAddress, hasPrivateKey: false },
+      { role: 'operator', publicKey: sampleBlsBasicPub, hasPrivateKey: true },
+    ]
+    const verifications = {
+      [addrItem.id]: { status: 'unmatched' as const },
+      [blsPubItem.id]: { status: 'unmatched' as const },
+      [wifItem.id]: { status: 'unmatched' as const },
+    }
+    expect(buildImportableKeyEntries(items, verifications, importedKeys)).toEqual([
+      { keyId: wifItem.id, role: 'owner', normalizedKey: testnetWif, hasSecret: true },
     ])
   })
 
@@ -331,8 +444,8 @@ describe('imported key checks and batch import entries', () => {
       { [wifItem.id]: 'voting' },
     )
     expect(unmatchedWifEntries).toEqual([
-      { keyId: wifItem.id, role: 'voting', normalizedKey: testnetWif },
-      { keyId: blsItem.id, role: 'operator', normalizedKey: sampleBlsHex },
+      { keyId: wifItem.id, role: 'voting', normalizedKey: testnetWif, hasSecret: true },
+      { keyId: blsItem.id, role: 'operator', normalizedKey: sampleBlsHex, hasSecret: true },
     ])
     expect(primaryImportKeysButtonLabel(unmatchedWifEntries, {
       [wifItem.id]: { status: 'unmatched' },
@@ -348,8 +461,8 @@ describe('imported key checks and batch import entries', () => {
       [],
     )
     expect(syncingEntries).toEqual([
-      { keyId: wifItem.id, role: 'owner', normalizedKey: testnetWif },
-      { keyId: blsItem.id, role: 'operator', normalizedKey: sampleBlsHex },
+      { keyId: wifItem.id, role: 'owner', normalizedKey: testnetWif, hasSecret: true },
+      { keyId: blsItem.id, role: 'operator', normalizedKey: sampleBlsHex, hasSecret: true },
     ])
     expect(primaryImportKeysButtonLabel(syncingEntries, {
       [wifItem.id]: { status: 'syncing' },
@@ -362,7 +475,7 @@ describe('imported key checks and batch import entries', () => {
       [],
     )
     expect(pendingShareEntries).toEqual([
-      { keyId: wifItem.id, role: 'owner', normalizedKey: testnetWif },
+      { keyId: wifItem.id, role: 'owner', normalizedKey: testnetWif, hasSecret: true },
     ])
     expect(primaryImportKeysButtonLabel(pendingShareEntries, {
       [wifItem.id]: { status: 'pending-share', shareIndices: [0], roles: ['owner'] },
@@ -427,6 +540,29 @@ describe('token-block helpers and UI label helpers', () => {
       tokensToCommit: [testnetWif, mainnetWif, 'garbage'],
       draftInput: '',
     })
+
+    expect(processDraftKeyInputChange(testnetAddress, 'testnet')).toEqual({
+      tokensToCommit: [testnetAddress],
+      draftInput: '',
+    })
+
+    expect(processDraftKeyInputChange(compressedPubKeyHex, 'testnet')).toEqual({
+      tokensToCommit: [compressedPubKeyHex],
+      draftInput: '',
+    })
+
+    expect(processDraftKeyInputChange(sampleBlsBasicPub, 'testnet')).toEqual({
+      tokensToCommit: [sampleBlsBasicPub],
+      draftInput: '',
+    })
+  })
+
+  it('determines when operator payout address label should be overwritten', () => {
+    expect(shouldAssignOperatorPayoutLabel('')).toBe(true)
+    expect(shouldAssignOperatorPayoutLabel('   ')).toBe(true)
+    expect(shouldAssignOperatorPayoutLabel('Regular masternode collateral')).toBe(true)
+    expect(shouldAssignOperatorPayoutLabel('Evonode collateral')).toBe(true)
+    expect(shouldAssignOperatorPayoutLabel('My custom payout wallet')).toBe(false)
   })
 
   it('formats role-specific identifier labels, short mismatch labels, red-item flags, and remove-invalid labels', () => {

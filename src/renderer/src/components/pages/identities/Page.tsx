@@ -11,7 +11,7 @@ import ListSkeleton from "@renderer/components/ui/Skeleton";
 import PageHeader from "@renderer/components/ui/PageHeader";
 import PageTabs from "@renderer/components/ui/PageTabs";
 import SearchField from "@renderer/components/ui/SearchField";
-import { PAGE_HEADERS } from "@renderer/constants/pageHeaders";
+import { PAGE_HEADER_PRIMARY_BUTTON_CLASS, PAGE_HEADERS } from "@renderer/constants/pageHeaders";
 import { CHIP_ACTION, SURFACE_PANEL } from "@renderer/constants/surfaces";
 import {
   IDENTITIES_ROUTES,
@@ -19,8 +19,8 @@ import {
   IDENTITIES_TABS,
   MASTERNODE_IDENTITIES_COPY,
 } from "@renderer/constants/identities";
-import { SEARCH_CLEAR_LABEL, TOOLBAR_SEARCH_CLASS } from "@renderer/constants/listToolbar";
-import { Button, HighlightedIdentifier } from "@renderer/components/dash-ui-kit-extended";
+import { SEARCH_CLEAR_LABEL } from "@renderer/constants/listToolbar";
+import { Button, HighlightedIdentifier, PlusIcon } from "@renderer/components/dash-ui-kit-extended";
 import { useNavigate, useOutletContext, useSearchParams } from "react-router-dom";
 import type { IdentitiesSearchState } from "@renderer/types/Identities";
 import { useDashPayUsernames } from "@renderer/hooks/useDashPayUsernames";
@@ -75,6 +75,7 @@ export default function Identities(): React.JSX.Element {
     {
       value: IDENTITIES_TABS.yourIdentities,
       label: IDENTITIES_TABS.yourLabel,
+      count: rows.length,
       content: (
         <div className={"flex flex-col gap-5"}>
           {(identities.length > 0 || query !== '') && (
@@ -84,11 +85,11 @@ export default function Identities(): React.JSX.Element {
               onChange={setQuery}
               placeholder={IDENTITIES_SEARCH_COPY.placeholder}
               ariaLabel={IDENTITIES_SEARCH_COPY.label}
-              className={TOOLBAR_SEARCH_CLASS}
+              className={'w-full min-w-0 max-w-[21.25rem]'}
             />
           )}
-          <div className={"flex flex-col gap-[.625rem] w-full"}>
-            {loading && <ListSkeleton rows={5} />}
+          <div className={"flex flex-col gap-2 w-full"}>
+            {loading && <ListSkeleton rows={5} rowClassName={'h-[3.875rem] rounded-xl'} className={'flex flex-col gap-2'} />}
             {!loading && err && (
               <NoResults
                 tone={NoResultsTone.Error}
@@ -129,6 +130,7 @@ export default function Identities(): React.JSX.Element {
     {
       value: IDENTITIES_TABS.masternodeIdentities,
       label: IDENTITIES_TABS.masternodeLabel,
+      count: masternodeRows.length,
       content: (
         <div className={"flex flex-col gap-5"}>
           {(masternodeRows.length > 0 || query !== '') && (
@@ -137,11 +139,11 @@ export default function Identities(): React.JSX.Element {
               onChange={setQuery}
               placeholder={MASTERNODE_IDENTITIES_COPY.searchPlaceholder}
               ariaLabel={IDENTITIES_SEARCH_COPY.label}
-              className={TOOLBAR_SEARCH_CLASS}
+              className={'w-full min-w-0 max-w-[21.25rem]'}
             />
           )}
-          <div className={"flex flex-col gap-[.625rem] w-full"}>
-            {mnLoading && <ListSkeleton rows={5} />}
+          <div className={"flex flex-col gap-2 w-full"}>
+            {mnLoading && <ListSkeleton rows={5} rowClassName={'h-[3.875rem] rounded-xl'} className={'flex flex-col gap-2'} />}
             {!mnLoading && mnErr && (
               <NoResults
                 tone={NoResultsTone.Error}
@@ -203,7 +205,16 @@ export default function Identities(): React.JSX.Element {
         <PageHeader
           title={PAGE_HEADERS.identities.title}
           subtitle={PAGE_HEADERS.identities.subtitle}
-          actions={<Button type={"button"} size={"compact"} colorScheme={"primary"} onClick={() => navigate(IDENTITIES_ROUTES.register)}>Register identity</Button>}
+          actions={(
+            <button
+              type={'button'}
+              onClick={() => navigate(IDENTITIES_ROUTES.register)}
+              className={PAGE_HEADER_PRIMARY_BUTTON_CLASS}
+            >
+              <PlusIcon size={10} color={'currentColor'} />
+              Register identity
+            </button>
+          )}
         />
         <div className={`relative ${SURFACE_PANEL}`}>
           <PageTabs

@@ -1,4 +1,5 @@
 export enum MasternodesTab {
+  Overview = 'overview',
   Nodes = 'nodes',
   Shared = 'shared',
 }
@@ -10,8 +11,7 @@ export enum MasternodeViewMode {
 
 export enum NodeSegment {
   All = 'all',
-  VotingKey = 'voting-key',
-  NoVotingKey = 'no-voting-key',
+  Active = 'active',
   Banned = 'banned',
 }
 
@@ -24,6 +24,7 @@ export enum MasternodeDetailModal {
   UpdateRegistrar = 'update-registrar',
   UpdateService = 'update-service',
   Revoke = 'revoke',
+  DissolveShared = 'dissolve-shared',
   RemoveImportedKeys = 'remove-imported-keys',
 }
 

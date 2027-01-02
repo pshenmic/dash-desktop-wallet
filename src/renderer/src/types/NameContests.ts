@@ -31,6 +31,11 @@ export interface ContestDisplayStatus {
   waitingForOutcome: boolean
 }
 
+export interface ContestRowSecondary {
+  text: string
+  copyable: boolean
+}
+
 export interface ContenderOptionProps {
   icon: ReactNode
   title: ReactNode

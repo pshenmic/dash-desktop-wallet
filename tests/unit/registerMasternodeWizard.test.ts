@@ -6,7 +6,14 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MasternodeRegistrationDto, MasternodeRegistrationPreviewDto, MasternodeRegistrationResult, SelectableUtxo } from '@renderer/api/types'
 import PrepareCollateralSection from '@renderer/components/pages/masternodes/nodes/PrepareCollateralSection'
-import { RegisterStepAddresses, RegisterStepNetwork, RegisterStepReview, RegisterWizardDone } from '@renderer/components/pages/masternodes/nodes/RegisterWizardSteps'
+import {
+  RegisterStepAddresses,
+  RegisterStepCollateral,
+  RegisterStepNetwork,
+  RegisterStepNodeType,
+  RegisterStepReview,
+  RegisterWizardDone,
+} from '@renderer/components/pages/masternodes/nodes/RegisterWizardSteps'
 import TransferWizard from '@renderer/components/pages/transfer/TransferWizard'
 import { COLLATERAL_CONFIRMATION_POLL_MS } from '@renderer/constants'
 import { DASH_UNIT } from '@renderer/constants/balance'
@@ -15,11 +22,19 @@ import { REGISTER_MASTERNODE_COPY } from '@renderer/constants/masternodeNodes'
 import {
   COMBINE_COLLATERAL_SELECTION,
   KEY_PREVIEW_PLACEHOLDER_PLATFORM_NODE_ID,
+  REGISTER_WIZARD_COLLATERAL_SOURCE_OPTIONS,
   REGISTER_WIZARD_COPY,
+  REGISTER_WIZARD_MANUAL_SOURCE_OPTIONS,
 } from '@renderer/constants/masternodeRegistration'
 import type { RegisterWizardDraft, RegisterWizardValidation } from '@renderer/types/MasternodeRegistrationWizard'
 import { davToDash } from '@renderer/utils/balance'
-import { buildKeyPreviewRegistrationDto, isCollateralConfirmationError, keyPreviewRequestKey } from '@renderer/utils/masternodeActions'
+import {
+  buildKeyPreviewRegistrationDto,
+  isCollateralConfirmationError,
+  keyPreviewRequestKey,
+  resolveCollateralSource,
+  validateRegistrationWizard,
+} from '@renderer/utils/masternodeActions'
 import { createInitialRegisterDraft, createInitialRegisterWizardState } from '@renderer/utils/masternodeRegistrationDraft'
 
 vi.mock('dash-ui-kit/react', async (importOriginal) => ({
@@ -102,10 +117,39 @@ describe('buildKeyPreviewRegistrationDto', () => {
   const customVoting = makeDashAddress(140, 5)
   const customBls = 'cd'.repeat(48)
 
-  it('returns null when no coin is selected and builds a preview DTO even while collateral is confirming', () => {
-    const draft = createInitialRegisterDraft('testnet')
+  it('builds Automatic single-tx DTO without an existing coin and requires selectedCoin only for prepare/manual modes', () => {
+    const autoDraft = createInitialRegisterDraft('testnet')
     expect(buildKeyPreviewRegistrationDto({
-      draft,
+      draft: autoDraft,
+      selectedCoin: null,
+      defaultPayoutAddress: defaultPayout,
+      network: 'testnet',
+    })).toEqual({
+      type: 'Regular',
+      collateral: null,
+      fundingSource: null,
+      serviceAddress: null,
+      payoutAddress: defaultPayout,
+      operatorReward: 0,
+      ownerAddress: null,
+      votingAddress: null,
+      operatorPublicKey: null,
+      platformNodeId: null,
+      platformP2PPort: null,
+      platformHttpPort: null,
+    })
+
+    expect(buildKeyPreviewRegistrationDto({
+      draft: autoDraft,
+      selectedCoin: null,
+      defaultPayoutAddress: defaultPayout,
+      network: 'testnet',
+      walletUtxos: [makeCoin({ satoshis: 50_000_000_000n })],
+    })).toBeNull()
+
+    const prepareDraft: RegisterWizardDraft = { ...autoDraft, collateralSource: 'prepare' }
+    expect(buildKeyPreviewRegistrationDto({
+      draft: prepareDraft,
       selectedCoin: null,
       defaultPayoutAddress: defaultPayout,
       network: 'testnet',
@@ -113,7 +157,7 @@ describe('buildKeyPreviewRegistrationDto', () => {
 
     const confirmingCoin = makeCoin({ height: 0, confirmations: 0 })
     expect(buildKeyPreviewRegistrationDto({
-      draft,
+      draft: prepareDraft,
       selectedCoin: confirmingCoin,
       defaultPayoutAddress: defaultPayout,
       network: 'testnet',
@@ -132,9 +176,16 @@ describe('buildKeyPreviewRegistrationDto', () => {
     })
   })
 
-  it('builds a Regular preview DTO with wallet-derived null keys and valid external overrides', () => {
+  it('falls back legacy select-coins source to auto and builds existing collateral DTO in prepare mode', () => {
+    expect(resolveCollateralSource('select-coins' as unknown as RegisterWizardDraft['collateralSource'])).toBe('auto')
+    expect(resolveCollateralSource('prepare')).toBe('prepare')
+    expect(resolveCollateralSource('manual')).toBe('manual')
+
     const coin = makeCoin()
-    const baseDraft = createInitialRegisterDraft('testnet')
+    const baseDraft: RegisterWizardDraft = {
+      ...createInitialRegisterDraft('testnet'),
+      collateralSource: 'prepare',
+    }
     expect(buildKeyPreviewRegistrationDto({
       draft: baseDraft,
       selectedCoin: coin,
@@ -261,15 +312,19 @@ describe('buildKeyPreviewRegistrationDto', () => {
 
   it('builds a stable keyPreviewRequestKey independent of payout, owner, voting, service, and Evo network fields', () => {
     const coin = makeCoin()
+    const prepareBase: RegisterWizardDraft = {
+      ...createInitialRegisterDraft('testnet'),
+      collateralSource: 'prepare',
+    }
     const baseDto = buildKeyPreviewRegistrationDto({
-      draft: createInitialRegisterDraft('testnet'),
+      draft: prepareBase,
       selectedCoin: coin,
       defaultPayoutAddress: defaultPayout,
       network: 'testnet',
     })
     const editedDto = buildKeyPreviewRegistrationDto({
       draft: {
-        ...createInitialRegisterDraft('testnet'),
+        ...prepareBase,
         payoutMode: 'external',
         payoutAddress: customPayout,
         ownerMode: 'external',
@@ -292,7 +347,7 @@ describe('buildKeyPreviewRegistrationDto', () => {
 
     const externalOperatorDto = buildKeyPreviewRegistrationDto({
       draft: {
-        ...createInitialRegisterDraft('testnet'),
+        ...prepareBase,
         operatorMode: 'external',
         operatorPublicKey: customBls,
       },
@@ -302,7 +357,7 @@ describe('buildKeyPreviewRegistrationDto', () => {
     })
     const evoDto = buildKeyPreviewRegistrationDto({
       draft: {
-        ...createInitialRegisterDraft('testnet'),
+        ...prepareBase,
         type: 'Evo',
       },
       selectedCoin: coin,
@@ -310,8 +365,14 @@ describe('buildKeyPreviewRegistrationDto', () => {
       network: 'testnet',
     })
     const otherCoinDto = buildKeyPreviewRegistrationDto({
-      draft: createInitialRegisterDraft('testnet'),
+      draft: prepareBase,
       selectedCoin: makeCoin({ vout: 1 }),
+      defaultPayoutAddress: defaultPayout,
+      network: 'testnet',
+    })
+    const singleTxAutoDto = buildKeyPreviewRegistrationDto({
+      draft: createInitialRegisterDraft('testnet'),
+      selectedCoin: null,
       defaultPayoutAddress: defaultPayout,
       network: 'testnet',
     })
@@ -319,6 +380,7 @@ describe('buildKeyPreviewRegistrationDto', () => {
     expect(keyPreviewRequestKey(externalOperatorDto)).not.toBe(keyPreviewRequestKey(baseDto))
     expect(keyPreviewRequestKey(evoDto)).not.toBe(keyPreviewRequestKey(baseDto))
     expect(keyPreviewRequestKey(otherCoinDto)).not.toBe(keyPreviewRequestKey(baseDto))
+    expect(keyPreviewRequestKey(singleTxAutoDto)).not.toBe(keyPreviewRequestKey(baseDto))
   })
 })
 
@@ -363,29 +425,212 @@ describe('RegisterWizardSteps UI', () => {
     onRetryAddresses: () => {},
   }
 
-  it('renders custom checkboxes and full live key preview values on Step 2', () => {
+  it('renders Auto/Custom toggles and full live address values on Step 3 without operator fields', () => {
     const keyPreview = makePreview({ ownerKeyIndex: 2, votingKeyIndex: 2, operatorKeyIndex: 2 })
+    const collateralAddr = makeDashAddress(140, 15)
     const markup = renderWithTheme(
       React.createElement(RegisterStepAddresses, {
         ...sharedProps,
+        validation: makeValidation({ selectedCoin: makeCoin({ address: collateralAddr }) }),
         keyPreview,
         keyPreviewLoading: false,
         keyPreviewError: null,
       }),
     )
 
-    expect(markup).toContain(REGISTER_WIZARD_COPY.customAddressCheckboxLabel)
-    expect(markup).toContain(REGISTER_WIZARD_COPY.customPublicKeyCheckboxLabel)
+    expect(markup.replace(/&amp;/g, '&')).toContain(REGISTER_WIZARD_COPY.addressesHeading)
+    expect(markup).toContain(REGISTER_WIZARD_COPY.modeAuto)
+    expect(markup).toContain(REGISTER_WIZARD_COPY.modeCustom)
+    expect(markup).toContain('viewBox="0 0 10 8"')
+    expect(markup).toContain('opacity-48')
+    expect(markup).toContain('p-1 h-8 rounded-xl')
+    expect(markup).toContain('h-6 rounded-lg px-3 py-1 inline-flex items-center justify-center gap-2.5')
+    expect(markup).toContain('h-6 rounded-lg px-6 py-1 inline-flex items-center justify-center')
     expect(markup).toContain(defaultPayout)
     expect(markup).toContain(keyPreview.ownerAddress)
     expect(markup).toContain(keyPreview.votingAddress)
-    expect(markup).toContain(keyPreview.operatorPublicKey)
+    expect(markup).toContain(collateralAddr)
+    expect(markup).toContain(REGISTER_WIZARD_COPY.collateralSetByWallet)
     expect(markup).toContain(`${REGISTER_WIZARD_COPY.walletKeyIndexPrefix}2`)
-    expect(markup).toContain('M12.5 3.5L3.5 12.5')
-    expect(markup).toContain('cx="4.75"')
-    expect(markup).toContain('cx="11.25"')
-    expect(markup).not.toContain('M7.22656 17')
+    expect(markup).not.toContain(keyPreview.operatorPublicKey)
+    expect(markup).not.toContain(REGISTER_WIZARD_COPY.operatorKeyLabel)
     expect(markup).not.toContain('role="radiogroup"')
+  })
+
+  it('renders Type, Prepare, and Service panel steps with Figma copy and full operator BLS key', () => {
+    const typeMarkup = renderWithTheme(
+      React.createElement(RegisterStepNodeType, {
+        draft: createInitialRegisterDraft('testnet'),
+        updateDraft: () => {},
+      }),
+    )
+    expect(typeMarkup).toContain(REGISTER_WIZARD_COPY.nodeTypeHeading)
+    expect(typeMarkup).toContain(REGISTER_WIZARD_COPY.regularTitle)
+    expect(typeMarkup).toContain(REGISTER_WIZARD_COPY.evoTitle)
+    expect(typeMarkup).toContain('Voting weight')
+    expect(typeMarkup).toContain('Rewards')
+    expect(typeMarkup).toContain('Network')
+    expect(typeMarkup).toContain('Estimated APY')
+    expect(typeMarkup).toContain(REGISTER_WIZARD_COPY.apyDisclaimer)
+
+    const prepareAutoMarkup = renderWithTheme(
+      React.createElement(RegisterStepCollateral, {
+        ...sharedProps,
+        validation: makeValidation({ selectedCoin: null, unlockedSpendableDuffs: 150_000_000_000n, autoCollateralShortfallDuffs: 0n }),
+        resolvedCollateralSource: 'auto',
+        activeCollateral: '',
+        walletUtxos: [makeCoin({ satoshis: 150_000_000_000n })],
+        utxosLoading: false,
+        utxosError: null,
+        preparedOutpoint: null,
+        prepareSection: React.createElement('div', null, 'PREP_BODY'),
+        onRetryUtxos: () => {},
+      }),
+    )
+    expect(REGISTER_WIZARD_MANUAL_SOURCE_OPTIONS).toEqual([
+      { value: 'prepare', label: 'Prepare internal transfer' },
+      { value: 'manual', label: 'Existing collateral outpoint' },
+    ])
+    expect(REGISTER_WIZARD_COLLATERAL_SOURCE_OPTIONS).toEqual([
+      { value: 'prepare', label: 'Prepare internal transfer' },
+      { value: 'manual', label: 'Existing collateral outpoint' },
+    ])
+    expect(prepareAutoMarkup).toContain(REGISTER_WIZARD_COPY.collateralHeading)
+    expect(prepareAutoMarkup).toContain(REGISTER_WIZARD_COPY.collateralAutomaticTitle)
+    expect(prepareAutoMarkup).toContain(
+      'Creates the collateral and registers your masternode in a single transaction, filling in the details for you.',
+    )
+    expect(prepareAutoMarkup).toContain(REGISTER_WIZARD_COPY.collateralManualTitle)
+    expect(prepareAutoMarkup).toContain(REGISTER_WIZARD_COPY.collateralManualBadge)
+    expect(prepareAutoMarkup).toContain(
+      'Prepare a separate collateral output via internal transfer or use an existing collateral outpoint.',
+    )
+    expect(prepareAutoMarkup).not.toContain(REGISTER_WIZARD_COPY.singleTxReadinessHeading)
+    expect(prepareAutoMarkup).not.toContain(REGISTER_WIZARD_COPY.singleTxBadge)
+    expect(prepareAutoMarkup).not.toContain(REGISTER_WIZARD_COPY.singleTxExplanation)
+    expect(prepareAutoMarkup).not.toContain(REGISTER_WIZARD_COPY.singleTxRequiredCollateralLabel)
+    expect(prepareAutoMarkup).not.toContain(REGISTER_WIZARD_COPY.singleTxUnlockedBalanceLabel)
+    expect(prepareAutoMarkup).not.toContain(REGISTER_WIZARD_COPY.collateralAddressLabel)
+    expect(prepareAutoMarkup).not.toContain('PREP_BODY')
+    expect(prepareAutoMarkup).not.toContain(REGISTER_WIZARD_COPY.manualTxidLabel)
+    expect(prepareAutoMarkup).toContain(REGISTER_WIZARD_COPY.collateralFooterNote)
+
+    const prepareManualCoinsMarkup = renderWithTheme(
+      React.createElement(RegisterStepCollateral, {
+        ...sharedProps,
+        resolvedCollateralSource: 'prepare',
+        activeCollateral: `${'a'.repeat(64)}:0`,
+        utxosLoading: false,
+        utxosError: null,
+        preparedOutpoint: null,
+        prepareSection: React.createElement('div', null, 'PREP_BODY'),
+        onRetryUtxos: () => {},
+      }),
+    )
+    expect(prepareManualCoinsMarkup).toContain('Prepare internal transfer')
+    expect(prepareManualCoinsMarkup).toContain('Existing collateral outpoint')
+    expect(prepareManualCoinsMarkup).not.toContain('Select coins')
+    expect(prepareManualCoinsMarkup).toContain('PREP_BODY')
+    expect(prepareManualCoinsMarkup).not.toContain(REGISTER_WIZARD_COPY.manualTxidLabel)
+    expect(prepareManualCoinsMarkup).toMatch(/aria-pressed="true"[^>]*><svg[^>]*viewBox="0 0 10 8"[^>]*>[\s\S]*?<\/svg><span>Prepare internal transfer<\/span><\/button>/)
+
+    const existingExactCoin = makeCoin({ txid: 'd'.repeat(64), vout: 0, address: makeDashAddress(140, 16) })
+    const prepareManualOutpointMarkup = renderWithTheme(
+      React.createElement(RegisterStepCollateral, {
+        ...sharedProps,
+        draft: { ...createInitialRegisterDraft('testnet'), collateralSource: 'manual' },
+        resolvedCollateralSource: 'manual',
+        activeCollateral: '',
+        collateralCoins: [existingExactCoin],
+        utxosLoading: false,
+        utxosError: null,
+        preparedOutpoint: null,
+        prepareSection: React.createElement('div', null, 'PREP_BODY'),
+        onRetryUtxos: () => {},
+      }),
+    )
+    expect(prepareManualOutpointMarkup).toContain('Prepare internal transfer')
+    expect(prepareManualOutpointMarkup).toContain('Existing collateral outpoint')
+    expect(prepareManualOutpointMarkup).not.toContain('Select coins')
+    expect(prepareManualOutpointMarkup).toContain(REGISTER_WIZARD_COPY.existingWalletCollateralsHeading)
+    expect(prepareManualOutpointMarkup).toContain(existingExactCoin.address)
+    expect(prepareManualOutpointMarkup).toContain(`${existingExactCoin.txid}:0`)
+    expect(prepareManualOutpointMarkup).toContain(REGISTER_WIZARD_COPY.manualTxidLabel)
+    expect(prepareManualOutpointMarkup).not.toContain('PREP_BODY')
+    expect(prepareManualOutpointMarkup).toMatch(/aria-pressed="true"[^>]*><svg[^>]*viewBox="0 0 10 8"[^>]*>[\s\S]*?<\/svg><span>Existing collateral outpoint<\/span><\/button>/)
+
+    const keyPreview = makePreview({ ownerKeyIndex: 2, votingKeyIndex: 2, operatorKeyIndex: 3 })
+    const serviceMarkup = renderWithTheme(
+      React.createElement(RegisterStepNetwork, {
+        ...sharedProps,
+        keyPreview,
+        keyPreviewLoading: false,
+        keyPreviewError: null,
+        platformNodeIdMode: 'wallet',
+        derivedPlatformNodeId: null,
+        platformNodeIdLoading: false,
+        platformNodeIdError: null,
+        onPlatformNodeIdChange: () => {},
+        onUseWalletPlatformNodeId: () => {},
+      }),
+    )
+    expect(serviceMarkup).toContain(REGISTER_WIZARD_COPY.serviceHeadingCore)
+    expect(serviceMarkup).toContain(REGISTER_WIZARD_COPY.operatorKeyLabel)
+    expect(serviceMarkup).toContain(keyPreview.operatorPublicKey)
+    expect(serviceMarkup).toContain(`${REGISTER_WIZARD_COPY.walletKeyIndexPrefix}3`)
+    expect(serviceMarkup).toContain(REGISTER_WIZARD_COPY.pasteButton)
+    expect(serviceMarkup).toContain('0%')
+    expect(serviceMarkup).toContain('5%')
+    expect(serviceMarkup).toContain('10%')
+    expect(serviceMarkup).toContain('25%')
+    expect(serviceMarkup).toContain(REGISTER_WIZARD_COPY.serviceFooterNote)
+    expect(serviceMarkup).not.toContain('e.g. 45.67.89.10</')
+
+    const panelWizardMarkup = renderWithTheme(
+      React.createElement(TransferWizard, {
+        steps: [
+          { label: 'Type', content: React.createElement('div', null, 's1') },
+          { label: 'Prepare', content: React.createElement('div', null, 's2') },
+        ],
+        onSubmit: () => {},
+        fullWidth: true,
+        variant: 'panel',
+      }),
+    )
+    expect(panelWizardMarkup).toContain('min-h-[30.6875rem]')
+    expect(panelWizardMarkup).not.toContain('max-w-170')
+    expect(panelWizardMarkup).not.toContain('Back')
+
+    const coin = makeCoin()
+    const invalidOperator = validateRegistrationWizard(
+      {
+        ...createInitialRegisterDraft('testnet'),
+        payoutMode: 'wallet',
+        operatorMode: 'external',
+        operatorPublicKey: 'bad',
+      },
+      [coin],
+      [coin],
+      'testnet',
+      defaultPayout,
+    )
+    expect(invalidOperator.step2Error).toBeNull()
+    expect(invalidOperator.step3Error).toContain('Operator public key')
+
+    const portWithoutIp = validateRegistrationWizard(
+      {
+        ...createInitialRegisterDraft('testnet'),
+        payoutMode: 'wallet',
+        serviceMode: 'now',
+        serviceIp: '',
+        servicePort: '19999',
+      },
+      [coin],
+      [coin],
+      'testnet',
+      defaultPayout,
+    )
+    expect(portWithoutIp.step3Error).toContain('IPv4')
   })
 
   it('renders loading, confirming, and fallback states on Step 2 when keyPreview is absent', () => {
@@ -627,6 +872,9 @@ describe('RegisterWizardSteps UI', () => {
     const derivedNodeId = 'de'.repeat(20)
     const networkProps = {
       ...sharedProps,
+      keyPreview: null,
+      keyPreviewLoading: false,
+      keyPreviewError: null,
       platformNodeIdMode: 'wallet' as const,
       derivedPlatformNodeId: derivedNodeId,
       platformNodeIdLoading: false,
@@ -835,6 +1083,69 @@ describe('RegisterWizardSteps UI', () => {
     expect(exactAutoMarkup).not.toContain(spendableAddr)
     expect(exactAutoMarkup).not.toContain(MASTERNODE_COLLATERAL_PREP_COPY.selectAllButton)
     expect(exactAutoMarkup).toContain(MASTERNODE_COLLATERAL_PREP_COPY.exactSelectedReadyTitle)
+
+    const shortUnlocked = makeCoin({
+      txid: 'd'.repeat(64),
+      vout: 0,
+      address: spendableAddr,
+      satoshis: 30_000_000_000n,
+      isLocked: false,
+    })
+    const suppressedShortfallMarkup = renderWithTheme(
+      React.createElement(PrepareCollateralSection, {
+        walletId: 'w1',
+        type: 'Regular',
+        network: 'testnet',
+        utxos: [shortUnlocked],
+        receiving: [],
+        requests: [],
+        claimedAddresses: new Set<string>(),
+        labelsByAddress: new Map<string, string>(),
+        badgeFor: () => undefined,
+        addressesLoading: false,
+        addressesError: null,
+        onRetryAddresses: () => {},
+        activeExactOutpoint: null,
+        preparedOutpoint: null,
+        coinMode: 'auto',
+        suppressAutoShortfallAlert: true,
+        utxosLoading: false,
+        utxosError: null,
+        onRetryUtxos: () => {},
+        onSelectExactOutpoint: () => {},
+        onStartCombineMode: () => {},
+        onPrepared: () => {},
+      }),
+    )
+    expect(suppressedShortfallMarkup).not.toContain(MASTERNODE_COLLATERAL_PREP_COPY.insufficientPrefix)
+
+    const manualShortfallMarkup = renderWithTheme(
+      React.createElement(PrepareCollateralSection, {
+        walletId: 'w1',
+        type: 'Regular',
+        network: 'testnet',
+        utxos: [shortUnlocked],
+        receiving: [],
+        requests: [],
+        claimedAddresses: new Set<string>(),
+        labelsByAddress: new Map<string, string>(),
+        badgeFor: () => undefined,
+        addressesLoading: false,
+        addressesError: null,
+        onRetryAddresses: () => {},
+        activeExactOutpoint: null,
+        preparedOutpoint: null,
+        coinMode: 'manual',
+        suppressAutoShortfallAlert: true,
+        utxosLoading: false,
+        utxosError: null,
+        onRetryUtxos: () => {},
+        onSelectExactOutpoint: () => {},
+        onStartCombineMode: () => {},
+        onPrepared: () => {},
+      }),
+    )
+    expect(manualShortfallMarkup).toContain(MASTERNODE_COLLATERAL_PREP_COPY.insufficientPrefix)
 
     const exactManualMarkup = renderWithTheme(
       React.createElement(PrepareCollateralSection, {
@@ -2152,6 +2463,11 @@ describe('Collateral locking hooks in PrepareCollateralSection and RegisterMaste
     previewMasternodeRegistration: ReturnType<typeof vi.fn>
     setUtxoLocked: ReturnType<typeof vi.fn>
     walletDataRevision?: () => number
+    addWalletAddress?: ReturnType<typeof vi.fn>
+    sendTransaction?: ReturnType<typeof vi.fn>
+    getUtxos?: ReturnType<typeof vi.fn>
+    signAndBroadcastMasternodeRegistration?: ReturnType<typeof vi.fn>
+    recordPendingMasternode?: ReturnType<typeof vi.fn>
   }): void {
     const resolveUtxos = () => (typeof options.utxos === 'function' ? options.utxos() : options.utxos)
     vi.doUnmock('@renderer/utils/masternodeRegistrationDraft')
@@ -2161,7 +2477,10 @@ describe('Collateral locking hooks in PrepareCollateralSection and RegisterMaste
         verifyWalletPassword: vi.fn().mockResolvedValue(true),
         previewMasternodeRegistration: options.previewMasternodeRegistration,
         getPreferences: vi.fn().mockResolvedValue({ general: { coreFeeMultiplier: 1 } }),
-        signAndBroadcastMasternodeRegistration: vi.fn(),
+        signAndBroadcastMasternodeRegistration: options.signAndBroadcastMasternodeRegistration ?? vi.fn(),
+        addWalletAddress: options.addWalletAddress ?? vi.fn().mockResolvedValue(makeDashAddress(140, 199)),
+        sendTransaction: options.sendTransaction ?? vi.fn(),
+        getUtxos: options.getUtxos ?? vi.fn().mockImplementation(async () => resolveUtxos()),
       },
     }))
     vi.doMock('@renderer/contexts/AuthContext', () => ({
@@ -2188,8 +2507,14 @@ describe('Collateral locking hooks in PrepareCollateralSection and RegisterMaste
     vi.doMock('@renderer/hooks/useAdresses', () => ({ refreshAddresses: vi.fn().mockResolvedValue(undefined) }))
     vi.doMock('@renderer/hooks/useAsyncWithCache', () => ({ invalidateAsyncCache: vi.fn() }))
     vi.doMock('@renderer/hooks/useMasternodes', () => ({ refreshMasternodes: vi.fn().mockResolvedValue(undefined) }))
+    vi.doMock('@renderer/hooks/useReceiveRequests', () => ({
+      addReceiveRequest: vi.fn().mockResolvedValue(undefined),
+      deleteReceiveRequest: vi.fn().mockResolvedValue(undefined),
+    }))
     vi.doMock('@renderer/hooks/useWalletBalance', () => ({ refreshBalance: vi.fn().mockResolvedValue(undefined) }))
-    vi.doMock('@renderer/utils/pendingMasternodes', () => ({ recordPendingMasternode: () => {} }))
+    vi.doMock('@renderer/utils/pendingMasternodes', () => ({
+      recordPendingMasternode: options.recordPendingMasternode ?? (() => {}),
+    }))
     vi.doMock('@renderer/components/pages/transfer/TransferWizard', () => ({ default: 'mock-transfer-wizard' }))
     vi.doMock('@renderer/components/pages/masternodes/nodes/PrepareCollateralSection', () => ({
       default: 'mock-prepare-collateral-section',
@@ -2213,7 +2538,7 @@ describe('Collateral locking hooks in PrepareCollateralSection and RegisterMaste
       harness.resetRender()
       return Wizard({ walletId, onBack: () => {}, onOpenNode: () => {} })
     }
-    const settle = async () => {
+    const settleTree = async () => {
       let tree = render()
       for (let i = 0; i < 3; i++) {
         for (const effect of harness.pendingEffects.splice(0)) effect()
@@ -2221,6 +2546,10 @@ describe('Collateral locking hooks in PrepareCollateralSection and RegisterMaste
         await flushPromises()
         tree = render()
       }
+      return tree
+    }
+    const settle = async () => {
+      const tree = await settleTree()
       const wizardEl = collectElements(tree).find(el => el.type === 'mock-transfer-wizard')!
       return { wizardEl, steps: wizardEl.props.steps as WizardStepEntry[] }
     }
@@ -2228,7 +2557,7 @@ describe('Collateral locking hooks in PrepareCollateralSection and RegisterMaste
       harness.resetAll()
       return settle()
     }
-    return { draftStore, settle, remount }
+    return { draftStore, settle, settleTree, remount }
   }
 
   it('persists Platform Node ID wallet/external mode across remounts and falls back when no unused platform node key remains', async () => {
@@ -2998,6 +3327,208 @@ describe('Collateral locking hooks in PrepareCollateralSection and RegisterMaste
     ;(prepEl.props.onStartCombineMode as (options?: { skipAutoUnlock?: boolean }) => void)()
     await flushPromises()
     expect(setUtxoLocked).toHaveBeenCalledWith(walletId, exactCoin.txid, 0, false)
+
+    draftStore.clearRegisterWizardDraft(walletId)
+  })
+
+  it('registers in a single transaction in Automatic mode without an existing exact UTXO and previews live keys and internalCollateral', async () => {
+    const harness = createHookHarness()
+    setupMockedReact(harness)
+
+    const walletId = 'wallet-auto-single-tx-flow'
+    const largeCoin = makeCoin({
+      txid: '2'.repeat(64),
+      vout: 0,
+      address: makeDashAddress(140, 170),
+      satoshis: 150_000_000_000n,
+      height: 200,
+      confirmations: 10,
+      isLocked: false,
+    })
+    const internalCollateralAddress = makeDashAddress(140, 171)
+    const changeAddress = makeDashAddress(140, 172)
+    const proTxHash = '9'.repeat(64)
+    const setUtxoLocked = vi.fn().mockResolvedValue(undefined)
+    const sendTransaction = vi.fn()
+    const addWalletAddress = vi.fn()
+    const recordPendingMasternode = vi.fn()
+    const signAndBroadcastMasternodeRegistration = vi.fn().mockResolvedValue({
+      proTxHash,
+      fee: 684n,
+      peersAcked: 2,
+    })
+    const previewMasternodeRegistration = vi.fn().mockImplementation((_walletId: string, dto: MasternodeRegistrationDto) =>
+      Promise.resolve(makePreview({
+        type: dto.type,
+        collateral: { txid: '0'.repeat(64), vout: 0 },
+        internalCollateral: true,
+        collateralAddress: internalCollateralAddress,
+        inputs: [
+          {
+            role: 'input',
+            address: largeCoin.address,
+            amount: largeCoin.satoshis,
+            unit: 'duffs',
+            reference: `${largeCoin.txid}:0`,
+          },
+        ],
+        outputs: [
+          {
+            role: 'recipient',
+            address: internalCollateralAddress,
+            amount: 100_000_000_000n,
+            unit: 'duffs',
+            reference: null,
+          },
+          {
+            role: 'change',
+            address: changeAddress,
+            amount: 49_999_999_316n,
+            unit: 'duffs',
+            reference: null,
+          },
+        ],
+        feeDuffs: 684n,
+        unsignedHex: '03000100',
+      })),
+    )
+
+    mockWizardModules({
+      utxos: [largeCoin],
+      previewMasternodeRegistration,
+      setUtxoLocked,
+      addWalletAddress,
+      sendTransaction,
+      signAndBroadcastMasternodeRegistration,
+      recordPendingMasternode,
+    })
+
+    const { draftStore, settle, settleTree } = await loadWizardHarness(walletId, harness)
+    const seeded = draftStore.createInitialRegisterWizardState('testnet', true)
+    draftStore.saveRegisterWizardState(walletId, {
+      ...seeded,
+      step: 1,
+      draft: {
+        ...seeded.draft,
+        collateralSource: 'auto',
+        selectedCollateral: '',
+        feeSourceMode: 'address',
+        feeSourceAddress: makeDashAddress(140, 173),
+      },
+    })
+
+    let { wizardEl, steps } = await settle()
+    expect(steps[1].canAdvance).toBe(true)
+    expect(addWalletAddress).not.toHaveBeenCalled()
+    expect(sendTransaction).not.toHaveBeenCalled()
+    expect(previewMasternodeRegistration).toHaveBeenCalledWith(
+      walletId,
+      expect.objectContaining({ collateral: null, fundingSource: null }),
+    )
+
+    ;(wizardEl.props.onStepChange as (nextStep: number) => void)(2)
+    ;({ wizardEl, steps } = await settle())
+    expect(wizardEl.props.currentStep).toBe(2)
+    expect(sendTransaction).not.toHaveBeenCalled()
+    expect(setUtxoLocked).not.toHaveBeenCalled()
+    expect((steps[2].content.props.keyPreview as MasternodeRegistrationPreviewDto).operatorPublicKey).toBe('ab'.repeat(48))
+    expect((steps[2].content.props.keyPreview as MasternodeRegistrationPreviewDto).collateralAddress).toBe(internalCollateralAddress)
+
+    ;(wizardEl.props.onStepChange as (nextStep: number) => void)(4)
+    ;({ wizardEl, steps } = await settle())
+    expect(wizardEl.props.currentStep).toBe(4)
+    expect(previewMasternodeRegistration).toHaveBeenLastCalledWith(
+      walletId,
+      expect.objectContaining({ collateral: null, fundingSource: null }),
+    )
+    const reviewEl = steps[4].content as React.ReactElement<Record<string, unknown>>
+    expect(reviewEl.props.customFeeError).toBeNull()
+    expect((reviewEl.props.preview as MasternodeRegistrationPreviewDto).unsignedHex).toBe('03000100')
+    expect((reviewEl.props.preview as MasternodeRegistrationPreviewDto).internalCollateral).toBe(true)
+
+    const singleTxReviewMarkup = renderWithTheme(
+      React.createElement(RegisterStepReview, reviewEl.props as unknown as Parameters<typeof RegisterStepReview>[0]),
+    )
+    expect(singleTxReviewMarkup).toContain(REGISTER_WIZARD_COPY.singleTxCollateralReviewValue)
+    expect(singleTxReviewMarkup).toContain(internalCollateralAddress)
+    expect(singleTxReviewMarkup).toContain(changeAddress)
+    expect(singleTxReviewMarkup).toContain(`${largeCoin.txid}:0`)
+    expect(singleTxReviewMarkup).toContain(`${davToDash(100_000_000_000n)} ${DASH_UNIT}`)
+    expect(singleTxReviewMarkup).toContain(`${davToDash(49_999_999_316n)} ${DASH_UNIT}`)
+    expect(singleTxReviewMarkup).not.toContain(REGISTER_WIZARD_COPY.customFeesCheckboxLabel)
+
+    ;(reviewEl.props.onPasswordChange as (value: string) => void)('secret')
+    ;({ wizardEl } = await settle())
+    expect(wizardEl.props.submitDisabled).toBe(false)
+
+    await (wizardEl.props.onSubmit as () => Promise<void>)()
+    await flushPromises()
+    const finalTree = await settleTree()
+    const doneEl = collectElements(finalTree).find(el => el.type === 'mock-wizard-done')
+
+    expect(signAndBroadcastMasternodeRegistration).toHaveBeenCalledWith(walletId, '03000100', 'secret')
+    expect(recordPendingMasternode).toHaveBeenCalledWith(
+      walletId,
+      expect.objectContaining({
+        proTxHash,
+        collateralTxid: proTxHash,
+        collateralVout: 0,
+        collateralAddress: internalCollateralAddress,
+      }),
+    )
+    expect(doneEl?.props.result).toMatchObject({ proTxHash })
+    expect(doneEl?.props.collateralAddress).toBe(internalCollateralAddress)
+
+    draftStore.clearRegisterWizardDraft(walletId)
+  })
+
+  it('defaults Manual mode to prepare and preserves draft fields across mode switches', async () => {
+    const harness = createHookHarness()
+    setupMockedReact(harness)
+
+    const walletId = 'wallet-manual-prepare-default-flow'
+    const coinA = makeCoin({ txid: '1'.repeat(64), vout: 0, address: makeDashAddress(140, 180), satoshis: 20_000_000_000n })
+    const coinB = makeCoin({ txid: '2'.repeat(64), vout: 1, address: makeDashAddress(140, 181), satoshis: 90_000_000_000n, isLocked: true })
+
+    mockWizardModules({
+      utxos: [coinA, coinB],
+      previewMasternodeRegistration: vi.fn().mockResolvedValue(makePreview()),
+      setUtxoLocked: vi.fn().mockResolvedValue(undefined),
+    })
+
+    const { draftStore, settle } = await loadWizardHarness(walletId, harness)
+    const seeded = draftStore.createInitialRegisterWizardState('testnet', true)
+    draftStore.saveRegisterWizardState(walletId, {
+      ...seeded,
+      step: 1,
+      draft: {
+        ...seeded.draft,
+        collateralSource: 'auto',
+        manualTxid: 'f'.repeat(64),
+        manualVout: '3',
+      },
+    })
+
+    let { steps } = await settle()
+    const onSelectManualMode = steps[1].content.props.onSelectManualMode as () => void
+    onSelectManualMode()
+    ;({ steps } = await settle())
+    expect(steps[1].content.props.resolvedCollateralSource).toBe('prepare')
+    expect((steps[1].content.props.draft as RegisterWizardDraft).collateralSource).toBe('prepare')
+    const prepareSectionEl = steps[1].content.props.prepareSection as React.ReactElement<Record<string, unknown>>
+    expect(prepareSectionEl.props.suppressAutoShortfallAlert).toBe(true)
+
+    const updateDraft = steps[1].content.props.updateDraft as (patch: Partial<RegisterWizardDraft>) => void
+    updateDraft({ collateralSource: 'manual' })
+    ;({ steps } = await settle())
+    expect(steps[1].content.props.resolvedCollateralSource).toBe('manual')
+    expect((steps[1].content.props.draft as RegisterWizardDraft).manualTxid).toBe('f'.repeat(64))
+
+    updateDraft({ collateralSource: 'auto' })
+    ;({ steps } = await settle())
+    ;(steps[1].content.props.onSelectManualMode as () => void)()
+    ;({ steps } = await settle())
+    expect(steps[1].content.props.resolvedCollateralSource).toBe('manual')
 
     draftStore.clearRegisterWizardDraft(walletId)
   })

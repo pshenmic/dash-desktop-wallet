@@ -109,6 +109,16 @@ export function applyRegisterWizardTypeChange(
   }
 }
 
+function draftFieldChanged<K extends keyof RegisterWizardDraft>(
+  current: RegisterWizardDraft[K],
+  initial: RegisterWizardDraft[K],
+): boolean {
+  if (Array.isArray(current) && Array.isArray(initial)) {
+    return current.length !== initial.length || current.some((item, idx) => item !== initial[idx])
+  }
+  return current !== initial
+}
+
 export function hasCustomRegisterWizardDraft(
   state: Pick<PersistedRegisterWizardState, 'step' | 'draft'>,
   network: Network | null,
@@ -116,7 +126,7 @@ export function hasCustomRegisterWizardDraft(
   if (state.step > 0) return true
   const initial = createInitialRegisterDraft(network)
   return (Object.keys(initial) as Array<keyof RegisterWizardDraft>).some(
-    key => state.draft[key] !== initial[key],
+    key => draftFieldChanged(state.draft[key], initial[key]),
   )
 }
 
@@ -135,7 +145,13 @@ export function getOrCreateRegisterWizardState(
     const reconciledDraft = shouldReconcilePorts
       ? reconcileRegisterDraftNetworkPorts(existing.draft, network)
       : existing.draft
-    if (existing.draft.payoutMode != null && clampedStep === existing.step && reconciledDraft === existing.draft) {
+    const isLegacySelectCoins = (existing.draft.collateralSource as string) === 'select-coins'
+    if (
+      existing.draft.payoutMode != null
+      && !isLegacySelectCoins
+      && clampedStep === existing.step
+      && reconciledDraft === existing.draft
+    ) {
       return existing
     }
     const migrated: PersistedRegisterWizardState = {
@@ -143,6 +159,7 @@ export function getOrCreateRegisterWizardState(
       step: clampedStep,
       draft: {
         ...reconciledDraft,
+        collateralSource: isLegacySelectCoins ? 'prepare' : reconciledDraft.collateralSource,
         payoutMode: existing.draft.payoutMode ?? (existing.draft.payoutAddress.trim() !== '' ? 'external' : 'wallet'),
       },
     }

@@ -18,6 +18,18 @@ export const CONTESTED_RESOURCES_NAMESPACE = 'contested-resources'
 export const CONTESTED_RESOURCES_ERROR = 'Failed to load contested resources'
 export const CONTESTED_RESOURCES_REFRESH_MS = 30_000
 
+export const DAO_FILTER_COPY = {
+  filtersButton: 'Filters',
+  clearFilters: 'Clear',
+  clearAllFilters: 'Clear filters',
+  statusSectionLabel: 'Status',
+  sortSectionLabel: 'Sort',
+} as const
+
+export const DAO_ROW_ICON_CIRCLE_CLASS = 'flex size-8 shrink-0 items-center justify-center rounded-full bg-white text-dash-primary-dark-blue dark:bg-white/10 dark:text-white'
+export const DAO_ROW_PILL_BASE_CLASS = 'inline-flex shrink-0 items-center gap-1.5 rounded-xl px-2 py-1 text-[0.625rem] font-medium leading-[1.2] whitespace-nowrap'
+export const DAO_ROW_IDENTIFIER_CLASS = 'min-w-0 text-xs! leading-4! [&>div]:leading-4! font-medium! break-all text-dash-primary-dark-blue dark:text-white'
+
 export const VOTE_CONTEST_COPY = {
   voteButton: 'Vote',
   title: 'Vote on contested resource',

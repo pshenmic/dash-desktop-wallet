@@ -1,7 +1,9 @@
 import { HIGHLIGHTED_IDENTIFIER_CLASS } from './identifier'
 import { CHIP_VALUE } from './surfaces'
 
-export const ADDRESS_ROW_IDENTIFIER_CLASS = `min-w-0 text-xs! font-medium! ${HIGHLIGHTED_IDENTIFIER_CLASS}`
+export const ADDRESS_ROW_IDENTIFIER_CLASS = `min-w-0 text-sm! leading-[1.25]! [&>div]:leading-[1.25]! font-medium! ${HIGHLIGHTED_IDENTIFIER_CLASS}`
+
+export const ADDRESS_ROW_SECONDARY_IDENTIFIER_CLASS = `min-w-0 text-xs! leading-4! [&>div]:leading-4! font-medium! ${HIGHLIGHTED_IDENTIFIER_CLASS}`
 
 export const ADDRESS_ROW_FIAT_CLASS = `${CHIP_VALUE} dash-text-primary font-medium whitespace-nowrap`
 

@@ -23,7 +23,7 @@ export default function PlatformAddressCard({
       address={platformAddress}
       label={label}
       meta={
-        <Text size={10} weight={"medium"} color={"brand"} opacity={50}>
+        <Text size={12} weight={"medium"} color={"brand"} opacity={50}>
           Tx count: <span className={"font-bold"}>{nonce}</span>
         </Text>
       }

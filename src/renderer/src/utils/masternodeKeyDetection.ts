@@ -5,19 +5,24 @@ import { ripemd160 } from '@noble/hashes/legacy.js'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { createBase58check } from '@scure/base'
+import { bls, utils as sdkUtils } from 'dash-core-sdk'
 import type { ImportedMasternodeKeyDto, MasternodeKeyRole, Network, NetworkMasternodeDto } from '@renderer/api/types'
 import {
+  BLS_PUBLIC_KEY_HEX_PATTERN,
   BLS_SECRET_KEY_HEX_PATTERN,
   DASH_CONF_BLS_PREFIX_PATTERN,
+  GENERIC_COLLATERAL_LABELS,
   KEY_DRAFT_ENDS_WITH_SEPARATOR_PATTERN,
   KEY_DRAFT_LINE_BREAK_PATTERN,
   KEY_DRAFT_SEPARATOR_PATTERN,
   KEY_DRAFT_TRAILING_SPACE_PATTERN,
+  KEY_HEX_DEDUPE_PATTERN,
   KEY_IMPORT_COPY,
   KEY_LINE_PREFIX_PATTERN,
   KEY_TOKEN_SPLIT_PATTERN,
   KEY_WRAPPER_QUOTES_PATTERN,
   P2PKH_VERSION_BYTES,
+  SECP256K1_PUBLIC_KEY_HEX_PATTERN,
   VERIFIED_ROLE_ORDER,
   WIF_COMPRESSED_FLAG,
   WIF_COMPRESSED_LEN,
@@ -33,13 +38,14 @@ import type {
   KeyVerificationStatus,
   PendingShareKeyTarget,
   UnmatchedWifRoleMap,
+  ValidDetectedMasternodeKey,
   VerifiedMasternodeMatch,
 } from '@renderer/types/MasternodeKeyDetection'
 
 const base58check = createBase58check(sha256)
 
 function keyTokenDedupeId(token: string): string {
-  return BLS_SECRET_KEY_HEX_PATTERN.test(token) ? token.toLowerCase() : token
+  return KEY_HEX_DEDUPE_PATTERN.test(token) ? token.toLowerCase() : token
 }
 
 export function normalizePastedMasternodeKey(raw: string): string {
@@ -92,6 +98,86 @@ function detectBlsKey(normalized: string): DetectedMasternodeKey {
     normalizedKey,
     role: 'operator',
     publicKey,
+    hasSecret: true,
+  }
+}
+
+function detectBlsPublicKey(normalized: string): DetectedMasternodeKey {
+  const normalizedKey = normalized.toLowerCase()
+  const bytes = hexToBytes(normalizedKey)
+  try {
+    const publicKey = bytesToHex(bls.toBasicPublicKey(bytes))
+    return {
+      kind: 'bls-pub',
+      normalizedKey,
+      role: 'operator',
+      publicKey,
+      hasSecret: false,
+    }
+  } catch {
+    try {
+      const point = bls12_381.G1.Point.fromBytes(bytes)
+      if (point.is0()) {
+        return { kind: 'invalid', message: KEY_IMPORT_COPY.invalidKeyOrAddressFormat }
+      }
+      return {
+        kind: 'bls-pub',
+        normalizedKey,
+        role: 'operator',
+        publicKey: normalizedKey,
+        hasSecret: false,
+      }
+    } catch {
+      return { kind: 'invalid', message: KEY_IMPORT_COPY.invalidKeyOrAddressFormat }
+    }
+  }
+}
+
+function detectSecp256k1PublicKey(
+  normalized: string,
+  walletNetwork: Network | null,
+): DetectedMasternodeKey {
+  const normalizedKey = normalized.toLowerCase()
+  const bytes = hexToBytes(normalizedKey)
+  try {
+    secp256k1.Point.fromBytes(bytes)
+  } catch {
+    return { kind: 'invalid', message: KEY_IMPORT_COPY.invalidKeyOrAddressFormat }
+  }
+  const hash = sdkUtils.SHA256RIPEMD160(bytes)
+  const address = walletNetwork != null ? sdkUtils.publicKeyHashToAddress(hash, walletNetwork) : null
+  return {
+    kind: 'pubkey',
+    normalizedKey,
+    keyNetwork: walletNetwork,
+    address,
+    networkMismatch: false,
+    hasSecret: false,
+  }
+}
+
+function detectP2pkhAddress(
+  normalized: string,
+  walletNetwork: Network | null,
+): DetectedMasternodeKey | null {
+  let addressHash: Uint8Array | undefined
+  try {
+    addressHash = sdkUtils.addressToPublicKeyHash(normalized)
+  } catch {
+    return null
+  }
+  if (addressHash == null || addressHash.byteLength !== 20) return null
+  const matchedNetwork = (['mainnet', 'testnet'] as const).find(
+    net => sdkUtils.publicKeyHashToAddress(addressHash, net) === normalized,
+  )
+  if (matchedNetwork == null) return null
+  return {
+    kind: 'address',
+    normalizedKey: normalized,
+    keyNetwork: matchedNetwork,
+    address: normalized,
+    networkMismatch: walletNetwork != null && matchedNetwork !== walletNetwork,
+    hasSecret: false,
   }
 }
 
@@ -105,6 +191,17 @@ export function detectMasternodePrivateKey(
   if (BLS_SECRET_KEY_HEX_PATTERN.test(normalized)) {
     return detectBlsKey(normalized)
   }
+
+  if (BLS_PUBLIC_KEY_HEX_PATTERN.test(normalized)) {
+    return detectBlsPublicKey(normalized)
+  }
+
+  if (SECP256K1_PUBLIC_KEY_HEX_PATTERN.test(normalized)) {
+    return detectSecp256k1PublicKey(normalized, walletNetwork)
+  }
+
+  const addressDetection = detectP2pkhAddress(normalized, walletNetwork)
+  if (addressDetection != null) return addressDetection
 
   let decoded: Uint8Array
   try {
@@ -143,7 +240,31 @@ export function detectMasternodePrivateKey(
     keyNetwork,
     address,
     networkMismatch,
+    hasSecret: true,
   }
+}
+
+export function isOperatorKeyDetection(
+  detection: DetectedMasternodeKey,
+): detection is Extract<DetectedMasternodeKey, { kind: 'bls' | 'bls-pub' }> {
+  return detection.kind === 'bls' || detection.kind === 'bls-pub'
+}
+
+export function isOwnerOrVotingKeyDetection(
+  detection: DetectedMasternodeKey,
+): detection is Extract<DetectedMasternodeKey, { kind: 'wif' | 'address' | 'pubkey' }> {
+  return detection.kind === 'wif' || detection.kind === 'address' || detection.kind === 'pubkey'
+}
+
+export function isNetworkMismatchDetection(detection: DetectedMasternodeKey): boolean {
+  return (detection.kind === 'wif' || detection.kind === 'address') && detection.networkMismatch
+}
+
+export function isValidMasternodeKeyDetection(
+  detection: DetectedMasternodeKey,
+): detection is ValidDetectedMasternodeKey {
+  if (detection.kind === 'empty' || detection.kind === 'invalid') return false
+  return !isNetworkMismatchDetection(detection)
 }
 
 export function detectedNetworkMismatchMessage(keyNetwork: Network, walletNetwork: Network): string {
@@ -191,13 +312,14 @@ export function detectMasternodePrivateKeys(
 }
 
 export function isValidMasternodeKeyItem(item: DetectedMasternodeKeyItem): boolean {
-  return item.detection.kind === 'bls' || (item.detection.kind === 'wif' && !item.detection.networkMismatch)
+  return isValidMasternodeKeyDetection(item.detection)
 }
 
 export function detectedKeyPublicIdentifier(
-  detection: Extract<DetectedMasternodeKey, { kind: 'bls' | 'wif' }>,
+  detection: ValidDetectedMasternodeKey,
 ): string {
-  return detection.kind === 'bls' ? detection.publicKey : detection.address
+  if (isOperatorKeyDetection(detection)) return detection.publicKey
+  return detection.address ?? detection.normalizedKey
 }
 
 function dedupeNetworkMasternodes(lists: readonly NetworkMasternodeDto[][]): NetworkMasternodeDto[] {
@@ -228,7 +350,7 @@ export function resolveVerifiedMasternodeMatches(
     | { kind: 'bls'; operatorNodes: NetworkMasternodeDto[] | null }
     | {
         kind: 'wif'
-        address: string
+        address: string | null
         ownerNodes: NetworkMasternodeDto[] | null
         votingNodes: NetworkMasternodeDto[] | null
         pendingShares?: readonly PendingShareKeyTarget[]
@@ -245,13 +367,15 @@ export function resolveVerifiedMasternodeMatches(
   }
 
   if (params.ownerNodes == null || params.votingNodes == null) return { status: 'syncing' }
+  if (params.address == null) return { status: 'unmatched' }
   const deduped = dedupeNetworkMasternodes([params.ownerNodes, params.votingNodes])
+  const address = params.address
   const nodes: VerifiedMasternodeMatch[] = deduped.flatMap((node) => {
-    const roles = wifNodeRoles(node, params.address)
+    const roles = wifNodeRoles(node, address)
     return roles.length > 0 ? [{ node, roles }] : []
   })
   if (nodes.length === 0) {
-    const matchedShares = (params.pendingShares ?? []).filter(share => share.ownerAddress === params.address)
+    const matchedShares = (params.pendingShares ?? []).filter(share => share.ownerAddress === address)
     if (matchedShares.length > 0) {
       return {
         status: 'pending-share',
@@ -265,6 +389,17 @@ export function resolveVerifiedMasternodeMatches(
   return { status: 'matched', nodes, roles }
 }
 
+export function isRoleAlreadyImported(
+  role: MasternodeKeyRole,
+  pubOrAddr: string,
+  importedKeys: readonly ImportedMasternodeKeyDto[],
+): boolean {
+  const target = pubOrAddr.toLowerCase()
+  return importedKeys.some(
+    key => key.role === role && key.publicKey.toLowerCase() === target,
+  )
+}
+
 export function isRoleAlreadyImportedWithSecret(
   role: MasternodeKeyRole,
   pubOrAddr: string,
@@ -276,12 +411,37 @@ export function isRoleAlreadyImportedWithSecret(
   )
 }
 
+export function isRoleAlreadyImportedForMode(
+  role: MasternodeKeyRole,
+  pubOrAddr: string,
+  hasSecret: boolean,
+  importedKeys: readonly ImportedMasternodeKeyDto[],
+): boolean {
+  return hasSecret
+    ? isRoleAlreadyImportedWithSecret(role, pubOrAddr, importedKeys)
+    : isRoleAlreadyImported(role, pubOrAddr, importedKeys)
+}
+
+export function isRoleUpgradeFromWatchOnly(
+  role: MasternodeKeyRole,
+  pubOrAddr: string,
+  hasSecret: boolean,
+  importedKeys: readonly ImportedMasternodeKeyDto[],
+): boolean {
+  if (!hasSecret) return false
+  const target = pubOrAddr.toLowerCase()
+  return importedKeys.some(
+    key => key.role === role && key.publicKey.toLowerCase() === target && !key.hasPrivateKey,
+  )
+}
+
 export function areAllMatchedRolesImported(
   roles: readonly MasternodeKeyRole[],
   pubOrAddr: string,
   importedKeys: readonly ImportedMasternodeKeyDto[],
+  hasSecret = true,
 ): boolean {
-  return roles.length > 0 && roles.every(role => isRoleAlreadyImportedWithSecret(role, pubOrAddr, importedKeys))
+  return roles.length > 0 && roles.every(role => isRoleAlreadyImportedForMode(role, pubOrAddr, hasSecret, importedKeys))
 }
 
 export function buildImportableKeyEntries(
@@ -292,7 +452,7 @@ export function buildImportableKeyEntries(
 ): ImportableKeyEntry[] {
   const entries: ImportableKeyEntry[] = []
   for (const item of items) {
-    if (item.detection.kind !== 'bls' && (item.detection.kind !== 'wif' || item.detection.networkMismatch)) continue
+    if (!isValidMasternodeKeyDetection(item.detection)) continue
     const verification = verifications[item.id]
     if (verification == null) continue
     const pubOrAddr = detectedKeyPublicIdentifier(item.detection)
@@ -300,14 +460,15 @@ export function buildImportableKeyEntries(
     if (verification.status === 'matched' || verification.status === 'pending-share') {
       roles = verification.roles
     } else if (verification.status === 'unmatched' || verification.status === 'syncing') {
-      roles = [item.detection.kind === 'bls' ? 'operator' : (unmatchedWifRoles[item.id] ?? 'owner')]
+      roles = [isOperatorKeyDetection(item.detection) ? 'operator' : (unmatchedWifRoles[item.id] ?? 'owner')]
     }
     for (const role of roles) {
-      if (isRoleAlreadyImportedWithSecret(role, pubOrAddr, importedKeys)) continue
+      if (isRoleAlreadyImportedForMode(role, pubOrAddr, item.detection.hasSecret, importedKeys)) continue
       entries.push({
         keyId: item.id,
         role,
         normalizedKey: item.detection.normalizedKey,
+        hasSecret: item.detection.hasSecret,
       })
     }
   }
@@ -352,7 +513,7 @@ export function processDraftKeyInputChange(
     const headTokens = extractPastedKeyTokens(rawValue.slice(0, separatorIndex))
     const tail = rawValue.slice(separatorIndex + 1).trimStart()
     const tailDetection = detectMasternodePrivateKey(tail, walletNetwork)
-    if (tailDetection.kind === 'bls' || tailDetection.kind === 'wif') {
+    if (tailDetection.kind !== 'empty' && tailDetection.kind !== 'invalid') {
       const tailTokens = extractPastedKeyTokens(tail)
       return {
         tokensToCommit: [...headTokens, ...(tailTokens.length > 0 ? tailTokens : [tailDetection.normalizedKey])],
@@ -363,7 +524,7 @@ export function processDraftKeyInputChange(
   }
 
   const detection = detectMasternodePrivateKey(rawValue, walletNetwork)
-  if (detection.kind === 'bls' || detection.kind === 'wif') {
+  if (detection.kind !== 'empty' && detection.kind !== 'invalid') {
     const extracted = extractPastedKeyTokens(rawValue)
     return {
       tokensToCommit: extracted.length > 0 ? extracted : [detection.normalizedKey],
@@ -374,7 +535,10 @@ export function processDraftKeyInputChange(
   return { tokensToCommit: [], draftInput: rawValue }
 }
 
-export function shortNetworkMismatchLabel(keyNetwork: Network): string {
+export function shortNetworkMismatchLabel(keyNetwork: Network, kind: 'wif' | 'address' = 'wif'): string {
+  if (kind === 'address') {
+    return keyNetwork === 'mainnet' ? KEY_IMPORT_COPY.mainnetAddressShort : KEY_IMPORT_COPY.testnetAddressShort
+  }
   return keyNetwork === 'mainnet' ? KEY_IMPORT_COPY.mainnetKeyShort : KEY_IMPORT_COPY.testnetKeyShort
 }
 
@@ -391,10 +555,15 @@ export function isRedMasternodeKeyItem(
   verifications: Readonly<Record<string, KeyVerificationStatus>>,
 ): boolean {
   if (item.detection.kind === 'invalid') return true
-  if (item.detection.kind === 'wif' && item.detection.networkMismatch) return true
+  if (isNetworkMismatchDetection(item.detection)) return true
   return verifications[item.id]?.status === 'error'
 }
 
 export function removeInvalidKeysButtonLabel(count: number): string {
   return KEY_IMPORT_COPY.removeInvalidTemplate.replace('{count}', String(count))
+}
+
+export function shouldAssignOperatorPayoutLabel(existingLabel: string): boolean {
+  const trimmed = existingLabel.trim()
+  return trimmed === '' || GENERIC_COLLATERAL_LABELS.includes(trimmed)
 }

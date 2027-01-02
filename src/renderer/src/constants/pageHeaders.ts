@@ -1,5 +1,9 @@
 const SEND_BACK_LABEL = 'Back to Send'
 
+export const PAGE_HEADER_PRIMARY_BUTTON_CLASS = 'inline-flex h-8 cursor-pointer items-center gap-2 rounded-xl bg-dash-brand px-3 text-sm font-medium text-white transition-colors hover:bg-dash-brand/90 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-dash-mint dark:text-dash-primary-dark-blue dark:hover:bg-dash-mint-hover'
+
+export const PAGE_HEADER_SECONDARY_BUTTON_CLASS = 'inline-flex h-8 cursor-pointer items-center gap-2 rounded-xl bg-dash-brand/12 px-3 text-sm font-medium text-dash-brand transition-colors hover:bg-dash-brand/18 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-dash-mint/12 dark:text-dash-mint dark:hover:bg-dash-mint/18'
+
 export const DASHPAY_BACK_LABEL = 'Back to DashPay'
 
 const CONTACTS_BACK_LABEL = 'Back to contacts'

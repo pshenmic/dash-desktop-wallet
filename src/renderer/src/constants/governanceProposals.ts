@@ -18,13 +18,19 @@ export const PROPOSAL_ENDING_SOON_MS: Record<Network, number> = {
   testnet: 2 * HOUR_MS,
 }
 
-export const PROPOSAL_TABLE_GRID = 'grid-cols-[minmax(0,1.5fr)_minmax(0,0.9fr)_minmax(0,1fr)_7.5rem_1rem]'
-export const PROPOSAL_TABLE_HEADINGS = ['Proposal', 'Amount', 'Window', 'Status'] as const
+export const PROPOSAL_COPY_BUTTON_CLASS = 'size-4! rounded-full! bg-dash-primary-dark-blue/6! hover:bg-dash-primary-dark-blue/12! dark:bg-white/8! dark:hover:bg-white/14!'
 
 export const PROPOSAL_STATUS_PILLS = {
   [ProposalStatus.Active]: { tone: StatusPillTone.Success, label: 'Active' },
   [ProposalStatus.Upcoming]: { tone: StatusPillTone.Accent, label: 'Upcoming' },
   [ProposalStatus.Ended]: { tone: StatusPillTone.Inactive, label: 'Ended' },
+} as const
+
+export const PROPOSAL_STATUS_PILL_CLASSES = {
+  [ProposalStatus.Active]: 'bg-[#4fc24f]/12 text-[#4fc24f] dark:bg-dash-mint/12 dark:text-dash-mint',
+  endingSoon: 'bg-dash-orange/12 text-dash-orange',
+  [ProposalStatus.Upcoming]: 'bg-dash-brand/8 text-dash-brand dark:bg-dash-mint/12 dark:text-dash-mint',
+  [ProposalStatus.Ended]: 'bg-dash-primary-dark-blue/8 text-dash-primary-dark-blue/65 dark:bg-white/10 dark:text-white/65',
 } as const
 
 export const PROPOSAL_SEGMENT_LABELS: Record<ProposalSegment, string> = {
@@ -61,6 +67,7 @@ export const PROPOSALS_TAB_COPY = {
   endsIn: 'Ends in',
   startsIn: 'Starts in',
   ended: 'Ended',
+  endingSoon: 'Ending soon',
 } as const
 
 export const PROPOSAL_SEGMENT_EMPTY: Record<ProposalSegment, string> = {
@@ -147,6 +154,7 @@ export const VOTE_PROPOSAL_COPY = {
   ineligibleSection: 'Unavailable for voting',
   poseBannedReason: 'PoSe banned',
   pendingRegistrationReason: 'Awaiting block confirmation',
+  pendingDissolutionReason: 'Awaiting dissolution confirmation',
   missingVotingKeyReason: 'Voting key outside wallet',
   watchOnlyVotingKeyReason: 'Re-import voting key with wallet password to sign',
   missingCollateralReason: 'Collateral pending index',

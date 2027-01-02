@@ -42,6 +42,7 @@
     "@scure/bip39": "^2.0.1",
     "class-variance-authority": "0.7.1",
     "classic-level": "^3.0.0",
+    "country-flag-icons": "^1.6.20",
     "crypto-toothpick": "https://github.com/owl352/crypto-toothpick#291ee3edc0cd63faa27fd79666281005a3e0f8e4",
     "dash-core-p2p": "https://github.com/pshenmic/dash-core-p2p#d58cd47ba0630a7db62ba682ee53b6a3824d6572",
     "dash-core-sdk": "1.1.7",

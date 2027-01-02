@@ -11,6 +11,7 @@ import {
   TurnOffIcon,
 } from '@renderer/components/dash-ui-kit-extended'
 import ContextMenu, {type ContextMenuItem} from '@renderer/components/ui/ContextMenu'
+import CountryFlag from '@renderer/components/ui/CountryFlag'
 import DropdownField from '@renderer/components/ui/DropdownField'
 import SegmentedControl from '@renderer/components/ui/SegmentedControl'
 import Spinner from '@renderer/components/ui/Spinner'
@@ -56,7 +57,7 @@ import {isWalletSyncInactive} from '@renderer/utils/walletSync'
 import {getErrorMessage} from '@renderer/utils/error'
 import {setWalletSyncEnabled} from '@renderer/utils/connectionSettings'
 import {usePeerSettings} from '@renderer/hooks/usePeerSettings'
-import {buildPeerTableRows, getPeerEmptyState} from '@renderer/utils/peers'
+import {buildPeerTableRows, formatPeerAddress, getPeerEmptyState, peerIdentity} from '@renderer/utils/peers'
 import type {
   PeerRowAction,
   PeerTableRow,
@@ -141,12 +142,14 @@ function AddPeerForm({
 
 function PeerRow({
   configuredMode,
+  countryCode,
   disabled,
   row,
   tab,
   onAction,
 }: {
   configuredMode: PeerMode | null
+  countryCode?: string | null
   disabled: boolean
   row: PeerTableRow
   tab: PeerTableTab
@@ -220,14 +223,17 @@ function PeerRow({
         ${offlineDynamic ? 'bg-dash-orange/8 dark:bg-dash-orange/10' : ''}
       `}
     >
-      <Text
-        size={14}
-        weight="medium"
-        color="brand"
-        className={`min-w-0 cursor-text select-text break-all ${offlineDynamic ? 'text-dash-orange!' : ''}`}
-      >
-        {row.peer}
-      </Text>
+      <div className="flex min-w-0 items-center gap-2">
+        <CountryFlag code={countryCode} size="sm" />
+        <Text
+          size={14}
+          weight="medium"
+          color="brand"
+          className={`min-w-0 cursor-text select-text break-all ${offlineDynamic ? 'text-dash-orange!' : ''}`}
+        >
+          {row.peer}
+        </Text>
+      </div>
       {tab === 'active' && (
         <>
           <Text size={14} weight="medium" color="brand" className="truncate">
@@ -305,6 +311,14 @@ export default function CoreTab(): React.JSX.Element {
     peerSettings.settingsReady,
     peerTab,
   ])
+  const countryCodeByPeer = useMemo(() => {
+    const map = new Map<string, string | null>()
+    if (network === null) return map
+    for (const peer of peerSettings.connectedPeers) {
+      map.set(peerIdentity(formatPeerAddress(peer.host, peer.port), network), peer.countryCode)
+    }
+    return map
+  }, [network, peerSettings.connectedPeers])
 
   useEffect(() => {
     if (pendingSyncAction === 'start' && !syncInactive) {
@@ -568,6 +582,7 @@ export default function CoreTab(): React.JSX.Element {
             <PeerRow
               key={row.id}
               configuredMode={peerSettings.configuredMode}
+              countryCode={network === null ? null : countryCodeByPeer.get(peerIdentity(row.peer, network))}
               disabled={peerMutationPending}
               row={row}
               tab={peerTab}
